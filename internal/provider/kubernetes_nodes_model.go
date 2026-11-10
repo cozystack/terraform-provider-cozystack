@@ -387,11 +387,7 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 
 	diags.Append(setOptionalStringList(ctx, spec, "roles", m.Roles)...)
 
-	// A pool's GPU entries have the same {name} shape as a VM instance's — the
-	// nodes are KubeVirt VMs — so the VM object type and decode struct are reused.
-	diags.Append(setOptionalObjectList(ctx, spec, "gpus", m.Gpus, func(gpu vmNameData) map[string]any {
-		return map[string]any{attrName: gpu.Name.ValueString()}
-	})...)
+	diags.Append(setOptionalObjectList(ctx, spec, "gpus", m.Gpus, expandGPU)...)
 	diags.Append(setOptionalObjectList(ctx, spec, "kernelModules", m.KernelModules, expandK8sNodesKernelModule)...)
 
 	if diags.HasError() {
@@ -447,14 +443,16 @@ var _ configValidator = (*kubernetesNodesResourceModel)(nil)
 // name by stripping the parent cluster from the release name and calls fail when
 // the prefix is missing, which lands as a HelmRelease that can never install.
 //
-// It also refuses a talos.registry_mirrors that is not a JSON object.
+// It also refuses a talos.registry_mirrors that is not a JSON object, and a GPU
+// list of a shape the server refuses, such as one that mixes raw names and
+// classes.
 //
 // It runs while the plan is built, which is what makes it useful: by default a
 // replacement destroys the pool before Create runs, so a check that waited for
 // Create would fire with the old pool already torn down. Values that are still
 // unknown at plan time are left to the apply-time call in expand.
 func (m *kubernetesNodesModel) validateConfig() diag.Diagnostics {
-	var diags diag.Diagnostics
+	diags := validateGPUEntries(m.Gpus)
 
 	if !m.Name.IsUnknown() && !m.Cluster.IsUnknown() {
 		name, cluster := m.Name.ValueString(), m.Cluster.ValueString()
@@ -591,9 +589,7 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 
 	m.Resources = resources
 
-	gpus, gpuDiags := specObjectListOrNull(app.Spec["gpus"], vmGpuObjectType(), func(gpu map[string]any) map[string]attr.Value {
-		return map[string]attr.Value{attrName: types.StringValue(specString(gpu, attrName))}
-	})
+	gpus, gpuDiags := specObjectListOrNull(app.Spec["gpus"], vmGpuObjectType(), flattenGPU)
 	diags.Append(gpuDiags...)
 
 	m.Gpus = gpus

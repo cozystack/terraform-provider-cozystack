@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"testing"
 
@@ -16,6 +17,7 @@ func fullModel() tenantModel {
 		Name:            types.StringValue("dev"),
 		Namespace:       types.StringValue("tenant-root"),
 		Host:            types.StringValue("dev.example.test"),
+		GPU:             types.ObjectValueMust(tenantGPUObjectType(), map[string]attr.Value{"vgpu": types.BoolValue(true)}),
 		Etcd:            types.BoolValue(true),
 		Monitoring:      types.BoolValue(true),
 		TracingCentral:  types.BoolValue(true),
@@ -227,8 +229,15 @@ func TestExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	spec := maps.Clone(got.Spec)
+	pending := map[string]any{}
+	if value, ok := spec["gpu"]; ok {
+		pending["gpu"] = value
+		delete(spec, "gpu")
+	}
+	assertSpecCoverage(t, pending, pendingTenantGPU{})
 	// Added by the pinned API and not modelled yet.
-	assertSpecCoverage(t, got.Spec, tenant.ConfigSpec{}, "gatewayClass", "computeplane")
+	assertSpecCoverage(t, spec, tenant.ConfigSpec{}, "gatewayClass", "computeplane")
 }
 
 // An unset list leaves the key out of the spec.
