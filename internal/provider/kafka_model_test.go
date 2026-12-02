@@ -30,6 +30,8 @@ func fullKafkaModel() kafkaModel {
 	}
 }
 
+// TestKafkaExpand_TopicsAndBrokers guards a topic explicitly because slices stop
+// recursive ConfigSpec traversal; only the unexposed topic config is omitted.
 func TestKafkaExpand_TopicsAndBrokers(t *testing.T) {
 	t.Parallel()
 
@@ -49,6 +51,7 @@ func TestKafkaExpand_TopicsAndBrokers(t *testing.T) {
 	if topic["name"] != "events" || topic["partitions"] != int64(3) {
 		t.Errorf("topic = %v, want {name:events, partitions:3}", topic)
 	}
+	assertSpecCoverage(t, topic, kafka.Topic{}, "config")
 
 	kafkaSpec, _ := got.Spec["kafka"].(map[string]any)
 	if kafkaSpec["size"] != "10Gi" {
