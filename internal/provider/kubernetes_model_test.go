@@ -508,28 +508,31 @@ func TestKubernetesResourceFlatten_TrimsNestedObjects(t *testing.T) {
 	}
 }
 
-// storage_class carries no provider-side default, so an unset attribute leaves
-// the key out and the platform supplies its own. Emitting a value the
-// practitioner never chose would rewrite a field whose PersistentVolumeClaims
-// can never follow it.
+// A null or unknown storage_class leaves the key out, so a create that does not
+// name it gets the platform's own class. A provider default would instead
+// rewrite the class of a cluster created on another one, whose
+// PersistentVolumeClaims can never follow it.
 func TestKubernetesExpand_StorageClassOmittedWhenUnset(t *testing.T) {
 	t.Parallel()
 
 	model := fullKubernetesModel()
-	model.StorageClass = types.StringNull()
 
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
+	for name, unset := range map[string]types.String{"null": types.StringNull(), "unknown": types.StringUnknown()} {
+		model.StorageClass = unset
 
-	if _, ok := got.Spec[specStorageClass]; ok {
-		t.Errorf("storageClass present for an unset attribute, want omitted")
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand diagnostics: %v", name, diags)
+		}
+
+		if _, ok := got.Spec[specStorageClass]; ok {
+			t.Errorf("%s: storageClass present for an unset attribute, want omitted", name)
+		}
 	}
 
 	model.StorageClass = types.StringValue("local")
 
-	got, diags = model.expand(context.Background())
+	got, diags := model.expand(context.Background())
 	if diags.HasError() {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
