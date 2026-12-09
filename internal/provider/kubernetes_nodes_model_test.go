@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"testing"
 
@@ -563,6 +564,66 @@ func TestKubernetesNodesResourceFlatten_KeepsConfiguredFieldsOnly(t *testing.T) 
 	emitted, _ := got.Spec["talos"].(map[string]any)
 	if len(emitted) != 1 || emitted["schematicID"] != "custom" {
 		t.Errorf("talos = %v, want only the configured schematicID", emitted)
+	}
+}
+
+func TestKubernetesNodesResourceFlatten_CreateMatchesThePlan(t *testing.T) {
+	t.Parallel()
+
+	planned := unsetKubernetesNodesModel()
+	planned.ID = types.StringUnknown()
+	planned.Ready = types.BoolUnknown()
+	planned.ChartVersion = types.StringUnknown()
+	planned.UID = types.StringUnknown()
+
+	app := serverResolvedApplication()
+	maps.Copy(app.Spec, storedOptionalFields())
+
+	model := kubernetesNodesResourceModel{kubernetesNodesModel: planned}
+
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	want, got := reflect.ValueOf(planned), reflect.ValueOf(model.kubernetesNodesModel)
+
+	for i := range want.NumField() {
+		plannedValue, _ := want.Field(i).Interface().(attr.Value)
+		appliedValue, _ := got.Field(i).Interface().(attr.Value)
+
+		if !plannedValue.IsUnknown() && !plannedValue.Equal(appliedValue) {
+			t.Errorf("%s = %v after create, want the planned %v",
+				want.Type().Field(i).Tag.Get("tfsdk"), appliedValue, plannedValue)
+		}
+	}
+}
+
+func TestKubernetesNodesResourceFlatten_RefreshReportsStoredFields(t *testing.T) {
+	t.Parallel()
+
+	model := kubernetesNodesResourceModel{kubernetesNodesModel: unsetKubernetesNodesModel()}
+	model.ID = types.StringValue("tenant-root/demo-md1")
+
+	app := serverResolvedApplication()
+	maps.Copy(app.Spec, storedOptionalFields())
+
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	for name, value := range map[string]attr.Value{
+		"roles": model.Roles, "gpus": model.Gpus, "resources": model.Resources,
+	} {
+		if value.IsNull() {
+			t.Errorf("%s = null on refresh, want the stored value", name)
+		}
+	}
+}
+
+func storedOptionalFields() map[string]any {
+	return map[string]any{
+		"roles": []any{"ingress-nginx"}, "gpus": []any{map[string]any{attrName: "nvidia.com/AD102GL_L40S"}},
+		"resources": map[string]any{attrCPU: "4", attrMemory: "8Gi"},
 	}
 }
 
