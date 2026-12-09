@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/cozystack/terraform-provider-cozystack/internal/provider"
@@ -14,10 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
-
-// applicationTeardownTimeout bounds how long CheckDestroy waits for the async
-// HelmRelease teardown behind a deleted application to complete.
-const applicationTeardownTimeout = 5 * time.Minute
 
 // testAccProtoV6ProviderFactories registers the in-process provider server used
 // by the acceptance tests.
@@ -78,8 +73,8 @@ func newAccClient() (*client.Client, error) {
 	return api, nil
 }
 
-// checkApplicationDestroy returns a CheckDestroy that waits for every resource of
-// the given Terraform type to disappear from the cluster.
+// checkApplicationDestroy returns a CheckDestroy that fails when any resource of
+// the given Terraform type is still in the cluster.
 func checkApplicationDestroy(res client.Resource, tfType string) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
 		api, err := newAccClient()
@@ -92,7 +87,7 @@ func checkApplicationDestroy(res client.Resource, tfType string) resource.TestCh
 				continue
 			}
 
-			if err := waitApplicationGone(api, res, rs.Primary.Attributes["namespace"], rs.Primary.Attributes["name"]); err != nil {
+			if err := checkApplicationGone(api, res, rs.Primary.Attributes["namespace"], rs.Primary.Attributes["name"]); err != nil {
 				return err
 			}
 		}
@@ -101,33 +96,20 @@ func checkApplicationDestroy(res client.Resource, tfType string) resource.TestCh
 	}
 }
 
-// waitApplicationGone polls until the application disappears, tolerating the
-// asynchronous HelmRelease teardown behind a deleted application.
-func waitApplicationGone(api *client.Client, res client.Resource, namespace, name string) error {
-	deadline := time.Now().Add(applicationTeardownTimeout)
-
-	for {
-		app, err := api.Get(context.Background(), res, namespace, name)
-		if client.IsNotFound(err) {
-			return nil
-		}
-
-		if err != nil {
-			return fmt.Errorf("checking %s %s/%s: %w", res.Kind, namespace, name, err)
-		}
-
-		// The provider issued the delete (now terminating); the remaining teardown
-		// is the platform's async work, not the resource's correctness.
-		if app.Deleting {
-			return nil
-		}
-
-		if time.Now().After(deadline) {
-			return fmt.Errorf("%s %s/%s still exists after %s", res.Kind, namespace, name, applicationTeardownTimeout)
-		}
-
-		time.Sleep(3 * time.Second)
+// checkApplicationGone fails unless the application is gone. Destroy returns
+// only once the object has disappeared, so even a terminating one means it
+// returned too early.
+func checkApplicationGone(api *client.Client, res client.Resource, namespace, name string) error {
+	_, err := api.Get(context.Background(), res, namespace, name)
+	if client.IsNotFound(err) {
+		return nil
 	}
+
+	if err != nil {
+		return fmt.Errorf("checking %s %s/%s: %w", res.Kind, namespace, name, err)
+	}
+
+	return fmt.Errorf("%s %s/%s still exists after destroy", res.Kind, namespace, name)
 }
 
 func TestAccTenantResource(t *testing.T) {
