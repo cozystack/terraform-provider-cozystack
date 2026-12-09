@@ -47,6 +47,7 @@ func (d *qdrantDataSource) Schema(
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Read an existing Cozystack Qdrant instance by name and namespace.",
 		Attributes: map[string]schema.Attribute{
+			attrSchedulingClass: appSchedulingClassDataSourceAttribute(),
 			attrID:              schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
 			attrName:            schema.StringAttribute{Required: true, MarkdownDescription: "Qdrant instance name."},
 			attrNamespace:       schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},

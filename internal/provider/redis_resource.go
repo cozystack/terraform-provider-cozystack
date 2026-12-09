@@ -132,6 +132,7 @@ func redisSchema() schema.Schema {
 	attributes := map[string]schema.Attribute{}
 	maps.Copy(attributes, redisIdentityAttributes())
 	maps.Copy(attributes, redisSpecAttributes())
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 	maps.Copy(attributes, redisStatusAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 

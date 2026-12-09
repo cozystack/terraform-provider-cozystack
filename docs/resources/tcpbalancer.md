@@ -37,6 +37,7 @@ resource "cozystack_tcpbalancer" "lb" {
 - `replicas` (Number) Number of HAProxy replicas.
 - `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset applied when `resources` is omitted.
+- `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 - `whitelist` (List of String) List of allowed client networks (CIDRs).

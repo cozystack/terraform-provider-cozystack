@@ -14,6 +14,7 @@ import (
 
 func mongodbSchema() rschema.Schema {
 	attributes := identityResourceAttributes("MongoDB instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrReplicas: rschema.Int64Attribute{
@@ -56,6 +57,7 @@ func mongodbSchema() rschema.Schema {
 
 func mongodbDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("MongoDB instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},

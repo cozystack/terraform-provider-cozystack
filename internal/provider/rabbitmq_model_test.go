@@ -35,6 +35,8 @@ func fullRabbitmqModel() rabbitmqModel {
 		Vhosts: types.MapValueMust(vhostsType, map[string]attr.Value{
 			"main": types.ObjectValueMust(rolesEntryObjectType(), map[string]attr.Value{"roles": rolesObj}),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -164,6 +166,5 @@ func TestRabbitmqExpandKeysMatchConfigSpec(t *testing.T) {
 
 	assertSpecCoverage(t, got.Spec, rabbitmq.ConfigSpec{}, "tls",
 		"affinity",
-		"schedulingClass",
 	)
 }

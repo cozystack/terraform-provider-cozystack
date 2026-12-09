@@ -28,6 +28,8 @@ func fullMongodbModel() mongodbModel {
 			"app": types.ObjectValueMust(passwordUserObjectType(), map[string]attr.Value{"password": types.StringValue("pw")}),
 		}),
 		Databases: types.MapNull(types.ObjectType{AttrTypes: rolesEntryObjectType()}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -96,7 +98,5 @@ func TestMongodbExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, mongodb.ConfigSpec{}, "backup", "bootstrap", "shardingConfig",
-		"schedulingClass",
-	)
+	assertSpecCoverage(t, got.Spec, mongodb.ConfigSpec{}, "backup", "bootstrap", "shardingConfig")
 }

@@ -9,6 +9,7 @@ import (
 
 func harborSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Harbor instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrHost: rschema.StringAttribute{
@@ -30,6 +31,7 @@ func harborSchema() rschema.Schema {
 
 func harborDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Harbor instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrHost:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Hostname for external access to Harbor."},

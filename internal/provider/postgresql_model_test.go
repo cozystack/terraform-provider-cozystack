@@ -31,6 +31,8 @@ func fullPostgresqlModel() postgresqlModel {
 			}),
 		}),
 		Databases: types.MapNull(types.ObjectType{AttrTypes: pgDatabaseObjectType()}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -127,7 +129,6 @@ func TestPostgresqlExpandKeysMatchConfigSpec(t *testing.T) {
 		"allowCollationChange",
 		"audit",
 		"flavor",
-		"schedulingClass",
 		"tls.required",
 	)
 }

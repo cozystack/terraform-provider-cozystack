@@ -56,6 +56,12 @@ const (
 // Spec key of the tenant's list of classes its applications may select.
 const specAllowedSchedulingClasses = "allowedSchedulingClasses"
 
+// Attribute and spec-key names of the per-application scheduling class.
+const (
+	attrSchedulingClass = "scheduling_class"
+	specSchedulingClass = "schedulingClass"
+)
+
 // Shared helpers for reading and writing the free-form application spec across
 // Cozystack resource kinds.
 
@@ -506,6 +512,16 @@ func specStringOrNull(spec map[string]any, key string) types.String {
 	}
 
 	return types.StringValue(text)
+}
+
+// specNonEmptyStringOrNull reads a string from spec, flattening an absent key
+// and an empty string alike to null.
+func specNonEmptyStringOrNull(spec map[string]any, key string) types.String {
+	if text := specString(spec, key); text != "" {
+		return types.StringValue(text)
+	}
+
+	return types.StringNull()
 }
 
 // setOptionalStringList writes a string list into spec under key. A null or

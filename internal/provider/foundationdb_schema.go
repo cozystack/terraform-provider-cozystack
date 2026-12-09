@@ -31,6 +31,7 @@ func fdbStorageResourceAttribute() rschema.SingleNestedAttribute {
 
 func foundationdbSchema() rschema.Schema {
 	attributes := identityResourceAttributes("FoundationDB instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		"storage":           fdbStorageResourceAttribute(),
@@ -65,6 +66,7 @@ func foundationdbSchema() rschema.Schema {
 
 func foundationdbDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("FoundationDB instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		"storage": dsschema.SingleNestedAttribute{

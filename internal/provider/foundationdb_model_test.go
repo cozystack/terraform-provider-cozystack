@@ -19,6 +19,8 @@ func fullFoundationDBModel() foundationdbModel {
 		CustomParameters:      types.ListNull(types.StringType),
 		ImageType:             types.StringValue("unified"),
 		AutomaticReplacements: types.BoolValue(true),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -91,7 +93,6 @@ func TestFoundationDBExpandKeysMatchConfigSpec(t *testing.T) {
 
 	assertSpecCoverage(t, got.Spec, foundationdb.ConfigSpec{},
 		"cluster", "backup", "monitoring", "securityContext",
-		"schedulingClass",
 		"version",
 	)
 }

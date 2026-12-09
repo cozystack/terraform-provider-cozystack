@@ -38,6 +38,8 @@ func fullVMInstanceModel() vminstanceModel {
 		SSHKeys:       types.ListNull(types.StringType),
 		CloudInit:     types.StringValue(""),
 		CloudInitSeed: types.StringValue(""),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -127,6 +129,5 @@ func TestVMInstanceExpandKeysMatchConfigSpec(t *testing.T) {
 	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware",
 		"netplanDhcp",
 		"routeTable",
-		"schedulingClass",
 	)
 }

@@ -38,6 +38,7 @@ resource "cozystack_kafka" "events" {
 
 - `external` (Boolean) Enable external access from outside the cluster. The external listener accepts only the SCRAM-SHA-512 users listed in the spec's `users`, which this resource does not set yet, so it refuses every client of an instance managed here.
 - `kafka` (Attributes) Kafka broker configuration. (see [below for nested schema](#nestedatt--kafka))
+- `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `tls` (Attributes) TLS configuration for the external listener on port 9094. The internal listener on 9093 is always TLS, and Strimzi manages the cluster PKI itself. Omit the block to follow `external`; disabling TLS while `external` is true publishes Kafka in plaintext on a public address. (see [below for nested schema](#nestedatt--tls))
 - `topics` (Attributes List) Topics to provision. (see [below for nested schema](#nestedatt--topics))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.

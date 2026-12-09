@@ -130,6 +130,7 @@ func qdrantSchema() schema.Schema {
 	attributes := map[string]schema.Attribute{}
 	maps.Copy(attributes, qdrantIdentityAttributes())
 	maps.Copy(attributes, qdrantSpecAttributes())
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 	maps.Copy(attributes, qdrantStatusAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 

@@ -42,6 +42,7 @@ output "cluster_oidc_mode" {
 - `kubeconfig` (String, Sensitive) Admin kubeconfig for the cluster.
 - `oidc` (Attributes) OIDC authentication and per-user RBAC for the tenant kube-apiserver. (see [below for nested schema](#nestedatt--oidc))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage_class` (String) StorageClass used to store the data.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Kubernetes version.

@@ -205,6 +205,7 @@ func k8sControlPlaneDataSourceAttribute() dsschema.SingleNestedAttribute {
 
 func kubernetesSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Kubernetes cluster name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrStorageClass: rschema.StringAttribute{
@@ -265,6 +266,7 @@ func kubernetesSchema() rschema.Schema {
 
 func kubernetesDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Kubernetes cluster name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrStorageClass: dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},

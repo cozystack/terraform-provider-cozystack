@@ -137,6 +137,7 @@ func vminstanceOutputAttributes() map[string]rschema.Attribute {
 
 func vminstanceSchema() rschema.Schema {
 	attributes := identityResourceAttributes("VMInstance instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, vminstanceAccessAttributes())
 	maps.Copy(attributes, vminstanceComputeAttributes())
@@ -165,6 +166,7 @@ func vmNameListDataSourceAttribute(desc string) dsschema.ListNestedAttribute {
 
 func vminstanceDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("VMInstance instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrExternal:          dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},

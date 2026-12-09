@@ -24,6 +24,8 @@ type vmdiskModel struct {
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
 	UID          types.String `tfsdk:"uid"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 type vmdiskResourceModel struct {
@@ -88,6 +90,8 @@ func (m *vmdiskModel) expand(ctx context.Context) (*client.Application, diag.Dia
 		specStorageClass: m.StorageClass.ValueString(),
 	}
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -133,6 +137,7 @@ func (m *vmdiskModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Optical = types.BoolValue(specBool(app.Spec, "optical"))
 	m.Storage = types.StringValue(specString(app.Spec, "storage"))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))

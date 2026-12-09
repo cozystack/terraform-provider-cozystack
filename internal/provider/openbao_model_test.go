@@ -20,6 +20,8 @@ func fullOpenbaoModel() openbaoModel {
 		UI:              types.BoolValue(true),
 		ResourcesPreset: types.StringValue("t1.small"),
 		Resources:       resourcesBlock(),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -84,7 +86,6 @@ func TestOpenbaoExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, openbao.ConfigSpec{},
-		"schedulingClass",
 		"seal",
 	)
 }

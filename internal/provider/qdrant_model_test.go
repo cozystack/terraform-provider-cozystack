@@ -24,6 +24,8 @@ func fullQdrantModel() qdrantModel {
 			"cpu":    types.StringValue("1"),
 			"memory": types.StringValue("2Gi"),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -101,7 +103,5 @@ func TestQdrantExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, qdrant.ConfigSpec{},
-		"schedulingClass",
-	)
+	assertSpecCoverage(t, got.Spec, qdrant.ConfigSpec{})
 }

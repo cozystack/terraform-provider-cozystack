@@ -34,6 +34,7 @@ func opensearchUsersResourceAttribute() rschema.MapNestedAttribute {
 
 func opensearchSchema() rschema.Schema {
 	attributes := identityResourceAttributes("OpenSearch instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrReplicas: rschema.Int64Attribute{
@@ -76,6 +77,7 @@ func opensearchSchema() rschema.Schema {
 
 func opensearchDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("OpenSearch instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrReplicas:             dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},

@@ -42,6 +42,7 @@ func vmdiskSourceResourceAttribute() rschema.SingleNestedAttribute {
 
 func vmdiskSchema() rschema.Schema {
 	attributes := identityResourceAttributes("VMDisk instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		"source": vmdiskSourceResourceAttribute(),
@@ -97,6 +98,7 @@ func vmdiskSourceDataSourceAttribute() dsschema.SingleNestedAttribute {
 
 func vmdiskDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("VMDisk instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		"source":         vmdiskSourceDataSourceAttribute(),

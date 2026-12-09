@@ -25,6 +25,8 @@ func fullRedisModel() redisModel {
 			"cpu":    types.StringValue("500m"),
 			"memory": types.StringValue("512Mi"),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -180,7 +182,6 @@ func TestRedisExpandKeysMatchConfigSpec(t *testing.T) {
 		"maxmemoryPolicy",
 		"minReplicasMaxLag",
 		"minReplicasToWrite",
-		"schedulingClass",
 		"sentinel",
 		"snapshots",
 	)

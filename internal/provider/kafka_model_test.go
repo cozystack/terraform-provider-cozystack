@@ -27,6 +27,8 @@ func fullKafkaModel() kafkaModel {
 		TLS:       tlsBlock(true),
 		Topics:    types.ListValueMust(types.ObjectType{AttrTypes: kafkaTopicObjectType()}, []attr.Value{topic}),
 		Kafka:     types.ObjectValueMust(kafkaBrokerObjectType(), broker),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -108,7 +110,6 @@ func TestKafkaExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, kafka.ConfigSpec{}, "version", "kafka.controllerStorageSize",
-		"schedulingClass",
 		"users",
 	)
 }

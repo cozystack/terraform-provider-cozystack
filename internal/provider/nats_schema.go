@@ -10,6 +10,7 @@ import (
 
 func natsSchema() rschema.Schema {
 	attributes := identityResourceAttributes("NATS instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrReplicas: rschema.Int64Attribute{
@@ -36,6 +37,7 @@ func natsSchema() rschema.Schema {
 
 func natsDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("NATS instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},

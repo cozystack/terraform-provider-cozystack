@@ -38,6 +38,7 @@ output "assets_ready" {
 - `id` (String) Synthetic identifier `namespace/name`.
 - `locking` (Boolean) Whether object lock is enabled.
 - `ready` (Boolean) Whether the bucket's `Ready` condition is true.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage_pool` (String) BucketClass storage pool name.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) Bucket users keyed by user name. (see [below for nested schema](#nestedatt--users))

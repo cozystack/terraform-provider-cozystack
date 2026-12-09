@@ -30,6 +30,8 @@ func fullOpensearchModel() opensearchModel {
 				"roles":    types.ListValueMust(types.StringType, []attr.Value{types.StringValue("admin")}),
 			}),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -97,7 +99,5 @@ func TestOpensearchExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, opensearch.ConfigSpec{}, "nodeRoles", "dashboards", "tls",
-		"schedulingClass",
-	)
+	assertSpecCoverage(t, got.Spec, opensearch.ConfigSpec{}, "nodeRoles", "dashboards", "tls")
 }

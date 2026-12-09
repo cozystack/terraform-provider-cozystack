@@ -25,6 +25,8 @@ type rabbitmqModel struct {
 	Ready           types.Bool   `tfsdk:"ready"`
 	ChartVersion    types.String `tfsdk:"chart_version"`
 	UID             types.String `tfsdk:"uid"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 type rabbitmqResourceModel struct {
@@ -70,6 +72,8 @@ func (m *rabbitmqModel) expand(ctx context.Context) (*client.Application, diag.D
 		"vhosts":            vhosts,
 	}
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -83,6 +87,7 @@ func (m *rabbitmqModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Replicas = types.Int64Value(specInt64(app.Spec, attrReplicas))
 	m.ResourcesPreset = types.StringValue(specString(app.Spec, specResourcesPreset))
 	m.Size = types.StringValue(specString(app.Spec, attrSize))

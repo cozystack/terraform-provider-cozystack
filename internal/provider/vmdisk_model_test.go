@@ -26,6 +26,8 @@ func fullVMDiskModel() vmdiskModel {
 		Optical:      types.BoolValue(false),
 		Storage:      types.StringValue("5Gi"),
 		StorageClass: types.StringValue("replicated"),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -105,7 +107,5 @@ func TestVMDiskExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, vmdisk.ConfigSpec{}, "bindImmediately", "source.upload",
-		"schedulingClass",
-	)
+	assertSpecCoverage(t, got.Spec, vmdisk.ConfigSpec{}, "bindImmediately", "source.upload")
 }

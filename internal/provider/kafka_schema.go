@@ -74,6 +74,7 @@ func kafkaTopicsResourceAttribute() rschema.ListNestedAttribute {
 
 func kafkaSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Kafka instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrExternal: rschema.BoolAttribute{
@@ -117,6 +118,7 @@ func kafkaBrokerDataSourceAttribute(desc string) dsschema.SingleNestedAttribute 
 
 func kafkaDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Kafka instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrExternal: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},

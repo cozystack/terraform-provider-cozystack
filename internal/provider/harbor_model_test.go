@@ -15,6 +15,8 @@ func fullHarborModel() harborModel {
 		Namespace:    types.StringValue("tenant-root"),
 		Host:         types.StringValue("registry.example.com"),
 		StorageClass: types.StringValue(""),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -94,6 +96,5 @@ func TestHarborExpandKeysMatchConfigSpec(t *testing.T) {
 		"core", "registry", "jobservice", "trivy", "database", "redis", "managementWhitelist",
 		"nginx",
 		"portal",
-		"schedulingClass",
 	)
 }

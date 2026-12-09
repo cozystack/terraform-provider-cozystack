@@ -53,6 +53,8 @@ type kubernetesModel struct {
 	ChartVersion types.String `tfsdk:"chart_version"`
 	UID          types.String `tfsdk:"uid"`
 	Kubeconfig   types.String `tfsdk:"kubeconfig"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 type kubernetesResourceModel struct {
@@ -225,6 +227,8 @@ func (m *kubernetesModel) expand(ctx context.Context) (*client.Application, diag
 		return nil, diags
 	}
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -238,6 +242,7 @@ func (m *kubernetesModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
 	m.Version = types.StringValue(specString(app.Spec, attrVersion))
 	m.Host = types.StringValue(specString(app.Spec, attrHost))

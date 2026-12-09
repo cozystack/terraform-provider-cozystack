@@ -64,6 +64,8 @@ func fullKubernetesModel() kubernetesModel {
 		Host:         types.StringValue("cluster.example.com"),
 		OIDC:         fullOIDCObject(),
 		ControlPlane: fullControlPlaneObject(),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -360,7 +362,6 @@ func TestKubernetesExpandKeysMatchConfigSpec(t *testing.T) {
 		"controlPlane.apiServer.admissionControllers",
 		"etcd",
 		"network",
-		"schedulingClass",
 	)
 }
 

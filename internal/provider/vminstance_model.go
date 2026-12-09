@@ -36,6 +36,8 @@ type vminstanceModel struct {
 	UID               types.String `tfsdk:"uid"`
 	IPAddress         types.String `tfsdk:"ip_address"`
 	IPAddresses       types.List   `tfsdk:"ip_addresses"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 type vminstanceResourceModel struct {
@@ -142,6 +144,8 @@ func (m *vminstanceModel) expand(ctx context.Context) (*client.Application, diag
 		"cloudInitSeed":     m.CloudInitSeed.ValueString(),
 	}
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -187,6 +191,7 @@ func (m *vminstanceModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.External = types.BoolValue(specBool(app.Spec, attrExternal))
 	m.ExternalMethod = types.StringValue(specString(app.Spec, "externalMethod"))
 	m.ExternalAllowICMP = types.BoolValue(specBool(app.Spec, "externalAllowICMP"))

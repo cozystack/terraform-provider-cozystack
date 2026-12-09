@@ -24,6 +24,8 @@ type vpnModel struct {
 	Ready           types.Bool   `tfsdk:"ready"`
 	ChartVersion    types.String `tfsdk:"chart_version"`
 	UID             types.String `tfsdk:"uid"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 // vpnResourceModel is the resource model with wait behaviour.
@@ -68,6 +70,8 @@ func (m *vpnModel) expand(ctx context.Context) (*client.Application, diag.Diagno
 		"externalIPs":       externalIPs,
 	}
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -81,6 +85,7 @@ func (m *vpnModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Replicas = types.Int64Value(specInt64(app.Spec, attrReplicas))
 	m.ResourcesPreset = types.StringValue(specString(app.Spec, specResourcesPreset))
 	m.External = types.BoolValue(specBool(app.Spec, attrExternal))

@@ -47,11 +47,12 @@ func (d *bucketDataSource) Schema(
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Read an existing Cozystack bucket by name and namespace.",
 		Attributes: map[string]schema.Attribute{
-			attrID:         schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
-			attrName:       schema.StringAttribute{Required: true, MarkdownDescription: "Bucket name."},
-			attrNamespace:  schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
-			"locking":      schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether object lock is enabled."},
-			"storage_pool": schema.StringAttribute{Computed: true, MarkdownDescription: "BucketClass storage pool name."},
+			attrSchedulingClass: appSchedulingClassDataSourceAttribute(),
+			attrID:              schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
+			attrName:            schema.StringAttribute{Required: true, MarkdownDescription: "Bucket name."},
+			attrNamespace:       schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
+			"locking":           schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether object lock is enabled."},
+			"storage_pool":      schema.StringAttribute{Computed: true, MarkdownDescription: "BucketClass storage pool name."},
 			"users": schema.MapNestedAttribute{
 				Computed:            true,
 				MarkdownDescription: "Bucket users keyed by user name.",

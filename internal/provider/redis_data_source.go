@@ -47,6 +47,7 @@ func (d *redisDataSource) Schema(
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Read an existing Cozystack Redis instance by name and namespace.",
 		Attributes: map[string]schema.Attribute{
+			attrSchedulingClass: appSchedulingClassDataSourceAttribute(),
 			attrID:              schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
 			attrName:            schema.StringAttribute{Required: true, MarkdownDescription: "Redis instance name."},
 			attrNamespace:       schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},

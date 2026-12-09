@@ -34,6 +34,7 @@ data "cozystack_kafka" "events" {
 - `id` (String) Synthetic identifier `namespace/name`.
 - `kafka` (Attributes) Kafka broker configuration. (see [below for nested schema](#nestedatt--kafka))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `tls` (Attributes) TLS configuration for the external listener. (see [below for nested schema](#nestedatt--tls))
 - `topics` (Attributes List) Provisioned topics. (see [below for nested schema](#nestedatt--topics))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).

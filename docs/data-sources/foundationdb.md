@@ -37,6 +37,7 @@ data "cozystack_foundationdb" "fdb" {
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage` (Attributes) Persistent storage configuration. (see [below for nested schema](#nestedatt--storage))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 

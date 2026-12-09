@@ -12,6 +12,7 @@ import (
 
 func openbaoSchema() rschema.Schema {
 	attributes := identityResourceAttributes("OpenBAO instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrReplicas: rschema.Int64Attribute{
@@ -58,6 +59,7 @@ func openbaoSchema() rschema.Schema {
 
 func openbaoDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("OpenBAO instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},

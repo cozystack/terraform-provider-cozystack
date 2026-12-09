@@ -29,6 +29,8 @@ func fullMariadbModel() mariadbModel {
 			}),
 		}),
 		Databases: types.MapNull(types.ObjectType{AttrTypes: rolesEntryObjectType()}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -110,7 +112,5 @@ func TestMariadbExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, mariadb.ConfigSpec{}, "backup", "tls",
-		"schedulingClass",
-	)
+	assertSpecCoverage(t, got.Spec, mariadb.ConfigSpec{}, "backup", "tls")
 }

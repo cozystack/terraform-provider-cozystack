@@ -29,6 +29,8 @@ func fullVPNModel() vpnModel {
 		ExternalIPs: types.ListValueMust(types.StringType, []attr.Value{
 			types.StringValue("203.0.113.7"),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -100,7 +102,5 @@ func TestVPNExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, vpn.ConfigSpec{},
-		"schedulingClass",
-	)
+	assertSpecCoverage(t, got.Spec, vpn.ConfigSpec{})
 }
