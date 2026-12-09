@@ -70,6 +70,7 @@ resource "cozystack_vminstance" "vm" {
 - `gpus` (Attributes List) GPUs to attach (NVIDIA driver requires at least 4 GiB RAM). (see [below for nested schema](#nestedatt--gpus))
 - `instance_profile` (String) Virtual machine preferences profile.
 - `instance_type` (String) Virtual machine instance type.
+- `netplan_dhcp` (Boolean) Whether to supply cloud-init network-data that requests DHCP on every `en*` and `eth*` interface, written to `netplanDhcp`; leave it off for a guest not rendered by netplan. On a VM with neither `cloud_init` nor `ssh_keys`, `true` adds a cloud-init disk. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 - `networks` (Attributes List) Networks to attach the VM to. (see [below for nested schema](#nestedatt--networks))
 - `resources` (Attributes) Explicit CPU, memory, and socket configuration. (see [below for nested schema](#nestedatt--resources))
 - `run_strategy` (String) Requested running state of the VM instance. `wait_for_ready` waits for an address under the strategies that start a guest themselves (`Always`, `RerunOnFailure`, `Once`); a guest that exits before its address is read keeps the wait going until `wait_timeout`.

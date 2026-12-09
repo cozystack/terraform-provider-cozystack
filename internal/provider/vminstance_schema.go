@@ -127,6 +127,21 @@ func vminstanceComputeAttributes() map[string]rschema.Attribute {
 	}
 }
 
+// vminstanceNetworkAttributes returns the guest network settings that carry a
+// server default and no provider default.
+func vminstanceNetworkAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"netplan_dhcp": rschema.BoolAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "Whether to supply cloud-init network-data that requests DHCP on every `en*` and " +
+				"`eth*` interface, written to `netplanDhcp`; leave it off for a guest not rendered by netplan. On a " +
+				"VM with neither `cloud_init` nor `ssh_keys`, `true` adds a cloud-init disk. Unset, the key is left " +
+				"out of every request and the value the server applies is read back. Removing a configured value " +
+				"plans no change: the spec keeps it until an update made for another reason leaves it out.",
+		},
+	}
+}
+
 func vminstanceOutputAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
 		"ip_address": rschema.StringAttribute{
@@ -149,6 +164,7 @@ func vminstanceSchema() rschema.Schema {
 
 	maps.Copy(attributes, vminstanceAccessAttributes())
 	maps.Copy(attributes, vminstanceComputeAttributes())
+	maps.Copy(attributes, vminstanceNetworkAttributes())
 	maps.Copy(attributes, vminstanceOutputAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -213,6 +229,7 @@ func vminstanceDataSourceSchema() dsschema.Schema {
 		"ssh_keys":        dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "SSH public keys."},
 		"cloud_init":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Cloud-init user data."},
 		"cloud_init_seed": dsschema.StringAttribute{Computed: true, MarkdownDescription: "SMBIOS UUID seed."},
+		"netplan_dhcp":    dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The VM's `netplanDhcp`, which selects the DHCP network-data."},
 		"ip_address":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Primary IP address of the running guest."},
 		"ip_addresses":    dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "All guest IP addresses."},
 	})

@@ -10,7 +10,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func fullVMInstanceModel() vminstanceModel {
@@ -42,6 +44,7 @@ func fullVMInstanceModel() vminstanceModel {
 		SSHKeys:       types.ListNull(types.StringType),
 		CloudInit:     types.StringValue(""),
 		CloudInitSeed: types.StringValue(""),
+		NetplanDHCP:   types.BoolValue(true),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -131,7 +134,6 @@ func TestVMInstanceExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware",
-		"netplanDhcp",
 		"routeTable",
 	)
 }
@@ -264,5 +266,93 @@ func TestVMInstanceDiskBootOrderValidator(t *testing.T) {
 		if failed != wantError {
 			t.Errorf("boot_order %d rejected = %v, want %v", value, failed, wantError)
 		}
+	}
+}
+
+func TestVMInstanceNetplanDHCP(t *testing.T) {
+	t.Parallel()
+
+	for name, value := range map[string]types.Bool{"null": types.BoolNull(), "unknown": types.BoolUnknown()} {
+		model := fullVMInstanceModel()
+		model.NetplanDHCP = value
+
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand diagnostics: %v", name, diags)
+		}
+
+		if _, ok := got.Spec["netplanDhcp"]; ok {
+			t.Errorf("netplanDhcp present for a %s attribute, want omitted", name)
+		}
+	}
+
+	for _, configured := range []bool{false, true} {
+		model := fullVMInstanceModel()
+		model.NetplanDHCP = types.BoolValue(configured)
+
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%v: expand diagnostics: %v", configured, diags)
+		}
+
+		if value, ok := got.Spec["netplanDhcp"]; !ok || value != configured {
+			t.Errorf("netplanDhcp = %#v for a configured %v, want %v", got.Spec["netplanDhcp"], configured, configured)
+		}
+	}
+
+	for raw, want := range map[any]types.Bool{nil: types.BoolNull(), true: types.BoolValue(true), false: types.BoolValue(false)} {
+		spec := map[string]any{}
+		if raw != nil {
+			spec["netplanDhcp"] = raw
+		}
+
+		var back vminstanceModel
+
+		if diags := back.flatten(&client.Application{Spec: spec}); diags.HasError() {
+			t.Fatalf("flatten diagnostics: %v", diags)
+		}
+
+		if !back.NetplanDHCP.Equal(want) {
+			t.Errorf("netplan_dhcp = %v for spec %v, want %v", back.NetplanDHCP, spec, want)
+		}
+	}
+
+	attribute, ok := vminstanceSchema().Attributes["netplan_dhcp"].(rschema.BoolAttribute)
+	if !ok {
+		t.Fatalf("netplan_dhcp is not a bool attribute")
+	}
+
+	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
+		t.Errorf("netplan_dhcp optional=%v computed=%v default=%v, want optional and computed with no default",
+			attribute.Optional, attribute.Computed, attribute.Default)
+	}
+}
+
+func TestVMInstanceModelFitsBothSchemas(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	model := fullVMInstanceModel()
+	model.IPAddresses = types.ListNull(types.StringType)
+
+	resourceSchema := vminstanceSchema()
+	resourceState := tfsdk.State{
+		Schema: resourceSchema,
+		Raw:    tftypes.NewValue(resourceSchema.Type().TerraformType(ctx), nil),
+	}
+
+	if diags := resourceState.Set(ctx, &vminstanceResourceModel{vminstanceModel: model}); diags.HasError() {
+		t.Errorf("resource state.Set: %v", diags)
+	}
+
+	dataSourceSchema := vminstanceDataSourceSchema()
+	dataSourceState := tfsdk.State{
+		Schema: dataSourceSchema,
+		Raw:    tftypes.NewValue(dataSourceSchema.Type().TerraformType(ctx), nil),
+	}
+
+	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {
+		t.Errorf("data source state.Set: %v", diags)
 	}
 }
