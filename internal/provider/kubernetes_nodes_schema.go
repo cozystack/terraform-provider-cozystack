@@ -23,13 +23,12 @@ const k8sNodesDescription = "A worker node pool for a Cozystack managed Kubernet
 	"its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the " +
 	"pool itself must be named `<cluster>-<pool>`. A pool whose name collides with a node group the parent cluster " +
 	"still manages — the default `md0`, for instance — fails to render on an ownership conflict.\n\n" +
-	"The `talos`, `images`, and `kubelet` blocks are left to the chart unless set, and stay out of state when " +
-	"unset, so a pool keeps following the Talos release, schematic, and images that ship with the installed " +
-	"Cozystack version.\n\n" +
+	"The `talos` and `kubelet` blocks are left to the chart unless set, and stay out of state when unset, so a " +
+	"pool keeps following the Talos release and schematic that ship with the installed Cozystack version.\n\n" +
 	"A pool cannot report `Ready` until its workers join, which needs the parent control plane up first, so " +
 	"`wait_for_ready` on a pool created alongside its cluster will usually spend the whole `wait_timeout`.\n\n" +
-	"Import captures the overrides an existing pool carries. Copy the imported `talos`, `images`, `kubelet`, " +
-	"`roles`, and `gpus` values into the configuration before the first apply: an update replaces the whole " +
+	"Import captures the overrides an existing pool carries. Copy the imported `talos`, `kubelet`, `roles`, " +
+	"and `gpus` values into the configuration before the first apply: an update replaces the whole " +
 	"spec, so an override present on the object but absent from configuration is removed by that apply — the " +
 	"plan shows the removal, but only the configuration can prevent it."
 
@@ -116,8 +115,8 @@ func k8sNodesResourcesAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
-// k8sNodesLifecycleAttributes returns the remediation, version, kubelet, Talos,
-// and image-override attributes.
+// k8sNodesLifecycleAttributes returns the remediation, version, kubelet, and
+// Talos attributes.
 func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
 		"max_unhealthy": rschema.StringAttribute{
@@ -164,14 +163,6 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 					"OS disk image. Point it at a mirror or self-hosted factory for air-gapped installs. No trailing slash."),
 				"installer_repository": k8sNodesChartField("OCI repository prefix for the Talos installer image, " +
 					"resolved as `<installer_repository>/<schematic_id>:<version>`. No trailing slash."),
-			},
-		},
-		"images": rschema.SingleNestedAttribute{
-			Optional: true,
-			MarkdownDescription: "Image overrides for air-gapped or rate-limited registries. Each field follows " +
-				"the chart when unset.",
-			Attributes: map[string]rschema.Attribute{
-				"kubectl": k8sNodesChartField("Image used by the pool's `talos-reconcile` Job."),
 			},
 		},
 	}
@@ -241,13 +232,6 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 				"schematic_id":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos image-factory schematic ID."},
 				"image_factory_url":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos Image Factory base URL."},
 				"installer_repository": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos installer image repository."},
-			},
-		},
-		"images": dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Image overrides.",
-			Attributes: map[string]dsschema.Attribute{
-				"kubectl": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image used by the pool's `talos-reconcile` Job."},
 			},
 		},
 	}

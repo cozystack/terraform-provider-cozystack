@@ -4,20 +4,20 @@ page_title: "cozystack_kubernetes_nodes Resource - cozystack"
 subcategory: ""
 description: |-
   A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: cluster names the cozystack_kubernetes object in the same namespace, and the pool itself must be named <cluster>-<pool>. A pool whose name collides with a node group the parent cluster still manages — the default md0, for instance — fails to render on an ownership conflict.
-  The talos, images, and kubelet blocks are left to the chart unless set, and stay out of state when unset, so a pool keeps following the Talos release, schematic, and images that ship with the installed Cozystack version.
+  The talos and kubelet blocks are left to the chart unless set, and stay out of state when unset, so a pool keeps following the Talos release and schematic that ship with the installed Cozystack version.
   A pool cannot report Ready until its workers join, which needs the parent control plane up first, so wait_for_ready on a pool created alongside its cluster will usually spend the whole wait_timeout.
-  Import captures the overrides an existing pool carries. Copy the imported talos, images, kubelet, roles, and gpus values into the configuration before the first apply: an update replaces the whole spec, so an override present on the object but absent from configuration is removed by that apply — the plan shows the removal, but only the configuration can prevent it.
+  Import captures the overrides an existing pool carries. Copy the imported talos, kubelet, roles, and gpus values into the configuration before the first apply: an update replaces the whole spec, so an override present on the object but absent from configuration is removed by that apply — the plan shows the removal, but only the configuration can prevent it.
 ---
 
 # cozystack_kubernetes_nodes (Resource)
 
 A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the pool itself must be named `<cluster>-<pool>`. A pool whose name collides with a node group the parent cluster still manages — the default `md0`, for instance — fails to render on an ownership conflict.
 
-The `talos`, `images`, and `kubelet` blocks are left to the chart unless set, and stay out of state when unset, so a pool keeps following the Talos release, schematic, and images that ship with the installed Cozystack version.
+The `talos` and `kubelet` blocks are left to the chart unless set, and stay out of state when unset, so a pool keeps following the Talos release and schematic that ship with the installed Cozystack version.
 
 A pool cannot report `Ready` until its workers join, which needs the parent control plane up first, so `wait_for_ready` on a pool created alongside its cluster will usually spend the whole `wait_timeout`.
 
-Import captures the overrides an existing pool carries. Copy the imported `talos`, `images`, `kubelet`, `roles`, and `gpus` values into the configuration before the first apply: an update replaces the whole spec, so an override present on the object but absent from configuration is removed by that apply — the plan shows the removal, but only the configuration can prevent it.
+Import captures the overrides an existing pool carries. Copy the imported `talos`, `kubelet`, `roles`, and `gpus` values into the configuration before the first apply: an update replaces the whole spec, so an override present on the object but absent from configuration is removed by that apply — the plan shows the removal, but only the configuration can prevent it.
 
 ## Example Usage
 
@@ -72,7 +72,6 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 
 - `disk_size` (String) System disk size for each worker VM. Carries the Talos image, kubelet state, and the containerd image cache.
 - `gpus` (Attributes List) GPUs to attach to each node (the NVIDIA driver needs at least 4 GiB of memory). (see [below for nested schema](#nestedatt--gpus))
-- `images` (Attributes) Image overrides for air-gapped or rate-limited registries. Each field follows the chart when unset. (see [below for nested schema](#nestedatt--images))
 - `instance_type` (String) Virtual machine instance type.
 - `kubelet` (Attributes) Kubelet resource reservations. The reserved CPU and memory fields are computed from `instance_type` when left unset. (see [below for nested schema](#nestedatt--kubelet))
 - `max_replicas` (Number) Maximum number of nodes in the pool; the cluster-autoscaler ceiling.
@@ -100,14 +99,6 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 Required:
 
 - `name` (String) GPU resource name, such as `nvidia.com/AD102GL_L40S`.
-
-
-<a id="nestedatt--images"></a>
-### Nested Schema for `images`
-
-Optional:
-
-- `kubectl` (String) Image used by the pool's `talos-reconcile` Job.
 
 
 <a id="nestedatt--kubelet"></a>

@@ -42,9 +42,6 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 			"image_factory_url":    types.StringValue("https://factory.example.com"),
 			"installer_repository": types.StringValue("registry.example.com/installer"),
 		}),
-		Images: types.ObjectValueMust(k8sNodesImagesObjectType(), map[string]attr.Value{
-			"kubectl": types.StringValue("registry.example.com/kubectl:v1.35.0"),
-		}),
 	}
 }
 
@@ -59,8 +56,8 @@ func fullKubernetesNodesKubelet() types.Object {
 	})
 }
 
-// TestKubernetesNodesExpandKeysMatchConfigSpec recursively checks talos, kubelet,
-// and images while GPUs have a separate element guard. The listed omissions are
+// TestKubernetesNodesExpandKeysMatchConfigSpec recursively checks talos and
+// kubelet while GPUs have a separate element guard. The listed omissions are
 // pinned API fields that the provider does not model yet.
 func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
@@ -74,7 +71,7 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
 		"substrate", "proxmox", "osImage", "kernelModules", "logSerialConsole", "podCpuLimit", "podCpuRequest",
-		"readyUnknownTimeout", "readyFalseTimeout", "maxNodeProvisionTime", "talos.registryMirrors")
+		"readyUnknownTimeout", "readyFalseTimeout", "maxNodeProvisionTime", "talos.registryMirrors", "images")
 }
 
 // GPU slice elements need an explicit guard because ConfigSpec treats slices as leaves.
@@ -132,24 +129,24 @@ func TestKubernetesNodesExpand_NestedBlocks(t *testing.T) {
 	}
 }
 
-// An unset Talos or image block must leave its keys out entirely: the chart's
+// An unset Talos or kubelet block must leave its keys out entirely: the chart's
 // own image factory, schematic, and Talos release move with the Cozystack
-// release, and writing a provider-side value would pin the pool to whatever it
-// happened to be when the config was written.
+// release, and the kubelet reservations are computed from the worker's size, so
+// writing a provider-side value would pin the pool to whatever it happened to be
+// when the config was written.
 func TestKubernetesNodesExpand_UnsetChartBlocksStayEmpty(t *testing.T) {
 	t.Parallel()
 
 	model := fullKubernetesNodesModel()
 	model.Talos = types.ObjectNull(k8sNodesTalosObjectType())
-	model.Images = types.ObjectUnknown(k8sNodesImagesObjectType())
-	model.Kubelet = types.ObjectNull(k8sNodesKubeletObjectType())
+	model.Kubelet = types.ObjectUnknown(k8sNodesKubeletObjectType())
 
 	got, diags := model.expand(context.Background())
 	if diags.HasError() {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	for _, key := range []string{"talos", "images", "kubelet"} {
+	for _, key := range []string{"talos", "kubelet"} {
 		block, ok := got.Spec[key].(map[string]any)
 		if !ok {
 			t.Fatalf("%s = %#v, want an empty submap", key, got.Spec[key])
@@ -186,8 +183,11 @@ func TestKubernetesNodesExpand_KeepsExplicitlyEmptyFields(t *testing.T) {
 	t.Parallel()
 
 	model := fullKubernetesNodesModel()
-	model.Images = types.ObjectValueMust(k8sNodesImagesObjectType(), map[string]attr.Value{
-		"kubectl": types.StringValue(""),
+	model.Talos = types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
+		"version":              types.StringNull(),
+		"schematic_id":         types.StringNull(),
+		"image_factory_url":    types.StringValue(""),
+		"installer_repository": types.StringNull(),
 	})
 
 	got, diags := model.expand(context.Background())
@@ -195,15 +195,15 @@ func TestKubernetesNodesExpand_KeepsExplicitlyEmptyFields(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	images, _ := got.Spec["images"].(map[string]any)
+	talos, _ := got.Spec["talos"].(map[string]any)
 
-	kubectl, ok := images["kubectl"]
+	factoryURL, ok := talos["imageFactoryURL"]
 	if !ok {
-		t.Fatalf("images.kubectl absent for an explicit empty value, want it written")
+		t.Fatalf("talos.imageFactoryURL absent for an explicit empty value, want it written")
 	}
 
-	if kubectl != "" {
-		t.Errorf("images.kubectl = %v, want an empty string", kubectl)
+	if factoryURL != "" {
+		t.Errorf("talos.imageFactoryURL = %v, want an empty string", factoryURL)
 	}
 }
 
@@ -225,7 +225,6 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
 			},
-			"images": map[string]any{"kubectl": ""},
 		},
 		Status: client.ApplicationStatus{Version: "1.6.1", Ready: true},
 	}
@@ -264,8 +263,7 @@ func TestKubernetesNodesFlatten_UnwrittenBlockFieldsStayNull(t *testing.T) {
 		Name:      "demo-md1",
 		Namespace: "tenant-root",
 		Spec: map[string]any{
-			"kubelet": map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
-			"images":  map[string]any{"kubectl": ""},
+			"kubelet": map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%", "kubeReservedMemory": ""},
 		},
 	}
 
@@ -289,13 +287,8 @@ func TestKubernetesNodesFlatten_UnwrittenBlockFieldsStayNull(t *testing.T) {
 			kubelet.KubeReservedCPU, kubelet.SystemReservedMemory)
 	}
 
-	var images k8sNodesImagesData
-	if diags := model.Images.As(context.Background(), &images, basetypes.ObjectAsOptions{}); diags.HasError() {
-		t.Fatalf("images decode diagnostics: %v", diags)
-	}
-
-	if images.Kubectl.IsNull() || images.Kubectl.ValueString() != "" {
-		t.Errorf("images.kubectl = %v, want a stored empty string", images.Kubectl)
+	if kubelet.KubeReservedMemory.IsNull() || kubelet.KubeReservedMemory.ValueString() != "" {
+		t.Errorf("kube_reserved_memory = %v, want a stored empty string", kubelet.KubeReservedMemory)
 	}
 
 	// Talos is absent from this spec entirely, which is the only state that
@@ -420,7 +413,6 @@ func unsetKubernetesNodesModel() kubernetesNodesModel {
 		NodeStartupTimeout: types.StringValue("10m"),
 		Version:            types.StringValue("v1.35"),
 		Talos:              types.ObjectNull(k8sNodesTalosObjectType()),
-		Images:             types.ObjectNull(k8sNodesImagesObjectType()),
 	}
 }
 
@@ -441,7 +433,6 @@ func serverResolvedApplication() *client.Application {
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
 			},
-			"images": map[string]any{"kubectl": ""},
 		},
 	}
 }
@@ -449,8 +440,8 @@ func serverResolvedApplication() *client.Application {
 // The round trip that matters for a chart-owned block is flatten followed by
 // expand, and no single-direction test covers it. Taking the values the server
 // resolved into state would make the next update write them back as explicit
-// spec keys, pinning the pool to the Talos release and images that were current
-// the day it was created while its parent cluster keeps following the chart.
+// spec keys, pinning the pool to the Talos release that was current the day it
+// was created.
 func TestKubernetesNodesResourceFlatten_DoesNotPinChartDefaults(t *testing.T) {
 	t.Parallel()
 
@@ -461,9 +452,8 @@ func TestKubernetesNodesResourceFlatten_DoesNotPinChartDefaults(t *testing.T) {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	if !model.Talos.IsNull() || !model.Images.IsNull() || !model.Kubelet.IsNull() {
-		t.Errorf("chart blocks reached state as talos=%v images=%v kubelet=%v, want null",
-			model.Talos, model.Images, model.Kubelet)
+	if !model.Talos.IsNull() || !model.Kubelet.IsNull() {
+		t.Errorf("chart blocks reached state as talos=%v kubelet=%v, want null", model.Talos, model.Kubelet)
 	}
 
 	if !model.Roles.IsNull() || !model.Gpus.IsNull() {
@@ -475,7 +465,7 @@ func TestKubernetesNodesResourceFlatten_DoesNotPinChartDefaults(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	for _, key := range []string{"talos", "kubelet", "images"} {
+	for _, key := range []string{"talos", "kubelet"} {
 		block, _ := got.Spec[key].(map[string]any)
 		if len(block) != 0 {
 			t.Errorf("%s = %v on the update after a read, want the chart's values not written back", key, block)
@@ -566,8 +556,8 @@ func TestKubernetesNodesResourceFlatten_ImportCapturesServerState(t *testing.T) 
 		t.Errorf("talos.installer_repository = %v after import, want the server's override", talos.InstallerRepository)
 	}
 
-	if model.Kubelet.IsNull() || model.Images.IsNull() {
-		t.Errorf("kubelet/images = %v/%v after import, want the server's values", model.Kubelet, model.Images)
+	if model.Kubelet.IsNull() {
+		t.Errorf("kubelet = %v after import, want the server's values", model.Kubelet)
 	}
 }
 
@@ -637,26 +627,29 @@ func TestKubernetesNodesResourceFlatten_KeepsConfiguredFieldsTheServerDrops(t *t
 	t.Parallel()
 
 	base := unsetKubernetesNodesModel()
-	base.Images = types.ObjectValueMust(k8sNodesImagesObjectType(), map[string]attr.Value{
-		"kubectl": types.StringValue("registry.example.com/kubectl:v1.35.0"),
+	base.Talos = types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
+		"version":              types.StringNull(),
+		"schematic_id":         types.StringNull(),
+		"image_factory_url":    types.StringNull(),
+		"installer_repository": types.StringValue("airgap.example.com/installer"),
 	})
 
 	model := kubernetesNodesResourceModel{kubernetesNodesModel: base}
 	model.ID = types.StringValue("tenant-root/demo-md1")
 
 	app := serverResolvedApplication()
-	delete(app.Spec, "images")
+	delete(app.Spec, "talos")
 
 	if diags := model.flatten(app); diags.HasError() {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	var images k8sNodesImagesData
-	if diags := model.Images.As(context.Background(), &images, basetypes.ObjectAsOptions{}); diags.HasError() {
-		t.Fatalf("images decode diagnostics: %v", diags)
+	var talos k8sNodesTalosData
+	if diags := model.Talos.As(context.Background(), &talos, basetypes.ObjectAsOptions{}); diags.HasError() {
+		t.Fatalf("talos decode diagnostics: %v", diags)
 	}
 
-	if images.Kubectl.ValueString() != "registry.example.com/kubectl:v1.35.0" {
-		t.Errorf("images.kubectl = %v, want the configured value kept", images.Kubectl)
+	if talos.InstallerRepository.ValueString() != "airgap.example.com/installer" {
+		t.Errorf("talos.installer_repository = %v, want the configured value kept", talos.InstallerRepository)
 	}
 }

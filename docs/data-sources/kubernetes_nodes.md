@@ -34,7 +34,6 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `disk_size` (String) System disk size for each worker VM.
 - `gpus` (Attributes List) GPUs attached to each node. (see [below for nested schema](#nestedatt--gpus))
 - `id` (String) Synthetic identifier `namespace/name`.
-- `images` (Attributes) Image overrides. (see [below for nested schema](#nestedatt--images))
 - `instance_type` (String) Instance type.
 - `kubelet` (Attributes) Kubelet resource reservations. (see [below for nested schema](#nestedatt--kubelet))
 - `max_replicas` (Number) Maximum number of nodes.
@@ -55,14 +54,6 @@ data "cozystack_kubernetes_nodes" "gpu" {
 Read-Only:
 
 - `name` (String) Name.
-
-
-<a id="nestedatt--images"></a>
-### Nested Schema for `images`
-
-Read-Only:
-
-- `kubectl` (String) Image used by the pool's `talos-reconcile` Job.
 
 
 <a id="nestedatt--kubelet"></a>
