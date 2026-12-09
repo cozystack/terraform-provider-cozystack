@@ -46,6 +46,7 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 		LogSerialConsole:     types.BoolValue(true),
 		PodCPULimit:          types.StringValue("4"),
 		PodCPURequest:        types.StringValue("1500m"),
+		MaxUnavailable:       types.Int64Value(1),
 		Version:              types.StringValue("v1.35"),
 		Talos: types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
 			"version":              types.StringValue("v1.13.6"),
@@ -82,7 +83,6 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
 		"substrate", "proxmox", "osImage", "kernelModules", "talos.registryMirrors",
-		"maxUnavailable",
 		"network",
 		"routeTable",
 		"talos.imageFactoryCA",
@@ -158,6 +158,7 @@ func TestKubernetesNodesExpand_PoolFieldValues(t *testing.T) {
 	want := map[string]any{
 		"nodeStartupTimeout": "10m", "maxNodeProvisionTime": "45m", "readyUnknownTimeout": "2m",
 		"readyFalseTimeout": "15m", "logSerialConsole": true, "podCpuLimit": "4", "podCpuRequest": "1500m",
+		"maxUnavailable": int64(1),
 	}
 
 	for key, value := range want {
@@ -287,7 +288,7 @@ func TestKubernetesNodes_UnsetOptionalFieldsStayAbsent(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	for _, key := range []string{"podCpuLimit", "podCpuRequest"} {
+	for _, key := range []string{"podCpuLimit", "podCpuRequest", "maxUnavailable"} {
 		if value, ok := got.Spec[key]; ok {
 			t.Errorf("%s = %v for an unset attribute, want the key omitted", key, value)
 		}
@@ -301,6 +302,37 @@ func TestKubernetesNodes_UnsetOptionalFieldsStayAbsent(t *testing.T) {
 
 	if !read.PodCPULimit.IsNull() || !read.PodCPURequest.IsNull() {
 		t.Errorf("pod_cpu_limit/pod_cpu_request = %v/%v for absent keys, want null", read.PodCPULimit, read.PodCPURequest)
+	}
+
+	if !read.MaxUnavailable.IsNull() {
+		t.Errorf("max_unavailable = %v for an absent key, want null", read.MaxUnavailable)
+	}
+}
+
+func TestKubernetesNodesMaxUnavailableValidatorFollowsTheAPIRange(t *testing.T) {
+	t.Parallel()
+
+	attribute, ok := kubernetesNodesSchema().Attributes["max_unavailable"].(rschema.Int64Attribute)
+	if !ok {
+		t.Fatalf("max_unavailable is not an int64 attribute")
+	}
+
+	for value, wantError := range map[int64]bool{-1: true, 0: false, 1: false, 2147483647: false, 2147483648: true} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.Int64Response{}
+			check.ValidateInt64(context.Background(), validator.Int64Request{
+				Path:        path.Root("max_unavailable"),
+				ConfigValue: types.Int64Value(value),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("max_unavailable = %d rejected = %v, want %v", value, failed, wantError)
+		}
 	}
 }
 
@@ -386,7 +418,7 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "10m", "version": "v1.34",
 			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
-			"logSerialConsole": true, "podCpuLimit": "0", "podCpuRequest": "0",
+			"logSerialConsole": true, "podCpuLimit": "0", "podCpuRequest": "0", "maxUnavailable": int64(0),
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -426,6 +458,10 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 	// Zero is a quantity the chart acts on, not an unset value.
 	if model.PodCPULimit.ValueString() != "0" || model.PodCPURequest.ValueString() != "0" {
 		t.Errorf("pod_cpu_limit/pod_cpu_request = %v/%v, want 0/0", model.PodCPULimit, model.PodCPURequest)
+	}
+
+	if model.MaxUnavailable.IsNull() || model.MaxUnavailable.ValueInt64() != 0 {
+		t.Errorf("max_unavailable = %v, want 0", model.MaxUnavailable)
 	}
 
 	if len(model.Roles.Elements()) != 1 || len(model.Gpus.Elements()) != 1 {
@@ -598,6 +634,7 @@ func unsetKubernetesNodesModel() kubernetesNodesModel {
 		LogSerialConsole:     types.BoolUnknown(),
 		PodCPULimit:          types.StringNull(),
 		PodCPURequest:        types.StringNull(),
+		MaxUnavailable:       types.Int64Null(),
 		Version:              types.StringValue("v1.35"),
 		Talos:                types.ObjectNull(k8sNodesTalosObjectType()),
 	}
@@ -784,6 +821,7 @@ func TestKubernetesNodesResourceFlatten_RefreshReportsStoredFields(t *testing.T)
 	for name, value := range map[string]attr.Value{
 		"roles": model.Roles, "gpus": model.Gpus, "resources": model.Resources,
 		"pod_cpu_limit": model.PodCPULimit, "pod_cpu_request": model.PodCPURequest,
+		"max_unavailable": model.MaxUnavailable,
 	} {
 		if value.IsNull() {
 			t.Errorf("%s = null on refresh, want the stored value", name)
@@ -797,6 +835,7 @@ func storedOptionalFields() map[string]any {
 	return map[string]any{
 		"roles": []any{"ingress-nginx"}, "gpus": []any{map[string]any{attrName: "nvidia.com/AD102GL_L40S"}},
 		"resources": map[string]any{attrCPU: "4", attrMemory: "8Gi"}, "podCpuLimit": "4", "podCpuRequest": "2",
+		"maxUnavailable": int64(1),
 	}
 }
 

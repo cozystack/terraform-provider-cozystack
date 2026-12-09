@@ -2,8 +2,10 @@ package provider
 
 import (
 	"maps"
+	"math"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -200,10 +202,19 @@ func k8sNodesHealthAttributes() map[string]rschema.Attribute {
 	}
 }
 
-// k8sNodesLifecycleAttributes returns the version, kubelet, Talos, and serial
-// console attributes.
+// k8sNodesLifecycleAttributes returns the version, rollout, kubelet, Talos, and
+// serial console attributes.
 func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
+		"max_unavailable": rschema.Int64Attribute{
+			Optional:   true,
+			Validators: []validator.Int64{int64validator.Between(0, math.MaxInt32)},
+			MarkdownDescription: "How many workers a rollout (an instance type, image, or version change) may " +
+				"remove before their replacements are up. Unset, the chart uses `0`, so each replacement joins " +
+				"before an old worker drains, or `1` on a pool with `gpus`, whose replacement may need the GPU " +
+				"the old worker holds. With `0` a rollout needs room for one extra VM: a pool short of quota or " +
+				"capacity for it stalls with the new machine pending until room is made or this is set to `1`.",
+		},
 		"log_serial_console": rschema.BoolAttribute{
 			Optional: true, Computed: true,
 			MarkdownDescription: "Stream each worker VM's guest serial console into a `guest-console-log` " +
@@ -298,6 +309,7 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register."},
 		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=Unknown` before remediation."},
 		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=False` before remediation."},
+		"max_unavailable":         dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Workers a rollout may remove before their replacements are up, when set."},
 		"pod_cpu_limit":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU limit of each worker's virt-launcher `compute` container, when set."},
 		"pod_cpu_request":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU request of each worker's virt-launcher `compute` container, when set."},
 		"log_serial_console":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether worker serial consoles are streamed to a `guest-console-log` container."},

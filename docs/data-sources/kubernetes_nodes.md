@@ -39,6 +39,7 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `log_serial_console` (Boolean) Whether worker serial consoles are streamed to a `guest-console-log` container.
 - `max_node_provision_time` (String) How long the cluster-autoscaler waits for a new worker to register.
 - `max_replicas` (Number) Maximum number of nodes.
+- `max_unavailable` (Number) Workers a rollout may remove before their replacements are up, when set.
 - `max_unhealthy` (String) Unhealthy-node budget before remediation pauses.
 - `min_replicas` (Number) Minimum number of nodes.
 - `node_startup_timeout` (String) Machine startup budget before remediation.

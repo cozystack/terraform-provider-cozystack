@@ -36,6 +36,7 @@ type kubernetesNodesModel struct {
 	LogSerialConsole     types.Bool   `tfsdk:"log_serial_console"`
 	PodCPULimit          types.String `tfsdk:"pod_cpu_limit"`
 	PodCPURequest        types.String `tfsdk:"pod_cpu_request"`
+	MaxUnavailable       types.Int64  `tfsdk:"max_unavailable"`
 	Version              types.String `tfsdk:"version"`
 	Talos                types.Object `tfsdk:"talos"`
 	Ready                types.Bool   `tfsdk:"ready"`
@@ -100,6 +101,7 @@ func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Dia
 		keepPlannedNull(planned.Resources, &m.Resources)
 		keepPlannedNull(planned.PodCPULimit, &m.PodCPULimit)
 		keepPlannedNull(planned.PodCPURequest, &m.PodCPURequest)
+		keepPlannedNull(planned.MaxUnavailable, &m.MaxUnavailable)
 	}
 
 	m.Kubelet = keepConfiguredFields(planned.Kubelet, m.Kubelet, k8sNodesKubeletObjectType(), &diags)
@@ -238,6 +240,10 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 		spec["logSerialConsole"] = m.LogSerialConsole.ValueBool()
 	}
 
+	if !m.MaxUnavailable.IsNull() && !m.MaxUnavailable.IsUnknown() {
+		spec["maxUnavailable"] = m.MaxUnavailable.ValueInt64()
+	}
+
 	diags.Append(setOptionalStringList(ctx, spec, "roles", m.Roles)...)
 
 	// A pool's GPU entries have the same {name} shape as a VM instance's — the
@@ -372,6 +378,11 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 	m.LogSerialConsole = types.BoolValue(specBool(app.Spec, "logSerialConsole"))
 	m.PodCPULimit = specQuantityOrNull(app.Spec, "podCpuLimit")
 	m.PodCPURequest = specQuantityOrNull(app.Spec, "podCpuRequest")
+	m.MaxUnavailable = types.Int64Null()
+
+	if app.Spec["maxUnavailable"] != nil {
+		m.MaxUnavailable = types.Int64Value(specInt64(app.Spec, "maxUnavailable"))
+	}
 	m.Version = types.StringValue(specString(app.Spec, attrVersion))
 
 	resources, resourceDiags := flattenResources(app.Spec[attrResources])
