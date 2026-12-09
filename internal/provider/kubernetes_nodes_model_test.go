@@ -391,6 +391,26 @@ func stringValidatorsReject(
 	return false
 }
 
+func TestKubernetesNodesStartupTimeoutValidatorFollowsTheAPIPattern(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	attribute, ok := kubernetesNodesSchema().Attributes["node_startup_timeout"].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("node_startup_timeout is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"20m": false, "1h30m": false, "20m0s": false, "1.5h": false, "0": false,
+		"20": true, "": true, "-5m": true, "20 m": true, "1d": true,
+	} {
+		if got := stringValidatorsReject(ctx, attribute, "node_startup_timeout", value, tfsdk.Config{}); got != wantError {
+			t.Errorf("node_startup_timeout = %q rejected = %v, want %v", value, got, wantError)
+		}
+	}
+}
+
 // The chart refuses a route table on a pool outside a VPC, but an empty one is
 // the default table and needs no VPC.
 func TestKubernetesNodesRouteTableValidators(t *testing.T) {
