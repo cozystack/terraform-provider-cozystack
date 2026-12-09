@@ -73,7 +73,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `disk_size` (String) System disk size for each worker VM. Carries the Talos image, kubelet state, and the containerd image cache.
 - `gpus` (Attributes List) GPUs to attach to each node (the NVIDIA driver needs at least 4 GiB of memory). (see [below for nested schema](#nestedatt--gpus))
 - `instance_type` (String) Virtual machine instance type.
-- `kubelet` (Attributes) Kubelet resource reservations. The reserved CPU and memory fields are computed from `instance_type` when left unset. (see [below for nested schema](#nestedatt--kubelet))
+- `kubelet` (Attributes) Kubelet resource reservations. The reserved CPU and memory fields are computed from the worker's size when left unset: `resources` when set, otherwise `instance_type`. (see [below for nested schema](#nestedatt--kubelet))
 - `max_replicas` (Number) Maximum number of nodes in the pool; the cluster-autoscaler ceiling.
 - `max_unhealthy` (String) How many of the pool's nodes may be unhealthy before remediation pauses, as a percentage (`50%`) or a bare integer (`1`). Drop to `0%` once the pool is stable.
 - `min_replicas` (Number) Minimum number of nodes in the pool; the cluster-autoscaler floor.

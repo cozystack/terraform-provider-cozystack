@@ -141,7 +141,7 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 		"kubelet": rschema.SingleNestedAttribute{
 			Optional: true,
 			MarkdownDescription: "Kubelet resource reservations. The reserved CPU and memory fields are computed " +
-				"from `instance_type` when left unset.",
+				"from the worker's size when left unset: `resources` when set, otherwise `instance_type`.",
 			Attributes: map[string]rschema.Attribute{
 				"eviction_hard_memory":   k8sNodesChartField("Hard memory eviction threshold, absolute (`200Mi`) or a percentage (`7%`)."),
 				"eviction_soft_memory":   k8sNodesChartField("Soft memory eviction threshold, absolute (`1Gi`) or a percentage (`10%`)."),
