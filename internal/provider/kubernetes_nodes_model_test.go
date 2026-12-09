@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/kubernetesnodes"
@@ -13,8 +14,10 @@ import (
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func fullKubernetesNodesModel() kubernetesNodesModel {
@@ -47,6 +50,8 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 		PodCPULimit:          types.StringValue("4"),
 		PodCPURequest:        types.StringValue("1500m"),
 		MaxUnavailable:       types.Int64Value(1),
+		Network:              types.ObjectValueMust(k8sNodesNetworkObjectType(), map[string]attr.Value{attrName: types.StringValue("demo-vpc")}),
+		RouteTable:           types.StringValue("workers"),
 		Version:              types.StringValue("v1.35"),
 		Talos: types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
 			"version":              types.StringValue("v1.13.6"),
@@ -83,8 +88,6 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
 		"substrate", "proxmox", "osImage", "kernelModules", "talos.registryMirrors",
-		"network",
-		"routeTable",
 		"talos.imageFactoryCA",
 		"talos.sysctls",
 	)
@@ -158,7 +161,7 @@ func TestKubernetesNodesExpand_PoolFieldValues(t *testing.T) {
 	want := map[string]any{
 		"nodeStartupTimeout": "10m", "maxNodeProvisionTime": "45m", "readyUnknownTimeout": "2m",
 		"readyFalseTimeout": "15m", "logSerialConsole": true, "podCpuLimit": "4", "podCpuRequest": "1500m",
-		"maxUnavailable": int64(1),
+		"maxUnavailable": int64(1), "network": map[string]any{attrName: "demo-vpc"}, "routeTable": "workers",
 	}
 
 	for key, value := range want {
@@ -228,6 +231,7 @@ func TestKubernetesNodesExpand_UnsetChartDefaultsOmitTheirKeys(t *testing.T) {
 	model.ReadyUnknownTimeout = types.StringUnknown()
 	model.ReadyFalseTimeout = types.StringUnknown()
 	model.LogSerialConsole = types.BoolUnknown()
+	model.RouteTable = types.StringUnknown()
 
 	got, diags := model.expand(context.Background())
 	if diags.HasError() {
@@ -236,6 +240,7 @@ func TestKubernetesNodesExpand_UnsetChartDefaultsOmitTheirKeys(t *testing.T) {
 
 	for _, key := range []string{
 		"nodeStartupTimeout", "maxNodeProvisionTime", "readyUnknownTimeout", "readyFalseTimeout", "logSerialConsole",
+		"routeTable",
 	} {
 		if value, ok := got.Spec[key]; ok {
 			t.Errorf("%s = %v for an unset attribute, want the key omitted", key, value)
@@ -253,7 +258,7 @@ func TestKubernetesNodesChartDefaultedAttributesHaveNoProviderDefault(t *testing
 
 	for _, name := range []string{
 		"node_startup_timeout", "max_node_provision_time", "ready_unknown_timeout", "ready_false_timeout",
-		"log_serial_console",
+		"log_serial_console", "route_table",
 	} {
 		attribute, ok := attributes[name]
 		if !ok {
@@ -288,7 +293,7 @@ func TestKubernetesNodes_UnsetOptionalFieldsStayAbsent(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	for _, key := range []string{"podCpuLimit", "podCpuRequest", "maxUnavailable"} {
+	for _, key := range []string{"podCpuLimit", "podCpuRequest", "maxUnavailable", "network"} {
 		if value, ok := got.Spec[key]; ok {
 			t.Errorf("%s = %v for an unset attribute, want the key omitted", key, value)
 		}
@@ -306,6 +311,11 @@ func TestKubernetesNodes_UnsetOptionalFieldsStayAbsent(t *testing.T) {
 
 	if !read.MaxUnavailable.IsNull() {
 		t.Errorf("max_unavailable = %v for an absent key, want null", read.MaxUnavailable)
+	}
+
+	// The chart defaults network to an empty object, which is no VPC at all.
+	if !read.Network.IsNull() {
+		t.Errorf("network = %v for an empty block, want null", read.Network)
 	}
 }
 
@@ -341,6 +351,8 @@ func TestKubernetesNodesMaxUnavailableValidatorFollowsTheAPIRange(t *testing.T) 
 func TestKubernetesNodesPodCPUValidatorsFollowTheQuantityPattern(t *testing.T) {
 	t.Parallel()
 
+	ctx := context.Background()
+
 	for _, name := range []string{"pod_cpu_limit", "pod_cpu_request"} {
 		attribute, ok := kubernetesNodesSchema().Attributes[name].(rschema.StringAttribute)
 		if !ok {
@@ -350,19 +362,25 @@ func TestKubernetesNodesPodCPUValidatorsFollowTheQuantityPattern(t *testing.T) {
 		for value, wantError := range map[string]bool{
 			"2": false, "1500m": false, "0": false, "0.5": false, "": true, "2 cores": true, "500mi": true,
 		} {
-			if got := stringValidatorsReject(attribute, name, value); got != wantError {
+			if got := stringValidatorsReject(ctx, attribute, name, value, tfsdk.Config{}); got != wantError {
 				t.Errorf("%s = %q rejected = %v, want %v", name, value, got, wantError)
 			}
 		}
 	}
 }
 
-func stringValidatorsReject(attribute rschema.StringAttribute, name, value string) bool {
+func stringValidatorsReject(
+	ctx context.Context,
+	attribute rschema.StringAttribute,
+	name, value string,
+	config tfsdk.Config,
+) bool {
 	for _, check := range attribute.Validators {
 		response := &validator.StringResponse{}
-		check.ValidateString(context.Background(), validator.StringRequest{
+		check.ValidateString(ctx, validator.StringRequest{
 			Path:        path.Root(name),
 			ConfigValue: types.StringValue(value),
+			Config:      config,
 		}, response)
 
 		if response.Diagnostics.HasError() {
@@ -371,6 +389,97 @@ func stringValidatorsReject(attribute rschema.StringAttribute, name, value strin
 	}
 
 	return false
+}
+
+// The chart refuses a route table on a pool outside a VPC, but an empty one is
+// the default table and needs no VPC.
+func TestKubernetesNodesRouteTableValidators(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	attribute, ok := kubernetesNodesSchema().Attributes["route_table"].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("route_table is not a string attribute")
+	}
+
+	tests := []struct {
+		name       string
+		routeTable string
+		network    string
+		wantError  bool
+	}{
+		{name: "named table in a VPC", routeTable: "workers.example", network: "demo-vpc"},
+		{name: "default table outside a VPC", routeTable: ""},
+		{name: "named table outside a VPC", routeTable: "workers", wantError: true},
+		{name: "not a DNS subdomain", routeTable: "Workers", network: "demo-vpc", wantError: true},
+		{name: "too long", routeTable: strings.Repeat("a", 254), network: "demo-vpc", wantError: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullKubernetesNodesModel()
+			model.RouteTable = types.StringValue(tt.routeTable)
+			model.Network = types.ObjectNull(k8sNodesNetworkObjectType())
+
+			if tt.network != "" {
+				model.Network = types.ObjectValueMust(k8sNodesNetworkObjectType(),
+					map[string]attr.Value{attrName: types.StringValue(tt.network)})
+			}
+
+			config := kubernetesNodesConfig(ctx, t, model)
+			if got := stringValidatorsReject(ctx, attribute, "route_table", tt.routeTable, config); got != tt.wantError {
+				t.Errorf("route_table %q with network %q rejected = %v, want %v", tt.routeTable, tt.network, got, tt.wantError)
+			}
+		})
+	}
+}
+
+func TestKubernetesNodesNetworkNameValidators(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	network, ok := kubernetesNodesSchema().Attributes["network"].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("network is not a single nested attribute")
+	}
+
+	attribute, ok := network.Attributes[attrName].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("network.name is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"demo-vpc": false, "a": false, "Demo": true, "-vpc": true, "": true, strings.Repeat("a", 64): true,
+	} {
+		if got := stringValidatorsReject(ctx, attribute, "name", value, tfsdk.Config{}); got != wantError {
+			t.Errorf("network.name = %q rejected = %v, want %v", value, got, wantError)
+		}
+	}
+}
+
+// kubernetesNodesConfig renders a model into a config against the resource
+// schema, for validators that read sibling attributes.
+func kubernetesNodesConfig(ctx context.Context, t *testing.T, model kubernetesNodesModel) tfsdk.Config {
+	t.Helper()
+
+	schema := kubernetesNodesSchema()
+	state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
+
+	resourceModel := kubernetesNodesResourceModel{
+		kubernetesNodesModel: model,
+		WaitForReady:         types.BoolValue(false),
+		WaitTimeout:          types.StringValue("10m"),
+	}
+
+	if diags := state.Set(ctx, &resourceModel); diags.HasError() {
+		t.Fatalf("state.Set: %v", diags)
+	}
+
+	return tfsdk.Config{Schema: schema, Raw: state.Raw}
 }
 
 // Clearing a chart-defaulted field is a deliberate opt-out, so the empty value
@@ -419,6 +528,7 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "10m", "version": "v1.34",
 			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
 			"logSerialConsole": true, "podCpuLimit": "0", "podCpuRequest": "0", "maxUnavailable": int64(0),
+			"network": map[string]any{"name": "demo-vpc"}, "routeTable": "workers",
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -462,6 +572,11 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 
 	if model.MaxUnavailable.IsNull() || model.MaxUnavailable.ValueInt64() != 0 {
 		t.Errorf("max_unavailable = %v, want 0", model.MaxUnavailable)
+	}
+
+	network, _ := model.Network.Attributes()[attrName].(types.String)
+	if network.ValueString() != "demo-vpc" || model.RouteTable.ValueString() != "workers" {
+		t.Errorf("network/route_table = %v/%v, want demo-vpc/workers", model.Network, model.RouteTable)
 	}
 
 	if len(model.Roles.Elements()) != 1 || len(model.Gpus.Elements()) != 1 {
@@ -635,6 +750,8 @@ func unsetKubernetesNodesModel() kubernetesNodesModel {
 		PodCPULimit:          types.StringNull(),
 		PodCPURequest:        types.StringNull(),
 		MaxUnavailable:       types.Int64Null(),
+		Network:              types.ObjectNull(k8sNodesNetworkObjectType()),
+		RouteTable:           types.StringUnknown(),
 		Version:              types.StringValue("v1.35"),
 		Talos:                types.ObjectNull(k8sNodesTalosObjectType()),
 	}
@@ -654,7 +771,7 @@ func serverResolvedApplication() *client.Application {
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "20m", "version": "v1.35",
 			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
-			"logSerialConsole": false,
+			"logSerialConsole": false, "network": map[string]any{}, "routeTable": "",
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -821,7 +938,7 @@ func TestKubernetesNodesResourceFlatten_RefreshReportsStoredFields(t *testing.T)
 	for name, value := range map[string]attr.Value{
 		"roles": model.Roles, "gpus": model.Gpus, "resources": model.Resources,
 		"pod_cpu_limit": model.PodCPULimit, "pod_cpu_request": model.PodCPURequest,
-		"max_unavailable": model.MaxUnavailable,
+		"max_unavailable": model.MaxUnavailable, "network": model.Network,
 	} {
 		if value.IsNull() {
 			t.Errorf("%s = null on refresh, want the stored value", name)
@@ -835,7 +952,7 @@ func storedOptionalFields() map[string]any {
 	return map[string]any{
 		"roles": []any{"ingress-nginx"}, "gpus": []any{map[string]any{attrName: "nvidia.com/AD102GL_L40S"}},
 		"resources": map[string]any{attrCPU: "4", attrMemory: "8Gi"}, "podCpuLimit": "4", "podCpuRequest": "2",
-		"maxUnavailable": int64(1),
+		"maxUnavailable": int64(1), "network": map[string]any{attrName: "demo-vpc"},
 	}
 }
 

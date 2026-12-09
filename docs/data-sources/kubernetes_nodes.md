@@ -42,6 +42,7 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `max_unavailable` (Number) Workers a rollout may remove before their replacements are up, when set.
 - `max_unhealthy` (String) Unhealthy-node budget before remediation pauses.
 - `min_replicas` (Number) Minimum number of nodes.
+- `network` (Attributes) Cozyplane VPC the pool's workers join, when set. (see [below for nested schema](#nestedatt--network))
 - `node_startup_timeout` (String) Machine startup budget before remediation.
 - `pod_cpu_limit` (String) CPU limit of each worker's virt-launcher `compute` container, when set.
 - `pod_cpu_request` (String) CPU request of each worker's virt-launcher `compute` container, when set.
@@ -50,6 +51,7 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `ready_unknown_timeout` (String) How long a node may report `Ready=Unknown` before remediation.
 - `resources` (Attributes) Explicit CPU and memory per node, when set. (see [below for nested schema](#nestedatt--resources))
 - `roles` (List of String) Node roles.
+- `route_table` (String) Cozyplane RouteTable routing the pool's workers; empty for the VPC's default table.
 - `storage_class` (String) StorageClass for the worker node system disks.
 - `talos` (Attributes) Talos worker image configuration. (see [below for nested schema](#nestedatt--talos))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
@@ -74,6 +76,14 @@ Read-Only:
 - `kube_reserved_memory` (String) Memory reserved for kubelet and the container runtime.
 - `system_reserved_cpu` (String) CPU reserved for the host OS.
 - `system_reserved_memory` (String) Memory reserved for the host OS.
+
+
+<a id="nestedatt--network"></a>
+### Nested Schema for `network`
+
+Read-Only:
+
+- `name` (String) VirtualPrivateCloud name.
 
 
 <a id="nestedatt--resources"></a>

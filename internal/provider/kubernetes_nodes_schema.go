@@ -164,6 +164,45 @@ func k8sNodesPodCPUAttributes() map[string]rschema.Attribute {
 	}
 }
 
+// k8sNodesNetworkAttributes returns the cozyplane VPC and route table the
+// pool's workers join.
+func k8sNodesNetworkAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"network": rschema.SingleNestedAttribute{
+			Optional: true,
+			MarkdownDescription: "Joins the pool's worker VMs to a cozyplane VPC. Must name the VPC the parent " +
+				"cluster's control plane runs in, which the chart checks against the running control plane, and " +
+				"needs the cozyplane networking variant. Setting or changing it rolls every worker of the pool.",
+			Attributes: map[string]rschema.Attribute{
+				attrName: rschema.StringAttribute{
+					Required: true,
+					Validators: []validator.String{
+						stringvalidator.LengthAtMost(63),
+						stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`),
+							"must be lowercase letters, digits, and `-`, starting and ending with a letter or digit"),
+					},
+					MarkdownDescription: "Name of the VirtualPrivateCloud in the pool's namespace, without the " +
+						"`virtualprivatecloud-` prefix.",
+				},
+			},
+		},
+		"route_table": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			Validators: []validator.String{
+				stringvalidator.LengthAtMost(253),
+				stringvalidator.RegexMatches(
+					regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`),
+					"must be empty or a DNS subdomain, such as `workers`"),
+				stringvalidator.Any(stringvalidator.AlsoRequires(path.MatchRoot("network").AtName(attrName)),
+					stringvalidator.OneOf("")),
+			},
+			MarkdownDescription: "Name of a cozyplane RouteTable in the VPC's namespace that routes the pool's " +
+				"worker VMs. A named table requires `network`. Setting or changing it rolls every worker of the " +
+				"pool. Empty leaves them on the VPC's default table. Chart default: empty.",
+		},
+	}
+}
+
 // k8sNodesHealthAttributes returns the machine health check and autoscaler
 // registration attributes.
 func k8sNodesHealthAttributes() map[string]rschema.Attribute {
@@ -274,6 +313,7 @@ func kubernetesNodesSchema() rschema.Schema {
 
 	maps.Copy(attributes, k8sNodesSizingAttributes())
 	maps.Copy(attributes, k8sNodesPodCPUAttributes())
+	maps.Copy(attributes, k8sNodesNetworkAttributes())
 	maps.Copy(attributes, k8sNodesHealthAttributes())
 	maps.Copy(attributes, k8sNodesLifecycleAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
@@ -309,11 +349,19 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register."},
 		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=Unknown` before remediation."},
 		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=False` before remediation."},
-		"max_unavailable":         dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Workers a rollout may remove before their replacements are up, when set."},
-		"pod_cpu_limit":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU limit of each worker's virt-launcher `compute` container, when set."},
-		"pod_cpu_request":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU request of each worker's virt-launcher `compute` container, when set."},
-		"log_serial_console":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether worker serial consoles are streamed to a `guest-console-log` container."},
-		attrVersion:               dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
+		"network": dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Cozyplane VPC the pool's workers join, when set.",
+			Attributes: map[string]dsschema.Attribute{
+				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
+		"route_table":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Cozyplane RouteTable routing the pool's workers; empty for the VPC's default table."},
+		"max_unavailable":    dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Workers a rollout may remove before their replacements are up, when set."},
+		"pod_cpu_limit":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU limit of each worker's virt-launcher `compute` container, when set."},
+		"pod_cpu_request":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU request of each worker's virt-launcher `compute` container, when set."},
+		"log_serial_console": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether worker serial consoles are streamed to a `guest-console-log` container."},
+		attrVersion:          dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "Kubelet resource reservations.",

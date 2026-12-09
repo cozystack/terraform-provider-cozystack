@@ -83,6 +83,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `max_unavailable` (Number) How many workers a rollout (an instance type, image, or version change) may remove before their replacements are up. Unset, the chart uses `0`, so each replacement joins before an old worker drains, or `1` on a pool with `gpus`, whose replacement may need the GPU the old worker holds. With `0` a rollout needs room for one extra VM: a pool short of quota or capacity for it stalls with the new machine pending until room is made or this is set to `1`.
 - `max_unhealthy` (String) How many of the pool's nodes may be unhealthy before remediation pauses, as a percentage (`50%`) or a bare integer (`1`). Drop to `0%` once the pool is stable.
 - `min_replicas` (Number) Minimum number of nodes in the pool; the cluster-autoscaler floor.
+- `network` (Attributes) Joins the pool's worker VMs to a cozyplane VPC. Must name the VPC the parent cluster's control plane runs in, which the chart checks against the running control plane, and needs the cozyplane networking variant. Setting or changing it rolls every worker of the pool. (see [below for nested schema](#nestedatt--network))
 - `node_startup_timeout` (String) How long a machine may take to reach `Ready` before it is remediated (Go duration). Raise it for slow first boots. Chart default: `20m`.
 - `pod_cpu_limit` (String) CPU limit for each worker VM's virt-launcher `compute` container: the ceiling the guest vCPUs and the QEMU emulator and IO threads share, distinct from `resources.cpu`, which sizes the guest. Usable only on a pool sized by `resources` (both `cpu` and `memory`); the chart refuses it with `instance_type` sizing. KubeVirt copies a declared limit into the CPU request when the VM declares none, so setting this alone raises what every worker asks the scheduler for; pair it with `pod_cpu_request` to move the ceiling without the request. `0` removes the ceiling and is accepted only beside `pod_cpu_request = "0"`. Changing it rolls the pool's workers. Unset, KubeVirt derives the limit from the guest vCPU count in a namespace whose ResourceQuota limits CPU.
 - `pod_cpu_request` (String) CPU request for each worker VM's virt-launcher `compute` container: what the scheduler reserves for a worker on its host, distinct from `resources.cpu`, which sizes the guest. Pair it with `pod_cpu_limit` to hold the request still while the ceiling moves. The chart refuses it with `instance_type` sizing, above `pod_cpu_limit`, and as `0` beside a non-zero `pod_cpu_limit`, which KubeVirt would replace with the limit. Changing it rolls the pool's workers. Unset, KubeVirt computes the request from the guest vCPU count.
@@ -90,6 +91,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `ready_unknown_timeout` (String) How long a worker node may report `Ready=Unknown` before its machine is remediated, which deletes the worker VM. A positive duration in whole seconds, minutes, or hours, such as `30m` or `1h30m`; the chart refuses a value outside that form when it renders the pool. Chart default: `5m`.
 - `resources` (Attributes) Explicit CPU and memory per node, replacing `instance_type` sizing. Set both fields or neither — setting only one is rejected when the pool renders. (see [below for nested schema](#nestedatt--resources))
 - `roles` (List of String) Node roles. Each role `r` labels the pool's nodes `node-role.kubernetes.io/<r>`; use `["ingress-nginx"]` for a pool hosting the tenant ingress controller.
+- `route_table` (String) Name of a cozyplane RouteTable in the VPC's namespace that routes the pool's worker VMs. A named table requires `network`. Setting or changing it rolls every worker of the pool. Empty leaves them on the VPC's default table. Chart default: empty.
 - `storage_class` (String) StorageClass for the worker node system disks. Worker VMs live-migrate, so the class must serve ReadWriteMany volumes — prefer a replicated, DRBD-backed class. Changing a configured value replaces the pool: an existing volume is never migrated to another class.
 - `talos` (Attributes) Talos worker image configuration for this pool. Every field follows the chart when unset. (see [below for nested schema](#nestedatt--talos))
 - `version` (String) Kubernetes major.minor version the pool joins. Must match the parent cluster's version and satisfy the Talos/Kubernetes support matrix against `talos.version`.
@@ -122,6 +124,14 @@ Optional:
 - `kube_reserved_memory` (String) Memory reserved for kubelet and the container runtime.
 - `system_reserved_cpu` (String) CPU reserved for the host OS.
 - `system_reserved_memory` (String) Memory reserved for the host OS.
+
+
+<a id="nestedatt--network"></a>
+### Nested Schema for `network`
+
+Required:
+
+- `name` (String) Name of the VirtualPrivateCloud in the pool's namespace, without the `virtualprivatecloud-` prefix.
 
 
 <a id="nestedatt--resources"></a>

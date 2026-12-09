@@ -37,6 +37,8 @@ type kubernetesNodesModel struct {
 	PodCPULimit          types.String `tfsdk:"pod_cpu_limit"`
 	PodCPURequest        types.String `tfsdk:"pod_cpu_request"`
 	MaxUnavailable       types.Int64  `tfsdk:"max_unavailable"`
+	Network              types.Object `tfsdk:"network"`
+	RouteTable           types.String `tfsdk:"route_table"`
 	Version              types.String `tfsdk:"version"`
 	Talos                types.Object `tfsdk:"talos"`
 	Ready                types.Bool   `tfsdk:"ready"`
@@ -102,6 +104,7 @@ func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Dia
 		keepPlannedNull(planned.PodCPULimit, &m.PodCPULimit)
 		keepPlannedNull(planned.PodCPURequest, &m.PodCPURequest)
 		keepPlannedNull(planned.MaxUnavailable, &m.MaxUnavailable)
+		keepPlannedNull(planned.Network, &m.Network)
 	}
 
 	m.Kubelet = keepConfiguredFields(planned.Kubelet, m.Kubelet, k8sNodesKubeletObjectType(), &diags)
@@ -185,6 +188,10 @@ type k8sNodesKubeletData struct {
 	SystemReservedMemory types.String `tfsdk:"system_reserved_memory"`
 }
 
+func k8sNodesNetworkObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrName: types.StringType}
+}
+
 func k8sNodesTalosObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
 		"version":              types.StringType,
@@ -229,20 +236,7 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 		"talos":          talos,
 	}
 
-	setOptionalString(spec, "nodeStartupTimeout", m.NodeStartupTimeout)
-	setOptionalString(spec, "maxNodeProvisionTime", m.MaxNodeProvisionTime)
-	setOptionalString(spec, "readyUnknownTimeout", m.ReadyUnknownTimeout)
-	setOptionalString(spec, "readyFalseTimeout", m.ReadyFalseTimeout)
-	setOptionalString(spec, "podCpuLimit", m.PodCPULimit)
-	setOptionalString(spec, "podCpuRequest", m.PodCPURequest)
-
-	if !m.LogSerialConsole.IsNull() && !m.LogSerialConsole.IsUnknown() {
-		spec["logSerialConsole"] = m.LogSerialConsole.ValueBool()
-	}
-
-	if !m.MaxUnavailable.IsNull() && !m.MaxUnavailable.IsUnknown() {
-		spec["maxUnavailable"] = m.MaxUnavailable.ValueInt64()
-	}
+	m.expandOptionalFields(spec)
 
 	diags.Append(setOptionalStringList(ctx, spec, "roles", m.Roles)...)
 
@@ -261,6 +255,35 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 		Namespace: m.Namespace.ValueString(),
 		Spec:      spec,
 	}, diags
+}
+
+// expandOptionalFields writes the top-level fields that stay out of the spec
+// while unset, leaving the chart to default them or to act on their absence.
+func (m *kubernetesNodesModel) expandOptionalFields(spec map[string]any) {
+	setOptionalString(spec, "nodeStartupTimeout", m.NodeStartupTimeout)
+	setOptionalString(spec, "maxNodeProvisionTime", m.MaxNodeProvisionTime)
+	setOptionalString(spec, "readyUnknownTimeout", m.ReadyUnknownTimeout)
+	setOptionalString(spec, "readyFalseTimeout", m.ReadyFalseTimeout)
+	setOptionalString(spec, "podCpuLimit", m.PodCPULimit)
+	setOptionalString(spec, "podCpuRequest", m.PodCPURequest)
+	setOptionalString(spec, "routeTable", m.RouteTable)
+
+	if !m.Network.IsNull() && !m.Network.IsUnknown() {
+		network := map[string]any{}
+		if name, ok := m.Network.Attributes()[attrName].(types.String); ok {
+			setOptionalString(network, attrName, name)
+		}
+
+		spec["network"] = network
+	}
+
+	if !m.LogSerialConsole.IsNull() && !m.LogSerialConsole.IsUnknown() {
+		spec["logSerialConsole"] = m.LogSerialConsole.ValueBool()
+	}
+
+	if !m.MaxUnavailable.IsNull() && !m.MaxUnavailable.IsUnknown() {
+		spec["maxUnavailable"] = m.MaxUnavailable.ValueInt64()
+	}
 }
 
 // The plan-time guard reaches the pool only through this interface, so the
@@ -378,6 +401,7 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 	m.LogSerialConsole = types.BoolValue(specBool(app.Spec, "logSerialConsole"))
 	m.PodCPULimit = specQuantityOrNull(app.Spec, "podCpuLimit")
 	m.PodCPURequest = specQuantityOrNull(app.Spec, "podCpuRequest")
+	m.RouteTable = specStringOrNull(app.Spec, "routeTable")
 	m.MaxUnavailable = types.Int64Null()
 
 	if app.Spec["maxUnavailable"] != nil {
@@ -389,6 +413,14 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 	diags.Append(resourceDiags...)
 
 	m.Resources = resources
+
+	network, networkDiags := flattenSpecObject(app.Spec["network"], k8sNodesNetworkObjectType(),
+		func(fields map[string]any) map[string]attr.Value {
+			return map[string]attr.Value{attrName: types.StringValue(specString(fields, attrName))}
+		})
+	diags.Append(networkDiags...)
+
+	m.Network = network
 
 	gpus, gpuDiags := specObjectListOrNull(app.Spec["gpus"], vmGpuObjectType(), func(gpu map[string]any) map[string]attr.Value {
 		return map[string]attr.Value{attrName: types.StringValue(specString(gpu, attrName))}
