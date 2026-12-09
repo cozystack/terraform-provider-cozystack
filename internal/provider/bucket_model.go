@@ -13,10 +13,13 @@ import (
 // bucketModel maps the cozystack_bucket schema to Go types. The spec attributes
 // mirror the json tags of the pinned bucket.ConfigSpec one-to-one.
 type bucketModel struct {
-	ID           types.String `tfsdk:"id"`
-	Name         types.String `tfsdk:"name"`
-	Namespace    types.String `tfsdk:"namespace"`
-	Locking      types.Bool   `tfsdk:"locking"`
+	ID        types.String `tfsdk:"id"`
+	Name      types.String `tfsdk:"name"`
+	Namespace types.String `tfsdk:"namespace"`
+	Locking   types.Bool   `tfsdk:"locking"`
+
+	LockingDefaultRetention types.Bool `tfsdk:"locking_default_retention"`
+
 	StoragePool  types.String `tfsdk:"storage_pool"`
 	UI           types.Bool   `tfsdk:"ui"`
 	PublicRead   types.Bool   `tfsdk:"public_read"`
@@ -148,6 +151,7 @@ func (m *bucketModel) expand(ctx context.Context) (*client.Application, diag.Dia
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 	setBucketToggle(spec, "ui", m.UI)
 	setBucketToggle(spec, "publicRead", m.PublicRead)
+	setBucketToggle(spec, "lockingDefaultRetention", m.LockingDefaultRetention)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -168,6 +172,7 @@ func (m *bucketModel) flatten(app *client.Application) diag.Diagnostics {
 	m.StoragePool = types.StringValue(specString(app.Spec, "storagePool"))
 	m.UI = bucketToggleOrNull(app.Spec, "ui")
 	m.PublicRead = bucketToggleOrNull(app.Spec, "publicRead")
+	m.LockingDefaultRetention = bucketToggleOrNull(app.Spec, "lockingDefaultRetention")
 
 	users, uDiags := flattenBucketUsers(app.Spec["users"])
 	diags.Append(uDiags...)
