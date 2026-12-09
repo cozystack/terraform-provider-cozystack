@@ -507,3 +507,101 @@ func TestKubernetesNetworkRequiresName(t *testing.T) {
 		}
 	}
 }
+
+func TestKubernetesEtcdReplicasValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	etcd, ok := kubernetesSchema().Attributes[attrEtcd].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("etcd is not a single nested attribute")
+	}
+
+	attribute, ok := etcd.Attributes[attrReplicas].(rschema.Int64Attribute)
+	if !ok {
+		t.Fatalf("etcd.replicas is not an int64 attribute")
+	}
+
+	// The server returns the block on every read, so a create that leaves it
+	// unset needs the block computed. The count must be computed too, or core
+	// proposes the configuration's null for a block whose prior holds a
+	// non-computed child and the plan never converges.
+	if !etcd.Computed || !attribute.Computed {
+		t.Errorf("etcd computed = %v, etcd.replicas computed = %v, want both", etcd.Computed, attribute.Computed)
+	}
+
+	if attribute.Default != nil {
+		t.Errorf("etcd.replicas carries a provider default, want the server's read back")
+	}
+
+	for value, wantError := range map[int64]bool{0: true, 1: false, 2: true, 3: false, 4: true} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.Int64Response{}
+			check.ValidateInt64(ctx, validator.Int64Request{
+				Path:        path.Root(attrEtcd).AtName(attrReplicas),
+				ConfigValue: types.Int64Value(value),
+			}, response)
+
+			if response.Diagnostics.HasError() {
+				failed = true
+			}
+		}
+
+		if failed != wantError {
+			t.Errorf("etcd.replicas %d rejected = %v, want %v", value, failed, wantError)
+		}
+	}
+}
+
+func TestKubernetesEtcdUnsetLeftOutOnUnrelatedUpdate(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		configured types.Object
+		want       any
+	}{
+		"unset block": {configured: types.ObjectNull(k8sEtcdObjectType())},
+		"unset count": {configured: types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{attrReplicas: types.Int64Null()})},
+		"configured count": {
+			configured: types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{attrReplicas: types.Int64Value(3)}),
+			want:       int64(3),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+
+			prior := &kubernetesResourceModel{
+				kubernetesModel: fullKubernetesModel(),
+				WaitForReady:    types.BoolValue(false),
+				WaitTimeout:     types.StringValue("10m"),
+			}
+			prior.ID = types.StringValue("tenant-root/cluster")
+			prior.Etcd = types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{attrReplicas: types.Int64Value(1)})
+
+			config := *prior
+			config.ID = types.StringNull()
+			config.Etcd = tt.configured
+			config.WaitTimeout = types.StringValue("20m")
+
+			var planned kubernetesResourceModel
+			if diags := planUpdate(t, "cozystack_kubernetes", kubernetesSchema(), prior, &config).Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			app, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand: %v", diags)
+			}
+
+			sent, _ := app.Spec[attrEtcd].(map[string]any)
+			if got := sent[attrReplicas]; got != tt.want {
+				t.Errorf("spec.etcd.replicas = %v, want %v (planned etcd %v)", got, tt.want, planned.Etcd)
+			}
+		})
+	}
+}

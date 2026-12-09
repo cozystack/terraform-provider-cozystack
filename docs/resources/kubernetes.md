@@ -43,8 +43,8 @@ resource "cozystack_kubernetes" "in_vpc" {
   }
 }
 
-# Every block below is optional and follows the platform default while unset,
-# so pin only what you actually need to control.
+# Every block below is optional and left out of the spec while unset, so pin
+# only what you actually need to control.
 resource "cozystack_kubernetes" "tuned" {
   name      = "tuned"
   namespace = "tenant-root"
@@ -59,6 +59,11 @@ resource "cozystack_kubernetes" "tuned" {
       { email = "alice@example.test", role = "admin" },
       { email = "bob@example.test", role = "view" },
     ]
+  }
+
+  # A single etcd member, with no failover.
+  etcd = {
+    replicas = 1
   }
 }
 
@@ -113,6 +118,7 @@ resource "cozystack_kubernetes" "byo_identity" {
 ### Optional
 
 - `control_plane` (Attributes) Tenant control-plane configuration. Only the API-server passthrough is managed here. (see [below for nested schema](#nestedatt--control_plane))
+- `etcd` (Attributes) Settings for the cluster's own etcd, written to `etcd`. A cluster that runs on its tenant's shared etcd ignores it. (see [below for nested schema](#nestedatt--etcd))
 - `host` (String) External hostname for the cluster. Defaults to `kubernetes-<cluster-name>.<tenant-host>`.
 - `network` (Attributes) Cozyplane VPC to run the cluster in, written to `network`. Unset on create, the key is left out. A configured value that differs from the stored one replaces the cluster, a value set on a cluster stored without a VPC included; the chart refuses to render a change to it on an existing cluster. Removing the block from the configuration keeps the stored value on an in-place update. (see [below for nested schema](#nestedatt--network))
 - `oidc` (Attributes) OIDC authentication and per-user RBAC for the tenant kube-apiserver. Follows the platform default (identity off, static admin kubeconfig only) while unset. (see [below for nested schema](#nestedatt--oidc))
@@ -146,6 +152,14 @@ Optional:
 - `extra_volume_mounts` (List of String) Extra volume mounts on the kube-apiserver container, each a core/v1 VolumeMount as JSON. Every `name` must reference a volume declared in `extra_volumes`; the chart-managed Talos secret volumes cannot be mounted.
 - `extra_volumes` (List of String) Extra volumes on the control-plane Deployment, each a core/v1 Volume as JSON (`jsonencode({ name = "…", configMap = { name = "…" } })`). The control-plane pod runs on the management cluster, so only `configMap` and `secret` sources are accepted, each volume needs a unique name and exactly one source, and the names `talos-ca` and `talos-tls-cert` are reserved by the chart — as is `authentication-config` whenever `oidc.mode` is not `None`.
 
+
+
+<a id="nestedatt--etcd"></a>
+### Nested Schema for `etcd`
+
+Optional:
+
+- `replicas` (Number) Number of etcd members, `1` or `3`. Unset, the key is left out of every request, an update included. The chart can refuse a change from `3` to `1`, depending on the StorageClass the etcd was created on.
 
 
 <a id="nestedatt--network"></a>

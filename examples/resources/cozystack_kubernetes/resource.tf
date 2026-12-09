@@ -25,8 +25,8 @@ resource "cozystack_kubernetes" "in_vpc" {
   }
 }
 
-# Every block below is optional and follows the platform default while unset,
-# so pin only what you actually need to control.
+# Every block below is optional and left out of the spec while unset, so pin
+# only what you actually need to control.
 resource "cozystack_kubernetes" "tuned" {
   name      = "tuned"
   namespace = "tenant-root"
@@ -41,6 +41,11 @@ resource "cozystack_kubernetes" "tuned" {
       { email = "alice@example.test", role = "admin" },
       { email = "bob@example.test", role = "view" },
     ]
+  }
+
+  # A single etcd member, with no failover.
+  etcd = {
+    replicas = 1
   }
 }
 
