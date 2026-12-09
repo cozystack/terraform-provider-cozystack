@@ -51,6 +51,7 @@ type kubernetesModel struct {
 	OIDC         types.Object `tfsdk:"oidc"`
 	ControlPlane types.Object `tfsdk:"control_plane"`
 	Network      types.Object `tfsdk:"network"`
+	Etcd         types.Object `tfsdk:"etcd"`
 
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
@@ -99,7 +100,9 @@ func (m *kubernetesResourceModel) flatten(app *client.Application) diag.Diagnost
 	//
 	// network stays untrimmed: the chart refuses to render it dropped from a
 	// cluster in a VPC, so a configuration that does not name it plans the
-	// removal visibly instead.
+	// removal visibly instead. etcd stays untrimmed too: it is computed, so
+	// state carries the server's value, and an update that leaves it unset
+	// plans it unknown, which keeps it out of the request.
 	blocks := []struct {
 		configured types.Object
 		target     *types.Object
@@ -270,6 +273,11 @@ func (m *kubernetesModel) flatten(app *client.Application) diag.Diagnostics {
 
 	m.Network = network
 
+	etcd, etcdDiags := flattenK8sEtcd(app.Spec[attrEtcd])
+	diags.Append(etcdDiags...)
+
+	m.Etcd = etcd
+
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
@@ -322,6 +330,7 @@ func (m *kubernetesModel) expandBlocks(ctx context.Context, spec map[string]any)
 		{key: attrOIDC, value: m.OIDC, expand: expandOIDC},
 		{key: specControlPlane, value: m.ControlPlane, expand: expandControlPlane},
 		{key: attrNetwork, value: m.Network, expand: expandK8sNetwork},
+		{key: attrEtcd, value: m.Etcd, expand: expandK8sEtcd},
 	}
 
 	for _, block := range blocks {
@@ -676,4 +685,37 @@ func flattenK8sNetwork(raw any) (types.Object, diag.Diagnostics) {
 	}
 
 	return types.ObjectValue(k8sNetworkObjectType(), map[string]attr.Value{attrName: types.StringValue(name)})
+}
+
+func k8sEtcdObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrReplicas: types.Int64Type}
+}
+
+// expandK8sEtcd writes etcd only when the replica count is known, so a block
+// left to the server keeps the platform's default.
+func expandK8sEtcd(_ context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
+	if obj.IsNull() || obj.IsUnknown() {
+		return nil, nil
+	}
+
+	replicas, _ := obj.Attributes()[attrReplicas].(types.Int64)
+	if replicas.IsNull() || replicas.IsUnknown() {
+		return nil, nil
+	}
+
+	return map[string]any{attrReplicas: replicas.ValueInt64()}, nil
+}
+
+func flattenK8sEtcd(raw any) (types.Object, diag.Diagnostics) {
+	etcd, ok := raw.(map[string]any)
+	if !ok {
+		return types.ObjectNull(k8sEtcdObjectType()), nil
+	}
+
+	replicas := types.Int64Null()
+	if _, present := etcd[attrReplicas]; present {
+		replicas = types.Int64Value(specInt64(etcd, attrReplicas))
+	}
+
+	return types.ObjectValue(k8sEtcdObjectType(), map[string]attr.Value{attrReplicas: replicas})
 }

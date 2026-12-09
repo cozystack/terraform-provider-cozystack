@@ -348,3 +348,49 @@ func TestKubernetesNetworkNameValidator(t *testing.T) {
 		}
 	}
 }
+
+func TestKubernetesEtcdReplicasValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	etcd, ok := kubernetesSchema().Attributes[attrEtcd].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("etcd is not a single nested attribute")
+	}
+
+	attribute, ok := etcd.Attributes[attrReplicas].(rschema.Int64Attribute)
+	if !ok {
+		t.Fatalf("etcd.replicas is not an int64 attribute")
+	}
+
+	// The server returns the block on every read, so a create that leaves it
+	// unset fails with an inconsistent result unless both levels are computed.
+	if !etcd.Computed || !attribute.Computed {
+		t.Errorf("etcd computed = %v, etcd.replicas computed = %v, want both", etcd.Computed, attribute.Computed)
+	}
+
+	if attribute.Default != nil {
+		t.Errorf("etcd.replicas carries a provider default, want the server's read back")
+	}
+
+	for value, wantError := range map[int64]bool{0: true, 1: false, 2: true, 3: false, 4: true} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.Int64Response{}
+			check.ValidateInt64(ctx, validator.Int64Request{
+				Path:        path.Root(attrEtcd).AtName(attrReplicas),
+				ConfigValue: types.Int64Value(value),
+			}, response)
+
+			if response.Diagnostics.HasError() {
+				failed = true
+			}
+		}
+
+		if failed != wantError {
+			t.Errorf("etcd.replicas %d rejected = %v, want %v", value, failed, wantError)
+		}
+	}
+}

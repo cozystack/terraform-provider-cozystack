@@ -5,6 +5,7 @@ import (
 	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -225,6 +226,24 @@ func k8sNetworkResourceAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
+func k8sEtcdResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true, Computed: true,
+		MarkdownDescription: "Settings for the cluster's own etcd, written to `etcd`. A cluster that runs on its tenant's " +
+			"shared etcd ignores it.",
+		Attributes: map[string]rschema.Attribute{
+			attrReplicas: rschema.Int64Attribute{
+				Optional: true, Computed: true,
+				Validators: []validator.Int64{int64validator.OneOf(1, 3)},
+				MarkdownDescription: "Number of etcd members, `1` or `3`. Unset, the key is left out of every " +
+					"request and the value the server applies is read back, so an update made while it is unset " +
+					"puts the spec back on the default `3`, whatever count it held. The chart can refuse a change " +
+					"from `3` to `1`, depending on the StorageClass the etcd was created on.",
+			},
+		},
+	}
+}
+
 func kubernetesSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Kubernetes cluster name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
@@ -266,6 +285,7 @@ func kubernetesSchema() rschema.Schema {
 		attrOIDC:         k8sOIDCResourceAttribute(),
 		attrControlPlane: k8sControlPlaneResourceAttribute(),
 		attrNetwork:      k8sNetworkResourceAttribute(),
+		attrEtcd:         k8sEtcdResourceAttribute(),
 		"kubeconfig": rschema.StringAttribute{
 			Computed:  true,
 			Sensitive: true,
@@ -309,6 +329,16 @@ func kubernetesDataSourceSchema() dsschema.Schema {
 			MarkdownDescription: "Cozyplane VPC named in the cluster's `network`, null when unset.",
 			Attributes: map[string]dsschema.Attribute{
 				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
+		attrEtcd: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "The cluster's `etcd`. A cluster that runs on its tenant's shared etcd ignores it.",
+			Attributes: map[string]dsschema.Attribute{
+				attrReplicas: dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Member count in the cluster's `etcd.replicas`.",
+				},
 			},
 		},
 		"kubeconfig": dsschema.StringAttribute{

@@ -31,6 +31,11 @@ resource "cozystack_kubernetes" "tuned" {
       { email = "bob@example.test", role = "view" },
     ]
   }
+
+  # A single etcd member, with no failover.
+  etcd = {
+    replicas = 1
+  }
 }
 
 # A cluster inside a cozyplane VPC, which needs the cozyplane networking

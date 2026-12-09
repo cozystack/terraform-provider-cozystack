@@ -37,6 +37,7 @@ output "cluster_oidc_mode" {
 
 - `chart_version` (String) Deployed chart version.
 - `control_plane` (Attributes) Tenant control-plane configuration. (see [below for nested schema](#nestedatt--control_plane))
+- `etcd` (Attributes) The cluster's `etcd`. A cluster that runs on its tenant's shared etcd ignores it. (see [below for nested schema](#nestedatt--etcd))
 - `host` (String) External hostname for the cluster.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `kubeconfig` (String, Sensitive) Admin kubeconfig for the cluster.
@@ -64,6 +65,14 @@ Read-Only:
 - `extra_volume_mounts` (List of String) Extra kube-apiserver volume mounts, as JSON documents.
 - `extra_volumes` (List of String) Extra control-plane volumes, as JSON documents.
 
+
+
+<a id="nestedatt--etcd"></a>
+### Nested Schema for `etcd`
+
+Read-Only:
+
+- `replicas` (Number) Member count in the cluster's `etcd.replicas`.
 
 
 <a id="nestedatt--network"></a>

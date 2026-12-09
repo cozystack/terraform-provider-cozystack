@@ -67,6 +67,9 @@ func fullKubernetesModel() kubernetesModel {
 		Network: types.ObjectValueMust(k8sNetworkObjectType(), map[string]attr.Value{
 			attrName: types.StringValue("vpc-a"),
 		}),
+		Etcd: types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{
+			attrReplicas: types.Int64Value(1),
+		}),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -363,7 +366,6 @@ func TestKubernetesExpandKeysMatchConfigSpec(t *testing.T) {
 		"controlPlane.replicas", "controlPlane.scheduler", "controlPlane.kubelet",
 		"controlPlane.apiServer.resources", "controlPlane.apiServer.resourcesPreset",
 		"controlPlane.apiServer.admissionControllers",
-		"etcd",
 	)
 }
 
@@ -561,6 +563,7 @@ func TestKubernetesExpandFlatten_RoundTripsEveryBlock(t *testing.T) {
 		"oidc":          {want.OIDC, got.OIDC},
 		"control_plane": {want.ControlPlane, got.ControlPlane},
 		"network":       {want.Network, got.Network},
+		"etcd":          {want.Etcd, got.Etcd},
 	}
 
 	for name, pair := range blocks {
@@ -689,5 +692,73 @@ func TestKubernetesResourceFlatten_KeepsUnconfiguredNetwork(t *testing.T) {
 	name, _ := resourceModel.Network.Attributes()[attrName].(types.String)
 	if name.ValueString() != "vpc-a" {
 		t.Errorf("network = %v, want the server's vpc-a", resourceModel.Network)
+	}
+}
+
+func TestKubernetesExpand_Etcd(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if replicas := nestedSpec(t, got.Spec, attrEtcd)[attrReplicas]; replicas != int64(1) {
+		t.Errorf("etcd.replicas = %#v, want 1", replicas)
+	}
+
+	unset := map[string]types.Object{
+		"null block":       types.ObjectNull(k8sEtcdObjectType()),
+		"unknown block":    types.ObjectUnknown(k8sEtcdObjectType()),
+		"unknown replicas": types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{attrReplicas: types.Int64Unknown()}),
+	}
+
+	for name, etcd := range unset {
+		model.Etcd = etcd
+
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand diagnostics: %v", name, diags)
+		}
+
+		if _, ok := got.Spec[attrEtcd]; ok {
+			t.Errorf("%s: etcd key present, want omitted so the server default applies", name)
+		}
+	}
+}
+
+// etcd.replicas has a schema default the server returns on every read; the
+// resource keeps it in state instead of trimming it like the oidc block.
+func TestKubernetesFlatten_EtcdReadsBackServerDefault(t *testing.T) {
+	t.Parallel()
+
+	app := &client.Application{
+		Name:      "cluster",
+		Namespace: "tenant-root",
+		Spec:      map[string]any{attrEtcd: map[string]any{attrReplicas: float64(3)}},
+	}
+
+	resourceModel := kubernetesResourceModel{kubernetesModel: kubernetesModel{
+		Etcd: types.ObjectUnknown(k8sEtcdObjectType()),
+	}}
+
+	if diags := resourceModel.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	replicas, _ := resourceModel.Etcd.Attributes()[attrReplicas].(types.Int64)
+	if replicas.ValueInt64() != 3 {
+		t.Errorf("etcd = %v, want the server's 3 replicas", resourceModel.Etcd)
+	}
+
+	null, diags := flattenK8sEtcd(nil)
+	if diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !null.IsNull() {
+		t.Errorf("etcd = %v for an absent key, want null", null)
 	}
 }
