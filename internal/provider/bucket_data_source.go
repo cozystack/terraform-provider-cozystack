@@ -54,6 +54,7 @@ func (d *bucketDataSource) Schema(
 			"locking":           schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether object lock is enabled."},
 			"storage_pool":      schema.StringAttribute{Computed: true, MarkdownDescription: "BucketClass storage pool name."},
 			"ui":                schema.BoolAttribute{Computed: true, MarkdownDescription: "The bucket's `ui`, which selects whether its web UI is deployed."},
+			"public_read":       schema.BoolAttribute{Computed: true, MarkdownDescription: "The bucket's `publicRead`, which selects whether its objects are served without credentials."},
 			"users": schema.MapNestedAttribute{
 				Computed:            true,
 				MarkdownDescription: "Bucket users keyed by user name.",

@@ -120,10 +120,11 @@ func TestBucketExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
 	model := bucketModel{
-		Name:      types.StringValue("assets"),
-		Namespace: types.StringValue("tenant-root"),
-		Users:     types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
-		UI:        types.BoolValue(false),
+		Name:       types.StringValue("assets"),
+		Namespace:  types.StringValue("tenant-root"),
+		Users:      types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
+		UI:         types.BoolValue(false),
+		PublicRead: types.BoolValue(true),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -135,7 +136,6 @@ func TestBucketExpandKeysMatchConfigSpec(t *testing.T) {
 
 	assertSpecCoverage(t, got.Spec, bucket.ConfigSpec{},
 		"lockingDefaultRetention",
-		"publicRead",
 	)
 }
 
@@ -146,7 +146,8 @@ func TestBucketExpand_ServerDefaultedTogglesOnlyWhenSet(t *testing.T) {
 	t.Parallel()
 
 	toggles := map[string]func(*bucketModel) *types.Bool{
-		"ui": func(m *bucketModel) *types.Bool { return &m.UI },
+		"ui":         func(m *bucketModel) *types.Bool { return &m.UI },
+		"publicRead": func(m *bucketModel) *types.Bool { return &m.PublicRead },
 	}
 
 	for key, field := range toggles {
@@ -184,7 +185,8 @@ func TestBucketFlatten_ServerDefaultedToggles(t *testing.T) {
 	t.Parallel()
 
 	toggles := map[string]func(*bucketModel) types.Bool{
-		"ui": func(m *bucketModel) types.Bool { return m.UI },
+		"ui":         func(m *bucketModel) types.Bool { return m.UI },
+		"publicRead": func(m *bucketModel) types.Bool { return m.PublicRead },
 	}
 
 	for key, field := range toggles {
@@ -217,7 +219,7 @@ func TestBucketFlatten_ServerDefaultedToggles(t *testing.T) {
 func TestBucketSchema_ServerDefaultedToggles(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{"ui"} {
+	for _, name := range []string{"ui", "public_read"} {
 		attribute, ok := bucketSchema().Attributes[name].(schema.BoolAttribute)
 		if !ok {
 			t.Fatalf("%s is not a bool attribute", name)
@@ -248,7 +250,8 @@ func TestBucketModelFitsBothSchemas(t *testing.T) {
 		Credentials: types.MapNull(types.ObjectType{
 			AttrTypes: bucketCredentialsObjectType(),
 		}),
-		UI: types.BoolValue(false),
+		UI:         types.BoolValue(false),
+		PublicRead: types.BoolValue(true),
 	}
 
 	dataSourceState := tfsdk.State{
