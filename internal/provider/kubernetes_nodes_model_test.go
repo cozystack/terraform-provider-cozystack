@@ -33,11 +33,14 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 			attrCPU:    types.StringValue("4"),
 			attrMemory: types.StringValue("8Gi"),
 		}),
-		Gpus:               types.ListValueMust(types.ObjectType{AttrTypes: vmGpuObjectType()}, []attr.Value{gpu}),
-		Kubelet:            fullKubernetesNodesKubelet(),
-		MaxUnhealthy:       types.StringValue("50%"),
-		NodeStartupTimeout: types.StringValue("10m"),
-		Version:            types.StringValue("v1.35"),
+		Gpus:                 types.ListValueMust(types.ObjectType{AttrTypes: vmGpuObjectType()}, []attr.Value{gpu}),
+		Kubelet:              fullKubernetesNodesKubelet(),
+		MaxUnhealthy:         types.StringValue("50%"),
+		NodeStartupTimeout:   types.StringValue("10m"),
+		MaxNodeProvisionTime: types.StringValue("45m"),
+		ReadyUnknownTimeout:  types.StringValue("2m"),
+		ReadyFalseTimeout:    types.StringValue("15m"),
+		Version:              types.StringValue("v1.35"),
 		Talos: types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
 			"version":              types.StringValue("v1.13.6"),
 			"schematic_id":         types.StringValue("ce4c9805"),
@@ -73,7 +76,7 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
 		"substrate", "proxmox", "osImage", "kernelModules", "logSerialConsole", "podCpuLimit", "podCpuRequest",
-		"readyUnknownTimeout", "readyFalseTimeout", "maxNodeProvisionTime", "talos.registryMirrors",
+		"talos.registryMirrors",
 		"maxUnavailable",
 		"network",
 		"routeTable",
@@ -137,6 +140,28 @@ func TestKubernetesNodesExpand_NestedBlocks(t *testing.T) {
 	}
 }
 
+func TestKubernetesNodesExpand_PoolFieldValues(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	want := map[string]any{
+		"nodeStartupTimeout": "10m", "maxNodeProvisionTime": "45m", "readyUnknownTimeout": "2m",
+		"readyFalseTimeout": "15m",
+	}
+
+	for key, value := range want {
+		if !reflect.DeepEqual(got.Spec[key], value) {
+			t.Errorf("%s = %#v, want %#v", key, got.Spec[key], value)
+		}
+	}
+}
+
 // An unset Talos or kubelet block must leave its keys out entirely: the chart's
 // own image factory, schematic, and Talos release move with the Cozystack
 // release, and the kubelet reservations are computed from the worker's size, so
@@ -193,13 +218,16 @@ func TestKubernetesNodesExpand_UnsetChartDefaultsOmitTheirKeys(t *testing.T) {
 
 	model := fullKubernetesNodesModel()
 	model.NodeStartupTimeout = types.StringUnknown()
+	model.MaxNodeProvisionTime = types.StringUnknown()
+	model.ReadyUnknownTimeout = types.StringUnknown()
+	model.ReadyFalseTimeout = types.StringUnknown()
 
 	got, diags := model.expand(context.Background())
 	if diags.HasError() {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	for _, key := range []string{"nodeStartupTimeout"} {
+	for _, key := range []string{"nodeStartupTimeout", "maxNodeProvisionTime", "readyUnknownTimeout", "readyFalseTimeout"} {
 		if value, ok := got.Spec[key]; ok {
 			t.Errorf("%s = %v for an unset attribute, want the key omitted", key, value)
 		}
@@ -214,7 +242,9 @@ func TestKubernetesNodesChartDefaultedAttributesHaveNoProviderDefault(t *testing
 
 	attributes := kubernetesNodesSchema().Attributes
 
-	for _, name := range []string{"node_startup_timeout"} {
+	for _, name := range []string{
+		"node_startup_timeout", "max_node_provision_time", "ready_unknown_timeout", "ready_false_timeout",
+	} {
 		attribute, ok := attributes[name]
 		if !ok {
 			t.Errorf("%s: no such attribute", name)
@@ -276,6 +306,7 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 			"gpus":         []any{map[string]any{"name": "nvidia.com/AD102GL_L40S"}},
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "10m", "version": "v1.34",
+			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -300,6 +331,12 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 
 	if model.MaxReplicas.ValueInt64() != 5 {
 		t.Errorf("max_replicas = %d, want 5", model.MaxReplicas.ValueInt64())
+	}
+
+	if model.MaxNodeProvisionTime.ValueString() != "30m" || model.ReadyUnknownTimeout.ValueString() != "5m" ||
+		model.ReadyFalseTimeout.ValueString() != "10m" {
+		t.Errorf("timers = %v/%v/%v, want 30m/5m/10m",
+			model.MaxNodeProvisionTime, model.ReadyUnknownTimeout, model.ReadyFalseTimeout)
 	}
 
 	if len(model.Roles.Elements()) != 1 || len(model.Gpus.Elements()) != 1 {
@@ -452,22 +489,25 @@ func TestKubernetesNodesExpand_RejectsNameWithoutClusterPrefix(t *testing.T) {
 // it, the computed ones are unknown, everything else is a typed null.
 func unsetKubernetesNodesModel() kubernetesNodesModel {
 	return kubernetesNodesModel{
-		Name:               types.StringValue("demo-md1"),
-		Namespace:          types.StringValue("tenant-root"),
-		Cluster:            types.StringValue("demo"),
-		StorageClass:       types.StringValue("replicated"),
-		MinReplicas:        types.Int64Value(0),
-		MaxReplicas:        types.Int64Value(10),
-		InstanceType:       types.StringValue("u1.medium"),
-		DiskSize:           types.StringValue("20Gi"),
-		Roles:              types.ListNull(types.StringType),
-		Resources:          types.ObjectNull(resourcesObjectType()),
-		Gpus:               types.ListNull(types.ObjectType{AttrTypes: vmGpuObjectType()}),
-		Kubelet:            types.ObjectNull(k8sNodesKubeletObjectType()),
-		MaxUnhealthy:       types.StringValue("50%"),
-		NodeStartupTimeout: types.StringUnknown(),
-		Version:            types.StringValue("v1.35"),
-		Talos:              types.ObjectNull(k8sNodesTalosObjectType()),
+		Name:                 types.StringValue("demo-md1"),
+		Namespace:            types.StringValue("tenant-root"),
+		Cluster:              types.StringValue("demo"),
+		StorageClass:         types.StringValue("replicated"),
+		MinReplicas:          types.Int64Value(0),
+		MaxReplicas:          types.Int64Value(10),
+		InstanceType:         types.StringValue("u1.medium"),
+		DiskSize:             types.StringValue("20Gi"),
+		Roles:                types.ListNull(types.StringType),
+		Resources:            types.ObjectNull(resourcesObjectType()),
+		Gpus:                 types.ListNull(types.ObjectType{AttrTypes: vmGpuObjectType()}),
+		Kubelet:              types.ObjectNull(k8sNodesKubeletObjectType()),
+		MaxUnhealthy:         types.StringValue("50%"),
+		NodeStartupTimeout:   types.StringUnknown(),
+		MaxNodeProvisionTime: types.StringUnknown(),
+		ReadyUnknownTimeout:  types.StringUnknown(),
+		ReadyFalseTimeout:    types.StringUnknown(),
+		Version:              types.StringValue("v1.35"),
+		Talos:                types.ObjectNull(k8sNodesTalosObjectType()),
 	}
 }
 
@@ -484,6 +524,7 @@ func serverResolvedApplication() *client.Application {
 			"roles": []any{}, "resources": map[string]any{}, "gpus": []any{},
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "20m", "version": "v1.35",
+			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",

@@ -38,6 +38,9 @@ const k8sNodesDescription = "A worker node pool for a Cozystack managed Kubernet
 	"by the first apply that updates the pool. The plan shows that change, for some attributes only as " +
 	"`(known after apply)`, but only the configuration can prevent it."
 
+const k8sNodesTimerFormat = "A positive duration in whole seconds, minutes, or hours, such as `30m` or " +
+	"`1h30m`; the chart refuses a value outside that form when it renders the pool."
+
 // k8sNodesSizingAttributes returns the pool sizing and placement attributes.
 func k8sNodesSizingAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
@@ -121,9 +124,9 @@ func k8sNodesResourcesAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
-// k8sNodesLifecycleAttributes returns the remediation, version, kubelet, and
-// Talos attributes.
-func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
+// k8sNodesHealthAttributes returns the machine health check and autoscaler
+// registration attributes.
+func k8sNodesHealthAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
 		"max_unhealthy": rschema.StringAttribute{
 			Optional: true, Computed: true,
@@ -136,6 +139,33 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 			MarkdownDescription: "How long a machine may take to reach `Ready` before it is remediated (Go " +
 				"duration). Raise it for slow first boots. Chart default: `20m`.",
 		},
+		"max_node_provision_time": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register as a node. " +
+				"Past it the machine stops counting toward the pool's upcoming capacity and becomes eligible " +
+				"for removal, so size it above the slowest join a healthy worker takes. " + k8sNodesTimerFormat +
+				" Chart default: `30m`.",
+		},
+		"ready_unknown_timeout": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "How long a worker node may report `Ready=Unknown` before its machine is " +
+				"remediated, which deletes the worker VM. " + k8sNodesTimerFormat +
+				" Chart default: `5m`.",
+		},
+		"ready_false_timeout": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "How long a worker node may report `Ready=False` before its machine is " +
+				"remediated. A node without a working CNI yet reports `Ready=False`, so this is also the " +
+				"budget a first boot has for the CNI to reach it. " + k8sNodesTimerFormat +
+				" Chart default: `10m`.",
+		},
+	}
+}
+
+// k8sNodesLifecycleAttributes returns the version, kubelet, and Talos
+// attributes.
+func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
 			Default:    stringdefault.StaticString("v1.35"),
@@ -185,6 +215,7 @@ func kubernetesNodesSchema() rschema.Schema {
 	attributes := identityResourceAttributes(k8sNodesNameDescription)
 
 	maps.Copy(attributes, k8sNodesSizingAttributes())
+	maps.Copy(attributes, k8sNodesHealthAttributes())
 	maps.Copy(attributes, k8sNodesLifecycleAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -213,10 +244,13 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 				attrMemory: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each node."},
 			},
 		},
-		"gpus":                 vmNameListDataSourceAttribute("GPUs attached to each node."),
-		"max_unhealthy":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
-		"node_startup_timeout": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Machine startup budget before remediation."},
-		attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
+		"gpus":                    vmNameListDataSourceAttribute("GPUs attached to each node."),
+		"max_unhealthy":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
+		"node_startup_timeout":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Machine startup budget before remediation."},
+		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register."},
+		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=Unknown` before remediation."},
+		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=False` before remediation."},
+		attrVersion:               dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "Kubelet resource reservations.",

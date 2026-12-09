@@ -15,26 +15,29 @@ import (
 // A pool is a worker node group of a cozystack_kubernetes cluster: its sizing
 // fields, plus the kubelet and Talos image blocks.
 type kubernetesNodesModel struct {
-	ID                 types.String `tfsdk:"id"`
-	Name               types.String `tfsdk:"name"`
-	Namespace          types.String `tfsdk:"namespace"`
-	Cluster            types.String `tfsdk:"cluster"`
-	StorageClass       types.String `tfsdk:"storage_class"`
-	MinReplicas        types.Int64  `tfsdk:"min_replicas"`
-	MaxReplicas        types.Int64  `tfsdk:"max_replicas"`
-	InstanceType       types.String `tfsdk:"instance_type"`
-	DiskSize           types.String `tfsdk:"disk_size"`
-	Roles              types.List   `tfsdk:"roles"`
-	Resources          types.Object `tfsdk:"resources"`
-	Gpus               types.List   `tfsdk:"gpus"`
-	Kubelet            types.Object `tfsdk:"kubelet"`
-	MaxUnhealthy       types.String `tfsdk:"max_unhealthy"`
-	NodeStartupTimeout types.String `tfsdk:"node_startup_timeout"`
-	Version            types.String `tfsdk:"version"`
-	Talos              types.Object `tfsdk:"talos"`
-	Ready              types.Bool   `tfsdk:"ready"`
-	ChartVersion       types.String `tfsdk:"chart_version"`
-	UID                types.String `tfsdk:"uid"`
+	ID                   types.String `tfsdk:"id"`
+	Name                 types.String `tfsdk:"name"`
+	Namespace            types.String `tfsdk:"namespace"`
+	Cluster              types.String `tfsdk:"cluster"`
+	StorageClass         types.String `tfsdk:"storage_class"`
+	MinReplicas          types.Int64  `tfsdk:"min_replicas"`
+	MaxReplicas          types.Int64  `tfsdk:"max_replicas"`
+	InstanceType         types.String `tfsdk:"instance_type"`
+	DiskSize             types.String `tfsdk:"disk_size"`
+	Roles                types.List   `tfsdk:"roles"`
+	Resources            types.Object `tfsdk:"resources"`
+	Gpus                 types.List   `tfsdk:"gpus"`
+	Kubelet              types.Object `tfsdk:"kubelet"`
+	MaxUnhealthy         types.String `tfsdk:"max_unhealthy"`
+	NodeStartupTimeout   types.String `tfsdk:"node_startup_timeout"`
+	MaxNodeProvisionTime types.String `tfsdk:"max_node_provision_time"`
+	ReadyUnknownTimeout  types.String `tfsdk:"ready_unknown_timeout"`
+	ReadyFalseTimeout    types.String `tfsdk:"ready_false_timeout"`
+	Version              types.String `tfsdk:"version"`
+	Talos                types.Object `tfsdk:"talos"`
+	Ready                types.Bool   `tfsdk:"ready"`
+	ChartVersion         types.String `tfsdk:"chart_version"`
+	UID                  types.String `tfsdk:"uid"`
 }
 
 type kubernetesNodesResourceModel struct {
@@ -220,6 +223,9 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 	}
 
 	setOptionalString(spec, "nodeStartupTimeout", m.NodeStartupTimeout)
+	setOptionalString(spec, "maxNodeProvisionTime", m.MaxNodeProvisionTime)
+	setOptionalString(spec, "readyUnknownTimeout", m.ReadyUnknownTimeout)
+	setOptionalString(spec, "readyFalseTimeout", m.ReadyFalseTimeout)
 
 	diags.Append(setOptionalStringList(ctx, spec, "roles", m.Roles)...)
 
@@ -349,6 +355,9 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 	m.Roles = specStringListOrNull(app.Spec["roles"])
 	m.MaxUnhealthy = types.StringValue(specString(app.Spec, "maxUnhealthy"))
 	m.NodeStartupTimeout = types.StringValue(specString(app.Spec, "nodeStartupTimeout"))
+	m.MaxNodeProvisionTime = specStringOrNull(app.Spec, "maxNodeProvisionTime")
+	m.ReadyUnknownTimeout = specStringOrNull(app.Spec, "readyUnknownTimeout")
+	m.ReadyFalseTimeout = specStringOrNull(app.Spec, "readyFalseTimeout")
 	m.Version = types.StringValue(specString(app.Spec, attrVersion))
 
 	resources, resourceDiags := flattenResources(app.Spec[attrResources])
