@@ -15,8 +15,8 @@ import (
 // Structs and pointers to structs are checked recursively, except a type that
 // decodes its own JSON, such as runtime.RawExtension, which holds free-form JSON.
 // Such types, maps and slices are leaves: their dynamic keys and elements need
-// separate, explicit guards. An omission covers exactly that dotted path and
-// its descendants, not siblings.
+// separate, explicit guards. An omission must name a ConfigSpec path, and it
+// covers exactly that path and its descendants, not siblings.
 func assertSpecCoverage(t *testing.T, emitted map[string]any, spec any, omit ...string) {
 	t.Helper()
 
@@ -44,6 +44,12 @@ func specCoverageErrors(emitted map[string]any, spec any, omit ...string) []stri
 		})
 		if !keys[tag] && !omitted {
 			errors = append(errors, fmt.Sprintf("ConfigSpec has %q but expand does not emit it", tag))
+		}
+	}
+
+	for _, path := range omit {
+		if !tags[path] {
+			errors = append(errors, fmt.Sprintf("omission %q matches no ConfigSpec json tag", path))
 		}
 	}
 
@@ -209,6 +215,14 @@ func TestSpecCoverageNestedPaths(t *testing.T) {
 			},
 			omit: []string{"bootstrap", "bootstrapExtra"},
 			want: []string{`expand emits "bootstrap.removed", which is not a ConfigSpec json tag`},
+		},
+		{
+			name: "omission matching no field is reported",
+			emitted: map[string]any{
+				"bootstrap": map[string]any{"serverName": "old", "newServerName": "new"},
+			},
+			omit: []string{"bootstrap.removed", "bootstrapExtra"},
+			want: []string{`omission "bootstrap.removed" matches no ConfigSpec json tag`},
 		},
 		{
 			name: "nil block does not cover its fields",
