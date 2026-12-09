@@ -29,7 +29,7 @@ var storageClassReplaceExempt = map[string]bool{}
 func TestStorageClassRequiresReplace(t *testing.T) {
 	t.Parallel()
 
-	for typeName, found := range storageClassAttributes(t) {
+	for typeName, found := range namedAttributes(t, attrStorageClass) {
 		for path, attribute := range found {
 			text, ok := attribute.(schema.StringAttribute)
 			if !ok {
@@ -68,7 +68,7 @@ func TestStorageClassRequiresReplace(t *testing.T) {
 func TestStorageClassKeepsUnconfiguredInstance(t *testing.T) {
 	t.Parallel()
 
-	for typeName, found := range storageClassAttributes(t) {
+	for typeName, found := range namedAttributes(t, attrStorageClass) {
 		for path, attribute := range found {
 			text, ok := attribute.(schema.StringAttribute)
 			if !ok {
@@ -82,9 +82,9 @@ func TestStorageClassKeepsUnconfiguredInstance(t *testing.T) {
 	}
 }
 
-// storageClassAttributes collects every resource's storage_class attributes,
-// keyed by resource type name and then by dotted attribute path.
-func storageClassAttributes(t *testing.T) map[string]map[string]schema.Attribute {
+// namedAttributes collects every resource's attributes called name, keyed by
+// resource type name and then by dotted attribute path.
+func namedAttributes(t *testing.T, name string) map[string]map[string]schema.Attribute {
 	t.Helper()
 
 	ctx := context.Background()
@@ -106,7 +106,7 @@ func storageClassAttributes(t *testing.T) map[string]map[string]schema.Attribute
 		}
 
 		found := map[string]schema.Attribute{}
-		collectStorageClassAttributes(schemaResp.Schema.Attributes, "", found)
+		collectNamedAttributes(schemaResp.Schema.Attributes, name, "", found)
 
 		if len(found) > 0 {
 			out[metadata.TypeName] = found
@@ -116,23 +116,23 @@ func storageClassAttributes(t *testing.T) map[string]map[string]schema.Attribute
 	return out
 }
 
-// collectStorageClassAttributes gathers every storage_class attribute in a
-// schema, descending into nested blocks, keyed by its dotted path.
-func collectStorageClassAttributes(attributes map[string]schema.Attribute, prefix string, found map[string]schema.Attribute) {
-	for name, attribute := range attributes {
-		path := prefix + name
+// collectNamedAttributes gathers every attribute called name in a schema,
+// descending into nested blocks, keyed by its dotted path.
+func collectNamedAttributes(attributes map[string]schema.Attribute, name, prefix string, found map[string]schema.Attribute) {
+	for attributeName, attribute := range attributes {
+		path := prefix + attributeName
 
-		if name == attrStorageClass {
+		if attributeName == name {
 			found[path] = attribute
 		}
 
 		switch nested := attribute.(type) {
 		case schema.SingleNestedAttribute:
-			collectStorageClassAttributes(nested.Attributes, path+".", found)
+			collectNamedAttributes(nested.Attributes, name, path+".", found)
 		case schema.ListNestedAttribute:
-			collectStorageClassAttributes(nested.NestedObject.Attributes, path+".", found)
+			collectNamedAttributes(nested.NestedObject.Attributes, name, path+".", found)
 		case schema.MapNestedAttribute:
-			collectStorageClassAttributes(nested.NestedObject.Attributes, path+".", found)
+			collectNamedAttributes(nested.NestedObject.Attributes, name, path+".", found)
 		}
 	}
 }
