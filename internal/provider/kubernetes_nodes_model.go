@@ -34,6 +34,8 @@ type kubernetesNodesModel struct {
 	ReadyUnknownTimeout  types.String `tfsdk:"ready_unknown_timeout"`
 	ReadyFalseTimeout    types.String `tfsdk:"ready_false_timeout"`
 	LogSerialConsole     types.Bool   `tfsdk:"log_serial_console"`
+	PodCPULimit          types.String `tfsdk:"pod_cpu_limit"`
+	PodCPURequest        types.String `tfsdk:"pod_cpu_request"`
 	Version              types.String `tfsdk:"version"`
 	Talos                types.Object `tfsdk:"talos"`
 	Ready                types.Bool   `tfsdk:"ready"`
@@ -96,6 +98,8 @@ func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Dia
 		keepPlannedNull(planned.Roles, &m.Roles)
 		keepPlannedNull(planned.Gpus, &m.Gpus)
 		keepPlannedNull(planned.Resources, &m.Resources)
+		keepPlannedNull(planned.PodCPULimit, &m.PodCPULimit)
+		keepPlannedNull(planned.PodCPURequest, &m.PodCPURequest)
 	}
 
 	m.Kubelet = keepConfiguredFields(planned.Kubelet, m.Kubelet, k8sNodesKubeletObjectType(), &diags)
@@ -227,6 +231,8 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 	setOptionalString(spec, "maxNodeProvisionTime", m.MaxNodeProvisionTime)
 	setOptionalString(spec, "readyUnknownTimeout", m.ReadyUnknownTimeout)
 	setOptionalString(spec, "readyFalseTimeout", m.ReadyFalseTimeout)
+	setOptionalString(spec, "podCpuLimit", m.PodCPULimit)
+	setOptionalString(spec, "podCpuRequest", m.PodCPURequest)
 
 	if !m.LogSerialConsole.IsNull() && !m.LogSerialConsole.IsUnknown() {
 		spec["logSerialConsole"] = m.LogSerialConsole.ValueBool()
@@ -364,6 +370,8 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 	m.ReadyUnknownTimeout = specStringOrNull(app.Spec, "readyUnknownTimeout")
 	m.ReadyFalseTimeout = specStringOrNull(app.Spec, "readyFalseTimeout")
 	m.LogSerialConsole = types.BoolValue(specBool(app.Spec, "logSerialConsole"))
+	m.PodCPULimit = specQuantityOrNull(app.Spec, "podCpuLimit")
+	m.PodCPURequest = specQuantityOrNull(app.Spec, "podCpuRequest")
 	m.Version = types.StringValue(specString(app.Spec, attrVersion))
 
 	resources, resourceDiags := flattenResources(app.Spec[attrResources])
@@ -423,6 +431,16 @@ func (m *kubernetesNodesModel) flattenBlocks(spec map[string]any) diag.Diagnosti
 	m.Talos = talos
 
 	return diags
+}
+
+// specQuantityOrNull reads a quantity the server may return as a string or, when
+// it was written as an integer, as a number.
+func specQuantityOrNull(spec map[string]any, key string) types.String {
+	if spec[key] == nil {
+		return types.StringNull()
+	}
+
+	return types.StringValue(quantityToString(spec[key]))
 }
 
 // flattenSpecObject builds a single nested object from a spec submap,

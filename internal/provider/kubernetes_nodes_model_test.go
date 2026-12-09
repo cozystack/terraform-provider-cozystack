@@ -9,7 +9,10 @@ import (
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/kubernetesnodes"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 )
@@ -41,6 +44,8 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 		ReadyUnknownTimeout:  types.StringValue("2m"),
 		ReadyFalseTimeout:    types.StringValue("15m"),
 		LogSerialConsole:     types.BoolValue(true),
+		PodCPULimit:          types.StringValue("4"),
+		PodCPURequest:        types.StringValue("1500m"),
 		Version:              types.StringValue("v1.35"),
 		Talos: types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
 			"version":              types.StringValue("v1.13.6"),
@@ -76,8 +81,7 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
-		"substrate", "proxmox", "osImage", "kernelModules", "podCpuLimit", "podCpuRequest",
-		"talos.registryMirrors",
+		"substrate", "proxmox", "osImage", "kernelModules", "talos.registryMirrors",
 		"maxUnavailable",
 		"network",
 		"routeTable",
@@ -153,7 +157,7 @@ func TestKubernetesNodesExpand_PoolFieldValues(t *testing.T) {
 
 	want := map[string]any{
 		"nodeStartupTimeout": "10m", "maxNodeProvisionTime": "45m", "readyUnknownTimeout": "2m",
-		"readyFalseTimeout": "15m", "logSerialConsole": true,
+		"readyFalseTimeout": "15m", "logSerialConsole": true, "podCpuLimit": "4", "podCpuRequest": "1500m",
 	}
 
 	for key, value := range want {
@@ -270,6 +274,73 @@ func TestKubernetesNodesChartDefaultedAttributesHaveNoProviderDefault(t *testing
 	}
 }
 
+// A field the chart gives no default is absent from the spec until a pool sets
+// it, and the chart acts on its presence, so an unset attribute must neither
+// write the key nor read anything back.
+func TestKubernetesNodes_UnsetOptionalFieldsStayAbsent(t *testing.T) {
+	t.Parallel()
+
+	model := unsetKubernetesNodesModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	for _, key := range []string{"podCpuLimit", "podCpuRequest"} {
+		if value, ok := got.Spec[key]; ok {
+			t.Errorf("%s = %v for an unset attribute, want the key omitted", key, value)
+		}
+	}
+
+	var read kubernetesNodesModel
+
+	if diags := read.flatten(serverResolvedApplication()); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !read.PodCPULimit.IsNull() || !read.PodCPURequest.IsNull() {
+		t.Errorf("pod_cpu_limit/pod_cpu_request = %v/%v for absent keys, want null", read.PodCPULimit, read.PodCPURequest)
+	}
+}
+
+// The chart validates both CPU fields against the Kubernetes quantity pattern,
+// so a malformed value fails the render after apply unless the plan catches it.
+func TestKubernetesNodesPodCPUValidatorsFollowTheQuantityPattern(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"pod_cpu_limit", "pod_cpu_request"} {
+		attribute, ok := kubernetesNodesSchema().Attributes[name].(rschema.StringAttribute)
+		if !ok {
+			t.Fatalf("%s is not a string attribute", name)
+		}
+
+		for value, wantError := range map[string]bool{
+			"2": false, "1500m": false, "0": false, "0.5": false, "": true, "2 cores": true, "500mi": true,
+		} {
+			if got := stringValidatorsReject(attribute, name, value); got != wantError {
+				t.Errorf("%s = %q rejected = %v, want %v", name, value, got, wantError)
+			}
+		}
+	}
+}
+
+func stringValidatorsReject(attribute rschema.StringAttribute, name, value string) bool {
+	for _, check := range attribute.Validators {
+		response := &validator.StringResponse{}
+		check.ValidateString(context.Background(), validator.StringRequest{
+			Path:        path.Root(name),
+			ConfigValue: types.StringValue(value),
+		}, response)
+
+		if response.Diagnostics.HasError() {
+			return true
+		}
+	}
+
+	return false
+}
+
 // Clearing a chart-defaulted field is a deliberate opt-out, so the empty value
 // has to reach the spec rather than collapsing into an omitted key.
 func TestKubernetesNodesExpand_KeepsExplicitlyEmptyFields(t *testing.T) {
@@ -315,7 +386,7 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "10m", "version": "v1.34",
 			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
-			"logSerialConsole": true,
+			"logSerialConsole": true, "podCpuLimit": "0", "podCpuRequest": "0",
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -350,6 +421,11 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 
 	if !model.LogSerialConsole.ValueBool() {
 		t.Errorf("log_serial_console = %v, want true", model.LogSerialConsole)
+	}
+
+	// Zero is a quantity the chart acts on, not an unset value.
+	if model.PodCPULimit.ValueString() != "0" || model.PodCPURequest.ValueString() != "0" {
+		t.Errorf("pod_cpu_limit/pod_cpu_request = %v/%v, want 0/0", model.PodCPULimit, model.PodCPURequest)
 	}
 
 	if len(model.Roles.Elements()) != 1 || len(model.Gpus.Elements()) != 1 {
@@ -520,6 +596,8 @@ func unsetKubernetesNodesModel() kubernetesNodesModel {
 		ReadyUnknownTimeout:  types.StringUnknown(),
 		ReadyFalseTimeout:    types.StringUnknown(),
 		LogSerialConsole:     types.BoolUnknown(),
+		PodCPULimit:          types.StringNull(),
+		PodCPURequest:        types.StringNull(),
 		Version:              types.StringValue("v1.35"),
 		Talos:                types.ObjectNull(k8sNodesTalosObjectType()),
 	}
@@ -632,6 +710,26 @@ func TestKubernetesNodesResourceFlatten_KeepsConfiguredFieldsOnly(t *testing.T) 
 	}
 }
 
+// The chart's schema takes either form of a quantity, and a value written as an
+// integer outside Terraform comes back from the server as a number.
+func TestKubernetesNodesFlatten_ReadsIntegerPodCPUQuantities(t *testing.T) {
+	t.Parallel()
+
+	app := serverResolvedApplication()
+	app.Spec["podCpuLimit"] = int64(2)
+	app.Spec["podCpuRequest"] = int64(1)
+
+	var model kubernetesNodesModel
+
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if model.PodCPULimit.ValueString() != "2" || model.PodCPURequest.ValueString() != "1" {
+		t.Errorf("pod_cpu_limit/pod_cpu_request = %v/%v, want 2/1", model.PodCPULimit, model.PodCPURequest)
+	}
+}
+
 // The apiserver fills a new pool's spec from the installation's application
 // defaults before storing it, so the create response can carry keys the plan
 // left null. Terraform rejects an apply whose result differs from a known
@@ -685,6 +783,7 @@ func TestKubernetesNodesResourceFlatten_RefreshReportsStoredFields(t *testing.T)
 
 	for name, value := range map[string]attr.Value{
 		"roles": model.Roles, "gpus": model.Gpus, "resources": model.Resources,
+		"pod_cpu_limit": model.PodCPULimit, "pod_cpu_request": model.PodCPURequest,
 	} {
 		if value.IsNull() {
 			t.Errorf("%s = null on refresh, want the stored value", name)
@@ -697,7 +796,7 @@ func TestKubernetesNodesResourceFlatten_RefreshReportsStoredFields(t *testing.T)
 func storedOptionalFields() map[string]any {
 	return map[string]any{
 		"roles": []any{"ingress-nginx"}, "gpus": []any{map[string]any{attrName: "nvidia.com/AD102GL_L40S"}},
-		"resources": map[string]any{attrCPU: "4", attrMemory: "8Gi"},
+		"resources": map[string]any{attrCPU: "4", attrMemory: "8Gi"}, "podCpuLimit": "4", "podCpuRequest": "2",
 	}
 }
 

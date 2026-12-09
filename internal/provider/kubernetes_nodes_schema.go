@@ -2,6 +2,7 @@ package provider
 
 import (
 	"maps"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -124,6 +125,43 @@ func k8sNodesResourcesAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
+// k8sNodesQuantity is the Kubernetes quantity pattern the chart's schema
+// validates the pod CPU fields against.
+var k8sNodesQuantity = regexp.MustCompile(`^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))` +
+	`(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`)
+
+// k8sNodesPodCPUAttributes returns the CPU request and limit of each worker
+// VM's virt-launcher pod.
+func k8sNodesPodCPUAttributes() map[string]rschema.Attribute {
+	quantity := []validator.String{stringvalidator.RegexMatches(k8sNodesQuantity, "must be a Kubernetes quantity, such as `2` or `1500m`")}
+
+	return map[string]rschema.Attribute{
+		"pod_cpu_limit": rschema.StringAttribute{
+			Optional:   true,
+			Validators: quantity,
+			MarkdownDescription: "CPU limit for each worker VM's virt-launcher `compute` container: the ceiling " +
+				"the guest vCPUs and the QEMU emulator and IO threads share, distinct from `resources.cpu`, which " +
+				"sizes the guest. Usable only on a pool sized by `resources` (both `cpu` and `memory`); the chart " +
+				"refuses it with `instance_type` sizing. KubeVirt copies a declared limit into the CPU request " +
+				"when the VM declares none, so setting this alone raises what every worker asks the scheduler " +
+				"for; pair it with `pod_cpu_request` to move the ceiling without the request. `0` removes the " +
+				"ceiling and is accepted only beside `pod_cpu_request = \"0\"`. Changing it rolls the pool's " +
+				"workers. Unset, KubeVirt derives the limit from the guest vCPU count in a namespace whose " +
+				"ResourceQuota limits CPU.",
+		},
+		"pod_cpu_request": rschema.StringAttribute{
+			Optional:   true,
+			Validators: quantity,
+			MarkdownDescription: "CPU request for each worker VM's virt-launcher `compute` container: what the " +
+				"scheduler reserves for a worker on its host, distinct from `resources.cpu`, which sizes the " +
+				"guest. Pair it with `pod_cpu_limit` to hold the request still while the ceiling moves. The " +
+				"chart refuses it with `instance_type` sizing, above `pod_cpu_limit`, and as `0` beside a " +
+				"non-zero `pod_cpu_limit`, which KubeVirt would replace with the limit. Changing it rolls the " +
+				"pool's workers. Unset, KubeVirt computes the request from the guest vCPU count.",
+		},
+	}
+}
+
 // k8sNodesHealthAttributes returns the machine health check and autoscaler
 // registration attributes.
 func k8sNodesHealthAttributes() map[string]rschema.Attribute {
@@ -224,6 +262,7 @@ func kubernetesNodesSchema() rschema.Schema {
 	attributes := identityResourceAttributes(k8sNodesNameDescription)
 
 	maps.Copy(attributes, k8sNodesSizingAttributes())
+	maps.Copy(attributes, k8sNodesPodCPUAttributes())
 	maps.Copy(attributes, k8sNodesHealthAttributes())
 	maps.Copy(attributes, k8sNodesLifecycleAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
@@ -259,6 +298,8 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register."},
 		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=Unknown` before remediation."},
 		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=False` before remediation."},
+		"pod_cpu_limit":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU limit of each worker's virt-launcher `compute` container, when set."},
+		"pod_cpu_request":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU request of each worker's virt-launcher `compute` container, when set."},
 		"log_serial_console":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether worker serial consoles are streamed to a `guest-console-log` container."},
 		attrVersion:               dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{

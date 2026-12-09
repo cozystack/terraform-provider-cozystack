@@ -42,6 +42,8 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `max_unhealthy` (String) Unhealthy-node budget before remediation pauses.
 - `min_replicas` (Number) Minimum number of nodes.
 - `node_startup_timeout` (String) Machine startup budget before remediation.
+- `pod_cpu_limit` (String) CPU limit of each worker's virt-launcher `compute` container, when set.
+- `pod_cpu_request` (String) CPU request of each worker's virt-launcher `compute` container, when set.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `ready_false_timeout` (String) How long a node may report `Ready=False` before remediation.
 - `ready_unknown_timeout` (String) How long a node may report `Ready=Unknown` before remediation.
