@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -156,19 +157,44 @@ func flattenResources(raw any) (types.Object, diag.Diagnostics) {
 	}
 
 	attributes := map[string]attr.Value{
-		attrCPU:    optionalSpecString(quantities, attrCPU),
-		attrMemory: optionalSpecString(quantities, attrMemory),
+		attrCPU:    optionalSpecQuantity(quantities, attrCPU),
+		attrMemory: optionalSpecQuantity(quantities, attrMemory),
 	}
 
 	return types.ObjectValue(resourcesObjectType(), attributes)
 }
 
-func optionalSpecString(spec map[string]any, key string) types.String {
-	if v, ok := spec[key].(string); ok && v != "" {
+func optionalSpecQuantity(spec map[string]any, key string) types.String {
+	if v, ok := quantityString(spec[key]); ok && v != "" {
 		return types.StringValue(v)
 	}
 
 	return types.StringNull()
+}
+
+// specQuantity reads a quantity from spec, returning "" when it is absent.
+func specQuantity(spec map[string]any, key string) string {
+	text, _ := quantityString(spec[key])
+
+	return text
+}
+
+// quantityString renders a quantity read from spec. The schemas declare
+// quantities int-or-string, so an object written outside Terraform can hold a
+// JSON number, which the dynamic client decodes as int64 when it is written as
+// an integer that fits, and as float64 otherwise.
+func quantityString(value any) (string, bool) {
+	switch v := value.(type) {
+	case string:
+		return v, true
+	case int64:
+		return strconv.FormatInt(v, 10), true
+	case float64:
+		// Not %v, which prints a million as 1e+06.
+		return strconv.FormatFloat(v, 'f', -1, 64), true
+	default:
+		return "", false
+	}
 }
 
 // expandStringList renders a list of strings into a spec value.

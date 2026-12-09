@@ -144,7 +144,7 @@ func (m *opensearchModel) flatten(app *client.Application) diag.Diagnostics {
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Replicas = types.Int64Value(specInt64(app.Spec, attrReplicas))
 	m.ResourcesPreset = types.StringValue(specString(app.Spec, specResourcesPreset))
-	m.Size = types.StringValue(specString(app.Spec, attrSize))
+	m.Size = types.StringValue(specQuantity(app.Spec, attrSize))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
 	m.External = types.BoolValue(specBool(app.Spec, attrExternal))
 	m.TopologySpreadPolicy = types.StringValue(specString(app.Spec, "topologySpreadPolicy"))

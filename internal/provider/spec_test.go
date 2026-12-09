@@ -348,13 +348,13 @@ func TestSpecStringOrNull_DistinguishesAbsentFromEmpty(t *testing.T) {
 	}
 }
 
-// optionalSpecString is the collapsing counterpart, reading a stored empty
+// optionalSpecQuantity is the collapsing counterpart, reading a stored empty
 // string back as null. Pinned so the presence-preserving reader is not swapped
 // for it by mistake.
-func TestOptionalSpecString_CollapsesEmptyToNull(t *testing.T) {
+func TestOptionalSpecQuantity_CollapsesEmptyToNull(t *testing.T) {
 	t.Parallel()
 
-	if got := optionalSpecString(map[string]any{"schematicID": ""}, "schematicID"); !got.IsNull() {
+	if got := optionalSpecQuantity(map[string]any{attrCPU: ""}, attrCPU); !got.IsNull() {
 		t.Errorf("stored empty string = %v, want null for the collapsing helper", got)
 	}
 }

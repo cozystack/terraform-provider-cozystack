@@ -139,7 +139,7 @@ func (m *vmdiskModel) flatten(app *client.Application) diag.Diagnostics {
 	m.Namespace = types.StringValue(app.Namespace)
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Optical = types.BoolValue(specBool(app.Spec, "optical"))
-	m.Storage = types.StringValue(specString(app.Spec, "storage"))
+	m.Storage = types.StringValue(specQuantity(app.Spec, "storage"))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
 	m.Source = flattenVMDiskSource(app.Spec["source"])
 
