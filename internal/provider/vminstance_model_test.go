@@ -2,11 +2,13 @@ package provider
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/vminstance"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -45,6 +47,7 @@ func fullVMInstanceModel() vminstanceModel {
 		CloudInit:     types.StringValue(""),
 		CloudInitSeed: types.StringValue(""),
 		NetplanDHCP:   types.BoolValue(true),
+		RouteTable:    types.StringValue("workers"),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -133,9 +136,7 @@ func TestVMInstanceExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware",
-		"routeTable",
-	)
+	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware")
 }
 
 func vmDisksValue(disks ...map[string]attr.Value) types.List {
@@ -351,5 +352,131 @@ func TestVMInstanceModelFitsBothSchemas(t *testing.T) {
 
 	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {
 		t.Errorf("data source state.Set: %v", diags)
+	}
+}
+
+// routeTable defaults to empty: unset leaves the key out, a configured empty
+// string is still written, and the server's empty default reads back as an
+// empty string rather than null.
+func TestVMInstanceRouteTable(t *testing.T) {
+	t.Parallel()
+
+	for name, value := range map[string]types.String{"null": types.StringNull(), "unknown": types.StringUnknown()} {
+		model := fullVMInstanceModel()
+		model.RouteTable = value
+
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand diagnostics: %v", name, diags)
+		}
+
+		if _, ok := got.Spec["routeTable"]; ok {
+			t.Errorf("routeTable present for a %s attribute, want omitted", name)
+		}
+	}
+
+	model := fullVMInstanceModel()
+	model.RouteTable = types.StringValue("")
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if value, ok := got.Spec["routeTable"]; !ok || value != "" {
+		t.Errorf("routeTable = %#v for a configured empty string, want empty", got.Spec["routeTable"])
+	}
+
+	for raw, want := range map[any]types.String{nil: types.StringNull(), "": types.StringValue(""), "workers": types.StringValue("workers")} {
+		spec := map[string]any{}
+		if raw != nil {
+			spec["routeTable"] = raw
+		}
+
+		var back vminstanceModel
+
+		if diags := back.flatten(&client.Application{Spec: spec}); diags.HasError() {
+			t.Fatalf("flatten diagnostics: %v", diags)
+		}
+
+		if !back.RouteTable.Equal(want) {
+			t.Errorf("route_table = %v for spec %v, want %v", back.RouteTable, spec, want)
+		}
+	}
+}
+
+func TestVMInstanceRouteTableValidators(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	schema := vminstanceSchema()
+
+	attribute, ok := schema.Attributes["route_table"].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("route_table is not a string attribute")
+	}
+
+	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
+		t.Errorf("route_table optional=%v computed=%v default=%v, want optional and computed with no default",
+			attribute.Optional, attribute.Computed, attribute.Default)
+	}
+
+	withNetwork := fullVMInstanceModel()
+	withNetwork.Networks = types.ListValueMust(types.ObjectType{AttrTypes: vmNetworkObjectType()}, []attr.Value{
+		types.ObjectValueMust(vmNetworkObjectType(), map[string]attr.Value{"name": types.StringValue("vpc-a")}),
+	})
+
+	withoutNetwork := fullVMInstanceModel()
+
+	tests := []struct {
+		name      string
+		model     vminstanceModel
+		value     string
+		wantError bool
+	}{
+		{name: "named table with a network", model: withNetwork, value: "workers"},
+		{name: "dotted name", model: withNetwork, value: "rt.workers"},
+		{name: "empty without a network", model: withoutNetwork, value: ""},
+		{name: "named table without a network", model: withoutNetwork, value: "workers", wantError: true},
+		{name: "uppercase", model: withNetwork, value: "Workers", wantError: true},
+		{name: "too long", model: withNetwork, value: strings.Repeat("a", 254), wantError: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			model := tt.model
+			model.RouteTable = types.StringValue(tt.value)
+			model.IPAddresses = types.ListNull(types.StringType)
+
+			state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
+			if diags := state.Set(ctx, &vminstanceResourceModel{
+				vminstanceModel: model,
+				WaitForReady:    types.BoolValue(false),
+				WaitTimeout:     types.StringValue("10m"),
+			}); diags.HasError() {
+				t.Fatalf("state.Set: %v", diags)
+			}
+
+			// One response per validator, as the framework runs them: a shared
+			// one lets stringvalidator.Any clear its neighbours' errors.
+			var diags diag.Diagnostics
+
+			for _, check := range attribute.Validators {
+				response := &validator.StringResponse{}
+				check.ValidateString(ctx, validator.StringRequest{
+					Path:           path.Root("route_table"),
+					PathExpression: path.Root("route_table").Expression(),
+					Config:         tfsdk.Config{Schema: schema, Raw: state.Raw},
+					ConfigValue:    types.StringValue(tt.value),
+				}, response)
+				diags.Append(response.Diagnostics...)
+			}
+
+			if diags.HasError() != tt.wantError {
+				t.Errorf("route_table %q rejected = %v, want %v: %v", tt.value, diags.HasError(), tt.wantError, diags)
+			}
+		})
 	}
 }

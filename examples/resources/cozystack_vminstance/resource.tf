@@ -32,3 +32,27 @@ resource "cozystack_vminstance" "vm" {
   # before its address is read keeps the apply waiting until wait_timeout.
   wait_for_ready = true
 }
+
+resource "cozystack_vmdisk" "vpc_os" {
+  name      = "vpc-vm-os"
+  namespace = "tenant-root"
+  storage   = "20Gi"
+  source    = { image = { name = "ubuntu" } }
+}
+
+# A VM in a cozyplane VPC, routed by a named RouteTable instead of the VPC's
+# default one. Needs the cozyplane networking variant.
+resource "cozystack_vminstance" "in_vpc" {
+  name      = "in-vpc"
+  namespace = "tenant-root"
+
+  instance_type    = "u1.medium"
+  instance_profile = "ubuntu"
+
+  disks = [
+    { name = cozystack_vmdisk.vpc_os.name },
+  ]
+
+  networks    = [{ name = "tenant-vpc" }]
+  route_table = "workers"
+}

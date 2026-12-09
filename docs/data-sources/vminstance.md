@@ -48,6 +48,7 @@ data "cozystack_vminstance" "vm" {
 - `networks` (Attributes List) Attached networks. (see [below for nested schema](#nestedatt--networks))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `resources` (Attributes) Explicit CPU, memory, and socket configuration. (see [below for nested schema](#nestedatt--resources))
+- `route_table` (String) The VM's `routeTable`; empty for the VPC's default table.
 - `run_strategy` (String) Requested running state.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `ssh_keys` (List of String) SSH public keys.

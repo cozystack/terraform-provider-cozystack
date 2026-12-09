@@ -32,6 +32,7 @@ type vminstanceModel struct {
 	CloudInit         types.String `tfsdk:"cloud_init"`
 	CloudInitSeed     types.String `tfsdk:"cloud_init_seed"`
 	NetplanDHCP       types.Bool   `tfsdk:"netplan_dhcp"`
+	RouteTable        types.String `tfsdk:"route_table"`
 	Ready             types.Bool   `tfsdk:"ready"`
 	ChartVersion      types.String `tfsdk:"chart_version"`
 	UID               types.String `tfsdk:"uid"`
@@ -140,6 +141,7 @@ func (m *vminstanceModel) expand(ctx context.Context) (*client.Application, diag
 	}
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+	setOptionalString(spec, "routeTable", m.RouteTable)
 
 	if !m.NetplanDHCP.IsNull() && !m.NetplanDHCP.IsUnknown() {
 		spec["netplanDhcp"] = m.NetplanDHCP.ValueBool()
@@ -216,6 +218,7 @@ func (m *vminstanceModel) flatten(app *client.Application) diag.Diagnostics {
 	m.CloudInit = types.StringValue(specString(app.Spec, "cloudInit"))
 	m.CloudInitSeed = types.StringValue(specString(app.Spec, "cloudInitSeed"))
 	m.NetplanDHCP = vmSpecBoolOrNull(app.Spec, "netplanDhcp")
+	m.RouteTable = specStringOrNull(app.Spec, "routeTable")
 	m.ExternalPorts = flattenIntList(app.Spec["externalPorts"])
 
 	disks, dDiags := flattenObjectList(app.Spec["disks"], vmDiskObjectType(), func(disk map[string]any) map[string]attr.Value {
