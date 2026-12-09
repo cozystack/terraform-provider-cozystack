@@ -83,7 +83,9 @@ func postgresSchema() rschema.Schema {
 				"deliberately left unmanaged. Omitting the block leaves the flag to the server; once an " +
 				"instance has opted in, set `use_system_bucket = false` to opt back out, because deleting " +
 				"the block keeps the last applied value. Like every unmanaged part of the spec, backup " +
-				"fields set outside Terraform are not carried over by an apply.",
+				"fields set outside Terraform are not carried over by an apply, with one exception: an apply keeps " +
+				"the S3 fields a restore reads (`destinationPath`, `endpointURL`, `s3AccessKey`, `s3SecretKey`, " +
+				"`s3CredentialsSecret`, `endpointCA`) wherever the server holds them.",
 		),
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
@@ -109,7 +111,8 @@ func postgresSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. " +
-			"The postgresql tuning, quorum, and bootstrap blocks use server defaults.",
+			"The postgresql tuning and quorum blocks use server defaults. The bootstrap block, which a " +
+			"restore writes, is not managed either, and an apply keeps whatever the server holds in it.",
 		Attributes: attributes,
 	}
 }
