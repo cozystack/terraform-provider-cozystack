@@ -256,8 +256,6 @@ func (p *CozystackProvider) Resources(_ context.Context) []func() resource.Resou
 		newAppResource[backupPlanResourceModel, *backupPlanResourceModel](client.PlanResource(), "backup_plan", backupPlanSchema),
 		newAppResource[restoreJobResourceModel, *restoreJobResourceModel](client.RestoreJobResource(), "restore_job", restoreJobSchema),
 		newAppResource[rawSpecNsResourceModel, *rawSpecNsResourceModel](client.TenantGatewayResource(), "tenant_gateway", tenantGatewaySchema),
-		newClusterResource[markerResourceModel, *markerResourceModel](client.TenantNamespaceResource(), "tenant_namespace", tenantNamespaceSchema),
-		newAppResource[markerNsResourceModel, *markerNsResourceModel](client.TenantModuleResource(), "tenant_module", tenantModuleSchema),
 		NewTenantSecretResource,
 	}
 }
