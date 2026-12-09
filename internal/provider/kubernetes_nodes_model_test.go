@@ -52,6 +52,7 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 		MaxUnavailable:       types.Int64Value(1),
 		Network:              types.ObjectValueMust(k8sNodesNetworkObjectType(), map[string]attr.Value{attrName: types.StringValue("demo-vpc")}),
 		RouteTable:           types.StringValue("workers"),
+		KernelModules:        types.ListValueMust(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}, []attr.Value{nvidiaKernelModule()}),
 		Version:              types.StringValue("v1.35"),
 		Talos: types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
 			"version":              types.StringValue("v1.13.6"),
@@ -87,10 +88,163 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
-		"substrate", "proxmox", "osImage", "kernelModules", "talos.registryMirrors",
+		"substrate", "proxmox", "osImage", "talos.registryMirrors",
 		"talos.imageFactoryCA",
 		"talos.sysctls",
 	)
+}
+
+func nvidiaKernelModule() attr.Value {
+	return types.ObjectValueMust(k8sNodesKernelModuleObjectType(), map[string]attr.Value{
+		attrName:     types.StringValue("nvidia"),
+		"parameters": types.ListValueMust(types.StringType, []attr.Value{types.StringValue("NVreg_NvLinkDisable=1")}),
+	})
+}
+
+func TestKubernetesNodesExpandKernelModuleKeysMatchKernelModuleSpec(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	modules, _ := got.Spec["kernelModules"].([]any)
+	if len(modules) != 1 {
+		t.Fatalf("kernelModules has %d entries, want 1", len(modules))
+	}
+
+	module, ok := modules[0].(map[string]any)
+	if !ok {
+		t.Fatalf("kernelModules[0] = %#v, want a submap", modules[0])
+	}
+
+	assertSpecCoverage(t, module, kubernetesnodes.KernelModule{})
+}
+
+// An absent kernelModules lets the chart pick the NVIDIA set for a GPU pool,
+// while an empty list loads nothing even there, so the two must stay apart in
+// both directions.
+func TestKubernetesNodes_KernelModulesKeepNullAndEmptyApart(t *testing.T) {
+	t.Parallel()
+
+	elementType := types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}
+
+	model := fullKubernetesNodesModel()
+	model.KernelModules = types.ListNull(elementType)
+
+	unset, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if value, ok := unset.Spec["kernelModules"]; ok {
+		t.Errorf("kernelModules = %#v for a null attribute, want the key omitted", value)
+	}
+
+	model.KernelModules = types.ListValueMust(elementType, []attr.Value{})
+
+	optedOut, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if modules, ok := optedOut.Spec["kernelModules"].([]any); !ok || len(modules) != 0 {
+		t.Errorf("kernelModules = %#v for an empty list, want an empty list written", optedOut.Spec["kernelModules"])
+	}
+
+	var absent, empty kubernetesNodesModel
+
+	if diags := absent.flatten(serverResolvedApplication()); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	app := serverResolvedApplication()
+	app.Spec["kernelModules"] = []any{}
+
+	if diags := empty.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !absent.KernelModules.IsNull() {
+		t.Errorf("kernel_modules = %v for an absent key, want null", absent.KernelModules)
+	}
+
+	if empty.KernelModules.IsNull() || len(empty.KernelModules.Elements()) != 0 {
+		t.Errorf("kernel_modules = %v for a stored empty list, want an empty list", empty.KernelModules)
+	}
+}
+
+// A null parameter would reach the spec as an empty string, which the chart
+// refuses, so the plan rejects it.
+func TestKubernetesNodesKernelModuleParametersRejectNullElements(t *testing.T) {
+	t.Parallel()
+
+	modules, ok := kubernetesNodesSchema().Attributes["kernel_modules"].(rschema.ListNestedAttribute)
+	if !ok {
+		t.Fatalf("kernel_modules is not a list nested attribute")
+	}
+
+	parameters, ok := modules.NestedObject.Attributes["parameters"].(rschema.ListAttribute)
+	if !ok {
+		t.Fatalf("kernel_modules.parameters is not a list attribute")
+	}
+
+	for element, wantError := range map[attr.Value]bool{types.StringValue("NVreg_NvLinkDisable=1"): false, types.StringNull(): true} {
+		failed := false
+
+		for _, check := range parameters.Validators {
+			response := &validator.ListResponse{}
+			check.ValidateList(context.Background(), validator.ListRequest{
+				Path:        path.Root("kernel_modules").AtListIndex(0).AtName("parameters"),
+				ConfigValue: types.ListValueMust(types.StringType, []attr.Value{element}),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("parameters [%v] rejected = %v, want %v", element, failed, wantError)
+		}
+	}
+}
+
+// A module without parameters must not grow a parameters key, and an empty
+// list must stay one, or the read-back would not match the plan.
+func TestKubernetesNodes_KernelModuleParametersKeepNullAndEmptyApart(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+	model.KernelModules = types.ListValueMust(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}, []attr.Value{
+		types.ObjectValueMust(k8sNodesKernelModuleObjectType(), map[string]attr.Value{
+			attrName: types.StringValue("nvidia_uvm"), "parameters": types.ListNull(types.StringType),
+		}),
+		types.ObjectValueMust(k8sNodesKernelModuleObjectType(), map[string]attr.Value{
+			attrName: types.StringValue("nvidia_drm"), "parameters": types.ListValueMust(types.StringType, []attr.Value{}),
+		}),
+	})
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	want := []any{map[string]any{attrName: "nvidia_uvm"}, map[string]any{attrName: "nvidia_drm", "parameters": []any{}}}
+	if !reflect.DeepEqual(got.Spec["kernelModules"], want) {
+		t.Errorf("kernelModules = %#v, want %#v", got.Spec["kernelModules"], want)
+	}
+
+	var read kubernetesNodesModel
+
+	if diags := read.flatten(got); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !read.KernelModules.Equal(model.KernelModules) {
+		t.Errorf("kernel_modules = %v after a round trip, want %v", read.KernelModules, model.KernelModules)
+	}
 }
 
 // GPU slice elements need an explicit guard because ConfigSpec treats slices as leaves.
@@ -162,6 +316,7 @@ func TestKubernetesNodesExpand_PoolFieldValues(t *testing.T) {
 		"nodeStartupTimeout": "10m", "maxNodeProvisionTime": "45m", "readyUnknownTimeout": "2m",
 		"readyFalseTimeout": "15m", "logSerialConsole": true, "podCpuLimit": "4", "podCpuRequest": "1500m",
 		"maxUnavailable": int64(1), "network": map[string]any{attrName: "demo-vpc"}, "routeTable": "workers",
+		"kernelModules": []any{map[string]any{attrName: "nvidia", "parameters": []any{"NVreg_NvLinkDisable=1"}}},
 	}
 
 	for key, value := range want {
@@ -549,6 +704,7 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
 			"logSerialConsole": true, "podCpuLimit": "0", "podCpuRequest": "0", "maxUnavailable": int64(0),
 			"network": map[string]any{"name": "demo-vpc"}, "routeTable": "workers",
+			"kernelModules": []any{map[string]any{"name": "nvidia", "parameters": []any{"NVreg_NvLinkDisable=1"}}},
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -597,6 +753,11 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 	network, _ := model.Network.Attributes()[attrName].(types.String)
 	if network.ValueString() != "demo-vpc" || model.RouteTable.ValueString() != "workers" {
 		t.Errorf("network/route_table = %v/%v, want demo-vpc/workers", model.Network, model.RouteTable)
+	}
+
+	modules := types.ListValueMust(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}, []attr.Value{nvidiaKernelModule()})
+	if !model.KernelModules.Equal(modules) {
+		t.Errorf("kernel_modules = %v, want %v", model.KernelModules, modules)
 	}
 
 	if len(model.Roles.Elements()) != 1 || len(model.Gpus.Elements()) != 1 {
@@ -772,6 +933,7 @@ func unsetKubernetesNodesModel() kubernetesNodesModel {
 		MaxUnavailable:       types.Int64Null(),
 		Network:              types.ObjectNull(k8sNodesNetworkObjectType()),
 		RouteTable:           types.StringUnknown(),
+		KernelModules:        types.ListNull(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}),
 		Version:              types.StringValue("v1.35"),
 		Talos:                types.ObjectNull(k8sNodesTalosObjectType()),
 	}
@@ -958,7 +1120,7 @@ func TestKubernetesNodesResourceFlatten_RefreshReportsStoredFields(t *testing.T)
 	for name, value := range map[string]attr.Value{
 		"roles": model.Roles, "gpus": model.Gpus, "resources": model.Resources,
 		"pod_cpu_limit": model.PodCPULimit, "pod_cpu_request": model.PodCPURequest,
-		"max_unavailable": model.MaxUnavailable, "network": model.Network,
+		"max_unavailable": model.MaxUnavailable, "network": model.Network, "kernel_modules": model.KernelModules,
 	} {
 		if value.IsNull() {
 			t.Errorf("%s = null on refresh, want the stored value", name)
@@ -973,6 +1135,7 @@ func storedOptionalFields() map[string]any {
 		"roles": []any{"ingress-nginx"}, "gpus": []any{map[string]any{attrName: "nvidia.com/AD102GL_L40S"}},
 		"resources": map[string]any{attrCPU: "4", attrMemory: "8Gi"}, "podCpuLimit": "4", "podCpuRequest": "2",
 		"maxUnavailable": int64(1), "network": map[string]any{attrName: "demo-vpc"},
+		"kernelModules": []any{map[string]any{attrName: "nvidia"}},
 	}
 }
 

@@ -80,6 +80,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `disk_size` (String) System disk size for each worker VM. Carries the Talos image, kubelet state, and the containerd image cache.
 - `gpus` (Attributes List) GPUs to attach to each node (the NVIDIA driver needs at least 4 GiB of memory). (see [below for nested schema](#nestedatt--gpus))
 - `instance_type` (String) Virtual machine instance type.
+- `kernel_modules` (Attributes List) Kernel modules loaded on every worker, emitted as Talos `machine.kernel.modules`: a Talos system extension installs a module but does not load it. Unset, the chart decides: a pool with an `nvidia.com/*` GPU loads `nvidia` (with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, `nvidia_drm`, and `nvidia_modeset`, and any other pool loads none. A list replaces that choice, so `[]` loads nothing even on a GPU pool. The chart refuses a module name outside `[a-z0-9_-]`, and a parameter that is empty, holds anything but printable ASCII without whitespace, or carries a quote, `$`, a backtick, or a backslash. A change to the modules the pool loads rolls its workers. (see [below for nested schema](#nestedatt--kernel_modules))
 - `kubelet` (Attributes) Kubelet resource reservations. The reserved CPU and memory fields are computed from the worker's size when left unset: `resources` when set, otherwise `instance_type`. (see [below for nested schema](#nestedatt--kubelet))
 - `log_serial_console` (Boolean) Stream each worker VM's guest serial console into a `guest-console-log` container beside virt-launcher, readable with `kubectl logs`: the only view of a worker that stalls during boot before Talos answers. Changing it rolls the pool's workers, the stalled one included, so it shows the next boot rather than the current one. It overrides the platform's `disableSerialConsoleLog`, so check that the pool's virt-launcher pods still reach `Running` after enabling it. Chart default: `false`.
 - `max_node_provision_time` (String) How long the cluster-autoscaler waits for a new worker to register as a node. Past it the machine stops counting toward the pool's upcoming capacity and becomes eligible for removal, so size it above the slowest join a healthy worker takes. A positive duration in whole seconds, minutes, or hours, such as `30m` or `1h30m`; the chart refuses a value outside that form when it renders the pool. Chart default: `30m`.
@@ -115,6 +116,18 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 Required:
 
 - `name` (String) GPU resource name, such as `nvidia.com/AD102GL_L40S`.
+
+
+<a id="nestedatt--kernel_modules"></a>
+### Nested Schema for `kernel_modules`
+
+Required:
+
+- `name` (String) Module name as `modprobe` takes it, such as `nvidia_uvm`.
+
+Optional:
+
+- `parameters` (List of String) Module parameters, each a bare `key=value` string.
 
 
 <a id="nestedatt--kubelet"></a>

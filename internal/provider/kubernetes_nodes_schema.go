@@ -6,6 +6,7 @@ import (
 	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -203,6 +204,35 @@ func k8sNodesNetworkAttributes() map[string]rschema.Attribute {
 	}
 }
 
+func k8sNodesWorkerOSAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"kernel_modules": rschema.ListNestedAttribute{
+			Optional: true,
+			MarkdownDescription: "Kernel modules loaded on every worker, emitted as Talos `machine.kernel.modules`: " +
+				"a Talos system extension installs a module but does not load it. Unset, the chart decides: a " +
+				"pool with an `nvidia.com/*` GPU loads `nvidia` (with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, " +
+				"`nvidia_drm`, and `nvidia_modeset`, and any other pool loads none. A list replaces that choice, so " +
+				"`[]` loads nothing even on a GPU pool. The chart refuses a module name outside `[a-z0-9_-]`, and a " +
+				"parameter that is empty, holds anything but printable ASCII without whitespace, or carries a " +
+				"quote, `$`, a backtick, or a backslash. A change to the modules the pool loads rolls its workers.",
+			NestedObject: rschema.NestedAttributeObject{
+				Attributes: map[string]rschema.Attribute{
+					attrName: rschema.StringAttribute{
+						Required:            true,
+						MarkdownDescription: "Module name as `modprobe` takes it, such as `nvidia_uvm`.",
+					},
+					"parameters": rschema.ListAttribute{
+						Optional:            true,
+						ElementType:         types.StringType,
+						Validators:          []validator.List{listvalidator.NoNullValues()},
+						MarkdownDescription: "Module parameters, each a bare `key=value` string.",
+					},
+				},
+			},
+		},
+	}
+}
+
 // k8sNodesHealthAttributes returns the machine health check and autoscaler
 // registration attributes.
 func k8sNodesHealthAttributes() map[string]rschema.Attribute {
@@ -317,6 +347,7 @@ func kubernetesNodesSchema() rschema.Schema {
 	maps.Copy(attributes, k8sNodesSizingAttributes())
 	maps.Copy(attributes, k8sNodesPodCPUAttributes())
 	maps.Copy(attributes, k8sNodesNetworkAttributes())
+	maps.Copy(attributes, k8sNodesWorkerOSAttributes())
 	maps.Copy(attributes, k8sNodesHealthAttributes())
 	maps.Copy(attributes, k8sNodesLifecycleAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
@@ -328,7 +359,6 @@ func kubernetesNodesSchema() rschema.Schema {
 	}
 }
 
-// k8sNodesDataSourceAttributes returns the computed pool attributes.
 func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 	return map[string]dsschema.Attribute{
 		"cluster":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Parent Kubernetes cluster the pool attaches to."},
@@ -346,25 +376,10 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 				attrMemory: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each node."},
 			},
 		},
-		"gpus":                    vmNameListDataSourceAttribute("GPUs attached to each node."),
-		"max_unhealthy":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
-		"node_startup_timeout":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Machine startup budget before remediation."},
-		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register."},
-		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=Unknown` before remediation."},
-		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=False` before remediation."},
-		"network": dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Cozyplane VPC the pool's workers join, when set.",
-			Attributes: map[string]dsschema.Attribute{
-				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
-			},
-		},
-		"route_table":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Cozyplane RouteTable routing the pool's workers; empty for the VPC's default table."},
-		"max_unavailable":    dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Workers a rollout may remove before their replacements are up, when set."},
-		"pod_cpu_limit":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU limit of each worker's virt-launcher `compute` container, when set."},
-		"pod_cpu_request":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU request of each worker's virt-launcher `compute` container, when set."},
-		"log_serial_console": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether worker serial consoles are streamed to a `guest-console-log` container."},
-		attrVersion:          dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
+		"gpus":                 vmNameListDataSourceAttribute("GPUs attached to each node."),
+		"max_unhealthy":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
+		"node_startup_timeout": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Machine startup budget before remediation."},
+		attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "Kubelet resource reservations.",
@@ -390,10 +405,41 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 	}
 }
 
+func k8sNodesPoolDataSourceAttributes() map[string]dsschema.Attribute {
+	return map[string]dsschema.Attribute{
+		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register."},
+		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=Unknown` before remediation."},
+		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=False` before remediation."},
+		"network": dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Cozyplane VPC the pool's workers join, when set.",
+			Attributes: map[string]dsschema.Attribute{
+				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
+		"kernel_modules": dsschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Kernel modules loaded on every worker, when set; null leaves the choice to the chart.",
+			NestedObject: dsschema.NestedAttributeObject{
+				Attributes: map[string]dsschema.Attribute{
+					attrName:     dsschema.StringAttribute{Computed: true, MarkdownDescription: "Module name."},
+					"parameters": dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Module parameters."},
+				},
+			},
+		},
+		"route_table":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Cozyplane RouteTable routing the pool's workers; empty for the VPC's default table."},
+		"max_unavailable":    dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Workers a rollout may remove before their replacements are up, when set."},
+		"pod_cpu_limit":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU limit of each worker's virt-launcher `compute` container, when set."},
+		"pod_cpu_request":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU request of each worker's virt-launcher `compute` container, when set."},
+		"log_serial_console": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether worker serial consoles are streamed to a `guest-console-log` container."},
+	}
+}
+
 func kubernetesNodesDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Node pool name (`<cluster>-<pool>`).")
 
 	maps.Copy(attributes, k8sNodesDataSourceAttributes())
+	maps.Copy(attributes, k8sNodesPoolDataSourceAttributes())
 	maps.Copy(attributes, statusDataSourceAttributes())
 
 	return dsschema.Schema{

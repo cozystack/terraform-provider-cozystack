@@ -39,6 +39,7 @@ output "gpu_pool_node_startup_timeout" {
 - `gpus` (Attributes List) GPUs attached to each node. (see [below for nested schema](#nestedatt--gpus))
 - `id` (String) Synthetic identifier `namespace/name`.
 - `instance_type` (String) Instance type.
+- `kernel_modules` (Attributes List) Kernel modules loaded on every worker, when set; null leaves the choice to the chart. (see [below for nested schema](#nestedatt--kernel_modules))
 - `kubelet` (Attributes) Kubelet resource reservations. (see [below for nested schema](#nestedatt--kubelet))
 - `log_serial_console` (Boolean) Whether worker serial consoles are streamed to a `guest-console-log` container.
 - `max_node_provision_time` (String) How long the cluster-autoscaler waits for a new worker to register.
@@ -67,6 +68,15 @@ output "gpu_pool_node_startup_timeout" {
 Read-Only:
 
 - `name` (String) Name.
+
+
+<a id="nestedatt--kernel_modules"></a>
+### Nested Schema for `kernel_modules`
+
+Read-Only:
+
+- `name` (String) Module name.
+- `parameters` (List of String) Module parameters.
 
 
 <a id="nestedatt--kubelet"></a>
