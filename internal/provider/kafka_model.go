@@ -224,7 +224,7 @@ func flattenKafkaBroker(raw any) (types.Object, diag.Diagnostics) {
 		"replicas":         types.Int64Value(anyToInt64(broker["replicas"])),
 		"resources":        resources,
 		"resources_preset": types.StringValue(specString(broker, "resourcesPreset")),
-		"size":             types.StringValue(specString(broker, "size")),
+		"size":             types.StringValue(specQuantity(broker, "size")),
 		"storage_class":    types.StringValue(specString(broker, specStorageClass)),
 	})
 	diags.Append(oDiags...)

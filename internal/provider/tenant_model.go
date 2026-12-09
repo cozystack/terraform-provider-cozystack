@@ -156,11 +156,11 @@ func flattenQuotas(raw any) (types.Map, diag.Diagnostics) {
 	return types.MapValue(types.StringType, elements)
 }
 
-// quantityToString renders a resource.Quantity (serialised as a string over the
-// wire) without losing its canonical form.
+// quantityToString renders a quota quantity, falling back to Go formatting for
+// a type quantityString does not handle.
 func quantityToString(value any) string {
-	if s, ok := value.(string); ok {
-		return s
+	if text, ok := quantityString(value); ok {
+		return text
 	}
 
 	return fmt.Sprintf("%v", value)
