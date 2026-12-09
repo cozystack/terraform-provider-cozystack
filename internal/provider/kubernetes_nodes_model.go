@@ -145,8 +145,9 @@ func keepConfiguredList(configured, resolved types.List, elementType attr.Type) 
 
 // keepConfiguredFields merges a resolved block over the configured one, keeping
 // every field the configuration left null. A block that was not configured at
-// all stays null, and a field the server did not answer with keeps what was
-// configured, which also covers the server dropping the block entirely.
+// all stays null, and a block the server dropped entirely keeps what was
+// configured. A configured field missing from a block the server does return
+// reads back null, so the plan shows it as drift.
 func keepConfiguredFields(
 	configured, resolved types.Object,
 	objectType map[string]attr.Type,
