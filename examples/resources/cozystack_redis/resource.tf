@@ -18,3 +18,12 @@ resource "cozystack_redis" "sized" {
     memory = "512Mi"
   }
 }
+
+# Cozystack refuses to create an external instance without TLS.
+resource "cozystack_redis" "public" {
+  name      = "public-cache"
+  namespace = "tenant-root"
+
+  external = true
+  tls      = { enabled = true }
+}

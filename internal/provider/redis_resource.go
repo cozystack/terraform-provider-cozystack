@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -182,9 +183,8 @@ func redisSpecAttributes() map[string]schema.Attribute {
 			Computed: true,
 			Default:  booldefault.StaticBool(false),
 			MarkdownDescription: "Enable external access from outside the cluster. Cozystack creates an external " +
-				"instance only together with `tls.enabled`, which this resource does not set yet, and refuses to " +
-				"turn external access on for an existing one, so `true` is accepted only on an instance that is " +
-				"already exposed without TLS.",
+				"instance only together with `tls.enabled = true`, and refuses to turn external access on for an " +
+				"existing one.",
 		},
 		attrVersion: schema.StringAttribute{
 			Optional:            true,
@@ -218,6 +218,33 @@ func redisSpecAttributes() map[string]schema.Attribute {
 					Optional:            true,
 					MarkdownDescription: "Memory available to each replica (quantity, e.g. `512Mi`).",
 				},
+			},
+		},
+		specTLS: redisTLSResourceAttribute(),
+	}
+}
+
+// redisTLSResourceAttribute is computed because the server returns the empty
+// block default on every read, and an unset block keeps the state value because
+// the RedisFailover schema rejects turning tls.enabled on or off for an
+// existing instance.
+func redisTLSResourceAttribute() schema.SingleNestedAttribute {
+	return schema.SingleNestedAttribute{
+		Optional: true, Computed: true,
+		PlanModifiers: []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+		MarkdownDescription: "TLS settings, written to the spec's `tls`. When the block is unset, the provider " +
+			"writes back the values in state, and leaves `tls` out of the spec when state has none.",
+		Attributes: map[string]schema.Attribute{
+			attrEnabled: schema.BoolAttribute{
+				Required: true,
+				MarkdownDescription: "Written to `tls.enabled`. Cozystack refuses to create an instance with " +
+					"`external = true` unless this is `true`. The redis operator rejects turning it on or off " +
+					"for an existing instance.",
+			},
+			attrAuthClients: schema.StringAttribute{
+				Optional:            true,
+				Validators:          []validator.String{stringvalidator.OneOf("no", "optional", "yes")},
+				MarkdownDescription: "Written to `tls.authClients` (`no`, `optional` or `yes`); left out when unset.",
 			},
 		},
 	}

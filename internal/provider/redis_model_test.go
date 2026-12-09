@@ -2,13 +2,25 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/redis"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+func redisTLS(enabled types.Bool, authClients types.String) types.Object {
+	return types.ObjectValueMust(redisTLSObjectType(), map[string]attr.Value{
+		attrEnabled:     enabled,
+		attrAuthClients: authClients,
+	})
+}
 
 func fullRedisModel() redisModel {
 	return redisModel{
@@ -25,6 +37,7 @@ func fullRedisModel() redisModel {
 			"cpu":    types.StringValue("500m"),
 			"memory": types.StringValue("512Mi"),
 		}),
+		TLS: redisTLS(types.BoolValue(true), types.StringValue("no")),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -176,7 +189,7 @@ func TestRedisExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	// Added by the pinned API and not modelled yet.
-	assertSpecCoverage(t, got.Spec, redis.ConfigSpec{}, "tls",
+	assertSpecCoverage(t, got.Spec, redis.ConfigSpec{},
 		"affinity",
 		"maxmemory",
 		"maxmemoryPolicy",
@@ -185,4 +198,171 @@ func TestRedisExpandKeysMatchConfigSpec(t *testing.T) {
 		"sentinel",
 		"snapshots",
 	)
+}
+
+func TestRedisExpand_TLS(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		tls  types.Object
+		want any
+	}{
+		{name: "null block leaves the key to the server", tls: types.ObjectNull(redisTLSObjectType()), want: nil},
+		{name: "unknown block leaves the key to the server", tls: types.ObjectUnknown(redisTLSObjectType()), want: nil},
+		{
+			name: "block kept from the empty server default is written empty",
+			tls:  redisTLS(types.BoolNull(), types.StringNull()),
+			want: map[string]any{},
+		},
+		{
+			name: "explicit false is written",
+			tls:  redisTLS(types.BoolValue(false), types.StringNull()),
+			want: map[string]any{"enabled": false},
+		},
+		{
+			name: "both fields are written",
+			tls:  redisTLS(types.BoolValue(true), types.StringValue("optional")),
+			want: map[string]any{"enabled": true, "authClients": "optional"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullRedisModel()
+			model.TLS = tt.tls
+
+			got := expandSpec(t, &model)
+
+			value, present := got["tls"]
+
+			switch {
+			case tt.want == nil && present:
+				t.Errorf("spec.tls = %v, want the key left out", value)
+			case tt.want != nil && !reflect.DeepEqual(value, tt.want):
+				t.Errorf("spec.tls = %#v, want %#v", value, tt.want)
+			}
+		})
+	}
+}
+
+// The server fills the `tls: {}` schema default on every read. Reading it back
+// as an empty block rather than null lets an update that leaves the block unset
+// plan it from state instead of as known after apply.
+func TestRedisFlatten_TLS(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		spec map[string]any
+		want types.Object
+	}{
+		{name: "absent block is null", spec: map[string]any{}, want: types.ObjectNull(redisTLSObjectType())},
+		{
+			name: "schema default is an empty block",
+			spec: map[string]any{"tls": map[string]any{}},
+			want: redisTLS(types.BoolNull(), types.StringNull()),
+		},
+		{
+			name: "set fields are kept",
+			spec: map[string]any{"tls": map[string]any{"enabled": false, "authClients": "yes"}},
+			want: redisTLS(types.BoolValue(false), types.StringValue("yes")),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var model redisModel
+
+			flattenSpec(t, &model, tt.spec)
+
+			if !model.TLS.Equal(tt.want) {
+				t.Errorf("tls = %v, want %v", model.TLS, tt.want)
+			}
+		})
+	}
+}
+
+func redisTLSAttribute(t *testing.T) schema.SingleNestedAttribute {
+	t.Helper()
+
+	attribute, ok := redisSchema().Attributes["tls"].(schema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("tls is not a single nested attribute")
+	}
+
+	return attribute
+}
+
+// The RedisFailover schema rejects turning tls.enabled on or off for an
+// existing instance, so an unconfigured block must carry the settings in state
+// into an update instead of the server default.
+func TestRedisTLSUnsetKeepsState(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	attribute := redisTLSAttribute(t)
+	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
+		t.Fatalf("tls must be Optional and Computed without a provider default")
+	}
+
+	if enabled, ok := attribute.Attributes[attrEnabled].(schema.BoolAttribute); !ok || !enabled.Required {
+		t.Fatalf("tls.enabled must be required inside a configured block")
+	}
+
+	state := redisTLS(types.BoolValue(true), types.StringValue("optional"))
+	request := planmodifier.ObjectRequest{
+		StateValue:  state,
+		PlanValue:   types.ObjectUnknown(redisTLSObjectType()),
+		ConfigValue: types.ObjectNull(redisTLSObjectType()),
+	}
+	response := &planmodifier.ObjectResponse{PlanValue: request.PlanValue}
+
+	for _, modifier := range attribute.PlanModifiers {
+		modifier.PlanModifyObject(ctx, request, response)
+	}
+
+	model := fullRedisModel()
+	model.TLS = response.PlanValue
+
+	want := map[string]any{"enabled": true, "authClients": "optional"}
+	if got := expandSpec(t, &model)["tls"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("spec.tls = %#v, want %#v", got, want)
+	}
+}
+
+func TestRedisTLSAuthClientsValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	authClients, ok := redisTLSAttribute(t).Attributes[attrAuthClients].(schema.StringAttribute)
+	if !ok {
+		t.Fatalf("tls.auth_clients is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{"no": false, "optional": false, "yes": false, "false": true, "": true} {
+		failed := false
+
+		for _, check := range authClients.Validators {
+			response := &validator.StringResponse{}
+			check.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root("tls").AtName(attrAuthClients),
+				ConfigValue: types.StringValue(value),
+			}, response)
+
+			if response.Diagnostics.HasError() {
+				failed = true
+			}
+		}
+
+		if failed != wantError {
+			t.Errorf("auth_clients %q rejected = %v, want %v", value, failed, wantError)
+		}
+	}
 }

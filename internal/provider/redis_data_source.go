@@ -66,6 +66,20 @@ func (d *redisDataSource) Schema(
 					attrMemory: schema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each replica."},
 				},
 			},
+			specTLS: schema.SingleNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "TLS settings in the spec.",
+				Attributes: map[string]schema.Attribute{
+					attrEnabled: schema.BoolAttribute{
+						Computed:            true,
+						MarkdownDescription: "Value of `tls.enabled` in the spec; null when absent.",
+					},
+					attrAuthClients: schema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "Value of `tls.authClients` in the spec; null when absent.",
+					},
+				},
+			},
 			attrReady:        schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the instance's `Ready` condition is true."},
 			attrUID:          schema.StringAttribute{Computed: true, MarkdownDescription: "Server-assigned object UID (`metadata.uid`)."},
 			attrChartVersion: schema.StringAttribute{Computed: true, MarkdownDescription: "Deployed chart version."},
