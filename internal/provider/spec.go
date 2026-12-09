@@ -689,9 +689,8 @@ func backupObjectType() map[string]attr.Type {
 	return map[string]attr.Type{attrUseSystemBucket: types.BoolType}
 }
 
-// setOptionalBackup writes the backup block into spec. Only the system-bucket
-// opt-in is managed, so an unset block leaves the key out entirely rather than
-// overwriting the unmanaged backup fields of an existing release.
+// setOptionalBackup writes the system-bucket opt-in into spec; an unset block
+// leaves the backup key out.
 func setOptionalBackup(spec map[string]any, value types.Object) {
 	if useSystemBucket, ok := optionalBlockFlag(value, attrUseSystemBucket); ok {
 		spec[specBackup] = map[string]any{specUseSystemBucket: useSystemBucket}

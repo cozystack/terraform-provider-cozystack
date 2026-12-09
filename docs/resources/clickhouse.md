@@ -40,7 +40,7 @@ resource "cozystack_clickhouse" "analytics" {
 
 ### Optional
 
-- `backup` (Attributes) Backup configuration. Only the system-bucket opt-in is managed here — the per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged. Omitting the block leaves the flag to the server; once an instance has opted in, set `use_system_bucket = false` to opt back out, because deleting the block keeps the last applied value. Like every unmanaged part of the spec, backup fields set outside Terraform are not carried over by an apply. (see [below for nested schema](#nestedatt--backup))
+- `backup` (Attributes) Backup configuration. Only the system-bucket opt-in is managed here — the per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged. Omitting the block writes no flag, except that a stored opt-in keeps being written; set `use_system_bucket = false` to opt back out. A replacement is planned as a create with no prior state, so a stored opt-in is not written into the new object: an opt-in that has to survive a replacement must be set in the configuration. Like every unmanaged part of the spec, the other backup fields set outside Terraform are not carried over by an apply. (see [below for nested schema](#nestedatt--backup))
 - `log_storage_size` (String) Persistent volume size for logs (quantity, e.g. `2Gi`).
 - `log_ttl` (Number) Log retention in days.
 - `replicas` (Number) Number of ClickHouse replicas per shard.
