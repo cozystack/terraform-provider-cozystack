@@ -1593,9 +1593,7 @@ func TestKubernetesNodesValidateConfig_SkipsUnknownValues(t *testing.T) {
 	}
 }
 
-// A field the server does not answer with keeps what the configuration set,
-// rather than being dropped from the merged block.
-func TestKubernetesNodesResourceFlatten_KeepsConfiguredFieldsTheServerDrops(t *testing.T) {
+func TestKubernetesNodesResourceFlatten_KeepsConfiguredBlockTheServerDrops(t *testing.T) {
 	t.Parallel()
 
 	base := unsetKubernetesNodesModel()
