@@ -67,25 +67,43 @@ func (m *kubernetesNodesResourceModel) waitConfig() (types.Bool, types.String) {
 // replaces the spec whole, delete it. That read is identifiable: ImportState
 // writes only the identity, so id is still null, while create leaves it unknown
 // and every later call has it known.
+//
+// Create masks more, not less. The apiserver fills a new object's spec from the
+// installation's application defaults before storing it, so the create response
+// can carry keys the plan left null, and Terraform rejects an apply whose result
+// differs from a planned value. A null the plan held therefore stays null on
+// create; the next refresh reads the stored value, and the plan shows it as the
+// removal that the next update, which replaces the spec whole, would make.
 func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Diagnostics {
-	imported := m.ID.IsNull()
+	imported, created := m.ID.IsNull(), m.ID.IsUnknown()
 
-	roles, gpus := m.Roles, m.Gpus
-	kubelet, talos := m.Kubelet, m.Talos
+	planned := m.kubernetesNodesModel
 
 	diags := m.kubernetesNodesModel.flatten(app)
 
-	m.Roles = keepConfiguredList(roles, m.Roles, types.StringType)
-	m.Gpus = keepConfiguredList(gpus, m.Gpus, types.ObjectType{AttrTypes: vmGpuObjectType()})
+	m.Roles = keepConfiguredList(planned.Roles, m.Roles, types.StringType)
+	m.Gpus = keepConfiguredList(planned.Gpus, m.Gpus, types.ObjectType{AttrTypes: vmGpuObjectType()})
 
 	if imported {
 		return diags
 	}
 
-	m.Kubelet = keepConfiguredFields(kubelet, m.Kubelet, k8sNodesKubeletObjectType(), &diags)
-	m.Talos = keepConfiguredFields(talos, m.Talos, k8sNodesTalosObjectType(), &diags)
+	if created {
+		keepPlannedNull(planned.Roles, &m.Roles)
+		keepPlannedNull(planned.Gpus, &m.Gpus)
+		keepPlannedNull(planned.Resources, &m.Resources)
+	}
+
+	m.Kubelet = keepConfiguredFields(planned.Kubelet, m.Kubelet, k8sNodesKubeletObjectType(), &diags)
+	m.Talos = keepConfiguredFields(planned.Talos, m.Talos, k8sNodesTalosObjectType(), &diags)
 
 	return diags
+}
+
+func keepPlannedNull[T attr.Value](planned T, resolved *T) {
+	if planned.IsNull() {
+		*resolved = planned
+	}
 }
 
 // keepConfiguredList drops a resolved list the configuration did not ask for.
