@@ -253,8 +253,12 @@ func schemaDifferences(want, got map[string]string) []string {
 
 var notFromApplicationDefinitions = []string{
 	"application_definition", "backup", "backup_class", "backup_job", "backup_plan", "package", "package_source",
-	"restore_job", "scheduling_class", "tenant_gateway", "tenant_module", "tenant_namespace", "tenant_secret",
+	"restore_job", "scheduling_class", "tenant_gateway", "tenant_secret",
 }
+
+// The API serves these kinds read-only, so a resource could not create or
+// delete an object.
+var readOnlyTypeNames = []string{"tenant_module", "tenant_namespace"}
 
 func TestEveryRegisteredKindIsGeneratedOrListed(t *testing.T) {
 	t.Parallel()
@@ -287,7 +291,7 @@ func TestEveryRegisteredKindIsGeneratedOrListed(t *testing.T) {
 		t.Errorf("registered resources = %v, want %v", got, known)
 	}
 
-	known = slices.Sorted(slices.Values(slices.Concat(known, dataSourceOnlyTypeNames)))
+	known = slices.Sorted(slices.Values(slices.Concat(known, dataSourceOnlyTypeNames, readOnlyTypeNames)))
 	if got := slices.Sorted(maps.Keys(dataSources)); !slices.Equal(got, known) {
 		t.Errorf("registered data sources = %v, want %v", got, known)
 	}
