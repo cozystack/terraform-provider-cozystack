@@ -71,20 +71,10 @@ func (m *tenantModel) expand(ctx context.Context) (*client.Application, diag.Dia
 		attrMonitoring:     m.Monitoring.ValueBool(),
 		specTracingCentral: m.TracingCentral.ValueBool(),
 		attrIngress:        m.Ingress.ValueBool(),
+		"gateway":          m.Gateway.ValueBool(),
 		attrSeaweedfs:      m.Seaweedfs.ValueBool(),
 		"schedulingClass":  m.SchedulingClass.ValueString(),
 		"resourceQuotas":   quotas,
-	}
-
-	// gateway is emitted only when the practitioner set it. The chart resolves
-	// true to "this tenant owns a Gateway" and both false and a missing key to
-	// "publish through the nearest ancestor that owns one" — the helper says so
-	// itself, and it is the key's presence rather than a null that it reads, so
-	// `gateway: null` fails the schema generated from the field. Writing false
-	// for an unset attribute would record a choice nobody made, against a field
-	// whose own upstream documentation has changed its mind more than once.
-	if !m.Gateway.IsNull() && !m.Gateway.IsUnknown() {
-		spec["gateway"] = m.Gateway.ValueBool()
 	}
 
 	return &client.Application{
@@ -108,11 +98,7 @@ func (m *tenantModel) flatten(tenant *client.Application) diag.Diagnostics {
 	m.Ingress = types.BoolValue(specBool(tenant.Spec, attrIngress))
 	m.Seaweedfs = types.BoolValue(specBool(tenant.Spec, attrSeaweedfs))
 
-	if _, ok := tenant.Spec["gateway"]; ok {
-		m.Gateway = types.BoolValue(specBool(tenant.Spec, "gateway"))
-	} else {
-		m.Gateway = types.BoolNull()
-	}
+	m.Gateway = types.BoolValue(specBool(tenant.Spec, "gateway"))
 
 	m.SchedulingClass = types.StringValue(specString(tenant.Spec, "schedulingClass"))
 

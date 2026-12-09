@@ -70,7 +70,7 @@ resource "cozystack_tenant" "team_d" {
 ### Optional
 
 - `etcd` (Boolean) Deploy a dedicated etcd cluster for the tenant.
-- `gateway` (Boolean) Give the tenant a Gateway API Gateway of its own, with its own Service, load-balancer address and certificate, backed by the Cilium Gateway API controller. Without it the tenant publishes through the nearest ancestor that owns one — routing is not skipped, only ownership — which is why a tenant whose `host` is an apex the ancestor's certificate does not cover has to ask for `true`. In the pinned release `false` and leaving the attribute out resolve to the same thing; the attribute is still omitted from the spec when unset, because the chart distinguishes the states by the key's presence and rejects a null.
+- `gateway` (Boolean) Give the tenant a Gateway API Gateway of its own, with its own Service, load-balancer address and certificate, backed by the Cilium Gateway API controller. With `false` the tenant publishes through the nearest ancestor that owns one — routing is not skipped, only ownership — which is why a tenant whose `host` is an apex the ancestor's certificate does not cover has to ask for `true`.
 - `host` (String) Hostname used to access tenant services. Defaults to a subdomain of the parent host.
 - `ingress` (Boolean) Deploy a dedicated ingress controller for the tenant.
 - `monitoring` (Boolean) Deploy a dedicated monitoring stack for the tenant.

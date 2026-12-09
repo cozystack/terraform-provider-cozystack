@@ -7,7 +7,7 @@ output "root_tenant_namespace" {
   value = data.cozystack_tenant.root.status_namespace
 }
 
-# Null while the tenant leaves the decision to the platform.
+# False unless the tenant owns a Gateway of its own.
 output "root_tenant_gateway" {
   value = data.cozystack_tenant.root.gateway
 }

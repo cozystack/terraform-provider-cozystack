@@ -231,3 +231,27 @@ func TestTenantSchema_TracingCentralDefaultsFalse(t *testing.T) {
 		t.Errorf("tracing_central default = %v, want false", resp.PlanValue)
 	}
 }
+
+// The v1.8.0 API defaults gateway to false and the server reports that value
+// for every tenant, so an attribute without the same default would plan null
+// and read back false.
+func TestTenantSchema_GatewayDefaultsFalse(t *testing.T) {
+	t.Parallel()
+
+	attribute, ok := tenantSchema().Attributes["gateway"].(schema.BoolAttribute)
+	if !ok {
+		t.Fatalf("gateway is not a bool attribute")
+	}
+
+	if attribute.Default == nil {
+		t.Fatalf("gateway has no default")
+	}
+
+	var resp defaults.BoolResponse
+
+	attribute.Default.DefaultBool(context.Background(), defaults.BoolRequest{}, &resp)
+
+	if resp.PlanValue.IsNull() || resp.PlanValue.ValueBool() {
+		t.Errorf("gateway default = %v, want false", resp.PlanValue)
+	}
+}
