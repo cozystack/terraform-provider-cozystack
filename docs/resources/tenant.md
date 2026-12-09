@@ -89,7 +89,7 @@ resource "cozystack_tenant" "team_e" {
 - `seaweedfs` (Boolean) Deploy a dedicated SeaweedFS instance for the tenant.
 - `tracing_central` (Boolean) Send the tenant's traces to the shared VictoriaTraces store in `tenant-root` instead of a per-tenant backend. Tenants sharing the store cannot read each other's traces. Requires `monitoring = true` on this tenant and `tenant-root` hosting the store; without them the tenant's monitoring fails to render.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
-- `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
+- `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
 ### Read-Only
 

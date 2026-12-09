@@ -31,6 +31,10 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_postgres` and `cozystack_mariadb`: `users[].password` is removed (resources and data sources). Cozystack always generates user passwords now and ignores a password in the spec, so a configured one never took effect and state showed a password that was not the live one. Read the live password from the `postgres-<name>-credentials` or `mariadb-<name>-credentials` Secret. On a release upgraded from an older Cozystack, the password set before the removal stays in that Secret until it is rotated.
 - `rabbitmq`: the default `resources_preset` moves from `t1.nano` to `s1.nano`. The attribute is optional-with-default, so the old value sits in existing state: after upgrading the provider, a `cozystack_rabbitmq` that never set it explicitly plans `t1.nano` → `s1.nano`, which updates the cluster and rolls its pods. Set `resources_preset = "t1.nano"` explicitly to keep the previous sizing.
 
+### Fixes
+
+- `wait_timeout` must now be a positive duration when `wait_for_ready = true`, and a zero, negative, or malformed value fails the plan. A zero or negative value used to pass, and the readiness wait then timed out immediately and failed the apply; a malformed one failed only at apply time. Without `wait_for_ready` the value is unused and still accepted.
+
 ## v1.6.3
 
 Tracks the Cozystack API at v1.6.3 (`apps.cozystack.io`).

@@ -406,6 +406,8 @@ func TestWaitDuration(t *testing.T) {
 		{name: "empty timeout falls back to the default", wait: true, timeout: types.StringNull(), want: defaultWaitTimeout},
 		{name: "explicit timeout", wait: true, timeout: types.StringValue("90s"), want: 90 * time.Second},
 		{name: "malformed timeout", wait: true, timeout: types.StringValue("soon"), wantError: true},
+		{name: "zero timeout", wait: true, timeout: types.StringValue("0s"), wantError: true},
+		{name: "negative timeout", wait: true, timeout: types.StringValue("-5m"), wantError: true},
 	}
 
 	for _, tt := range tests {
