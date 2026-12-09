@@ -345,9 +345,10 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 			Optional: true, Computed: true,
 			Default:    stringdefault.StaticString("v1.35"),
 			Validators: []validator.String{stringvalidator.OneOf("v1.35", "v1.34", "v1.33", "v1.32", "v1.31")},
-			MarkdownDescription: "Kubernetes major.minor version the pool joins. Must match the parent cluster's " +
-				"version and satisfy the Talos/Kubernetes support matrix against `talos.version`, and against the " +
-				"release `os_image` pins when it pins one.",
+			MarkdownDescription: "Kubernetes major.minor version the pool joins. It must not be ahead of the " +
+				"parent cluster's version, which the render refuses, and may lag it during a rolling upgrade: bump " +
+				"the parent first, then each pool. It must also satisfy the Talos/Kubernetes support matrix against " +
+				"`talos.version`, and against the release `os_image` pins when it pins one.",
 		},
 		"kubelet": rschema.SingleNestedAttribute{
 			Optional: true,
