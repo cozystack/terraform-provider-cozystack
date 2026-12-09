@@ -27,7 +27,5 @@ data "cozystack_tenant_namespace" "example" {
 
 ### Read-Only
 
-- `chart_version` (String) Deployed chart version.
 - `id` (String) Object name.
-- `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).

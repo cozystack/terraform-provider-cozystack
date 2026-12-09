@@ -8,7 +8,7 @@ import (
 
 func markerDataSourceSchema(schemaDesc, nameDesc string) dsschema.Schema {
 	attributes := clusterIdentityDataSourceAttributes(nameDesc)
-	maps.Copy(attributes, statusDataSourceAttributes())
+	attributes[attrUID] = statusDataSourceAttributes()[attrUID]
 
 	return dsschema.Schema{MarkdownDescription: schemaDesc, Attributes: attributes}
 }
