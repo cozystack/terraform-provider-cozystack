@@ -40,6 +40,7 @@ output "cluster_oidc_mode" {
 - `host` (String) External hostname for the cluster.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `kubeconfig` (String, Sensitive) Admin kubeconfig for the cluster.
+- `network` (Attributes) Cozyplane VPC named in the cluster's `network`, null when unset. (see [below for nested schema](#nestedatt--network))
 - `oidc` (Attributes) OIDC authentication and per-user RBAC for the tenant kube-apiserver. (see [below for nested schema](#nestedatt--oidc))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
@@ -63,6 +64,14 @@ Read-Only:
 - `extra_volume_mounts` (List of String) Extra kube-apiserver volume mounts, as JSON documents.
 - `extra_volumes` (List of String) Extra control-plane volumes, as JSON documents.
 
+
+
+<a id="nestedatt--network"></a>
+### Nested Schema for `network`
+
+Read-Only:
+
+- `name` (String) VirtualPrivateCloud name.
 
 
 <a id="nestedatt--oidc"></a>

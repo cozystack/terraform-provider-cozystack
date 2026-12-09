@@ -76,6 +76,21 @@ func valueAt(root tftypes.Value, path *tftypes.AttributePath) (tftypes.Value, bo
 func planUpdate(t *testing.T, typeName string, schema rschema.Schema, prior, config any) tfsdk.Plan {
 	t.Helper()
 
+	plan, _ := planUpdateReplacing(t, typeName, schema, prior, config)
+
+	return plan
+}
+
+// planUpdateReplacing is planUpdate that also returns the attribute paths
+// whose change makes Terraform replace the object.
+func planUpdateReplacing(
+	t *testing.T,
+	typeName string,
+	schema rschema.Schema,
+	prior, config any,
+) (tfsdk.Plan, []*tftypes.AttributePath) {
+	t.Helper()
+
 	ctx := context.Background()
 	objectType := schema.Type().TerraformType(ctx)
 
@@ -119,7 +134,7 @@ func planUpdate(t *testing.T, typeName string, schema rschema.Schema, prior, con
 		t.Fatalf("decode planned %s: %v", typeName, err)
 	}
 
-	return tfsdk.Plan{Schema: schema, Raw: planned}
+	return tfsdk.Plan{Schema: schema, Raw: planned}, resp.RequiresReplace
 }
 
 // Harbor's host has no schema default, so a host the configuration leaves out

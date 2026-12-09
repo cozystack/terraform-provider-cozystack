@@ -14,6 +14,17 @@ resource "cozystack_kubernetes" "cluster" {
 
 # Worker nodes are a separate resource: see cozystack_kubernetes_nodes.
 
+# A cluster inside a cozyplane VPC. Set network when the cluster is created:
+# changing it later replaces the cluster.
+resource "cozystack_kubernetes" "in_vpc" {
+  name      = "in-vpc"
+  namespace = "tenant-root"
+
+  network = {
+    name = "tenant-vpc"
+  }
+}
+
 # Every block below is optional and follows the platform default while unset,
 # so pin only what you actually need to control.
 resource "cozystack_kubernetes" "tuned" {

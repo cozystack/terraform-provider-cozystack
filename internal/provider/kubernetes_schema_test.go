@@ -2,8 +2,11 @@ package provider
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -299,5 +302,208 @@ func TestKubernetesStorageClassKeptOnUnrelatedUpdate(t *testing.T) {
 
 	if got := app.Spec[specStorageClass]; got != "local" {
 		t.Errorf("storageClass on the wire = %#v, want the stored local", got)
+	}
+}
+
+func TestKubernetesNetworkNameValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	network, ok := kubernetesSchema().Attributes[attrNetwork].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("network is not a single nested attribute")
+	}
+
+	attribute, ok := network.Attributes[attrName].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("network.name is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"vpc-a":                 false,
+		"a":                     false,
+		strings.Repeat("a", 63): false,
+		strings.Repeat("a", 64): true,
+		"":                      true,
+		"Vpc":                   true,
+		"-vpc":                  true,
+		"vpc-":                  true,
+		"vpc.a":                 true,
+	} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.StringResponse{}
+			check.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root(attrNetwork).AtName(attrName),
+				ConfigValue: types.StringValue(value),
+			}, response)
+
+			if response.Diagnostics.HasError() {
+				failed = true
+			}
+		}
+
+		if failed != wantError {
+			t.Errorf("network.name %q rejected = %v, want %v", value, failed, wantError)
+		}
+	}
+}
+
+// The chart refuses to move an existing cluster into, out of, or between VPCs,
+// so a configured change plans a replacement, while a block removed from the
+// configuration keeps the stored VPC on the wire of an in-place update.
+func TestKubernetesNetworkPlan(t *testing.T) {
+	t.Parallel()
+
+	network := func(name string) types.Object {
+		if name == "" {
+			return types.ObjectNull(k8sNetworkObjectType())
+		}
+
+		return types.ObjectValueMust(k8sNetworkObjectType(), map[string]attr.Value{attrName: types.StringValue(name)})
+	}
+
+	tests := []struct {
+		name        string
+		prior, conf string
+		wantReplace bool
+		wantWire    any
+		sameRest    bool
+	}{
+		{name: "changed name replaces", prior: "vpc-a", conf: "vpc-b", wantReplace: true, wantWire: "vpc-b"},
+		{name: "name set on a cluster stored without a VPC replaces", prior: "", conf: "vpc-a", wantReplace: true, wantWire: "vpc-a"},
+		{name: "configured stored name plans no replacement", prior: "vpc-a", conf: "vpc-a", wantWire: "vpc-a"},
+		{name: "removed block keeps the stored name", prior: "vpc-a", conf: "", wantWire: "vpc-a"},
+		{name: "removed block with nothing else changed plans no change", prior: "vpc-a", conf: "", wantWire: "vpc-a", sameRest: true},
+		{name: "unset block on a cluster outside a VPC sends none", prior: "", conf: "", wantWire: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+
+			prior := &kubernetesResourceModel{
+				kubernetesModel: fullKubernetesModel(),
+				WaitForReady:    types.BoolValue(false),
+				WaitTimeout:     types.StringValue("10m"),
+			}
+			prior.ID = types.StringValue("tenant-root/cluster")
+			prior.Network = network(tt.prior)
+
+			config := *prior
+			config.ID = types.StringNull()
+			config.Network = network(tt.conf)
+
+			if !tt.sameRest {
+				config.WaitTimeout = types.StringValue("20m")
+			}
+
+			plan, replace := planUpdateReplacing(t, "cozystack_kubernetes", kubernetesSchema(), prior, &config)
+
+			if tt.sameRest {
+				if priorRaw := modelRaw(ctx, t, kubernetesSchema(), prior); !plan.Raw.Equal(priorRaw) {
+					t.Errorf("plan differs from the prior state although only the block was removed")
+				}
+			}
+
+			replaced := slices.ContainsFunc(replace, func(p *tftypes.AttributePath) bool {
+				return p.Equal(tftypes.NewAttributePath().WithAttributeName(attrNetwork))
+			})
+			if replaced != tt.wantReplace {
+				t.Errorf("network forces replacement = %v, want %v (paths %v)", replaced, tt.wantReplace, replace)
+			}
+
+			var planned kubernetesResourceModel
+			if diags := plan.Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			// A null stored block plans null, not unknown, which is what the
+			// platform's empty default reads back as.
+			if tt.prior == "" && tt.conf == "" && !planned.Network.IsNull() {
+				t.Errorf("planned network = %v, want null", planned.Network)
+			}
+
+			app, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand: %v", diags)
+			}
+
+			sent, _ := app.Spec[attrNetwork].(map[string]any)
+			if got := sent[attrName]; got != tt.wantWire {
+				t.Errorf("spec.network.name = %v, want %v", got, tt.wantWire)
+			}
+		})
+	}
+}
+
+// Terraform core (objchange.optionalValueNotComputable) proposes the
+// configuration's null for an optional computed block whose prior holds a
+// non-computed child, so a stored VPC with the block left out would plan an
+// update on every run. Every attribute under network must therefore be
+// computed for the prior to be proposed and the plan to converge.
+func TestKubernetesNetworkAttributesAreComputed(t *testing.T) {
+	t.Parallel()
+
+	network, ok := kubernetesSchema().Attributes[attrNetwork].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("network is not a single nested attribute")
+	}
+
+	if len(network.Attributes) == 0 {
+		t.Fatalf("network has no attributes")
+	}
+
+	for name, attribute := range network.Attributes {
+		if !attribute.IsComputed() {
+			t.Errorf("network.%s is not computed", name)
+		}
+	}
+}
+
+// With name computed, a set block still has to name the VPC.
+func TestKubernetesNetworkRequiresName(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	schema := kubernetesSchema()
+
+	network, ok := schema.Attributes[attrNetwork].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("network is not a single nested attribute")
+	}
+
+	for value, wantError := range map[string]bool{"": true, "vpc-a": false} {
+		model := fullKubernetesModel()
+
+		name := types.StringNull()
+		if value != "" {
+			name = types.StringValue(value)
+		}
+
+		model.Network = types.ObjectValueMust(k8sNetworkObjectType(), map[string]attr.Value{attrName: name})
+		config := tfsdk.Config{Schema: schema, Raw: kubernetesRaw(ctx, t, model)}
+
+		failed := false
+
+		for _, check := range network.Validators {
+			response := &validator.ObjectResponse{}
+			check.ValidateObject(ctx, validator.ObjectRequest{
+				Path:           path.Root(attrNetwork),
+				PathExpression: path.MatchRoot(attrNetwork),
+				ConfigValue:    model.Network,
+				Config:         config,
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("network with name %q rejected = %v, want %v", value, failed, wantError)
+		}
 	}
 }
