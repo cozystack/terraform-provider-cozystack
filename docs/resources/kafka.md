@@ -17,9 +17,6 @@ resource "cozystack_kafka" "events" {
   name      = "events"
   namespace = "tenant-root"
 
-  external = true
-  tls      = { enabled = true }
-
   kafka = { replicas = 3, size = "10Gi" }
 
   topics = [
@@ -39,7 +36,7 @@ resource "cozystack_kafka" "events" {
 
 ### Optional
 
-- `external` (Boolean) Enable external access from outside the cluster.
+- `external` (Boolean) Enable external access from outside the cluster. The external listener accepts only the SCRAM-SHA-512 users listed in the spec's `users`, which this resource does not set yet, so it refuses every client of an instance managed here.
 - `kafka` (Attributes) Kafka broker configuration. (see [below for nested schema](#nestedatt--kafka))
 - `tls` (Attributes) TLS configuration for the external listener on port 9094. The internal listener on 9093 is always TLS, and Strimzi manages the cluster PKI itself. Omit the block to follow `external`; disabling TLS while `external` is true publishes Kafka in plaintext on a public address. (see [below for nested schema](#nestedatt--tls))
 - `topics` (Attributes List) Topics to provision. (see [below for nested schema](#nestedatt--topics))

@@ -78,8 +78,10 @@ func kafkaSchema() rschema.Schema {
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrExternal: rschema.BoolAttribute{
 			Optional: true, Computed: true,
-			Default:             booldefault.StaticBool(false),
-			MarkdownDescription: "Enable external access from outside the cluster.",
+			Default: booldefault.StaticBool(false),
+			MarkdownDescription: "Enable external access from outside the cluster. The external listener accepts " +
+				"only the SCRAM-SHA-512 users listed in the spec's `users`, which this resource does not set yet, " +
+				"so it refuses every client of an instance managed here.",
 		},
 		specTLS: tlsResourceAttribute(
 			"TLS configuration for the external listener on port 9094. The internal listener on 9093 is " +

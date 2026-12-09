@@ -177,10 +177,13 @@ func redisSpecAttributes() map[string]schema.Attribute {
 		},
 		attrStorageClass: storageClassAttribute(""),
 		attrExternal: schema.BoolAttribute{
-			Optional:            true,
-			Computed:            true,
-			Default:             booldefault.StaticBool(false),
-			MarkdownDescription: "Enable external access from outside the cluster.",
+			Optional: true,
+			Computed: true,
+			Default:  booldefault.StaticBool(false),
+			MarkdownDescription: "Enable external access from outside the cluster. Cozystack creates an external " +
+				"instance only together with `tls.enabled`, which this resource does not set yet, and refuses to " +
+				"turn external access on for an existing one, so `true` is accepted only on an instance that is " +
+				"already exposed without TLS.",
 		},
 		attrVersion: schema.StringAttribute{
 			Optional:            true,

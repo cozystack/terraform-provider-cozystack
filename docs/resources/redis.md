@@ -46,7 +46,7 @@ resource "cozystack_redis" "sized" {
 ### Optional
 
 - `auth_enabled` (Boolean) Generate a password and require authentication.
-- `external` (Boolean) Enable external access from outside the cluster.
+- `external` (Boolean) Enable external access from outside the cluster. Cozystack creates an external instance only together with `tls.enabled`, which this resource does not set yet, and refuses to turn external access on for an existing one, so `true` is accepted only on an instance that is already exposed without TLS.
 - `replicas` (Number) Number of Redis replicas.
 - `resources` (Attributes) Explicit CPU and memory per replica. Overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset applied when `resources` is omitted (e.g. `t1.nano`).
