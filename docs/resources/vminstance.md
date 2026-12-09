@@ -96,6 +96,7 @@ Required:
 
 Optional:
 
+- `boot_order` (Number) Boot priority of the disk, `1` tried first, written to `bootOrder`. Unset, the key is not sent and the chart uses the disk's position in `disks`, the first disk getting `1`. The chart refuses to render two disks with the same effective boot order.
 - `bus` (String) Disk bus type (e.g. `sata`, `virtio`).
 
 

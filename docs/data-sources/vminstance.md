@@ -57,6 +57,7 @@ data "cozystack_vminstance" "vm" {
 
 Read-Only:
 
+- `boot_order` (Number) The disk's `bootOrder`, null when it is left to the disk's position.
 - `bus` (String) Disk bus type.
 - `name` (String) Disk name.
 

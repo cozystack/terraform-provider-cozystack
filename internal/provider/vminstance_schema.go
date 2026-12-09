@@ -3,6 +3,7 @@ package provider
 import (
 	"maps"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -82,6 +83,13 @@ func vminstanceComputeAttributes() map[string]rschema.Attribute {
 				Attributes: map[string]rschema.Attribute{
 					"name": rschema.StringAttribute{Required: true, MarkdownDescription: "Disk name (references a `cozystack_vmdisk`)."},
 					"bus":  rschema.StringAttribute{Optional: true, MarkdownDescription: "Disk bus type (e.g. `sata`, `virtio`)."},
+					"boot_order": rschema.Int64Attribute{
+						Optional:   true,
+						Validators: []validator.Int64{int64validator.AtLeast(1)},
+						MarkdownDescription: "Boot priority of the disk, `1` tried first, written to `bootOrder`. Unset, " +
+							"the key is not sent and the chart uses the disk's position in `disks`, the first disk " +
+							"getting `1`. The chart refuses to render two disks with the same effective boot order.",
+					},
 				},
 			},
 		},
@@ -183,6 +191,10 @@ func vminstanceDataSourceSchema() dsschema.Schema {
 				Attributes: map[string]dsschema.Attribute{
 					"name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Disk name."},
 					"bus":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "Disk bus type."},
+					"boot_order": dsschema.Int64Attribute{
+						Computed:            true,
+						MarkdownDescription: "The disk's `bootOrder`, null when it is left to the disk's position.",
+					},
 				},
 			},
 		},
