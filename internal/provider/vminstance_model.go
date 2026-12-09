@@ -31,6 +31,7 @@ type vminstanceModel struct {
 	SSHKeys           types.List   `tfsdk:"ssh_keys"`
 	CloudInit         types.String `tfsdk:"cloud_init"`
 	CloudInitSeed     types.String `tfsdk:"cloud_init_seed"`
+	NetplanDHCP       types.Bool   `tfsdk:"netplan_dhcp"`
 	Ready             types.Bool   `tfsdk:"ready"`
 	ChartVersion      types.String `tfsdk:"chart_version"`
 	UID               types.String `tfsdk:"uid"`
@@ -140,6 +141,10 @@ func (m *vminstanceModel) expand(ctx context.Context) (*client.Application, diag
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 
+	if !m.NetplanDHCP.IsNull() && !m.NetplanDHCP.IsUnknown() {
+		spec["netplanDhcp"] = m.NetplanDHCP.ValueBool()
+	}
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -210,6 +215,7 @@ func (m *vminstanceModel) flatten(app *client.Application) diag.Diagnostics {
 	m.CPUModel = types.StringValue(specString(app.Spec, "cpuModel"))
 	m.CloudInit = types.StringValue(specString(app.Spec, "cloudInit"))
 	m.CloudInitSeed = types.StringValue(specString(app.Spec, "cloudInitSeed"))
+	m.NetplanDHCP = vmSpecBoolOrNull(app.Spec, "netplanDhcp")
 	m.ExternalPorts = flattenIntList(app.Spec["externalPorts"])
 
 	disks, dDiags := flattenObjectList(app.Spec["disks"], vmDiskObjectType(), func(disk map[string]any) map[string]attr.Value {
@@ -296,6 +302,17 @@ func (m *vminstanceModel) outputsPending() bool {
 	default:
 		return false
 	}
+}
+
+// vmSpecBoolOrNull reads a boolean back as null when the key is absent or not a
+// boolean.
+func vmSpecBoolOrNull(spec map[string]any, key string) types.Bool {
+	value, ok := spec[key].(bool)
+	if !ok {
+		return types.BoolNull()
+	}
+
+	return types.BoolValue(value)
 }
 
 func vmNameValue(entry map[string]any) map[string]attr.Value {

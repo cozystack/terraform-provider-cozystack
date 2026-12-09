@@ -10,7 +10,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func fullVMInstanceModel() vminstanceModel {
@@ -42,6 +44,7 @@ func fullVMInstanceModel() vminstanceModel {
 		SSHKeys:       types.ListNull(types.StringType),
 		CloudInit:     types.StringValue(""),
 		CloudInitSeed: types.StringValue(""),
+		NetplanDHCP:   types.BoolValue(true),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -131,7 +134,6 @@ func TestVMInstanceExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware",
-		"netplanDhcp",
 		"routeTable",
 	)
 }
@@ -258,5 +260,96 @@ func TestVMInstanceDiskBootOrderValidator(t *testing.T) {
 		if failed != wantError {
 			t.Errorf("boot_order %d rejected = %v, want %v", value, failed, wantError)
 		}
+	}
+}
+
+// netplanDhcp has a server default the apiserver returns on every read: unset
+// leaves the key out, a configured false is still written, and an absent key
+// reads back as null.
+func TestVMInstanceNetplanDHCP(t *testing.T) {
+	t.Parallel()
+
+	for name, value := range map[string]types.Bool{"null": types.BoolNull(), "unknown": types.BoolUnknown()} {
+		model := fullVMInstanceModel()
+		model.NetplanDHCP = value
+
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand diagnostics: %v", name, diags)
+		}
+
+		if _, ok := got.Spec["netplanDhcp"]; ok {
+			t.Errorf("netplanDhcp present for a %s attribute, want omitted", name)
+		}
+	}
+
+	model := fullVMInstanceModel()
+	model.NetplanDHCP = types.BoolValue(false)
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if value, ok := got.Spec["netplanDhcp"]; !ok || value != false {
+		t.Errorf("netplanDhcp = %#v for a configured false, want false", got.Spec["netplanDhcp"])
+	}
+
+	for raw, want := range map[any]types.Bool{nil: types.BoolNull(), true: types.BoolValue(true), false: types.BoolValue(false)} {
+		spec := map[string]any{}
+		if raw != nil {
+			spec["netplanDhcp"] = raw
+		}
+
+		var back vminstanceModel
+
+		if diags := back.flatten(&client.Application{Spec: spec}); diags.HasError() {
+			t.Fatalf("flatten diagnostics: %v", diags)
+		}
+
+		if !back.NetplanDHCP.Equal(want) {
+			t.Errorf("netplan_dhcp = %v for spec %v, want %v", back.NetplanDHCP, spec, want)
+		}
+	}
+
+	attribute, ok := vminstanceSchema().Attributes["netplan_dhcp"].(rschema.BoolAttribute)
+	if !ok {
+		t.Fatalf("netplan_dhcp is not a bool attribute")
+	}
+
+	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
+		t.Errorf("netplan_dhcp optional=%v computed=%v default=%v, want optional and computed with no default",
+			attribute.Optional, attribute.Computed, attribute.Default)
+	}
+}
+
+// The data source binds vminstanceModel to its own schema; a tfsdk tag missing
+// there fails only at runtime.
+func TestVMInstanceModelFitsBothSchemas(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	model := fullVMInstanceModel()
+	model.IPAddresses = types.ListNull(types.StringType)
+
+	resourceSchema := vminstanceSchema()
+	resourceState := tfsdk.State{
+		Schema: resourceSchema,
+		Raw:    tftypes.NewValue(resourceSchema.Type().TerraformType(ctx), nil),
+	}
+
+	if diags := resourceState.Set(ctx, &vminstanceResourceModel{vminstanceModel: model}); diags.HasError() {
+		t.Errorf("resource state.Set: %v", diags)
+	}
+
+	dataSourceSchema := vminstanceDataSourceSchema()
+	dataSourceState := tfsdk.State{
+		Schema: dataSourceSchema,
+		Raw:    tftypes.NewValue(dataSourceSchema.Type().TerraformType(ctx), nil),
+	}
+
+	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {
+		t.Errorf("data source state.Set: %v", diags)
 	}
 }
