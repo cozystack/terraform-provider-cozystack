@@ -162,10 +162,19 @@ func k8sNodesHealthAttributes() map[string]rschema.Attribute {
 	}
 }
 
-// k8sNodesLifecycleAttributes returns the version, kubelet, and Talos
-// attributes.
+// k8sNodesLifecycleAttributes returns the version, kubelet, Talos, and serial
+// console attributes.
 func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
+		"log_serial_console": rschema.BoolAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "Stream each worker VM's guest serial console into a `guest-console-log` " +
+				"container beside virt-launcher, readable with `kubectl logs`: the only view of a worker that " +
+				"stalls during boot before Talos answers. Changing it rolls the pool's workers, the stalled one " +
+				"included, so it shows the next boot rather than the current one. It overrides the platform's " +
+				"`disableSerialConsoleLog`, so check that the pool's virt-launcher pods still reach `Running` " +
+				"after enabling it. Chart default: `false`.",
+		},
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
 			Default:    stringdefault.StaticString("v1.35"),
@@ -250,6 +259,7 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register."},
 		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=Unknown` before remediation."},
 		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=False` before remediation."},
+		"log_serial_console":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether worker serial consoles are streamed to a `guest-console-log` container."},
 		attrVersion:               dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,

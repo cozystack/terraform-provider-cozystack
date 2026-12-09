@@ -40,6 +40,7 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 		MaxNodeProvisionTime: types.StringValue("45m"),
 		ReadyUnknownTimeout:  types.StringValue("2m"),
 		ReadyFalseTimeout:    types.StringValue("15m"),
+		LogSerialConsole:     types.BoolValue(true),
 		Version:              types.StringValue("v1.35"),
 		Talos: types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
 			"version":              types.StringValue("v1.13.6"),
@@ -75,7 +76,7 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
-		"substrate", "proxmox", "osImage", "kernelModules", "logSerialConsole", "podCpuLimit", "podCpuRequest",
+		"substrate", "proxmox", "osImage", "kernelModules", "podCpuLimit", "podCpuRequest",
 		"talos.registryMirrors",
 		"maxUnavailable",
 		"network",
@@ -152,7 +153,7 @@ func TestKubernetesNodesExpand_PoolFieldValues(t *testing.T) {
 
 	want := map[string]any{
 		"nodeStartupTimeout": "10m", "maxNodeProvisionTime": "45m", "readyUnknownTimeout": "2m",
-		"readyFalseTimeout": "15m",
+		"readyFalseTimeout": "15m", "logSerialConsole": true,
 	}
 
 	for key, value := range want {
@@ -221,13 +222,16 @@ func TestKubernetesNodesExpand_UnsetChartDefaultsOmitTheirKeys(t *testing.T) {
 	model.MaxNodeProvisionTime = types.StringUnknown()
 	model.ReadyUnknownTimeout = types.StringUnknown()
 	model.ReadyFalseTimeout = types.StringUnknown()
+	model.LogSerialConsole = types.BoolUnknown()
 
 	got, diags := model.expand(context.Background())
 	if diags.HasError() {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	for _, key := range []string{"nodeStartupTimeout", "maxNodeProvisionTime", "readyUnknownTimeout", "readyFalseTimeout"} {
+	for _, key := range []string{
+		"nodeStartupTimeout", "maxNodeProvisionTime", "readyUnknownTimeout", "readyFalseTimeout", "logSerialConsole",
+	} {
 		if value, ok := got.Spec[key]; ok {
 			t.Errorf("%s = %v for an unset attribute, want the key omitted", key, value)
 		}
@@ -244,6 +248,7 @@ func TestKubernetesNodesChartDefaultedAttributesHaveNoProviderDefault(t *testing
 
 	for _, name := range []string{
 		"node_startup_timeout", "max_node_provision_time", "ready_unknown_timeout", "ready_false_timeout",
+		"log_serial_console",
 	} {
 		attribute, ok := attributes[name]
 		if !ok {
@@ -256,7 +261,10 @@ func TestKubernetesNodesChartDefaultedAttributesHaveNoProviderDefault(t *testing
 			t.Errorf("%s: optional=%v computed=%v, want both", name, attribute.IsOptional(), attribute.IsComputed())
 		}
 
-		if text, ok := attribute.(interface{ StringDefaultValue() defaults.String }); ok && text.StringDefaultValue() != nil {
+		text, isText := attribute.(interface{ StringDefaultValue() defaults.String })
+		flag, isFlag := attribute.(interface{ BoolDefaultValue() defaults.Bool })
+
+		if (isText && text.StringDefaultValue() != nil) || (isFlag && flag.BoolDefaultValue() != nil) {
 			t.Errorf("%s carries a provider-side default, want the chart's", name)
 		}
 	}
@@ -307,6 +315,7 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "10m", "version": "v1.34",
 			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
+			"logSerialConsole": true,
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -337,6 +346,10 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 		model.ReadyFalseTimeout.ValueString() != "10m" {
 		t.Errorf("timers = %v/%v/%v, want 30m/5m/10m",
 			model.MaxNodeProvisionTime, model.ReadyUnknownTimeout, model.ReadyFalseTimeout)
+	}
+
+	if !model.LogSerialConsole.ValueBool() {
+		t.Errorf("log_serial_console = %v, want true", model.LogSerialConsole)
 	}
 
 	if len(model.Roles.Elements()) != 1 || len(model.Gpus.Elements()) != 1 {
@@ -506,6 +519,7 @@ func unsetKubernetesNodesModel() kubernetesNodesModel {
 		MaxNodeProvisionTime: types.StringUnknown(),
 		ReadyUnknownTimeout:  types.StringUnknown(),
 		ReadyFalseTimeout:    types.StringUnknown(),
+		LogSerialConsole:     types.BoolUnknown(),
 		Version:              types.StringValue("v1.35"),
 		Talos:                types.ObjectNull(k8sNodesTalosObjectType()),
 	}
@@ -525,6 +539,7 @@ func serverResolvedApplication() *client.Application {
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "20m", "version": "v1.35",
 			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
+			"logSerialConsole": false,
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",

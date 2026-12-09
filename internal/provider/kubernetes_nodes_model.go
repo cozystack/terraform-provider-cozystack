@@ -33,6 +33,7 @@ type kubernetesNodesModel struct {
 	MaxNodeProvisionTime types.String `tfsdk:"max_node_provision_time"`
 	ReadyUnknownTimeout  types.String `tfsdk:"ready_unknown_timeout"`
 	ReadyFalseTimeout    types.String `tfsdk:"ready_false_timeout"`
+	LogSerialConsole     types.Bool   `tfsdk:"log_serial_console"`
 	Version              types.String `tfsdk:"version"`
 	Talos                types.Object `tfsdk:"talos"`
 	Ready                types.Bool   `tfsdk:"ready"`
@@ -227,6 +228,10 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 	setOptionalString(spec, "readyUnknownTimeout", m.ReadyUnknownTimeout)
 	setOptionalString(spec, "readyFalseTimeout", m.ReadyFalseTimeout)
 
+	if !m.LogSerialConsole.IsNull() && !m.LogSerialConsole.IsUnknown() {
+		spec["logSerialConsole"] = m.LogSerialConsole.ValueBool()
+	}
+
 	diags.Append(setOptionalStringList(ctx, spec, "roles", m.Roles)...)
 
 	// A pool's GPU entries have the same {name} shape as a VM instance's — the
@@ -358,6 +363,7 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 	m.MaxNodeProvisionTime = specStringOrNull(app.Spec, "maxNodeProvisionTime")
 	m.ReadyUnknownTimeout = specStringOrNull(app.Spec, "readyUnknownTimeout")
 	m.ReadyFalseTimeout = specStringOrNull(app.Spec, "readyFalseTimeout")
+	m.LogSerialConsole = types.BoolValue(specBool(app.Spec, "logSerialConsole"))
 	m.Version = types.StringValue(specString(app.Spec, attrVersion))
 
 	resources, resourceDiags := flattenResources(app.Spec[attrResources])

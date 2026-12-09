@@ -15,6 +15,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_redis`: new `tls` block (`enabled`, `auth_clients`), also on the data source. When the block is unset, the provider writes back the values in state.
 - `cozystack_foundationdb`: new `version` attribute (`v7.4`, `v7.3`), also on the data source, with no provider-side default. When it is unset, the server default `v7.3` applies on create, and an update writes back the version in state. The FoundationDB operator refuses to move a cluster to an older minor version.
 - `cozystack_kubernetes_nodes`: new `max_node_provision_time`, `ready_unknown_timeout`, and `ready_false_timeout` attributes, also on the data source: how long the cluster-autoscaler waits for a new worker to register, and how long a worker may report `Ready=Unknown` or `Ready=False` before it is remediated. A pool that never sets them takes the chart defaults, `30m`, `5m`, and `10m`.
+- `cozystack_kubernetes_nodes`: new `log_serial_console` attribute, also on the data source, which streams each worker VM's serial console into a container readable with `kubectl logs`. Changing it rolls the pool's workers. The chart default is `false`. Removing a configured `true` plans no change: the console log stays on until the pool's next update for another reason, which turns it off and rolls the workers.
 
 ### Fixes
 

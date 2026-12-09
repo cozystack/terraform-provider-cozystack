@@ -36,6 +36,7 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `id` (String) Synthetic identifier `namespace/name`.
 - `instance_type` (String) Instance type.
 - `kubelet` (Attributes) Kubelet resource reservations. (see [below for nested schema](#nestedatt--kubelet))
+- `log_serial_console` (Boolean) Whether worker serial consoles are streamed to a `guest-console-log` container.
 - `max_node_provision_time` (String) How long the cluster-autoscaler waits for a new worker to register.
 - `max_replicas` (Number) Maximum number of nodes.
 - `max_unhealthy` (String) Unhealthy-node budget before remediation pauses.
