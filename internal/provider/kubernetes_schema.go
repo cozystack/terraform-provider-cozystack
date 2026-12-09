@@ -231,7 +231,7 @@ func kubernetesSchema() rschema.Schema {
 		attrHost: rschema.StringAttribute{
 			Optional: true, Computed: true,
 			MarkdownDescription: "External hostname for the cluster. " +
-				"Defaults to `<cluster-name>.<tenant-host>`.",
+				"Defaults to `kubernetes-<cluster-name>.<tenant-host>`.",
 		},
 		attrOIDC:         k8sOIDCResourceAttribute(),
 		attrControlPlane: k8sControlPlaneResourceAttribute(),
