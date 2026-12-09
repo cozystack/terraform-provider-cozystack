@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -204,8 +205,50 @@ func k8sNodesNetworkAttributes() map[string]rschema.Attribute {
 	}
 }
 
+func k8sNodesOSImageAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true,
+		MarkdownDescription: "Worker OS image source. Unset, workers import the Talos raw image over HTTP from " +
+			"the image factory the `talos` block resolves to. Set `builtin` to clone a golden image from the " +
+			"worker image catalog instead, or `factory` to keep the HTTP import with this pool's own factory " +
+			"URL, schematic, or version. The two exclude each other, and either one is a request even when " +
+			"empty: `builtin = {}` clones the golden for the pool's Talos schematic and release. A change that " +
+			"resolves to a different image re-images the pool's workers.",
+		Attributes: map[string]rschema.Attribute{
+			"builtin": rschema.SingleNestedAttribute{
+				Optional: true,
+				Validators: []validator.Object{
+					objectvalidator.ConflictsWith(path.MatchRoot("os_image").AtName("factory")),
+				},
+				MarkdownDescription: "Clone a golden image from the worker image catalog. The chart refuses " +
+					"the pool unless the catalog carries a golden for the resolved schematic and release, " +
+					"`storage_class` matches the golden's class, and `disk_size` is at least the golden's size.",
+				Attributes: map[string]rschema.Attribute{
+					"schematic_id": k8sNodesChartField("Talos schematic of the golden to clone. Unset, the " +
+						"pool's Talos schematic applies."),
+					attrVersion: k8sNodesChartField("Talos release of the golden to clone. Unset, the pool's " +
+						"Talos release applies."),
+				},
+			},
+			"factory": rschema.SingleNestedAttribute{
+				Optional: true,
+				MarkdownDescription: "Import over HTTP with this pool's own image source. The installer image " +
+					"still comes from `talos.installer_repository`.",
+				Attributes: map[string]rschema.Attribute{
+					"image_factory_url": k8sNodesChartField("Base URL of the Image Factory serving the boot " +
+						"image. Unset, the pool's Talos image factory applies. No trailing slash."),
+					"schematic_id": k8sNodesChartField("Talos schematic. Unset, the pool's Talos schematic " +
+						"applies."),
+					attrVersion: k8sNodesChartField("Talos release. Unset, the pool's Talos release applies."),
+				},
+			},
+		},
+	}
+}
+
 func k8sNodesWorkerOSAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
+		"os_image": k8sNodesOSImageAttribute(),
 		"kernel_modules": rschema.ListNestedAttribute{
 			Optional: true,
 			MarkdownDescription: "Kernel modules loaded on every worker, emitted as Talos `machine.kernel.modules`: " +
@@ -301,7 +344,8 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 			Default:    stringdefault.StaticString("v1.35"),
 			Validators: []validator.String{stringvalidator.OneOf("v1.35", "v1.34", "v1.33", "v1.32", "v1.31")},
 			MarkdownDescription: "Kubernetes major.minor version the pool joins. Must match the parent cluster's " +
-				"version and satisfy the Talos/Kubernetes support matrix against `talos.version`.",
+				"version and satisfy the Talos/Kubernetes support matrix against `talos.version`, and against the " +
+				"release `os_image` pins when it pins one.",
 		},
 		"kubelet": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -321,13 +365,16 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 			MarkdownDescription: "Talos worker image configuration for this pool. Every field follows the " +
 				"chart when unset.",
 			Attributes: map[string]rschema.Attribute{
-				attrVersion: k8sNodesChartField("Talos release used for the worker OS image and installer."),
-				"schematic_id": k8sNodesChartField("Talos image-factory schematic ID. Set it for a custom " +
-					"schematic carrying system extensions or extra kernel arguments."),
+				attrVersion: k8sNodesChartField("Talos release used for the worker OS image and installer, " +
+					"unless `os_image` pins another."),
+				"schematic_id": k8sNodesChartField("Talos image-factory schematic ID, unless `os_image` pins " +
+					"another. Set it for a custom schematic carrying system extensions or extra kernel arguments."),
 				"image_factory_url": k8sNodesChartField("Base URL of the Talos Image Factory serving the worker " +
-					"OS disk image. Point it at a mirror or self-hosted factory for air-gapped installs. No trailing slash."),
+					"OS disk image, unless `os_image` clones a golden or names its own factory URL. Point it at a mirror or self-hosted " +
+					"factory for air-gapped installs. No trailing slash."),
 				"installer_repository": k8sNodesChartField("OCI repository prefix for the Talos installer image, " +
-					"resolved as `<installer_repository>/<schematic_id>:<version>`. No trailing slash."),
+					"resolved as `<installer_repository>/<schematic>:<release>` for the schematic and release the " +
+					"pool resolves, an `os_image` override included. No trailing slash."),
 			},
 		},
 	}
@@ -415,6 +462,29 @@ func k8sNodesPoolDataSourceAttributes() map[string]dsschema.Attribute {
 			MarkdownDescription: "Cozyplane VPC the pool's workers join, when set.",
 			Attributes: map[string]dsschema.Attribute{
 				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
+		"os_image": dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Worker OS image source, when set; null imports from the `talos` image factory.",
+			Attributes: map[string]dsschema.Attribute{
+				"builtin": dsschema.SingleNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "Golden image cloned from the worker image catalog, when chosen.",
+					Attributes: map[string]dsschema.Attribute{
+						"schematic_id": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos schematic of the golden."},
+						attrVersion:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release of the golden."},
+					},
+				},
+				"factory": dsschema.SingleNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "Pool-specific HTTP image source, when chosen.",
+					Attributes: map[string]dsschema.Attribute{
+						"image_factory_url": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image Factory base URL."},
+						"schematic_id":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos schematic."},
+						attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release."},
+					},
+				},
 			},
 		},
 		"kernel_modules": dsschema.ListNestedAttribute{

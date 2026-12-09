@@ -53,7 +53,15 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 		Network:              types.ObjectValueMust(k8sNodesNetworkObjectType(), map[string]attr.Value{attrName: types.StringValue("demo-vpc")}),
 		RouteTable:           types.StringValue("workers"),
 		KernelModules:        types.ListValueMust(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}, []attr.Value{nvidiaKernelModule()}),
-		Version:              types.StringValue("v1.35"),
+		// The chart refuses both sources at once; the coverage guard only needs
+		// every key emitted.
+		OSImage: k8sNodesOSImage(
+			k8sNodesOSImageSource(k8sNodesBuiltinObjectType(), map[string]string{"schematic_id": "ce4c9805", "version": "v1.13.12"}),
+			k8sNodesOSImageSource(k8sNodesFactoryObjectType(), map[string]string{
+				"image_factory_url": "https://factory.example.com", "schematic_id": "ce4c9805", "version": "v1.13.12",
+			}),
+		),
+		Version: types.StringValue("v1.35"),
 		Talos: types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
 			"version":              types.StringValue("v1.13.6"),
 			"schematic_id":         types.StringValue("ce4c9805"),
@@ -88,10 +96,163 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
-		"substrate", "proxmox", "osImage", "talos.registryMirrors",
+		"substrate", "proxmox", "talos.registryMirrors",
 		"talos.imageFactoryCA",
 		"talos.sysctls",
 	)
+}
+
+func k8sNodesOSImage(builtin, factory types.Object) types.Object {
+	return types.ObjectValueMust(k8sNodesOSImageObjectType(), map[string]attr.Value{"builtin": builtin, "factory": factory})
+}
+
+// k8sNodesOSImageSource builds one osImage branch, leaving the fields absent
+// from values null.
+func k8sNodesOSImageSource(objectType map[string]attr.Type, values map[string]string) types.Object {
+	fields := make(map[string]attr.Value, len(objectType))
+	for name := range objectType {
+		fields[name] = types.StringNull()
+		if value, ok := values[name]; ok {
+			fields[name] = types.StringValue(value)
+		}
+	}
+
+	return types.ObjectValueMust(objectType, fields)
+}
+
+// The chart picks the image source by which osImage branch is present, not by
+// what it holds: an empty builtin still asks for a clone with the pool's Talos
+// defaults, so it has to be written and read back as present.
+func TestKubernetesNodes_EmptyBuiltinOSImageIsARequest(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+	model.OSImage = k8sNodesOSImage(k8sNodesOSImageSource(k8sNodesBuiltinObjectType(), nil),
+		types.ObjectNull(k8sNodesFactoryObjectType()))
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	want := map[string]any{"builtin": map[string]any{}}
+	if !reflect.DeepEqual(got.Spec["osImage"], want) {
+		t.Errorf("osImage = %#v, want %#v", got.Spec["osImage"], want)
+	}
+
+	var read kubernetesNodesModel
+
+	if diags := read.flatten(got); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !read.OSImage.Equal(model.OSImage) {
+		t.Errorf("os_image = %v after a round trip, want %v", read.OSImage, model.OSImage)
+	}
+}
+
+// The server reads back an unset osImage as the empty object the chart
+// defaults it to, and an os_image block configured with neither source sends
+// exactly that, so the two must not be confused in either direction.
+func TestKubernetesNodes_OSImageWithoutASource(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+	model.OSImage = types.ObjectNull(k8sNodesOSImageObjectType())
+
+	unset, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if value, ok := unset.Spec["osImage"]; ok {
+		t.Errorf("osImage = %#v for a null attribute, want the key omitted", value)
+	}
+
+	var read kubernetesNodesModel
+
+	if diags := read.flatten(serverResolvedApplication()); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !read.OSImage.IsNull() {
+		t.Errorf("os_image = %v for the chart's empty default, want null", read.OSImage)
+	}
+
+	empty := k8sNodesOSImage(types.ObjectNull(k8sNodesBuiltinObjectType()), types.ObjectNull(k8sNodesFactoryObjectType()))
+
+	planned := kubernetesNodesResourceModel{kubernetesNodesModel: unsetKubernetesNodesModel()}
+	planned.ID = types.StringValue("tenant-root/demo-md1")
+	planned.OSImage = empty
+
+	if diags := planned.flatten(serverResolvedApplication()); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !planned.OSImage.Equal(empty) {
+		t.Errorf("os_image = %v for a configured block without a source, want it kept", planned.OSImage)
+	}
+
+	// A source the server stores is real state, even when the configuration
+	// holds an os_image without one.
+	stored := serverResolvedApplication()
+	stored.Spec["osImage"] = map[string]any{"builtin": map[string]any{}}
+
+	drifted := kubernetesNodesResourceModel{kubernetesNodesModel: unsetKubernetesNodesModel()}
+	drifted.ID = types.StringValue("tenant-root/demo-md1")
+	drifted.OSImage = empty
+
+	if diags := drifted.flatten(stored); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if builtin, ok := drifted.OSImage.Attributes()["builtin"]; !ok || builtin.IsNull() {
+		t.Errorf("os_image = %v for a stored builtin source, want the source reported", drifted.OSImage)
+	}
+}
+
+func TestKubernetesNodesOSImageSourcesExcludeEachOther(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	osImage, ok := kubernetesNodesSchema().Attributes["os_image"].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("os_image is not a single nested attribute")
+	}
+
+	builtin, ok := osImage.Attributes["builtin"].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("os_image.builtin is not a single nested attribute")
+	}
+
+	source := k8sNodesOSImageSource(k8sNodesBuiltinObjectType(), nil)
+
+	for name, factory := range map[string]types.Object{
+		"builtin alone":       types.ObjectNull(k8sNodesFactoryObjectType()),
+		"builtin and factory": k8sNodesOSImageSource(k8sNodesFactoryObjectType(), nil),
+	} {
+		model := fullKubernetesNodesModel()
+		model.OSImage = k8sNodesOSImage(source, factory)
+
+		failed := false
+
+		for _, check := range builtin.Validators {
+			response := &validator.ObjectResponse{}
+			check.ValidateObject(ctx, validator.ObjectRequest{
+				Path:           path.Root("os_image").AtName("builtin"),
+				PathExpression: path.MatchRoot("os_image").AtName("builtin"),
+				ConfigValue:    source,
+				Config:         kubernetesNodesConfig(ctx, t, model),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if wantError := !factory.IsNull(); failed != wantError {
+			t.Errorf("%s rejected = %v, want %v", name, failed, wantError)
+		}
+	}
 }
 
 func nvidiaKernelModule() attr.Value {
@@ -317,6 +478,12 @@ func TestKubernetesNodesExpand_PoolFieldValues(t *testing.T) {
 		"readyFalseTimeout": "15m", "logSerialConsole": true, "podCpuLimit": "4", "podCpuRequest": "1500m",
 		"maxUnavailable": int64(1), "network": map[string]any{attrName: "demo-vpc"}, "routeTable": "workers",
 		"kernelModules": []any{map[string]any{attrName: "nvidia", "parameters": []any{"NVreg_NvLinkDisable=1"}}},
+		"osImage": map[string]any{
+			"builtin": map[string]any{"schematicID": "ce4c9805", "version": "v1.13.12"},
+			"factory": map[string]any{
+				"imageFactoryURL": "https://factory.example.com", "schematicID": "ce4c9805", "version": "v1.13.12",
+			},
+		},
 	}
 
 	for key, value := range want {
@@ -705,6 +872,9 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 			"logSerialConsole": true, "podCpuLimit": "0", "podCpuRequest": "0", "maxUnavailable": int64(0),
 			"network": map[string]any{"name": "demo-vpc"}, "routeTable": "workers",
 			"kernelModules": []any{map[string]any{"name": "nvidia", "parameters": []any{"NVreg_NvLinkDisable=1"}}},
+			"osImage": map[string]any{"factory": map[string]any{
+				"imageFactoryURL": "https://factory.example.com", "schematicID": "ce4c9805", "version": "v1.13.12",
+			}},
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -758,6 +928,14 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 	modules := types.ListValueMust(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}, []attr.Value{nvidiaKernelModule()})
 	if !model.KernelModules.Equal(modules) {
 		t.Errorf("kernel_modules = %v, want %v", model.KernelModules, modules)
+	}
+
+	image := k8sNodesOSImage(types.ObjectNull(k8sNodesBuiltinObjectType()),
+		k8sNodesOSImageSource(k8sNodesFactoryObjectType(), map[string]string{
+			"image_factory_url": "https://factory.example.com", "schematic_id": "ce4c9805", "version": "v1.13.12",
+		}))
+	if !model.OSImage.Equal(image) {
+		t.Errorf("os_image = %v, want %v", model.OSImage, image)
 	}
 
 	if len(model.Roles.Elements()) != 1 || len(model.Gpus.Elements()) != 1 {
@@ -934,6 +1112,7 @@ func unsetKubernetesNodesModel() kubernetesNodesModel {
 		Network:              types.ObjectNull(k8sNodesNetworkObjectType()),
 		RouteTable:           types.StringUnknown(),
 		KernelModules:        types.ListNull(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}),
+		OSImage:              types.ObjectNull(k8sNodesOSImageObjectType()),
 		Version:              types.StringValue("v1.35"),
 		Talos:                types.ObjectNull(k8sNodesTalosObjectType()),
 	}
@@ -953,7 +1132,7 @@ func serverResolvedApplication() *client.Application {
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "20m", "version": "v1.35",
 			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
-			"logSerialConsole": false, "network": map[string]any{}, "routeTable": "",
+			"logSerialConsole": false, "network": map[string]any{}, "routeTable": "", "osImage": map[string]any{},
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -1121,6 +1300,7 @@ func TestKubernetesNodesResourceFlatten_RefreshReportsStoredFields(t *testing.T)
 		"roles": model.Roles, "gpus": model.Gpus, "resources": model.Resources,
 		"pod_cpu_limit": model.PodCPULimit, "pod_cpu_request": model.PodCPURequest,
 		"max_unavailable": model.MaxUnavailable, "network": model.Network, "kernel_modules": model.KernelModules,
+		"os_image": model.OSImage,
 	} {
 		if value.IsNull() {
 			t.Errorf("%s = null on refresh, want the stored value", name)
@@ -1136,6 +1316,7 @@ func storedOptionalFields() map[string]any {
 		"resources": map[string]any{attrCPU: "4", attrMemory: "8Gi"}, "podCpuLimit": "4", "podCpuRequest": "2",
 		"maxUnavailable": int64(1), "network": map[string]any{attrName: "demo-vpc"},
 		"kernelModules": []any{map[string]any{attrName: "nvidia"}},
+		"osImage":       map[string]any{"builtin": map[string]any{}},
 	}
 }
 

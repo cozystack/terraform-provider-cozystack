@@ -49,6 +49,7 @@ output "gpu_pool_node_startup_timeout" {
 - `min_replicas` (Number) Minimum number of nodes.
 - `network` (Attributes) Cozyplane VPC the pool's workers join, when set. (see [below for nested schema](#nestedatt--network))
 - `node_startup_timeout` (String) Machine startup budget before remediation.
+- `os_image` (Attributes) Worker OS image source, when set; null imports from the `talos` image factory. (see [below for nested schema](#nestedatt--os_image))
 - `pod_cpu_limit` (String) CPU limit of each worker's virt-launcher `compute` container, when set.
 - `pod_cpu_request` (String) CPU request of each worker's virt-launcher `compute` container, when set.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
@@ -98,6 +99,34 @@ Read-Only:
 Read-Only:
 
 - `name` (String) VirtualPrivateCloud name.
+
+
+<a id="nestedatt--os_image"></a>
+### Nested Schema for `os_image`
+
+Read-Only:
+
+- `builtin` (Attributes) Golden image cloned from the worker image catalog, when chosen. (see [below for nested schema](#nestedatt--os_image--builtin))
+- `factory` (Attributes) Pool-specific HTTP image source, when chosen. (see [below for nested schema](#nestedatt--os_image--factory))
+
+<a id="nestedatt--os_image--builtin"></a>
+### Nested Schema for `os_image.builtin`
+
+Read-Only:
+
+- `schematic_id` (String) Talos schematic of the golden.
+- `version` (String) Talos release of the golden.
+
+
+<a id="nestedatt--os_image--factory"></a>
+### Nested Schema for `os_image.factory`
+
+Read-Only:
+
+- `image_factory_url` (String) Image Factory base URL.
+- `schematic_id` (String) Talos schematic.
+- `version` (String) Talos release.
+
 
 
 <a id="nestedatt--resources"></a>

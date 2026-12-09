@@ -40,6 +40,7 @@ type kubernetesNodesModel struct {
 	Network              types.Object `tfsdk:"network"`
 	RouteTable           types.String `tfsdk:"route_table"`
 	KernelModules        types.List   `tfsdk:"kernel_modules"`
+	OSImage              types.Object `tfsdk:"os_image"`
 	Version              types.String `tfsdk:"version"`
 	Talos                types.Object `tfsdk:"talos"`
 	Ready                types.Bool   `tfsdk:"ready"`
@@ -107,6 +108,13 @@ func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Dia
 		keepPlannedNull(planned.MaxUnavailable, &m.MaxUnavailable)
 		keepPlannedNull(planned.Network, &m.Network)
 		keepPlannedNull(planned.KernelModules, &m.KernelModules)
+		keepPlannedNull(planned.OSImage, &m.OSImage)
+	}
+
+	// An os_image with neither source sends the empty object the chart also
+	// defaults an unset one to, so the read cannot tell them apart.
+	if m.OSImage.IsNull() && k8sNodesOSImageWithoutSource(planned.OSImage) {
+		m.OSImage = planned.OSImage
 	}
 
 	m.Kubelet = keepConfiguredFields(planned.Kubelet, m.Kubelet, k8sNodesKubeletObjectType(), &diags)
@@ -219,6 +227,109 @@ func expandK8sNodesKernelModule(module k8sNodesKernelModuleData) map[string]any 
 	return out
 }
 
+func k8sNodesBuiltinObjectType() map[string]attr.Type {
+	return map[string]attr.Type{"schematic_id": types.StringType, attrVersion: types.StringType}
+}
+
+func k8sNodesFactoryObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"image_factory_url": types.StringType, "schematic_id": types.StringType, attrVersion: types.StringType,
+	}
+}
+
+func k8sNodesOSImageObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"builtin": types.ObjectType{AttrTypes: k8sNodesBuiltinObjectType()},
+		"factory": types.ObjectType{AttrTypes: k8sNodesFactoryObjectType()},
+	}
+}
+
+func k8sNodesOSImageKeys() map[string]string {
+	return map[string]string{"image_factory_url": "imageFactoryURL", "schematic_id": "schematicID", attrVersion: attrVersion}
+}
+
+// expandK8sNodesOSImage renders os_image into the osImage spec value. A source
+// is written whenever it is set, empty included: the chart chooses the source
+// by the key's presence.
+func expandK8sNodesOSImage(image types.Object) (map[string]any, bool) {
+	if image.IsNull() || image.IsUnknown() {
+		return nil, false
+	}
+
+	out := map[string]any{}
+
+	for branch, value := range image.Attributes() {
+		source, _ := value.(types.Object)
+		if source.IsNull() || source.IsUnknown() {
+			continue
+		}
+
+		fields := map[string]any{}
+
+		for name, field := range source.Attributes() {
+			text, _ := field.(types.String)
+			setOptionalString(fields, k8sNodesOSImageKeys()[name], text)
+		}
+
+		out[branch] = fields
+	}
+
+	return out, true
+}
+
+// flattenK8sNodesOSImage reads osImage back, keeping a present source non-null
+// even when it is empty. The chart's empty default flattens to null.
+func flattenK8sNodesOSImage(raw any) (types.Object, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	image, ok := raw.(map[string]any)
+	if !ok || len(image) == 0 {
+		return types.ObjectNull(k8sNodesOSImageObjectType()), diags
+	}
+
+	branches := map[string]attr.Value{}
+
+	for branch, branchType := range k8sNodesOSImageObjectType() {
+		objectType, _ := branchType.(types.ObjectType)
+
+		source, present := image[branch].(map[string]any)
+		if !present {
+			branches[branch] = types.ObjectNull(objectType.AttrTypes)
+
+			continue
+		}
+
+		fields := map[string]attr.Value{}
+		for name := range objectType.AttrTypes {
+			fields[name] = specStringOrNull(source, k8sNodesOSImageKeys()[name])
+		}
+
+		object, objectDiags := types.ObjectValue(objectType.AttrTypes, fields)
+		diags.Append(objectDiags...)
+
+		branches[branch] = object
+	}
+
+	value, valueDiags := types.ObjectValue(k8sNodesOSImageObjectType(), branches)
+	diags.Append(valueDiags...)
+
+	return value, diags
+}
+
+func k8sNodesOSImageWithoutSource(image types.Object) bool {
+	if image.IsNull() || image.IsUnknown() {
+		return false
+	}
+
+	for _, source := range image.Attributes() {
+		if !source.IsNull() {
+			return false
+		}
+	}
+
+	return true
+}
+
 func k8sNodesTalosObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
 		"version":              types.StringType,
@@ -311,6 +422,10 @@ func (m *kubernetesNodesModel) expandOptionalFields(spec map[string]any) {
 
 	if !m.MaxUnavailable.IsNull() && !m.MaxUnavailable.IsUnknown() {
 		spec["maxUnavailable"] = m.MaxUnavailable.ValueInt64()
+	}
+
+	if image, ok := expandK8sNodesOSImage(m.OSImage); ok {
+		spec["osImage"] = image
 	}
 }
 
@@ -481,6 +596,11 @@ func (m *kubernetesNodesModel) flattenOptionalFields(spec map[string]any) diag.D
 	diags.Append(moduleDiags...)
 
 	m.KernelModules = modules
+
+	image, imageDiags := flattenK8sNodesOSImage(spec["osImage"])
+	diags.Append(imageDiags...)
+
+	m.OSImage = image
 
 	return diags
 }
