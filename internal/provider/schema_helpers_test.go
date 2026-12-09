@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -247,5 +248,76 @@ func TestWaitTimeoutValidation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// passwordAttributes lists every password attribute the guard below expects
+// to find. A walk that finds a different set fails, so a renamed attribute or a
+// broken walk cannot switch the guard off, and a new password attribute has to
+// be added here deliberately.
+var passwordAttributes = []string{
+	"cozystack_clickhouse.users.password",
+	"cozystack_mongodb.users.password",
+	"cozystack_nats.users.password",
+	"cozystack_opensearch.users.password",
+	"cozystack_rabbitmq.users.password",
+	"cozystack_vpn.users.password",
+}
+
+// TestPasswordsKeptWhenUnconfigured checks every password attribute. An update
+// replaces the whole spec, so a stored password has to be carried into a plan
+// whose configuration leaves it out, while a user with nothing stored keeps an
+// unknown password for the chart to generate rather than a known null.
+func TestPasswordsKeptWhenUnconfigured(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	attributes := namedAttributes(t, "password")
+
+	var walked []string
+
+	for typeName, found := range attributes {
+		for path := range found {
+			walked = append(walked, typeName+"."+path)
+		}
+	}
+
+	slices.Sort(walked)
+
+	if !slices.Equal(walked, passwordAttributes) {
+		t.Fatalf("password attributes = %v, want %v", walked, passwordAttributes)
+	}
+
+	for typeName, found := range attributes {
+		for path, attribute := range found {
+			text, ok := attribute.(schema.StringAttribute)
+			if !ok {
+				t.Errorf("%s: %s is not a string attribute", typeName, path)
+
+				continue
+			}
+
+			for _, stored := range []types.String{types.StringValue("stored"), types.StringNull()} {
+				resp := &planmodifier.StringResponse{PlanValue: types.StringUnknown()}
+
+				for _, modifier := range text.PlanModifiers {
+					modifier.PlanModifyString(ctx, planmodifier.StringRequest{
+						State:       tfsdk.State{Raw: tftypes.NewValue(tftypes.Object{}, map[string]tftypes.Value{})},
+						StateValue:  stored,
+						PlanValue:   resp.PlanValue,
+						ConfigValue: types.StringNull(),
+					}, resp)
+				}
+
+				want := stored
+				if stored.IsNull() {
+					want = types.StringUnknown()
+				}
+
+				if !resp.PlanValue.Equal(want) {
+					t.Errorf("%s: %s with %v stored plans %v, want %v", typeName, path, stored, resp.PlanValue, want)
+				}
+			}
+		}
 	}
 }
