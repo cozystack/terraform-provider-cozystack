@@ -24,6 +24,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes_nodes`: the `talos` block gains `image_factory_ca`, `sysctls`, and `registry_mirrors` (a JSON object), also on the data source, written to `talos.imageFactoryCA`, `talos.sysctls`, and `talos.registryMirrors`. Like the other `talos` fields, each is left out of the spec unless set.
 - `cozystack_kubernetes`: new `network` block with `name`, also on the data source, written to the cluster's `network.name`: the cozyplane VPC to run the cluster in. Unset on create, the key is left out. A configured value that differs from the stored one replaces the cluster, a value set on a cluster stored without a VPC included; the chart refuses to render a change to it on an existing cluster. Removing the block from the configuration keeps the stored value on an in-place update, a VPC set outside Terraform included.
 - `cozystack_kubernetes`: new `etcd` block with `replicas`, also on the data source, written to the cluster's `etcd.replicas`: the member count of the cluster's own etcd, `1` or `3`. Unset, the key is left out of every request, an update included. A cluster on its tenant's shared etcd ignores it.
+- `cozystack_bucket`: new `ui` attribute, also on the data source, written to the bucket's `ui`: whether to deploy its s3manager web UI. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 
 ### Fixes
 

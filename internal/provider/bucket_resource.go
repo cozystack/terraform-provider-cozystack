@@ -161,6 +161,19 @@ func bucketUsersResourceAttribute() schema.MapNestedAttribute {
 	}
 }
 
+// bucketToggleAttributes returns the server-defaulted toggles, which carry no
+// provider default.
+func bucketToggleAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		"ui": schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Whether to deploy the bucket's web UI (s3manager), written to `ui`. " +
+				bucketToggleUnsetDescription,
+		},
+	}
+}
+
 // bucketSchema returns the cozystack_bucket resource schema.
 func bucketSchema() schema.Schema {
 	attributes := map[string]schema.Attribute{
@@ -205,6 +218,7 @@ func bucketSchema() schema.Schema {
 		},
 	}
 
+	maps.Copy(attributes, bucketToggleAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
 	return schema.Schema{
@@ -212,3 +226,7 @@ func bucketSchema() schema.Schema {
 		Attributes:          attributes,
 	}
 }
+
+const bucketToggleUnsetDescription = "Unset, the key is left out of every request and the value the server " +
+	"applies is read back. Removing a configured value plans no change: the spec keeps it until an update made " +
+	"for another reason leaves it out."

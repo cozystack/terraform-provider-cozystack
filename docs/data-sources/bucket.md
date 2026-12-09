@@ -40,6 +40,7 @@ output "assets_ready" {
 - `ready` (Boolean) Whether the bucket's `Ready` condition is true.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage_pool` (String) BucketClass storage pool name.
+- `ui` (Boolean) The bucket's `ui`, which selects whether its web UI is deployed.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) Bucket users keyed by user name. (see [below for nested schema](#nestedatt--users))
 

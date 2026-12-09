@@ -53,6 +53,7 @@ func (d *bucketDataSource) Schema(
 			attrNamespace:       schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
 			"locking":           schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether object lock is enabled."},
 			"storage_pool":      schema.StringAttribute{Computed: true, MarkdownDescription: "BucketClass storage pool name."},
+			"ui":                schema.BoolAttribute{Computed: true, MarkdownDescription: "The bucket's `ui`, which selects whether its web UI is deployed."},
 			"users": schema.MapNestedAttribute{
 				Computed:            true,
 				MarkdownDescription: "Bucket users keyed by user name.",
