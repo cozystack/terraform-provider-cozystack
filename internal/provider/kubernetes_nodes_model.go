@@ -2,9 +2,11 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -336,14 +338,20 @@ func k8sNodesTalosObjectType() map[string]attr.Type {
 		"schematic_id":         types.StringType,
 		"image_factory_url":    types.StringType,
 		"installer_repository": types.StringType,
+		"image_factory_ca":     types.StringType,
+		"sysctls":              types.MapType{ElemType: types.StringType},
+		"registry_mirrors":     jsontypes.NormalizedType{},
 	}
 }
 
 type k8sNodesTalosData struct {
-	Version             types.String `tfsdk:"version"`
-	SchematicID         types.String `tfsdk:"schematic_id"`
-	ImageFactoryURL     types.String `tfsdk:"image_factory_url"`
-	InstallerRepository types.String `tfsdk:"installer_repository"`
+	Version             types.String         `tfsdk:"version"`
+	SchematicID         types.String         `tfsdk:"schematic_id"`
+	ImageFactoryURL     types.String         `tfsdk:"image_factory_url"`
+	InstallerRepository types.String         `tfsdk:"installer_repository"`
+	ImageFactoryCA      types.String         `tfsdk:"image_factory_ca"`
+	Sysctls             types.Map            `tfsdk:"sysctls"`
+	RegistryMirrors     jsontypes.Normalized `tfsdk:"registry_mirrors"`
 }
 
 func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
@@ -519,6 +527,29 @@ func expandK8sNodesTalos(ctx context.Context, obj types.Object) (map[string]any,
 	setOptionalString(out, "schematicID", data.SchematicID)
 	setOptionalString(out, "imageFactoryURL", data.ImageFactoryURL)
 	setOptionalString(out, "installerRepository", data.InstallerRepository)
+	setOptionalString(out, "imageFactoryCA", data.ImageFactoryCA)
+
+	if !data.Sysctls.IsNull() && !data.Sysctls.IsUnknown() {
+		sysctls := make(map[string]any, len(data.Sysctls.Elements()))
+		for name, value := range data.Sysctls.Elements() {
+			text, _ := value.(types.String)
+			sysctls[name] = text.ValueString()
+		}
+
+		out["sysctls"] = sysctls
+	}
+
+	if !data.RegistryMirrors.IsNull() && !data.RegistryMirrors.IsUnknown() {
+		var mirrors map[string]any
+		if err := json.Unmarshal([]byte(data.RegistryMirrors.ValueString()), &mirrors); err != nil || mirrors == nil {
+			diags.AddError("Invalid talos.registry_mirrors",
+				"registry_mirrors must be a JSON object mapping a registry host to its mirror settings.")
+
+			return out, diags
+		}
+
+		out["registryMirrors"] = mirrors
+	}
 
 	return out, diags
 }
@@ -634,6 +665,9 @@ func (m *kubernetesNodesModel) flattenBlocks(spec map[string]any) diag.Diagnosti
 				"schematic_id":         specStringOrNull(fields, "schematicID"),
 				"image_factory_url":    specStringOrNull(fields, "imageFactoryURL"),
 				"installer_repository": specStringOrNull(fields, "installerRepository"),
+				"image_factory_ca":     specStringOrNull(fields, "imageFactoryCA"),
+				"sysctls":              specStringMapOrNull(fields["sysctls"]),
+				"registry_mirrors":     specJSONOrNull(fields["registryMirrors"], &diags),
 			}
 		})
 	diags.Append(talosDiags...)
@@ -651,6 +685,37 @@ func specQuantityOrNull(spec map[string]any, key string) types.String {
 	}
 
 	return types.StringValue(quantityToString(spec[key]))
+}
+
+// specStringMapOrNull reads a string map, keeping a present empty map empty.
+func specStringMapOrNull(raw any) types.Map {
+	entries, ok := raw.(map[string]any)
+	if !ok {
+		return types.MapNull(types.StringType)
+	}
+
+	elements := make(map[string]attr.Value, len(entries))
+	for name, value := range entries {
+		text, _ := value.(string)
+		elements[name] = types.StringValue(text)
+	}
+
+	return types.MapValueMust(types.StringType, elements)
+}
+
+func specJSONOrNull(raw any, diags *diag.Diagnostics) jsontypes.Normalized {
+	if raw == nil {
+		return jsontypes.NewNormalizedNull()
+	}
+
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		diags.AddError("Unable to encode a spec document", err.Error())
+
+		return jsontypes.NewNormalizedNull()
+	}
+
+	return jsontypes.NewNormalizedValue(string(encoded))
 }
 
 // flattenSpecObject builds a single nested object from a spec submap,

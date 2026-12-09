@@ -5,8 +5,10 @@ import (
 	"math"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -360,21 +362,48 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 				"system_reserved_memory": k8sNodesChartField("Memory reserved for the host OS."),
 			},
 		},
-		"talos": rschema.SingleNestedAttribute{
-			Optional: true,
-			MarkdownDescription: "Talos worker image configuration for this pool. Every field follows the " +
-				"chart when unset.",
-			Attributes: map[string]rschema.Attribute{
-				attrVersion: k8sNodesChartField("Talos release used for the worker OS image and installer, " +
-					"unless `os_image` pins another."),
-				"schematic_id": k8sNodesChartField("Talos image-factory schematic ID, unless `os_image` pins " +
-					"another. Set it for a custom schematic carrying system extensions or extra kernel arguments."),
-				"image_factory_url": k8sNodesChartField("Base URL of the Talos Image Factory serving the worker " +
-					"OS disk image, unless `os_image` clones a golden or names its own factory URL. Point it at a mirror or self-hosted " +
-					"factory for air-gapped installs. No trailing slash."),
-				"installer_repository": k8sNodesChartField("OCI repository prefix for the Talos installer image, " +
-					"resolved as `<installer_repository>/<schematic>:<release>` for the schematic and release the " +
-					"pool resolves, an `os_image` override included. No trailing slash."),
+		"talos": k8sNodesTalosAttribute(),
+	}
+}
+
+func k8sNodesTalosAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true,
+		MarkdownDescription: "Talos worker image configuration for this pool. Every field follows the " +
+			"chart when unset.",
+		Attributes: map[string]rschema.Attribute{
+			attrVersion: k8sNodesChartField("Talos release used for the worker OS image and installer, " +
+				"unless `os_image` pins another."),
+			"schematic_id": k8sNodesChartField("Talos image-factory schematic ID, unless `os_image` pins " +
+				"another. Set it for a custom schematic carrying system extensions or extra kernel arguments."),
+			"image_factory_url": k8sNodesChartField("Base URL of the Talos Image Factory serving the worker " +
+				"OS disk image, unless `os_image` clones a golden or names its own factory URL. Point it at a mirror or self-hosted " +
+				"factory for air-gapped installs. No trailing slash."),
+			"installer_repository": k8sNodesChartField("OCI repository prefix for the Talos installer image, " +
+				"resolved as `<installer_repository>/<schematic>:<release>` for the schematic and release the " +
+				"pool resolves, an `os_image` override included. No trailing slash."),
+			"image_factory_ca": k8sNodesChartField("Complete PEM certificate block(s) CDI trusts when it " +
+				"imports the worker OS disk image over HTTPS, on the default import and `os_image.factory`; " +
+				"set it for a factory served under an internal CA. On those paths the chart refuses anything " +
+				"but certificate blocks, and setting or clearing it rolls the pool's workers, while replacing " +
+				"one CA with another updates the trusted bundle without a roll. A pool on `os_image.builtin` " +
+				"does not use it."),
+			"sysctls": rschema.MapAttribute{
+				Optional:    true,
+				ElementType: types.StringType,
+				Validators:  []validator.Map{mapvalidator.NoNullValues()},
+				MarkdownDescription: "Sysctl overrides rendered into Talos `machine.sysctls` on this pool's " +
+					"workers, such as `{ \"user.max_user_namespaces\" = \"11255\" }`. Adding, changing, or " +
+					"removing an override rolls the pool's workers.",
+			},
+			"registry_mirrors": rschema.StringAttribute{
+				Optional:   true,
+				CustomType: jsontypes.NormalizedType{},
+				MarkdownDescription: "Talos `machine.registries.mirrors` for the workers, as a JSON object " +
+					"mapping a registry host to `{ endpoints = [...] }`, such as " +
+					"`jsonencode({ \"ghcr.io\" = { endpoints = [\"https://mirror.example.com\"] } })`. Talos " +
+					"still falls back to the upstream registry unless a host sets `skipFallback`. A change " +
+					"rolls the pool's workers.",
 			},
 		},
 	}
@@ -447,6 +476,9 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 				"schematic_id":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos image-factory schematic ID."},
 				"image_factory_url":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos Image Factory base URL."},
 				"installer_repository": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos installer image repository."},
+				"image_factory_ca":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "PEM CA bundle trusted for the image import."},
+				"sysctls":              dsschema.MapAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Sysctl overrides on the workers."},
+				"registry_mirrors":     dsschema.StringAttribute{Computed: true, CustomType: jsontypes.NormalizedType{}, MarkdownDescription: "Registry mirrors as a JSON object."},
 			},
 		},
 	}

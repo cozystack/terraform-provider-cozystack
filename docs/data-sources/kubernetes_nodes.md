@@ -143,7 +143,10 @@ Read-Only:
 
 Read-Only:
 
+- `image_factory_ca` (String) PEM CA bundle trusted for the image import.
 - `image_factory_url` (String) Talos Image Factory base URL.
 - `installer_repository` (String) Talos installer image repository.
+- `registry_mirrors` (String) Registry mirrors as a JSON object.
 - `schematic_id` (String) Talos image-factory schematic ID.
+- `sysctls` (Map of String) Sysctl overrides on the workers.
 - `version` (String) Talos release.

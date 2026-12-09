@@ -9,6 +9,7 @@ import (
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/kubernetesnodes"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -62,13 +63,33 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 			}),
 		),
 		Version: types.StringValue("v1.35"),
-		Talos: types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
+		Talos: k8sNodesTalos(map[string]attr.Value{
 			"version":              types.StringValue("v1.13.6"),
 			"schematic_id":         types.StringValue("ce4c9805"),
 			"image_factory_url":    types.StringValue("https://factory.example.com"),
 			"installer_repository": types.StringValue("registry.example.com/installer"),
+			"image_factory_ca":     types.StringValue(testFactoryCA),
+			"sysctls": types.MapValueMust(types.StringType, map[string]attr.Value{
+				"user.max_user_namespaces": types.StringValue("11255"),
+			}),
+			"registry_mirrors": jsontypes.NewNormalizedValue(`{"ghcr.io": {"endpoints": ["https://mirror.example.com"]}}`),
 		}),
 	}
+}
+
+const testFactoryCA = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+
+// k8sNodesTalos builds a talos block from the given fields, leaving the rest
+// null.
+func k8sNodesTalos(fields map[string]attr.Value) types.Object {
+	values := map[string]attr.Value{
+		attrVersion: types.StringNull(), "schematic_id": types.StringNull(), "image_factory_url": types.StringNull(),
+		"installer_repository": types.StringNull(), "image_factory_ca": types.StringNull(),
+		"sysctls": types.MapNull(types.StringType), "registry_mirrors": jsontypes.NewNormalizedNull(),
+	}
+	maps.Copy(values, fields)
+
+	return types.ObjectValueMust(k8sNodesTalosObjectType(), values)
 }
 
 func fullKubernetesNodesKubelet() types.Object {
@@ -96,10 +117,7 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
-		"substrate", "proxmox", "talos.registryMirrors",
-		"talos.imageFactoryCA",
-		"talos.sysctls",
-	)
+		"substrate", "proxmox")
 }
 
 func k8sNodesOSImage(builtin, factory types.Object) types.Object {
@@ -445,6 +463,19 @@ func TestKubernetesNodesExpand_NestedBlocks(t *testing.T) {
 	talos, _ := got.Spec["talos"].(map[string]any)
 	if talos["schematicID"] != "ce4c9805" || talos["installerRepository"] != "registry.example.com/installer" {
 		t.Errorf("talos = %v, want the configured schematic and installer repository", talos)
+	}
+
+	wantTalos := map[string]any{
+		"imageFactoryCA": testFactoryCA,
+		"sysctls":        map[string]any{"user.max_user_namespaces": "11255"},
+		"registryMirrors": map[string]any{
+			"ghcr.io": map[string]any{"endpoints": []any{"https://mirror.example.com"}},
+		},
+	}
+	for key, value := range wantTalos {
+		if !reflect.DeepEqual(talos[key], value) {
+			t.Errorf("talos.%s = %#v, want %#v", key, talos[key], value)
+		}
 	}
 
 	kubelet, _ := got.Spec["kubelet"].(map[string]any)
@@ -830,7 +861,7 @@ func TestKubernetesNodesExpand_KeepsExplicitlyEmptyFields(t *testing.T) {
 	t.Parallel()
 
 	model := fullKubernetesNodesModel()
-	model.Talos = types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
+	model.Talos = k8sNodesTalos(map[string]attr.Value{
 		"version":              types.StringNull(),
 		"schematic_id":         types.StringNull(),
 		"image_factory_url":    types.StringValue(""),
@@ -878,6 +909,10 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
+				"imageFactoryCA": testFactoryCA, "sysctls": map[string]any{"user.max_user_namespaces": "11255"},
+				"registryMirrors": map[string]any{
+					"ghcr.io": map[string]any{"endpoints": []any{"https://mirror.example.com"}},
+				},
 			},
 		},
 		Status: client.ApplicationStatus{Version: "1.6.1", Ready: true},
@@ -936,6 +971,18 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 		}))
 	if !model.OSImage.Equal(image) {
 		t.Errorf("os_image = %v, want %v", model.OSImage, image)
+	}
+
+	var talos k8sNodesTalosData
+	if diags := model.Talos.As(context.Background(), &talos, basetypes.ObjectAsOptions{}); diags.HasError() {
+		t.Fatalf("talos decode diagnostics: %v", diags)
+	}
+
+	sysctls := types.MapValueMust(types.StringType, map[string]attr.Value{"user.max_user_namespaces": types.StringValue("11255")})
+	if talos.ImageFactoryCA.ValueString() != testFactoryCA || !talos.Sysctls.Equal(sysctls) ||
+		talos.RegistryMirrors.ValueString() != `{"ghcr.io":{"endpoints":["https://mirror.example.com"]}}` {
+		t.Errorf("talos ca/sysctls/mirrors = %v/%v/%v, want the stored values",
+			talos.ImageFactoryCA, talos.Sysctls, talos.RegistryMirrors)
 	}
 
 	if len(model.Roles.Elements()) != 1 || len(model.Gpus.Elements()) != 1 {
@@ -1136,6 +1183,7 @@ func serverResolvedApplication() *client.Application {
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
+				"imageFactoryCA": "", "sysctls": map[string]any{}, "registryMirrors": map[string]any{},
 			},
 		},
 	}
@@ -1183,7 +1231,7 @@ func TestKubernetesNodesResourceFlatten_KeepsConfiguredFieldsOnly(t *testing.T) 
 	t.Parallel()
 
 	base := unsetKubernetesNodesModel()
-	base.Talos = types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
+	base.Talos = k8sNodesTalos(map[string]attr.Value{
 		"version":              types.StringNull(),
 		"schematic_id":         types.StringValue("custom"),
 		"image_factory_url":    types.StringNull(),
@@ -1320,6 +1368,109 @@ func storedOptionalFields() map[string]any {
 	}
 }
 
+// A server that answers a talos block without registryMirrors leaves the field
+// null rather than the JSON document "null".
+func TestKubernetesNodesFlatten_AbsentRegistryMirrorsStayNull(t *testing.T) {
+	t.Parallel()
+
+	app := serverResolvedApplication()
+	delete(app.Spec["talos"].(map[string]any), "registryMirrors")
+
+	var model kubernetesNodesModel
+
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	var talos k8sNodesTalosData
+	if diags := model.Talos.As(context.Background(), &talos, basetypes.ObjectAsOptions{}); diags.HasError() {
+		t.Fatalf("talos decode diagnostics: %v", diags)
+	}
+
+	if !talos.RegistryMirrors.IsNull() {
+		t.Errorf("talos.registry_mirrors = %v for an absent key, want null", talos.RegistryMirrors)
+	}
+}
+
+// A configured empty sysctls map or mirror document is what the chart also
+// defaults to, and it has to read back as written rather than as null.
+func TestKubernetesNodesResourceFlatten_KeepsConfiguredEmptyTalosFields(t *testing.T) {
+	t.Parallel()
+
+	configured := k8sNodesTalos(map[string]attr.Value{
+		"sysctls":          types.MapValueMust(types.StringType, map[string]attr.Value{}),
+		"registry_mirrors": jsontypes.NewNormalizedValue(`{}`),
+		"image_factory_ca": types.StringValue(""),
+	})
+
+	model := kubernetesNodesResourceModel{kubernetesNodesModel: unsetKubernetesNodesModel()}
+	model.ID = types.StringValue("tenant-root/demo-md1")
+	model.Talos = configured
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if diags := model.flatten(got); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !model.Talos.Equal(configured) {
+		t.Errorf("talos = %v after a round trip, want %v", model.Talos, configured)
+	}
+}
+
+// The API types registryMirrors as an object, so a document of any other shape
+// is refused before the request instead of failing the release.
+func TestKubernetesNodesExpand_RejectsRegistryMirrorsThatAreNotAnObject(t *testing.T) {
+	t.Parallel()
+
+	for _, document := range []string{`["ghcr.io"]`, `null`} {
+		model := fullKubernetesNodesModel()
+		model.Talos = k8sNodesTalos(map[string]attr.Value{"registry_mirrors": jsontypes.NewNormalizedValue(document)})
+
+		_, diags := model.expand(context.Background())
+		if len(diags.Errors()) != 1 || diags.Errors()[0].Summary() != "Invalid talos.registry_mirrors" {
+			t.Errorf("expand of registry_mirrors %s = %v, want only the registry_mirrors error", document, diags)
+		}
+	}
+}
+
+// A null sysctl would reach the machine config as an empty value, so the plan
+// rejects it.
+func TestKubernetesNodesTalosSysctlsRejectNullValues(t *testing.T) {
+	t.Parallel()
+
+	talos, ok := kubernetesNodesSchema().Attributes["talos"].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("talos is not a single nested attribute")
+	}
+
+	sysctls, ok := talos.Attributes["sysctls"].(rschema.MapAttribute)
+	if !ok {
+		t.Fatalf("talos.sysctls is not a map attribute")
+	}
+
+	for value, wantError := range map[attr.Value]bool{types.StringValue("11255"): false, types.StringNull(): true} {
+		failed := false
+
+		for _, check := range sysctls.Validators {
+			response := &validator.MapResponse{}
+			check.ValidateMap(context.Background(), validator.MapRequest{
+				Path:        path.Root("talos").AtName("sysctls"),
+				ConfigValue: types.MapValueMust(types.StringType, map[string]attr.Value{"user.max_user_namespaces": value}),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("sysctls value %v rejected = %v, want %v", value, failed, wantError)
+		}
+	}
+}
+
 // The read that follows terraform import is the only chance to capture what a
 // pool already has: state carries nothing but the identity, so masking there
 // would hide an existing override from the plan and let the next update, which
@@ -1426,7 +1577,7 @@ func TestKubernetesNodesResourceFlatten_KeepsConfiguredFieldsTheServerDrops(t *t
 	t.Parallel()
 
 	base := unsetKubernetesNodesModel()
-	base.Talos = types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
+	base.Talos = k8sNodesTalos(map[string]attr.Value{
 		"version":              types.StringNull(),
 		"schematic_id":         types.StringNull(),
 		"image_factory_url":    types.StringNull(),

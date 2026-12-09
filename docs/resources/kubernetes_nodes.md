@@ -194,9 +194,12 @@ Optional:
 
 Optional:
 
+- `image_factory_ca` (String) Complete PEM certificate block(s) CDI trusts when it imports the worker OS disk image over HTTPS, on the default import and `os_image.factory`; set it for a factory served under an internal CA. On those paths the chart refuses anything but certificate blocks, and setting or clearing it rolls the pool's workers, while replacing one CA with another updates the trusted bundle without a roll. A pool on `os_image.builtin` does not use it.
 - `image_factory_url` (String) Base URL of the Talos Image Factory serving the worker OS disk image, unless `os_image` clones a golden or names its own factory URL. Point it at a mirror or self-hosted factory for air-gapped installs. No trailing slash.
 - `installer_repository` (String) OCI repository prefix for the Talos installer image, resolved as `<installer_repository>/<schematic>:<release>` for the schematic and release the pool resolves, an `os_image` override included. No trailing slash.
+- `registry_mirrors` (String) Talos `machine.registries.mirrors` for the workers, as a JSON object mapping a registry host to `{ endpoints = [...] }`, such as `jsonencode({ "ghcr.io" = { endpoints = ["https://mirror.example.com"] } })`. Talos still falls back to the upstream registry unless a host sets `skipFallback`. A change rolls the pool's workers.
 - `schematic_id` (String) Talos image-factory schematic ID, unless `os_image` pins another. Set it for a custom schematic carrying system extensions or extra kernel arguments.
+- `sysctls` (Map of String) Sysctl overrides rendered into Talos `machine.sysctls` on this pool's workers, such as `{ "user.max_user_namespaces" = "11255" }`. Adding, changing, or removing an override rolls the pool's workers.
 - `version` (String) Talos release used for the worker OS image and installer, unless `os_image` pins another.
 
 ## Import
