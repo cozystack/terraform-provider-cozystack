@@ -21,9 +21,14 @@ func markerNsDataSourceSchema(schemaDesc, nameDesc string) dsschema.Schema {
 }
 
 func tenantNamespaceDataSourceSchema() dsschema.Schema {
-	return markerDataSourceSchema("Read a Cozystack TenantNamespace by name.", "TenantNamespace name.")
+	return markerDataSourceSchema("Read a Cozystack TenantNamespace by name: the read-only view the API serves "+
+		"of a Namespace whose name starts with `tenant-`. Creating a `cozystack_tenant` creates its namespace.",
+		"TenantNamespace name.")
 }
 
 func tenantModuleDataSourceSchema() dsschema.Schema {
-	return markerNsDataSourceSchema("Read a Cozystack TenantModule by name and namespace.", "TenantModule name.")
+	return markerNsDataSourceSchema("Read a Cozystack TenantModule by name and namespace: the read-only view "+
+		"the API serves of a HelmRelease labelled `internal.cozystack.io/tenantmodule: \"true\"`. The tenant "+
+		"chart creates these HelmReleases; `cozystack_tenant` flags such as `etcd` and `monitoring` enable "+
+		"the matching modules.", "TenantModule name, the same as its HelmRelease (e.g. `etcd`).")
 }
