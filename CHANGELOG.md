@@ -41,6 +41,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes_nodes`: creating a pool with `roles` or `gpus` unset no longer fails with an inconsistent result when the create response holds a value for it. The new pool's state keeps it null, and the next plan shows the stored value as a removal; set the attribute in the configuration to keep it.
 - `cozystack_kubernetes_nodes`: `node_startup_timeout` is checked at plan time against the duration pattern the API declares, where any string used to be sent.
 - `cozystack_kubernetes`: an update that changes another attribute no longer overwrites the `storage_class` of a cluster whose configuration does not set it, an imported one for example, with the platform default `replicated` while its volumes stay on the old class.
+- `cozystack_kubernetes`: an update that changes another attribute no longer leaves out of the spec a non-empty `host` the configuration does not set, the custom host of an imported cluster for example.
 
 ### Breaking changes
 
@@ -61,6 +62,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes_nodes`: `node_startup_timeout` no longer carries a provider-side `10m` default: unset, the key is left out of the spec. A pool created by an earlier provider version without the attribute holds `10m` in both its state and its spec, and the upgrade alone plans no change for it. The first apply that updates such a pool for any other reason plans `node_startup_timeout` as `"10m" -> (known after apply)` and leaves the key out of the spec. Set `node_startup_timeout = "10m"` to keep the old timeout. Removing a configured value now plans no change either, where it used to plan a return to `10m`: the key leaves the spec on the pool's next update for another reason.
 - `cozystack_kubernetes_nodes`: after upgrading, a pool whose spec already holds a value for `pod_cpu_limit`, `pod_cpu_request`, `max_unavailable`, `network`, `kernel_modules` or `os_image` plans its removal on the next plan; set the attribute in the configuration to keep it.
 - `cozystack_kubernetes`: with `storage_class` removed from the configuration, an in-place update keeps the stored class, where it used to set the spec to the platform default `replicated`.
+- `cozystack_kubernetes`: with `host` removed from the configuration, an in-place update keeps the stored host, where it used to leave the key out of the spec. Set `host = ""` to leave the key out.
 
 ## v1.6.3
 

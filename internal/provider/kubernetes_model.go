@@ -225,8 +225,10 @@ func (m *kubernetesModel) expand(ctx context.Context) (*client.Application, diag
 	// can never follow.
 	setOptionalString(spec, specStorageClass, m.StorageClass)
 
-	// host is server-defaulted to a tenant subdomain; only send it when set so
-	// the computed default does not produce a perpetual diff.
+	// The chart treats an empty host like a missing one, so an empty host is
+	// left out like an unset one. The schema's UseNonNullStateForUnknown keeps
+	// a stored custom host in the plan of an unrelated update, and a stored
+	// empty host keeps the key out.
 	if host := m.Host.ValueString(); host != "" {
 		spec[attrHost] = host
 	}
