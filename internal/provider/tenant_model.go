@@ -42,6 +42,9 @@ type tenantModel struct {
 	Gateway         types.Bool   `tfsdk:"gateway"`
 	Seaweedfs       types.Bool   `tfsdk:"seaweedfs"`
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
+
+	AllowedSchedulingClasses types.List `tfsdk:"allowed_scheduling_classes"`
+
 	ResourceQuotas  types.Map    `tfsdk:"resource_quotas"`
 	StatusNamespace types.String `tfsdk:"status_namespace"`
 	Ready           types.Bool   `tfsdk:"ready"`
@@ -61,10 +64,6 @@ func (m *tenantModel) expand(ctx context.Context) (*client.Application, diag.Dia
 	quotas, qDiags := expandQuotas(ctx, m.ResourceQuotas)
 	diags.Append(qDiags...)
 
-	if diags.HasError() {
-		return nil, diags
-	}
-
 	spec := map[string]any{
 		attrHost:           m.Host.ValueString(),
 		attrEtcd:           m.Etcd.ValueBool(),
@@ -75,6 +74,12 @@ func (m *tenantModel) expand(ctx context.Context) (*client.Application, diag.Dia
 		attrSeaweedfs:      m.Seaweedfs.ValueBool(),
 		"schedulingClass":  m.SchedulingClass.ValueString(),
 		"resourceQuotas":   quotas,
+	}
+
+	diags.Append(setOptionalStringList(ctx, spec, specAllowedSchedulingClasses, m.AllowedSchedulingClasses)...)
+
+	if diags.HasError() {
+		return nil, diags
 	}
 
 	return &client.Application{
@@ -101,6 +106,8 @@ func (m *tenantModel) flatten(tenant *client.Application) diag.Diagnostics {
 	m.Gateway = types.BoolValue(specBool(tenant.Spec, "gateway"))
 
 	m.SchedulingClass = types.StringValue(specString(tenant.Spec, "schedulingClass"))
+
+	m.AllowedSchedulingClasses = stringListOrNull(tenant.Spec[specAllowedSchedulingClasses])
 
 	quotas, qDiags := flattenQuotas(tenant.Spec["resourceQuotas"])
 	diags.Append(qDiags...)

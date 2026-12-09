@@ -53,6 +53,9 @@ const (
 	specUseSystemBucket = "useSystemBucket"
 )
 
+// Spec key of the tenant's list of classes its applications may select.
+const specAllowedSchedulingClasses = "allowedSchedulingClasses"
+
 // Shared helpers for reading and writing the free-form application spec across
 // Cozystack resource kinds.
 

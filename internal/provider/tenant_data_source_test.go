@@ -45,7 +45,7 @@ func TestTenantDataSourceSchema(t *testing.T) {
 
 	computed := []string{
 		"id", "host", "etcd", "monitoring", "tracing_central", "ingress", "seaweedfs",
-		"scheduling_class", "resource_quotas", "status_namespace", "ready", "version",
+		"scheduling_class", "allowed_scheduling_classes", "resource_quotas", "status_namespace", "ready", "version",
 	}
 
 	for _, name := range computed {

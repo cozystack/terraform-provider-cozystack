@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/tenant"
@@ -22,6 +23,9 @@ func fullModel() tenantModel {
 		Gateway:         types.BoolValue(true),
 		Seaweedfs:       types.BoolValue(false),
 		SchedulingClass: types.StringValue("default"),
+		AllowedSchedulingClasses: types.ListValueMust(types.StringType, []attr.Value{
+			types.StringValue("gpu-west"),
+		}),
 		ResourceQuotas: types.MapValueMust(types.StringType, map[string]attr.Value{
 			"cpu":    types.StringValue("4"),
 			"memory": types.StringValue("8Gi"),
@@ -211,8 +215,8 @@ func TestFlatten_MissingBoolDefaultsFalse(t *testing.T) {
 }
 
 // TestExpandKeysMatchConfigSpec guards against field-name drift: every spec key
-// the provider emits must be a json tag on the pinned tenant.ConfigSpec, and the
-// provider must cover all of them.
+// the provider emits must be a json tag on the pinned tenant.ConfigSpec, and
+// every tag outside the listed omissions must be emitted.
 func TestExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -224,7 +228,74 @@ func TestExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	// Added by the pinned API and not modelled yet.
-	assertSpecCoverage(t, got.Spec, tenant.ConfigSpec{}, "gatewayClass", "computeplane",
-		"allowedSchedulingClasses",
-	)
+	assertSpecCoverage(t, got.Spec, tenant.ConfigSpec{}, "gatewayClass", "computeplane")
+}
+
+// An unset list leaves the key out of the spec.
+func TestExpand_AllowedSchedulingClasses(t *testing.T) {
+	t.Parallel()
+
+	model := fullModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if classes := got.Spec[specAllowedSchedulingClasses]; !reflect.DeepEqual(classes, []any{"gpu-west"}) {
+		t.Errorf("allowedSchedulingClasses = %#v, want [gpu-west]", classes)
+	}
+
+	model.AllowedSchedulingClasses = types.ListNull(types.StringType)
+
+	got, diags = model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if classes, ok := got.Spec[specAllowedSchedulingClasses]; ok {
+		t.Errorf("allowedSchedulingClasses = %#v for an unset attribute, want the key left out", classes)
+	}
+}
+
+// The server's empty default reads back as null, so an unset attribute does not
+// drift.
+func TestFlatten_AllowedSchedulingClasses(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		spec map[string]any
+		want types.List
+	}{
+		{name: "absent key", spec: map[string]any{}, want: types.ListNull(types.StringType)},
+		{
+			name: "empty server default",
+			spec: map[string]any{specAllowedSchedulingClasses: []any{}},
+			want: types.ListNull(types.StringType),
+		},
+		{
+			name: "listed classes",
+			spec: map[string]any{specAllowedSchedulingClasses: []any{"gpu-west", "gpu-east"}},
+			want: types.ListValueMust(types.StringType, []attr.Value{
+				types.StringValue("gpu-west"), types.StringValue("gpu-east"),
+			}),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var model tenantModel
+
+			if diags := model.flatten(&client.Application{Spec: tt.spec}); diags.HasError() {
+				t.Fatalf("flatten diagnostics: %v", diags)
+			}
+
+			if !model.AllowedSchedulingClasses.Equal(tt.want) {
+				t.Errorf("allowed_scheduling_classes = %v, want %v", model.AllowedSchedulingClasses, tt.want)
+			}
+		})
+	}
 }

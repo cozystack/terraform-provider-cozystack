@@ -8,6 +8,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 
 ### Features
 
+- `cozystack_tenant`: new `allowed_scheduling_classes` attribute, also on the data source: written to the tenant's `allowedSchedulingClasses`, the SchedulingClasses its applications may select. While unset, the key stays out of the spec. Cozystack decides which list actually applies.
 - `cozystack_tenant`: new `tracing_central` attribute (default `false`), also on the data source. It sends the tenant's traces to the shared VictoriaTraces store in `tenant-root` instead of a per-tenant backend, and needs `monitoring = true` on the tenant and `tenant-root` hosting the store.
 
 ### Fixes

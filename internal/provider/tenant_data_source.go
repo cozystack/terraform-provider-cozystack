@@ -58,7 +58,12 @@ func (d *tenantDataSource) Schema(
 			attrIngress:        schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether a dedicated ingress controller is deployed."},
 			"gateway":          schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the tenant has a Gateway of its own."},
 			attrSeaweedfs:      schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether a dedicated SeaweedFS instance is deployed."},
-			"scheduling_class": schema.StringAttribute{Computed: true, MarkdownDescription: "Name of the applied SchedulingClass CR."},
+			"scheduling_class": schema.StringAttribute{Computed: true, MarkdownDescription: "The tenant's `schedulingClass`. Cozystack decides which class actually applies."},
+			"allowed_scheduling_classes": schema.ListAttribute{
+				Computed:            true,
+				ElementType:         types.StringType,
+				MarkdownDescription: "The tenant's `allowedSchedulingClasses`; null when it is empty. Cozystack decides which list actually applies.",
+			},
 			"resource_quotas": schema.MapAttribute{
 				Computed:            true,
 				ElementType:         types.StringType,

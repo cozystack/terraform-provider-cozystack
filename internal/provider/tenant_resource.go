@@ -5,6 +5,7 @@ import (
 	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -14,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -184,10 +186,20 @@ func tenantSpecAttributes() map[string]schema.Attribute {
 			"certificate does not cover has to ask for `true`."),
 		attrSeaweedfs: boolToggle("Deploy a dedicated SeaweedFS instance for the tenant."),
 		"scheduling_class": schema.StringAttribute{
-			Optional:            true,
-			Computed:            true,
-			Default:             stringdefault.StaticString(""),
-			MarkdownDescription: "Name of a SchedulingClass CR applied to the tenant's workloads.",
+			Optional: true,
+			Computed: true,
+			Default:  stringdefault.StaticString(""),
+			MarkdownDescription: "Name of a SchedulingClass CR for the tenant's workloads. Cozystack decides which " +
+				"class actually applies and may override this value.",
+		},
+		"allowed_scheduling_classes": schema.ListAttribute{
+			Optional:    true,
+			ElementType: types.StringType,
+			Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
+			MarkdownDescription: "SchedulingClasses written to the tenant's `allowedSchedulingClasses`, for its " +
+				"applications to select through their own `scheduling_class`. While unset, the key is left out of " +
+				"the spec and the server's empty default reads back as null; an empty list is refused. Cozystack " +
+				"decides which list actually applies and may override this value.",
 		},
 		"resource_quotas": schema.MapAttribute{
 			Optional:            true,
