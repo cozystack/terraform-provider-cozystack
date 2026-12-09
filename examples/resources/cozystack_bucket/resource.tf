@@ -14,3 +14,11 @@ resource "cozystack_bucket" "assets" {
   # only readable from the apply after the one that created the bucket.
   wait_for_ready = true
 }
+
+# Objects readable without credentials.
+resource "cozystack_bucket" "downloads" {
+  name      = "downloads"
+  namespace = "tenant-root"
+
+  public_read = true
+}

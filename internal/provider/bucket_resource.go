@@ -171,6 +171,13 @@ func bucketToggleAttributes() map[string]schema.Attribute {
 			MarkdownDescription: "Whether to deploy the bucket's web UI (s3manager), written to `ui`. " +
 				bucketToggleUnsetDescription,
 		},
+		"public_read": schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Whether to serve the bucket's objects to anyone without credentials, written to " +
+				"`publicRead`. The chart refuses to render `true` while `users` has an entry named `public-read`. " +
+				bucketToggleUnsetDescription,
+		},
 	}
 }
 

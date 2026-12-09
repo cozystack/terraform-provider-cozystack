@@ -37,6 +37,7 @@ output "assets_ready" {
 - `credentials` (Attributes Map, Sensitive) S3 credentials per user. (see [below for nested schema](#nestedatt--credentials))
 - `id` (String) Synthetic identifier `namespace/name`.
 - `locking` (Boolean) Whether object lock is enabled.
+- `public_read` (Boolean) The bucket's `publicRead`, which selects whether its objects are served without credentials.
 - `ready` (Boolean) Whether the bucket's `Ready` condition is true.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage_pool` (String) BucketClass storage pool name.

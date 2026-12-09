@@ -19,6 +19,7 @@ type bucketModel struct {
 	Locking      types.Bool   `tfsdk:"locking"`
 	StoragePool  types.String `tfsdk:"storage_pool"`
 	UI           types.Bool   `tfsdk:"ui"`
+	PublicRead   types.Bool   `tfsdk:"public_read"`
 	Users        types.Map    `tfsdk:"users"`
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
@@ -146,6 +147,7 @@ func (m *bucketModel) expand(ctx context.Context) (*client.Application, diag.Dia
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 	setBucketToggle(spec, "ui", m.UI)
+	setBucketToggle(spec, "publicRead", m.PublicRead)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -165,6 +167,7 @@ func (m *bucketModel) flatten(app *client.Application) diag.Diagnostics {
 	m.Locking = types.BoolValue(specBool(app.Spec, "locking"))
 	m.StoragePool = types.StringValue(specString(app.Spec, "storagePool"))
 	m.UI = bucketToggleOrNull(app.Spec, "ui")
+	m.PublicRead = bucketToggleOrNull(app.Spec, "publicRead")
 
 	users, uDiags := flattenBucketUsers(app.Spec["users"])
 	diags.Append(uDiags...)
