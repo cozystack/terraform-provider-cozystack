@@ -4,9 +4,12 @@ import (
 	"context"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -172,4 +175,77 @@ func requiresReplace(t *testing.T, modifiers []planmodifier.String, config types
 	}
 
 	return false
+}
+
+// A zero or negative wait_timeout makes the readiness wait time out at once, so
+// it fails the plan whenever wait_for_ready asks for the wait. Without the wait
+// the value is unused and stays accepted.
+func TestWaitTimeoutValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		wait      types.Bool
+		timeout   types.String
+		wantError bool
+	}{
+		{name: "positive duration", wait: types.BoolValue(true), timeout: types.StringValue("10m")},
+		{name: "zero duration", wait: types.BoolValue(true), timeout: types.StringValue("0s"), wantError: true},
+		{name: "negative duration", wait: types.BoolValue(true), timeout: types.StringValue("-5m"), wantError: true},
+		{name: "malformed duration", wait: types.BoolValue(true), timeout: types.StringValue("soon"), wantError: true},
+		{name: "duration not yet known", wait: types.BoolValue(true), timeout: types.StringUnknown()},
+		{name: "duration left to its default", wait: types.BoolValue(true), timeout: types.StringNull()},
+		{name: "not waiting", wait: types.BoolValue(false), timeout: types.StringValue("-5m")},
+		{name: "wait left to its default", wait: types.BoolNull(), timeout: types.StringValue("-5m")},
+		{name: "wait not yet known", wait: types.BoolUnknown(), timeout: types.StringValue("-5m")},
+	}
+
+	ctx := context.Background()
+	attributes := waitBehaviorAttributes()
+	timeoutAttribute := attributes["wait_timeout"].(schema.StringAttribute)
+	waitSchema := schema.Schema{Attributes: attributes}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			wait, err := tt.wait.ToTerraformValue(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			timeout, err := tt.timeout.ToTerraformValue(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			req := validator.StringRequest{
+				Path:        path.Root("wait_timeout"),
+				ConfigValue: tt.timeout,
+				Config: tfsdk.Config{
+					Schema: waitSchema,
+					Raw: tftypes.NewValue(waitSchema.Type().TerraformType(ctx), map[string]tftypes.Value{
+						"wait_for_ready": wait,
+						"wait_timeout":   timeout,
+					}),
+				},
+			}
+			resp := &validator.StringResponse{}
+
+			for _, v := range timeoutAttribute.Validators {
+				v.ValidateString(ctx, req, resp)
+			}
+
+			if resp.Diagnostics.HasError() != tt.wantError {
+				t.Errorf("diagnostics = %v, wantError %v", resp.Diagnostics, tt.wantError)
+			}
+
+			for _, d := range resp.Diagnostics.Errors() {
+				withPath, ok := d.(diag.DiagnosticWithPath)
+				if !ok || d.Summary() != "Invalid wait_timeout" || !withPath.Path().Equal(path.Root("wait_timeout")) {
+					t.Errorf("error %q is not reported as an invalid wait_timeout on the attribute", d.Summary())
+				}
+			}
+		})
+	}
 }

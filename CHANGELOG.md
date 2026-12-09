@@ -18,6 +18,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 ### Fixes
 
 - `cozystack_tenant`: `gateway` defaults to `false` and is always written, and the data source reports `false` rather than null for a tenant that never set it. Cozystack v1.8.0 made the field a plain boolean with that default and returns it on every read, so the provider's old handling of an unset attribute, leaving the key out and keeping null in state, failed the apply with an inconsistent result. A tenant that never set the attribute plans no change after the upgrade.
+- `wait_timeout` must now be a positive duration when `wait_for_ready = true`, and a zero, negative, or malformed value fails the plan. A zero or negative value used to pass, and the readiness wait then timed out immediately and failed the apply; a malformed one failed only at apply time. Without `wait_for_ready` the value is unused and still accepted.
 
 ### Breaking changes
 
