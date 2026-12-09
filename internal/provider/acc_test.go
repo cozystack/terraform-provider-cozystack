@@ -1003,7 +1003,6 @@ func TestAccKubernetesResource(t *testing.T) {
 					// managed resource deliberately does not absorb them: storing
 					// them would put them in the plan, and the next update would
 					// write them into the release as explicit values.
-					resource.TestCheckNoResourceAttr("cozystack_kubernetes.test", "talos.version"),
 					resource.TestCheckNoResourceAttr("cozystack_kubernetes.test", "oidc.mode"),
 				),
 			},
@@ -1015,8 +1014,7 @@ func TestAccKubernetesResource(t *testing.T) {
 				Config: kubernetesAccConfig("tfacck8s-updated.example.test"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "host", "tfacck8s-updated.example.test"),
-					checkSpecOmits(client.KubernetesResource(), "tenant-root", "tfacck8s",
-						"talos", "oidc", "images", "controlPlane"),
+					checkSpecOmits(client.KubernetesResource(), "tenant-root", "tfacck8s", "oidc", "controlPlane"),
 				),
 			},
 			{

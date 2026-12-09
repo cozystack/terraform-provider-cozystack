@@ -79,8 +79,8 @@ func TestKubernetesResourceModelRoundTrip(t *testing.T) {
 		t.Fatalf("state.Get: %v", diags)
 	}
 
-	if out.Talos.IsNull() || out.OIDC.IsNull() {
-		t.Errorf("nested blocks lost in the round trip: talos=%v oidc=%v", out.Talos, out.OIDC)
+	if out.OIDC.IsNull() || out.ControlPlane.IsNull() {
+		t.Errorf("nested blocks lost in the round trip: oidc=%v control_plane=%v", out.OIDC, out.ControlPlane)
 	}
 }
 
@@ -202,8 +202,8 @@ func TestKubernetesStorageClassRequiresReplace(t *testing.T) {
 }
 
 // The data source binds the same model to a different schema, and it is the
-// surface the documented `data.cozystack_kubernetes.….talos.version` output
-// reads. A tfsdk tag that names no attribute there fails at runtime, and no
+// surface the documented `data.cozystack_kubernetes.….oidc.mode` output reads.
+// A tfsdk tag that names no attribute there fails at runtime, and no
 // expand/flatten test would reach it.
 func TestKubernetesDataSourceModelRoundTrip(t *testing.T) {
 	t.Parallel()
@@ -233,19 +233,13 @@ func TestKubernetesDataSourceModelRoundTrip(t *testing.T) {
 		t.Fatalf("state.Get: %v", diags)
 	}
 
-	// The two attributes the data-source example publishes as outputs.
-	talos, _ := out.Talos.Attributes()[attrVersion].(types.String)
-	if talos.ValueString() != "v1.13.6" {
-		t.Errorf("talos.version = %q, want v1.13.6", talos.ValueString())
-	}
-
+	// The attribute the data-source example publishes as an output.
 	oidc, _ := out.OIDC.Attributes()["mode"].(types.String)
 	if oidc.ValueString() != "System" {
 		t.Errorf("oidc.mode = %q, want System", oidc.ValueString())
 	}
 
-	if out.ControlPlane.IsNull() || out.Images.IsNull() {
-		t.Errorf("blocks lost through the data-source schema: control_plane=%v images=%v",
-			out.ControlPlane, out.Images)
+	if out.ControlPlane.IsNull() {
+		t.Errorf("control_plane lost through the data-source schema: %v", out.ControlPlane)
 	}
 }

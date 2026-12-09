@@ -25,7 +25,7 @@ const k8sNodesDescription = "A worker node pool for a Cozystack managed Kubernet
 	"still manages — the default `md0`, for instance — fails to render on an ownership conflict.\n\n" +
 	"The `talos`, `images`, and `kubelet` blocks are left to the chart unless set, and stay out of state when " +
 	"unset, so a pool keeps following the Talos release, schematic, and images that ship with the installed " +
-	"Cozystack version — the same ones its parent cluster follows.\n\n" +
+	"Cozystack version.\n\n" +
 	"A pool cannot report `Ready` until its workers join, which needs the parent control plane up first, so " +
 	"`wait_for_ready` on a pool created alongside its cluster will usually spend the whole `wait_timeout`.\n\n" +
 	"Import captures the overrides an existing pool carries. Copy the imported `talos`, `images`, `kubelet`, " +
@@ -154,8 +154,8 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 		},
 		"talos": rschema.SingleNestedAttribute{
 			Optional: true,
-			MarkdownDescription: "Talos worker image configuration, kept in sync with the parent cluster's Talos " +
-				"settings. Every field follows the chart when unset.",
+			MarkdownDescription: "Talos worker image configuration for this pool. Every field follows the " +
+				"chart when unset.",
 			Attributes: map[string]rschema.Attribute{
 				attrVersion: k8sNodesChartField("Talos release used for the worker OS image and installer."),
 				"schematic_id": k8sNodesChartField("Talos image-factory schematic ID. Set it for a custom " +
