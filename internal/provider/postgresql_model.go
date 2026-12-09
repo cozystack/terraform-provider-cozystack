@@ -9,11 +9,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// postgresqlModel maps the cozystack_postgresql schema to Go types. The
-// postgresql tuning, quorum, and bootstrap blocks are not managed (they use
-// server defaults), and of the backup block only the system-bucket opt-in is:
-// every other backup field is deprecated upstream in favour of the
-// platform-managed default BackupClass.
+// postgresqlModel maps the cozystack_postgres schema to Go types. An update
+// drops every spec field the model leaves out, except the restore state
+// client.PostgresResource preserves. Of the backup block only the system-bucket
+// opt-in is modelled, and upstream deprecated its per-release S3 fields in
+// favour of the platform-managed default BackupClass.
 type postgresqlModel struct {
 	ID              types.String `tfsdk:"id"`
 	Name            types.String `tfsdk:"name"`
