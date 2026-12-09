@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -299,5 +300,51 @@ func TestKubernetesStorageClassKeptOnUnrelatedUpdate(t *testing.T) {
 
 	if got := app.Spec[specStorageClass]; got != "local" {
 		t.Errorf("storageClass on the wire = %#v, want the stored local", got)
+	}
+}
+
+func TestKubernetesNetworkNameValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	network, ok := kubernetesSchema().Attributes[attrNetwork].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("network is not a single nested attribute")
+	}
+
+	attribute, ok := network.Attributes[attrName].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("network.name is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"vpc-a":                 false,
+		"a":                     false,
+		strings.Repeat("a", 63): false,
+		strings.Repeat("a", 64): true,
+		"":                      true,
+		"Vpc":                   true,
+		"-vpc":                  true,
+		"vpc-":                  true,
+		"vpc.a":                 true,
+	} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.StringResponse{}
+			check.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root(attrNetwork).AtName(attrName),
+				ConfigValue: types.StringValue(value),
+			}, response)
+
+			if response.Diagnostics.HasError() {
+				failed = true
+			}
+		}
+
+		if failed != wantError {
+			t.Errorf("network.name %q rejected = %v, want %v", value, failed, wantError)
+		}
 	}
 }

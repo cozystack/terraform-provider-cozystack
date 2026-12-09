@@ -64,6 +64,9 @@ func fullKubernetesModel() kubernetesModel {
 		Host:         types.StringValue("cluster.example.com"),
 		OIDC:         fullOIDCObject(),
 		ControlPlane: fullControlPlaneObject(),
+		Network: types.ObjectValueMust(k8sNetworkObjectType(), map[string]attr.Value{
+			attrName: types.StringValue("vpc-a"),
+		}),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -361,7 +364,6 @@ func TestKubernetesExpandKeysMatchConfigSpec(t *testing.T) {
 		"controlPlane.apiServer.resources", "controlPlane.apiServer.resourcesPreset",
 		"controlPlane.apiServer.admissionControllers",
 		"etcd",
-		"network",
 	)
 }
 
@@ -558,6 +560,7 @@ func TestKubernetesExpandFlatten_RoundTripsEveryBlock(t *testing.T) {
 	blocks := map[string][2]attr.Value{
 		"oidc":          {want.OIDC, got.OIDC},
 		"control_plane": {want.ControlPlane, got.ControlPlane},
+		"network":       {want.Network, got.Network},
 	}
 
 	for name, pair := range blocks {
@@ -603,5 +606,88 @@ func TestKeepConfiguredAttributes_NullsMatchTheAttributeType(t *testing.T) {
 
 	if !got.Equal(server) {
 		t.Errorf("trimmed object = %v, want every attribute null at its own type", got)
+	}
+}
+
+func TestKubernetesExpand_Network(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if name := nestedSpec(t, got.Spec, attrNetwork)[attrName]; name != "vpc-a" {
+		t.Errorf("network.name = %v, want vpc-a", name)
+	}
+
+	model.Network = types.ObjectNull(k8sNetworkObjectType())
+
+	got, diags = model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if _, ok := got.Spec[attrNetwork]; ok {
+		t.Errorf("network key present for an unset block, want omitted")
+	}
+}
+
+// The platform defaults network to an empty object, which is what a cluster on
+// the default network reads back. It must flatten to the null an unset block
+// plans, or every such cluster shows a diff.
+func TestKubernetesFlatten_Network(t *testing.T) {
+	t.Parallel()
+
+	for name, raw := range map[string]any{
+		"absent":     nil,
+		"empty":      map[string]any{},
+		"empty name": map[string]any{attrName: ""},
+	} {
+		got, diags := flattenK8sNetwork(raw)
+		if diags.HasError() {
+			t.Fatalf("%s: flatten diagnostics: %v", name, diags)
+		}
+
+		if !got.IsNull() {
+			t.Errorf("%s: network = %v, want null", name, got)
+		}
+	}
+
+	got, diags := flattenK8sNetwork(map[string]any{attrName: "vpc-a"})
+	if diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	name, _ := got.Attributes()[attrName].(types.String)
+	if name.ValueString() != "vpc-a" {
+		t.Errorf("network.name = %v, want vpc-a", name)
+	}
+}
+
+// network is not trimmed to the configured shape: a cluster in a VPC whose
+// configuration does not name it must plan the removal rather than hide it.
+func TestKubernetesResourceFlatten_KeepsUnconfiguredNetwork(t *testing.T) {
+	t.Parallel()
+
+	resourceModel := kubernetesResourceModel{kubernetesModel: kubernetesModel{
+		Network: types.ObjectNull(k8sNetworkObjectType()),
+	}}
+
+	app := &client.Application{
+		Name:      "cluster",
+		Namespace: "tenant-root",
+		Spec:      map[string]any{attrNetwork: map[string]any{attrName: "vpc-a"}},
+	}
+
+	if diags := resourceModel.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	name, _ := resourceModel.Network.Attributes()[attrName].(types.String)
+	if name.ValueString() != "vpc-a" {
+		t.Errorf("network = %v, want the server's vpc-a", resourceModel.Network)
 	}
 }

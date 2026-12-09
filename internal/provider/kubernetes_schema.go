@@ -2,6 +2,7 @@ package provider
 
 import (
 	"maps"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -203,6 +204,27 @@ func k8sControlPlaneDataSourceAttribute() dsschema.SingleNestedAttribute {
 	}
 }
 
+func k8sNetworkResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true,
+		MarkdownDescription: "Cozyplane VPC to run the cluster in, written to `network`. Unset, the key is not sent. " +
+			"The chart refuses to render a later change to it, adding or removing it included, and the release stays " +
+			"failed until the value is put back.",
+		Attributes: map[string]rschema.Attribute{
+			attrName: rschema.StringAttribute{
+				Required: true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(63),
+					stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`),
+						"must be lowercase letters, digits, and `-`, starting and ending with a letter or digit"),
+				},
+				MarkdownDescription: "Name of a VirtualPrivateCloud in the cluster's namespace, without the " +
+					"`virtualprivatecloud-` prefix.",
+			},
+		},
+	}
+}
+
 func kubernetesSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Kubernetes cluster name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
@@ -243,6 +265,7 @@ func kubernetesSchema() rschema.Schema {
 		},
 		attrOIDC:         k8sOIDCResourceAttribute(),
 		attrControlPlane: k8sControlPlaneResourceAttribute(),
+		attrNetwork:      k8sNetworkResourceAttribute(),
 		"kubeconfig": rschema.StringAttribute{
 			Computed:  true,
 			Sensitive: true,
@@ -281,6 +304,13 @@ func kubernetesDataSourceSchema() dsschema.Schema {
 		attrHost:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "External hostname for the cluster."},
 		attrOIDC:         k8sOIDCDataSourceAttribute(),
 		attrControlPlane: k8sControlPlaneDataSourceAttribute(),
+		attrNetwork: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Cozyplane VPC named in the cluster's `network`, null when unset.",
+			Attributes: map[string]dsschema.Attribute{
+				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
 		"kubeconfig": dsschema.StringAttribute{
 			Computed:            true,
 			Sensitive:           true,

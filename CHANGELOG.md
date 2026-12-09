@@ -4,7 +4,7 @@
 
 Tracks the Cozystack API at v1.8.0 (`apps.cozystack.io`), jumping straight from the 1.6 line; the 1.7 line is skipped.
 
-The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, so a value set on one of those fields outside Terraform, such as an OpenBao `seal` or a Kubernetes `network`, is dropped by the next apply that changes the object.
+The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, so a value set on one of those fields outside Terraform, such as an OpenBao `seal`, is dropped by the next apply that changes the object.
 
 ### Features
 
@@ -22,6 +22,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes_nodes`: new `kernel_modules` attribute, also on the data source: the kernel modules every worker loads, each a `name` with optional `parameters`. Unset leaves the choice to the chart, which loads the NVIDIA modules on a pool with an `nvidia.com/*` GPU; `[]` loads nothing, even there. A change to the modules a pool loads rolls its workers.
 - `cozystack_kubernetes_nodes`: new `os_image` block, also on the data source, which picks where workers get their OS image: `builtin` clones a golden image from the worker image catalog, and `factory` keeps the HTTP import with the pool's own factory URL, schematic, or version. The two exclude each other, and an empty source is still a request: `builtin = {}` clones the golden for the pool's Talos schematic and release. A change that resolves to a different image re-images the pool's workers.
 - `cozystack_kubernetes_nodes`: the `talos` block gains `image_factory_ca`, `sysctls`, and `registry_mirrors` (a JSON object), also on the data source: the CA bundle trusted when workers import their OS image from a factory under an internal CA, sysctl overrides on the workers, and Talos registry mirrors. Like the other `talos` fields, each follows the chart unless set. A change to the sysctls or the mirrors rolls the pool's workers, and so does setting or clearing the CA on a pool that imports its image over HTTP.
+- `cozystack_kubernetes`: new `network` block with `name`, also on the data source, written to the cluster's `network.name`: the cozyplane VPC to run the cluster in. Unset, the key is not sent. The chart refuses to render a later change to it, adding or removing it included, and the release stays failed until the value is put back, so set it when the cluster is created. A cluster put in a VPC outside Terraform plans the removal of `network` until the configuration names it.
 
 ### Fixes
 

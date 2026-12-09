@@ -33,6 +33,18 @@ resource "cozystack_kubernetes" "tuned" {
   }
 }
 
+# A cluster inside a cozyplane VPC, which needs the cozyplane networking
+# variant. Set network when the cluster is created: the chart refuses to add,
+# change, or remove it later.
+resource "cozystack_kubernetes" "in_vpc" {
+  name      = "in-vpc"
+  namespace = "tenant-root"
+
+  network = {
+    name = "tenant-vpc"
+  }
+}
+
 # A tenant-supplied issuer, and the escape hatch onto the kube-apiserver. Do not
 # add --oidc-* flags there while oidc.mode is not None: the chart injects
 # --authentication-config and the apiserver refuses to start with both.

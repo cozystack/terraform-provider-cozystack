@@ -19,6 +19,8 @@ const attrOIDC = "oidc"
 // Attribute name of the block whose spec key is the camelCase form.
 const attrControlPlane = "control_plane"
 
+const attrNetwork = "network"
+
 // Spec keys of the cozystack_kubernetes blocks whose camelCase form differs
 // from the snake_case attribute name.
 const (
@@ -36,8 +38,8 @@ const (
 // The nested blocks are modelled without provider-side defaults: an unset block
 // is left out of the emitted spec so the aggregated apiserver keeps supplying
 // its own current value. This model reports what the server returns, which is
-// what a data source wants; the managed resource narrows that to the configured
-// fields in its own flatten.
+// what a data source wants; the managed resource narrows the oidc and
+// control_plane blocks to the configured fields in its own flatten.
 type kubernetesModel struct {
 	ID           types.String `tfsdk:"id"`
 	Name         types.String `tfsdk:"name"`
@@ -48,6 +50,7 @@ type kubernetesModel struct {
 
 	OIDC         types.Object `tfsdk:"oidc"`
 	ControlPlane types.Object `tfsdk:"control_plane"`
+	Network      types.Object `tfsdk:"network"`
 
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
@@ -68,8 +71,8 @@ func (m *kubernetesResourceModel) waitConfig() (types.Bool, types.String) {
 	return m.WaitForReady, m.WaitTimeout
 }
 
-// flatten keeps the managed resource's view of the platform blocks limited to
-// what the configuration asked for.
+// flatten keeps the managed resource's view of the oidc and control_plane
+// blocks limited to what the configuration asked for.
 //
 // The aggregated apiserver materialises this Kind's schema defaults on every
 // read, so the plain model flatten — the one the data source wants — reports the
@@ -80,7 +83,7 @@ func (m *kubernetesResourceModel) waitConfig() (types.Bool, types.String) {
 // writes the platform's defaults into the release as though they had been
 // chosen — freezing the cluster on whatever the platform defaulted that day.
 //
-// Trimming the blocks back to their configured shape keeps an unwritten field
+// Trimming those blocks back to their configured shape keeps an unwritten field
 // out of the request for the life of the resource. A field that was configured
 // still refreshes, so drift against it is still visible; a field that was not
 // stays null, and the platform stays in charge of it. The data source is the
@@ -93,6 +96,10 @@ func (m *kubernetesResourceModel) flatten(app *client.Application) diag.Diagnost
 	// slice of pairs rather than two parallel ones, so a block added to the
 	// targets and forgotten in the configured values cannot silently trim
 	// against its neighbour.
+	//
+	// network stays untrimmed: the chart refuses to render it dropped from a
+	// cluster in a VPC, so a configuration that does not name it plans the
+	// removal visibly instead.
 	blocks := []struct {
 		configured types.Object
 		target     *types.Object
@@ -258,6 +265,11 @@ func (m *kubernetesModel) flatten(app *client.Application) diag.Diagnostics {
 
 	m.ControlPlane = controlPlane
 
+	network, networkDiags := flattenK8sNetwork(app.Spec[attrNetwork])
+	diags.Append(networkDiags...)
+
+	m.Network = network
+
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
@@ -309,6 +321,7 @@ func (m *kubernetesModel) expandBlocks(ctx context.Context, spec map[string]any)
 	}{
 		{key: attrOIDC, value: m.OIDC, expand: expandOIDC},
 		{key: specControlPlane, value: m.ControlPlane, expand: expandControlPlane},
+		{key: attrNetwork, value: m.Network, expand: expandK8sNetwork},
 	}
 
 	for _, block := range blocks {
@@ -633,4 +646,34 @@ func flattenAPIServer(raw any) (types.Object, diag.Diagnostics) {
 	diags.Append(valueDiags...)
 
 	return value, diags
+}
+
+func k8sNetworkObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrName: types.StringType}
+}
+
+func expandK8sNetwork(_ context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	if obj.IsNull() || obj.IsUnknown() {
+		return nil, diags
+	}
+
+	name, _ := obj.Attributes()[attrName].(types.String)
+
+	return map[string]any{attrName: name.ValueString()}, diags
+}
+
+// flattenK8sNetwork reads the network block back as null unless it names a VPC:
+// the platform defaults the block to an empty object, which is what a cluster on
+// the default network reports.
+func flattenK8sNetwork(raw any) (types.Object, diag.Diagnostics) {
+	network, _ := raw.(map[string]any)
+
+	name := specString(network, attrName)
+	if name == "" {
+		return types.ObjectNull(k8sNetworkObjectType()), nil
+	}
+
+	return types.ObjectValue(k8sNetworkObjectType(), map[string]attr.Value{attrName: types.StringValue(name)})
 }
