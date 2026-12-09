@@ -7,13 +7,17 @@ import (
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/vminstance"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func fullVMInstanceModel() vminstanceModel {
 	disk := types.ObjectValueMust(vmDiskObjectType(), map[string]attr.Value{
-		"name": types.StringValue("os"),
-		"bus":  types.StringNull(),
+		"name":       types.StringValue("os"),
+		"bus":        types.StringNull(),
+		"boot_order": types.Int64Null(),
 	})
 
 	return vminstanceModel{
@@ -130,4 +134,135 @@ func TestVMInstanceExpandKeysMatchConfigSpec(t *testing.T) {
 		"netplanDhcp",
 		"routeTable",
 	)
+}
+
+func vmDisksValue(disks ...map[string]attr.Value) types.List {
+	elements := make([]attr.Value, 0, len(disks))
+
+	for _, disk := range disks {
+		elements = append(elements, types.ObjectValueMust(vmDiskObjectType(), disk))
+	}
+
+	return types.ListValueMust(types.ObjectType{AttrTypes: vmDiskObjectType()}, elements)
+}
+
+// The coverage guard stops at the disks slice.
+func TestVMInstanceExpandDiskKeysMatchDiskSpec(t *testing.T) {
+	t.Parallel()
+
+	model := fullVMInstanceModel()
+	model.Disks = vmDisksValue(map[string]attr.Value{
+		"name":       types.StringValue("installer"),
+		"bus":        types.StringValue("sata"),
+		"boot_order": types.Int64Value(1),
+	})
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	disks, _ := got.Spec["disks"].([]any)
+	if len(disks) != 1 {
+		t.Fatalf("disks = %v, want one entry", got.Spec["disks"])
+	}
+
+	disk, _ := disks[0].(map[string]any)
+
+	assertSpecCoverage(t, disk, vminstance.Disk{})
+}
+
+func TestVMInstanceDiskBootOrder(t *testing.T) {
+	t.Parallel()
+
+	model := fullVMInstanceModel()
+	model.Disks = vmDisksValue(
+		map[string]attr.Value{"name": types.StringValue("os"), "bus": types.StringNull(), "boot_order": types.Int64Value(2)},
+		map[string]attr.Value{"name": types.StringValue("iso"), "bus": types.StringNull(), "boot_order": types.Int64Value(1)},
+		map[string]attr.Value{"name": types.StringValue("data"), "bus": types.StringNull(), "boot_order": types.Int64Null()},
+	)
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	disks, _ := got.Spec["disks"].([]any)
+	first, _ := disks[0].(map[string]any)
+	second, _ := disks[1].(map[string]any)
+	third, _ := disks[2].(map[string]any)
+
+	if first["bootOrder"] != int64(2) {
+		t.Errorf("disks[0].bootOrder = %#v, want 2", first["bootOrder"])
+	}
+
+	if second["bootOrder"] != int64(1) {
+		t.Errorf("disks[1].bootOrder = %#v, want 1", second["bootOrder"])
+	}
+
+	if _, ok := third["bootOrder"]; ok {
+		t.Errorf("disks[2].bootOrder = %v for an unset boot_order, want omitted", third["bootOrder"])
+	}
+
+	var back vminstanceModel
+
+	if diags := back.flatten(&client.Application{Spec: map[string]any{"disks": []any{
+		map[string]any{"name": "os", "bootOrder": float64(2)},
+		map[string]any{"name": "iso", "bootOrder": float64(1)},
+		map[string]any{"name": "data"},
+		map[string]any{"name": "scratch", "bootOrder": nil},
+	}}}); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	elements := back.Disks.Elements()
+	if len(elements) != 4 {
+		t.Fatalf("disks = %v, want four entries", back.Disks)
+	}
+
+	for i, want := range []types.Int64{types.Int64Value(2), types.Int64Value(1), types.Int64Null(), types.Int64Null()} {
+		disk, _ := elements[i].(types.Object)
+		if got := disk.Attributes()["boot_order"]; !got.Equal(want) {
+			t.Errorf("disks[%d].boot_order = %v, want %v", i, got, want)
+		}
+	}
+}
+
+func TestVMInstanceDiskBootOrderValidator(t *testing.T) {
+	t.Parallel()
+
+	disks, ok := vminstanceSchema().Attributes["disks"].(rschema.ListNestedAttribute)
+	if !ok {
+		t.Fatalf("disks is not a list nested attribute")
+	}
+
+	attribute, ok := disks.NestedObject.Attributes["boot_order"].(rschema.Int64Attribute)
+	if !ok {
+		t.Fatalf("disks.boot_order is not an int64 attribute")
+	}
+
+	if !attribute.Optional || attribute.Computed || attribute.Default != nil {
+		t.Errorf("disks.boot_order optional=%v computed=%v default=%v, want plain optional",
+			attribute.Optional, attribute.Computed, attribute.Default)
+	}
+
+	for value, wantError := range map[int64]bool{0: true, 1: false, 7: false} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.Int64Response{}
+			check.ValidateInt64(context.Background(), validator.Int64Request{
+				Path:        path.Root("disks").AtListIndex(0).AtName("boot_order"),
+				ConfigValue: types.Int64Value(value),
+			}, response)
+
+			if response.Diagnostics.HasError() {
+				failed = true
+			}
+		}
+
+		if failed != wantError {
+			t.Errorf("boot_order %d rejected = %v, want %v", value, failed, wantError)
+		}
+	}
 }
