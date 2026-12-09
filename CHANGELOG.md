@@ -32,6 +32,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes_nodes`: creating a pool no longer fails with an inconsistent result when the installation's application defaults fill a field the configuration leaves unset, such as `roles` or `gpus`. The new pool's state keeps such a field null. The next plan reads the stored value and shows it as a removal, because an update replaces the whole spec; set the value in the configuration to keep it.
 - `cozystack_kubernetes_nodes`: `node_startup_timeout` is checked at plan time against the duration pattern the API declares. A malformed value used to reach the server and fail only when Helm validated the release values.
 - `cozystack_kubernetes`: an update that changes another attribute no longer replaces the `storage_class` of a cluster whose configuration does not set it, an imported one for example, with the platform default `replicated` while its volumes stay on the old class.
+- `cozystack_kubernetes`: an update that changes another attribute no longer replaces a `host` the configuration does not set, the custom host of an imported cluster for example, with the derived `kubernetes-<cluster-name>.<tenant-host>`.
 
 ### Breaking changes
 

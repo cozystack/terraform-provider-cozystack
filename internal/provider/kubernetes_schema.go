@@ -279,8 +279,14 @@ func kubernetesSchema() rschema.Schema {
 		},
 		attrHost: rschema.StringAttribute{
 			Optional: true, Computed: true,
-			MarkdownDescription: "External hostname for the cluster. " +
-				"Defaults to `kubernetes-<cluster-name>.<tenant-host>`.",
+			// Without the state modifier an update that changes another
+			// attribute plans this one unknown, expand leaves it out, and a
+			// custom host set outside Terraform falls back to the derived one.
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "External hostname for the cluster, written to `host`. Empty or unset, the chart " +
+				"derives `kubernetes-<cluster-name>.<tenant-host>`. Unset, the key is left out on create and the " +
+				"value the server applies is read back; later updates keep that value, a custom host included. To " +
+				"return to the derived host, set `\"\"`.",
 		},
 		attrOIDC:         k8sOIDCResourceAttribute(),
 		attrControlPlane: k8sControlPlaneResourceAttribute(),
