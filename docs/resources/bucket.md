@@ -22,6 +22,9 @@ resource "cozystack_bucket" "assets" {
     backup = { readonly = true }
   }
 
+  # No s3manager web UI, and no Ingress or HTTPRoute for it.
+  ui = false
+
   # S3 credentials are published asynchronously, so without waiting they are
   # only readable from the apply after the one that created the bucket.
   wait_for_ready = true
@@ -41,6 +44,7 @@ resource "cozystack_bucket" "assets" {
 - `locking` (Boolean) Provision the bucket with object lock enabled.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `storage_pool` (String) Selects a specific BucketClass by storage pool name.
+- `ui` (Boolean) Whether to deploy the bucket's web UI (s3manager) with its Service and its Ingress or HTTPRoute at `<bucket>.<tenant host>`, written to `ui`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason puts it back on the default `true`. To change it now, set `true`.
 - `users` (Attributes Map) Bucket users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.

@@ -18,6 +18,7 @@ type bucketModel struct {
 	Namespace    types.String `tfsdk:"namespace"`
 	Locking      types.Bool   `tfsdk:"locking"`
 	StoragePool  types.String `tfsdk:"storage_pool"`
+	UI           types.Bool   `tfsdk:"ui"`
 	Users        types.Map    `tfsdk:"users"`
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
@@ -144,6 +145,7 @@ func (m *bucketModel) expand(ctx context.Context) (*client.Application, diag.Dia
 	}
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+	setBucketToggle(spec, "ui", m.UI)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -162,6 +164,7 @@ func (m *bucketModel) flatten(app *client.Application) diag.Diagnostics {
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Locking = types.BoolValue(specBool(app.Spec, "locking"))
 	m.StoragePool = types.StringValue(specString(app.Spec, "storagePool"))
+	m.UI = bucketToggleOrNull(app.Spec, "ui")
 
 	users, uDiags := flattenBucketUsers(app.Spec["users"])
 	diags.Append(uDiags...)
@@ -206,4 +209,25 @@ func flattenBucketUsers(raw any) (types.Map, diag.Diagnostics) {
 
 		return map[string]attr.Value{"readonly": types.BoolValue(readonly)}
 	})
+}
+
+// setBucketToggle writes a server-defaulted boolean only when it is set, so an
+// unset attribute leaves the server's default in charge.
+func setBucketToggle(spec map[string]any, key string, value types.Bool) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	spec[key] = value.ValueBool()
+}
+
+// bucketToggleOrNull reads a boolean back as null when the key is absent, so a
+// toggle that defaults to true never reads as false.
+func bucketToggleOrNull(spec map[string]any, key string) types.Bool {
+	value, ok := spec[key].(bool)
+	if !ok {
+		return types.BoolNull()
+	}
+
+	return types.BoolValue(value)
 }
