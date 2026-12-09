@@ -164,8 +164,8 @@ func TestKubernetesStorageClassRequiresReplace(t *testing.T) {
 			// An imported cluster on a non-default class with a configuration that
 			// never mentions storage_class: nothing may plan a change here at all,
 			// and an unconditional modifier would turn one into a destroy nobody
-			// asked for. The attribute carries no default, so the plan keeps the
-			// prior value and this path stays theoretical.
+			// asked for. The attribute carries no default and its state modifier
+			// keeps the prior value in the plan, so this path stays theoretical.
 			name:        "unconfigured change is not a replacement",
 			plan:        after,
 			value:       after.StorageClass,
@@ -241,5 +241,63 @@ func TestKubernetesDataSourceModelRoundTrip(t *testing.T) {
 
 	if out.ControlPlane.IsNull() {
 		t.Errorf("control_plane lost through the data-source schema: %v", out.ControlPlane)
+	}
+}
+
+// An update that changes another attribute must not let the platform default
+// replace a storage class the configuration never names, as on an imported
+// cluster: the spec on the wire carries the class last read.
+func TestKubernetesStorageClassKeptOnUnrelatedUpdate(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	schema := kubernetesSchema()
+
+	attribute, ok := schema.Attributes[attrStorageClass].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("storage_class is not a string attribute")
+	}
+
+	before := fullKubernetesModel()
+	before.StorageClass = types.StringValue("local")
+
+	plan := before
+	plan.Version = types.StringValue("v1.34")
+	plan.StorageClass = types.StringUnknown()
+
+	config := plan
+	config.StorageClass = types.StringNull()
+
+	request := planmodifier.StringRequest{
+		Path:           path.Root(attrStorageClass),
+		PathExpression: path.Root(attrStorageClass).Expression(),
+		State:          tfsdk.State{Schema: schema, Raw: kubernetesRaw(ctx, t, before)},
+		StateValue:     before.StorageClass,
+		Plan:           tfsdk.Plan{Schema: schema, Raw: kubernetesRaw(ctx, t, plan)},
+		PlanValue:      plan.StorageClass,
+		Config:         kubernetesConfig(ctx, t, config),
+		ConfigValue:    config.StorageClass,
+	}
+
+	response := &planmodifier.StringResponse{PlanValue: request.PlanValue}
+
+	for _, modifier := range attribute.PlanModifiers {
+		modifier.PlanModifyString(ctx, request, response)
+		request.PlanValue = response.PlanValue
+	}
+
+	if response.RequiresReplace {
+		t.Errorf("an unconfigured storage_class planned a replacement")
+	}
+
+	plan.StorageClass = response.PlanValue
+
+	app, diags := plan.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if got := app.Spec[specStorageClass]; got != "local" {
+		t.Errorf("storageClass on the wire = %#v, want the stored local", got)
 	}
 }

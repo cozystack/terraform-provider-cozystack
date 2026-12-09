@@ -207,12 +207,13 @@ func (m *kubernetesModel) expand(ctx context.Context) (*client.Application, diag
 	}
 
 	// storageClass carries no provider-side default, so a create that does not
-	// name it leaves the key out and the platform supplies "replicated" itself.
-	// On later applies the plan holds the value the last read reported, so the
-	// key is written back — a no-op by construction, and the point is what does
-	// not happen: a materialised default would instead pull the plan back to
-	// "replicated" for a cluster created on another class, silently rewriting a
-	// field whose PersistentVolumeClaims can never follow.
+	// name it leaves the key out and the server supplies its own class. On
+	// later applies the schema's UseNonNullStateForUnknown keeps the value last
+	// read in the plan, including an update that changes only other
+	// attributes, so the key is written back unchanged. A materialised default
+	// would instead pull the plan back to "replicated" for a cluster created on
+	// another class, silently rewriting a field whose PersistentVolumeClaims
+	// can never follow.
 	setOptionalString(spec, specStorageClass, m.StorageClass)
 
 	// host is server-defaulted to a tenant subdomain; only send it when set so

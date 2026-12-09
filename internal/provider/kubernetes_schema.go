@@ -215,11 +215,18 @@ func kubernetesSchema() rschema.Schema {
 			// cluster running on another class whose configuration is silent —
 			// either silently rewriting a field that PVCs can never follow, or,
 			// with an unconditional modifier, destroying a cluster on behalf of a
-			// configuration that never mentions storage at all. The platform
-			// supplies "replicated" itself when the key is absent.
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
-			MarkdownDescription: "StorageClass used to store the data. Follows the platform default " +
-				"(`replicated`) while unset. Changing a configured value replaces the cluster: a " +
+			// configuration that never mentions storage at all. The server
+			// supplies its own value when the key is absent. Without the state
+			// modifier an update that changes another attribute plans this one
+			// unknown, expand leaves it out, and the server's default lands
+			// anyway.
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseNonNullStateForUnknown(),
+				stringplanmodifier.RequiresReplaceIfConfigured(),
+			},
+			MarkdownDescription: "StorageClass used to store the data. Unset, the key is left out on create and " +
+				"the class the server applies is read back; every later update writes that value back. Changing " +
+				"a configured value replaces the cluster: a " +
 				"PersistentVolumeClaim's class is fixed when it is created, so an in-place change would be " +
 				"recorded in state while every existing volume stayed on the old class.",
 		},
