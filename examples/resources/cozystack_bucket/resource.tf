@@ -23,3 +23,14 @@ resource "cozystack_bucket" "downloads" {
 
   public_read = true
 }
+
+# Object Lock with no default retention, which is then set on the bucket or per
+# object through the S3 API. The API documents locking_default_retention as read
+# at creation only.
+resource "cozystack_bucket" "archive" {
+  name      = "archive"
+  namespace = "tenant-root"
+
+  locking                   = true
+  locking_default_retention = false
+}

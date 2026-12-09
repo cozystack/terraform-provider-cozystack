@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -178,6 +179,19 @@ func bucketToggleAttributes() map[string]schema.Attribute {
 				"`<endpoint>/<bucket>/<key>`, written to `publicRead`; anonymous callers can read objects but cannot " +
 				"list the bucket or write to it. The chart refuses to render it while `users` has an entry named " +
 				"`public-read`. " + bucketToggleUnsetDescription("false"),
+		},
+		"locking_default_retention": schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			// Read only at creation, so there is no default left to follow once
+			// the bucket exists: the stored value is written back instead of
+			// letting an unrelated update put the spec on the default.
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "With `locking = true`, whether to provision the bucket from the `-lock` BucketClass " +
+				"and its default retention rather than from `-lock-noretention`, which sets none, written to " +
+				"`lockingDefaultRetention`. The API documents it as read at creation only. Unset, the key is left " +
+				"out on create and the value the server applies is read back; every later update writes that value " +
+				"back.",
 		},
 	}
 }
