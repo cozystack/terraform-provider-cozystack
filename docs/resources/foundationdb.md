@@ -20,6 +20,7 @@ resource "cozystack_foundationdb" "fdb" {
   resources_preset = "c1.medium"
   storage          = { size = "32Gi" }
   image_type       = "unified"
+  version          = "v7.4"
 }
 ```
 
@@ -40,6 +41,7 @@ resource "cozystack_foundationdb" "fdb" {
 - `resources_preset` (String) Sizing preset applied when `resources` is omitted.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `storage` (Attributes) Persistent storage configuration. (see [below for nested schema](#nestedatt--storage))
+- `version` (String) FoundationDB major.minor version (`v7.4` or `v7.3`), written to the spec's `version`. When unset, the provider leaves it to the server default `v7.3` on create and writes back the version in state on update. The FoundationDB operator refuses to move a cluster to an older minor version.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 

@@ -4,7 +4,7 @@
 
 Tracks the Cozystack API at v1.8.0 (`apps.cozystack.io`), jumping straight from the 1.6 line; the 1.7 line is skipped.
 
-The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, so a value set on one of those fields outside Terraform, such as an OpenBao `seal` or a Kubernetes `network`, is dropped by the next apply that changes the object. The sharpest case is FoundationDB: the platform upgrade writes `version: v7.4` for clusters on 7.4, and an apply that drops it renders such a cluster at the `v7.3` default, a downgrade.
+The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, so a value set on one of those fields outside Terraform, such as an OpenBao `seal` or a Kubernetes `network`, is dropped by the next apply that changes the object.
 
 ### Features
 
@@ -13,6 +13,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_tenant`: new `tracing_central` attribute (default `false`), also on the data source. It sends the tenant's traces to the shared VictoriaTraces store in `tenant-root` instead of a per-tenant backend, and needs `monitoring = true` on the tenant and `tenant-root` hosting the store.
 - `cozystack_kafka`: new `users` attribute, also on the data source: the SCRAM-SHA-512 users the external listener accepts, keyed by user name. Leaving it unset keeps the users the instance already has, including ones added outside Terraform; `users = {}` removes them all.
 - `cozystack_redis`: new `tls` block (`enabled`, `auth_clients`), also on the data source. When the block is unset, the provider writes back the values in state.
+- `cozystack_foundationdb`: new `version` attribute (`v7.4`, `v7.3`), also on the data source, with no provider-side default. When it is unset, the server default `v7.3` applies on create, and an update writes back the version in state. The FoundationDB operator refuses to move a cluster to an older minor version.
 
 ### Fixes
 

@@ -8,7 +8,9 @@ import (
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -53,6 +55,18 @@ func foundationdbSchema() rschema.Schema {
 			Default:             booldefault.StaticBool(true),
 			MarkdownDescription: "Enable automatic pod replacements.",
 		},
+		attrVersion: rschema.StringAttribute{
+			Optional: true, Computed: true,
+			// No provider-side default: the server default v7.3 is not the
+			// newest version, so a default would plan a downgrade for a cluster
+			// on v7.4 whose configuration leaves the attribute out.
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			Validators:    []validator.String{stringvalidator.OneOf("v7.4", "v7.3")},
+			MarkdownDescription: "FoundationDB major.minor version (`v7.4` or `v7.3`), written to the spec's " +
+				"`version`. When unset, the provider leaves it to the server default `v7.3` on create and " +
+				"writes back the version in state on update. The FoundationDB operator refuses to move a " +
+				"cluster to an older minor version.",
+		},
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -82,6 +96,7 @@ func foundationdbDataSourceSchema() dsschema.Schema {
 		"custom_parameters":      dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Custom parameters."},
 		"image_type":             dsschema.StringAttribute{Computed: true, MarkdownDescription: "Container image deployment type."},
 		"automatic_replacements": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether automatic pod replacements are enabled."},
+		attrVersion:              dsschema.StringAttribute{Computed: true, MarkdownDescription: "FoundationDB major.minor version in the spec."},
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 

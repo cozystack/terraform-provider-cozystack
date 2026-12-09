@@ -40,6 +40,7 @@ data "cozystack_foundationdb" "fdb" {
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage` (Attributes) Persistent storage configuration. (see [below for nested schema](#nestedatt--storage))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
+- `version` (String) FoundationDB major.minor version in the spec.
 
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
