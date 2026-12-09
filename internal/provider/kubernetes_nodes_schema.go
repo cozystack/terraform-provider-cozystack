@@ -23,14 +23,21 @@ const k8sNodesDescription = "A worker node pool for a Cozystack managed Kubernet
 	"its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the " +
 	"pool itself must be named `<cluster>-<pool>`. A pool whose name collides with a node group the parent cluster " +
 	"still manages — the default `md0`, for instance — fails to render on an ownership conflict.\n\n" +
-	"The `talos` and `kubelet` blocks are left to the chart unless set, and stay out of state when unset, so a " +
-	"pool keeps following the Talos release and schematic that ship with the installed Cozystack version.\n\n" +
+	"Each `talos` and `kubelet` field is left out of the spec unless set, and an unset block stays out of " +
+	"state except after an import.\n\n" +
 	"A pool cannot report `Ready` until its workers join, which needs the parent control plane up first, so " +
 	"`wait_for_ready` on a pool created alongside its cluster will usually spend the whole `wait_timeout`.\n\n" +
-	"Import captures the overrides an existing pool carries. Copy the imported `talos`, `kubelet`, `roles`, " +
-	"and `gpus` values into the configuration before the first apply: an update replaces the whole " +
-	"spec, so an override present on the object but absent from configuration is removed by that apply — the " +
-	"plan shows the removal, but only the configuration can prevent it."
+	"An attribute whose description ends with its `Chart default:` is computed: a pool that never sets it reads the " +
+	"value the server applies back into state. Removing such an attribute from the configuration plans no " +
+	"change. The spec keeps the removed value until the pool's next update for another reason, which plans the " +
+	"attribute as `(known after apply)` and leaves the key out of the spec. Set the chart default explicitly to " +
+	"write it at once.\n\n" +
+	"An import reads the pool back as the server holds it, so the first plan shows a removal for each value of " +
+	"a non-computed attribute the configuration leaves out. Copy into the " +
+	"configuration the values the pool should keep: an update replaces the whole spec, so the value of an " +
+	"attribute the configuration leaves out is removed by the first apply that updates the pool. The plan " +
+	"shows that change, for " +
+	"some attributes only as `(known after apply)`, but only the configuration can prevent it."
 
 // k8sNodesSizingAttributes returns the pool sizing and placement attributes.
 func k8sNodesSizingAttributes() map[string]rschema.Attribute {
@@ -127,9 +134,8 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 		},
 		"node_startup_timeout": rschema.StringAttribute{
 			Optional: true, Computed: true,
-			Default: stringdefault.StaticString("10m"),
-			MarkdownDescription: "How long a machine may take to reach `Ready` before it is remediated (Go " +
-				"duration). Raise it for slow first boots.",
+			MarkdownDescription: "How long a machine may take to reach `Ready` before it counts as unhealthy, " +
+				"written to `nodeStartupTimeout`. A duration such as `20m` or `1h30m`. Chart default: `20m`.",
 		},
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
@@ -140,8 +146,8 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 		},
 		"kubelet": rschema.SingleNestedAttribute{
 			Optional: true,
-			MarkdownDescription: "Kubelet resource reservations. The reserved CPU and memory fields are computed " +
-				"from the worker's size when left unset: `resources` when set, otherwise `instance_type`.",
+			MarkdownDescription: "Kubelet resource reservations, written to `kubelet`. Every field is left out of " +
+				"the spec unless set.",
 			Attributes: map[string]rschema.Attribute{
 				"eviction_hard_memory":   k8sNodesChartField("Hard memory eviction threshold, absolute (`200Mi`) or a percentage (`7%`)."),
 				"eviction_soft_memory":   k8sNodesChartField("Soft memory eviction threshold, absolute (`1Gi`) or a percentage (`10%`)."),
@@ -153,8 +159,8 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 		},
 		"talos": rschema.SingleNestedAttribute{
 			Optional: true,
-			MarkdownDescription: "Talos worker image configuration for this pool. Every field follows the " +
-				"chart when unset.",
+			MarkdownDescription: "Talos worker image configuration for this pool. Every field is left out of " +
+				"the spec unless set.",
 			Attributes: map[string]rschema.Attribute{
 				attrVersion: k8sNodesChartField("Talos release used for the worker OS image and installer."),
 				"schematic_id": k8sNodesChartField("Talos image-factory schematic ID. Set it for a custom " +
@@ -210,7 +216,7 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 		},
 		"gpus":                 vmNameListDataSourceAttribute("GPUs attached to each node."),
 		"max_unhealthy":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
-		"node_startup_timeout": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Machine startup budget before remediation."},
+		"node_startup_timeout": dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `nodeStartupTimeout`."},
 		attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,
