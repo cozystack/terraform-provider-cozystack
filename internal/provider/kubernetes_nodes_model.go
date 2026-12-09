@@ -188,19 +188,20 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 	diags.Append(m.validateConfig()...)
 
 	spec := map[string]any{
-		"cluster":            m.Cluster.ValueString(),
-		specStorageClass:     m.StorageClass.ValueString(),
-		"minReplicas":        m.MinReplicas.ValueInt64(),
-		"maxReplicas":        m.MaxReplicas.ValueInt64(),
-		"instanceType":       m.InstanceType.ValueString(),
-		"diskSize":           m.DiskSize.ValueString(),
-		attrResources:        resources,
-		"kubelet":            kubelet,
-		"maxUnhealthy":       m.MaxUnhealthy.ValueString(),
-		"nodeStartupTimeout": m.NodeStartupTimeout.ValueString(),
-		attrVersion:          m.Version.ValueString(),
-		"talos":              talos,
+		"cluster":        m.Cluster.ValueString(),
+		specStorageClass: m.StorageClass.ValueString(),
+		"minReplicas":    m.MinReplicas.ValueInt64(),
+		"maxReplicas":    m.MaxReplicas.ValueInt64(),
+		"instanceType":   m.InstanceType.ValueString(),
+		"diskSize":       m.DiskSize.ValueString(),
+		attrResources:    resources,
+		"kubelet":        kubelet,
+		"maxUnhealthy":   m.MaxUnhealthy.ValueString(),
+		attrVersion:      m.Version.ValueString(),
+		"talos":          talos,
 	}
+
+	setOptionalString(spec, "nodeStartupTimeout", m.NodeStartupTimeout)
 
 	diags.Append(setOptionalStringList(ctx, spec, "roles", m.Roles)...)
 

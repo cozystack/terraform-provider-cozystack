@@ -18,6 +18,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 ### Fixes
 
 - `cozystack_tenant`: `gateway` defaults to `false` and is always written, and the data source reports `false` rather than null for a tenant that never set it. Cozystack v1.8.0 made the field a plain boolean with that default and returns it on every read, so the provider's old handling of an unset attribute, leaving the key out and keeping null in state, failed the apply with an inconsistent result. A tenant that never set the attribute plans no change after the upgrade.
+- `cozystack_kubernetes_nodes`: `node_startup_timeout` no longer carries a provider-side `10m` default. It matched the chart up to Cozystack v1.6, but v1.7.0 raised the chart default to `20m`, and the provider kept writing `10m` into every pool that left the attribute unset. Unset now leaves the key out of the spec, and the value the server applies is read back into state. A pool created by an earlier provider version without the attribute holds `10m` in both its state and its spec, and the upgrade alone plans no change for it. The first apply that updates such a pool for any other reason plans `node_startup_timeout` as `"10m" -> (known after apply)` and moves the pool to the chart's `20m`. Set `node_startup_timeout = "10m"` to keep the old timeout. Removing a configured value now plans no change either, where it used to plan a return to `10m`: the pool reverts to `20m` on its next update for another reason.
 
 ### Breaking changes
 

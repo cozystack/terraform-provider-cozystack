@@ -6,7 +6,8 @@ description: |-
   A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: cluster names the cozystack_kubernetes object in the same namespace, and the pool itself must be named <cluster>-<pool>. A pool whose name collides with a node group the parent cluster still manages — the default md0, for instance — fails to render on an ownership conflict.
   The talos and kubelet blocks are left to the chart unless set, and stay out of state when unset, so a pool keeps following the Talos release and schematic that ship with the installed Cozystack version.
   A pool cannot report Ready until its workers join, which needs the parent control plane up first, so wait_for_ready on a pool created alongside its cluster will usually spend the whole wait_timeout.
-  Import captures the overrides an existing pool carries. Copy the imported talos, kubelet, roles, and gpus values into the configuration before the first apply: an update replaces the whole spec, so an override present on the object but absent from configuration is removed by that apply — the plan shows the removal, but only the configuration can prevent it.
+  An attribute whose description ends with its Chart default: is computed: a pool that never sets it reads the value the server applies back into state. Removing such an attribute from the configuration plans no change. The pool keeps the removed value until its next update for another reason, which plans the attribute as (known after apply) and reverts it to the chart default, rolling the workers where the attribute does. Set the chart default explicitly to revert at once.
+  Import captures the overrides an existing pool carries. Copy the imported talos, kubelet, roles, and gpus values, and any other override, into the configuration before the first apply: an update replaces the whole spec, so an override present on the object but absent from configuration is removed by the first apply that updates the pool. The plan shows that change, for some attributes only as (known after apply), but only the configuration can prevent it.
 ---
 
 # cozystack_kubernetes_nodes (Resource)
@@ -17,7 +18,9 @@ The `talos` and `kubelet` blocks are left to the chart unless set, and stay out 
 
 A pool cannot report `Ready` until its workers join, which needs the parent control plane up first, so `wait_for_ready` on a pool created alongside its cluster will usually spend the whole `wait_timeout`.
 
-Import captures the overrides an existing pool carries. Copy the imported `talos`, `kubelet`, `roles`, and `gpus` values into the configuration before the first apply: an update replaces the whole spec, so an override present on the object but absent from configuration is removed by that apply — the plan shows the removal, but only the configuration can prevent it.
+An attribute whose description ends with its `Chart default:` is computed: a pool that never sets it reads the value the server applies back into state. Removing such an attribute from the configuration plans no change. The pool keeps the removed value until its next update for another reason, which plans the attribute as `(known after apply)` and reverts it to the chart default, rolling the workers where the attribute does. Set the chart default explicitly to revert at once.
+
+Import captures the overrides an existing pool carries. Copy the imported `talos`, `kubelet`, `roles`, and `gpus` values, and any other override, into the configuration before the first apply: an update replaces the whole spec, so an override present on the object but absent from configuration is removed by the first apply that updates the pool. The plan shows that change, for some attributes only as `(known after apply)`, but only the configuration can prevent it.
 
 ## Example Usage
 
@@ -77,7 +80,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `max_replicas` (Number) Maximum number of nodes in the pool; the cluster-autoscaler ceiling.
 - `max_unhealthy` (String) How many of the pool's nodes may be unhealthy before remediation pauses, as a percentage (`50%`) or a bare integer (`1`). Drop to `0%` once the pool is stable.
 - `min_replicas` (Number) Minimum number of nodes in the pool; the cluster-autoscaler floor.
-- `node_startup_timeout` (String) How long a machine may take to reach `Ready` before it is remediated (Go duration). Raise it for slow first boots.
+- `node_startup_timeout` (String) How long a machine may take to reach `Ready` before it is remediated (Go duration). Raise it for slow first boots. Chart default: `20m`.
 - `resources` (Attributes) Explicit CPU and memory per node, replacing `instance_type` sizing. Set both fields or neither — setting only one is rejected when the pool renders. (see [below for nested schema](#nestedatt--resources))
 - `roles` (List of String) Node roles. Each role `r` labels the pool's nodes `node-role.kubernetes.io/<r>`; use `["ingress-nginx"]` for a pool hosting the tenant ingress controller.
 - `storage_class` (String) StorageClass for the worker node system disks. Worker VMs live-migrate, so the class must serve ReadWriteMany volumes — prefer a replicated, DRBD-backed class. Changing a configured value replaces the pool: an existing volume is never migrated to another class.

@@ -8,6 +8,7 @@ import (
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/kubernetesnodes"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 )
@@ -179,6 +180,53 @@ func TestKubernetesNodesExpand_UnsetListsOmitTheirKeys(t *testing.T) {
 	for _, key := range []string{"roles", "gpus"} {
 		if _, ok := got.Spec[key]; ok {
 			t.Errorf("%s present for an unset attribute, want the key omitted", key)
+		}
+	}
+}
+
+// A chart-defaulted attribute the configuration leaves unset is planned
+// unknown, and its key has to stay out of the spec so the server applies the
+// default of the installed chart rather than one the provider chose.
+func TestKubernetesNodesExpand_UnsetChartDefaultsOmitTheirKeys(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+	model.NodeStartupTimeout = types.StringUnknown()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	for _, key := range []string{"nodeStartupTimeout"} {
+		if value, ok := got.Spec[key]; ok {
+			t.Errorf("%s = %v for an unset attribute, want the key omitted", key, value)
+		}
+	}
+}
+
+// The server resolves these attributes when they are unset, so they must be
+// computed, and a provider-side default would override the chart's on every
+// pool that left them unset.
+func TestKubernetesNodesChartDefaultedAttributesHaveNoProviderDefault(t *testing.T) {
+	t.Parallel()
+
+	attributes := kubernetesNodesSchema().Attributes
+
+	for _, name := range []string{"node_startup_timeout"} {
+		attribute, ok := attributes[name]
+		if !ok {
+			t.Errorf("%s: no such attribute", name)
+
+			continue
+		}
+
+		if !attribute.IsOptional() || !attribute.IsComputed() {
+			t.Errorf("%s: optional=%v computed=%v, want both", name, attribute.IsOptional(), attribute.IsComputed())
+		}
+
+		if text, ok := attribute.(interface{ StringDefaultValue() defaults.String }); ok && text.StringDefaultValue() != nil {
+			t.Errorf("%s carries a provider-side default, want the chart's", name)
 		}
 	}
 }
@@ -400,7 +448,7 @@ func TestKubernetesNodesExpand_RejectsNameWithoutClusterPrefix(t *testing.T) {
 
 // unsetKubernetesNodesModel is a pool as it arrives off a plan that configured
 // none of the chart-owned blocks: the attributes carrying a schema default hold
-// it, everything else is a typed null.
+// it, the computed ones are unknown, everything else is a typed null.
 func unsetKubernetesNodesModel() kubernetesNodesModel {
 	return kubernetesNodesModel{
 		Name:               types.StringValue("demo-md1"),
@@ -416,7 +464,7 @@ func unsetKubernetesNodesModel() kubernetesNodesModel {
 		Gpus:               types.ListNull(types.ObjectType{AttrTypes: vmGpuObjectType()}),
 		Kubelet:            types.ObjectNull(k8sNodesKubeletObjectType()),
 		MaxUnhealthy:       types.StringValue("50%"),
-		NodeStartupTimeout: types.StringValue("10m"),
+		NodeStartupTimeout: types.StringUnknown(),
 		Version:            types.StringValue("v1.35"),
 		Talos:              types.ObjectNull(k8sNodesTalosObjectType()),
 	}
@@ -434,7 +482,7 @@ func serverResolvedApplication() *client.Application {
 			"maxReplicas": int64(10), "instanceType": "u1.medium", "diskSize": "20Gi",
 			"roles": []any{}, "resources": map[string]any{}, "gpus": []any{},
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
-			"maxUnhealthy": "50%", "nodeStartupTimeout": "10m", "version": "v1.35",
+			"maxUnhealthy": "50%", "nodeStartupTimeout": "20m", "version": "v1.35",
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
