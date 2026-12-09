@@ -105,5 +105,7 @@ func TestVMDiskExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, vmdisk.ConfigSpec{}, "bindImmediately", "source.upload")
+	assertSpecCoverage(t, got.Spec, vmdisk.ConfigSpec{}, "bindImmediately", "source.upload",
+		"schedulingClass",
+	)
 }

@@ -69,7 +69,7 @@ func opensearchSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. " +
-			"The images, nodeRoles, and dashboards blocks use server defaults.",
+			"The nodeRoles and dashboards blocks use server defaults.",
 		Attributes: attributes,
 	}
 }

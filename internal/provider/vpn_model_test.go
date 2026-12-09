@@ -100,5 +100,7 @@ func TestVPNExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, vpn.ConfigSpec{})
+	assertSpecCoverage(t, got.Spec, vpn.ConfigSpec{},
+		"schedulingClass",
+	)
 }

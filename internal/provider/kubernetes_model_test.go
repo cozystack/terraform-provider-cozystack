@@ -354,10 +354,14 @@ func TestKubernetesExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, kubernetes.ConfigSpec{}, "addons", "substrate", "proxmox",
-		"talos", "images", "controlPlane.controllerManager", "controlPlane.konnectivity",
+		"controlPlane.controllerManager", "controlPlane.konnectivity",
 		"controlPlane.replicas", "controlPlane.scheduler", "controlPlane.kubelet",
 		"controlPlane.apiServer.resources", "controlPlane.apiServer.resourcesPreset",
-		"controlPlane.apiServer.admissionControllers")
+		"controlPlane.apiServer.admissionControllers",
+		"etcd",
+		"network",
+		"schedulingClass",
+	)
 }
 
 func TestKubernetesResourceFlatten_KeepsUnconfiguredBlocksOut(t *testing.T) {

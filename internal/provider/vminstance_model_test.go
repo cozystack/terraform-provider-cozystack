@@ -124,5 +124,9 @@ func TestVMInstanceExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware")
+	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware",
+		"netplanDhcp",
+		"routeTable",
+		"schedulingClass",
+	)
 }

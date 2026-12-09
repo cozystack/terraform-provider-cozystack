@@ -259,5 +259,7 @@ func TestExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	// Added by the pinned API and not modelled yet.
-	assertSpecCoverage(t, got.Spec, tenant.ConfigSpec{}, "gatewayClass", "computeplane")
+	assertSpecCoverage(t, got.Spec, tenant.ConfigSpec{}, "gatewayClass", "computeplane",
+		"allowedSchedulingClasses",
+	)
 }

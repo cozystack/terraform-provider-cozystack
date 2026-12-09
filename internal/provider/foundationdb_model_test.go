@@ -90,5 +90,8 @@ func TestFoundationDBExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, foundationdb.ConfigSpec{},
-		"cluster", "backup", "monitoring", "securityContext")
+		"cluster", "backup", "monitoring", "securityContext",
+		"schedulingClass",
+		"version",
+	)
 }

@@ -162,5 +162,8 @@ func TestRabbitmqExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, rabbitmq.ConfigSpec{}, "tls")
+	assertSpecCoverage(t, got.Spec, rabbitmq.ConfigSpec{}, "tls",
+		"affinity",
+		"schedulingClass",
+	)
 }

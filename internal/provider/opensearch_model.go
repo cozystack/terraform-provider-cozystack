@@ -9,8 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// opensearchModel maps the cozystack_opensearch schema to Go types. The images,
-// nodeRoles, and dashboards blocks are not managed (they use server defaults).
+// opensearchModel maps the cozystack_opensearch schema to Go types. The
+// nodeRoles and dashboards blocks are not managed (they use server defaults).
 type opensearchModel struct {
 	ID                   types.String `tfsdk:"id"`
 	Name                 types.String `tfsdk:"name"`

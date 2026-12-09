@@ -174,5 +174,14 @@ func TestRedisExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	// Added by the pinned API and not modelled yet.
-	assertSpecCoverage(t, got.Spec, redis.ConfigSpec{}, "tls")
+	assertSpecCoverage(t, got.Spec, redis.ConfigSpec{}, "tls",
+		"affinity",
+		"maxmemory",
+		"maxmemoryPolicy",
+		"minReplicasMaxLag",
+		"minReplicasToWrite",
+		"schedulingClass",
+		"sentinel",
+		"snapshots",
+	)
 }

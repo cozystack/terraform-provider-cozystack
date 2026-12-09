@@ -71,7 +71,13 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
 		"substrate", "proxmox", "osImage", "kernelModules", "logSerialConsole", "podCpuLimit", "podCpuRequest",
-		"readyUnknownTimeout", "readyFalseTimeout", "maxNodeProvisionTime", "talos.registryMirrors", "images")
+		"readyUnknownTimeout", "readyFalseTimeout", "maxNodeProvisionTime", "talos.registryMirrors",
+		"maxUnavailable",
+		"network",
+		"routeTable",
+		"talos.imageFactoryCA",
+		"talos.sysctls",
+	)
 }
 
 // GPU slice elements need an explicit guard because ConfigSpec treats slices as leaves.

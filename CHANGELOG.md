@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-Tracks the Cozystack API at main commit `11499c30e`, ahead of the first v1.7 tag: it is the first commit carrying the shared-central tracing field, and it already contains cozystack/cozystack#3936.
+Tracks the Cozystack API at v1.8.0 (`apps.cozystack.io`), jumping straight from the 1.6 line; the 1.7 line is skipped.
 
-The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model them yet.
+The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model them yet. An update replaces the whole spec, so a value set on one of those fields outside Terraform, such as an OpenBao `seal` or a Kubernetes `network`, is dropped by the next apply that changes the object. The sharpest case is FoundationDB: the platform upgrade writes `version: v7.4` for clusters on 7.4, and an apply that drops it renders such a cluster at the `v7.3` default, a downgrade.
 
 ### Features
 

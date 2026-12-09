@@ -83,5 +83,8 @@ func TestOpenbaoExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, openbao.ConfigSpec{})
+	assertSpecCoverage(t, got.Spec, openbao.ConfigSpec{},
+		"schedulingClass",
+		"seal",
+	)
 }

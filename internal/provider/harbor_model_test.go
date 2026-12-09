@@ -77,8 +77,9 @@ func TestHarborFlatten_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestHarborExpandKeysMatchConfigSpec requires every pinned field outside the
-// unmanaged component blocks and managementWhitelist to be emitted.
+// TestHarborExpandKeysMatchConfigSpec leaves the component blocks and
+// managementWhitelist unmanaged. The other listed omissions are pinned API
+// fields that the provider does not model yet.
 func TestHarborExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -90,5 +91,9 @@ func TestHarborExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, harbor.ConfigSpec{},
-		"core", "registry", "jobservice", "trivy", "database", "redis", "managementWhitelist")
+		"core", "registry", "jobservice", "trivy", "database", "redis", "managementWhitelist",
+		"nginx",
+		"portal",
+		"schedulingClass",
+	)
 }
