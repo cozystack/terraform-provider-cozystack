@@ -29,6 +29,7 @@ data "cozystack_postgres" "app" {
 
 ### Read-Only
 
+- `allow_collation_change` (Boolean) Whether an instance created on a Debian bullseye image may move to the current image without a clean locale check.
 - `backup` (Attributes) Backup configuration, limited to the system-bucket opt-in. (see [below for nested schema](#nestedatt--backup))
 - `chart_version` (String) Deployed chart version.
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))

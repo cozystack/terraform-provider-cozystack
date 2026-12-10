@@ -36,10 +36,16 @@ type postgresqlModel struct {
 
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
 
-	Flavor types.String `tfsdk:"flavor"`
+	Flavor               types.String `tfsdk:"flavor"`
+	AllowCollationChange types.Bool   `tfsdk:"allow_collation_change"`
 }
 
-const attrFlavor = "flavor"
+const (
+	attrFlavor = "flavor"
+
+	attrAllowCollationChange = "allow_collation_change"
+	specAllowCollationChange = "allowCollationChange"
+)
 
 func pgConnectionObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
@@ -206,6 +212,7 @@ func (m *postgresqlModel) expand(ctx context.Context) (*client.Application, diag
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 	setOptionalString(spec, attrFlavor, m.Flavor)
+	setPgBool(spec, specAllowCollationChange, m.AllowCollationChange)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -294,10 +301,31 @@ func (m *postgresqlModel) flatten(app *client.Application) diag.Diagnostics {
 
 	m.Databases = databases
 	m.Flavor = specStringOrNull(app.Spec, attrFlavor)
+	m.AllowCollationChange = pgBoolOrNull(app.Spec, specAllowCollationChange)
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
 
 	return diags
+}
+
+// setPgBool writes a boolean into spec under key. A null or unknown attribute
+// leaves the key out; an explicit false is written.
+func setPgBool(spec map[string]any, key string, value types.Bool) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	spec[key] = value.ValueBool()
+}
+
+// pgBoolOrNull reads a boolean from spec, flattening an absent key to null.
+func pgBoolOrNull(spec map[string]any, key string) types.Bool {
+	value, ok := spec[key].(bool)
+	if !ok {
+		return types.BoolNull()
+	}
+
+	return types.BoolValue(value)
 }

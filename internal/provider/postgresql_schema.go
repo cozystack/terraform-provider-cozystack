@@ -68,12 +68,27 @@ func pgServerAttributes() map[string]rschema.Attribute {
 				"back; once the instance exists, an unset attribute keeps the value in state. A change on an existing " +
 				"instance is written to the spec, but the chart refuses to render it.",
 		},
+		attrAllowCollationChange: rschema.BoolAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "Written to `allowCollationChange`, which allows an instance created on a Debian " +
+				"bullseye image to move to the current image without a clean locale check. Set it to `true` only in " +
+				"a maintenance window: until the indexes on text are rebuilt after the move, replicas can return " +
+				"wrong results and unique indexes can accept duplicates. Unset, the key is left " +
+				"out of every request and the value the server applies is read back. Removing a configured value " +
+				"plans no change: the spec keeps it until an update made for another reason puts it back on the " +
+				"default `false`.",
+		},
 	}
 }
 
 func pgServerDataSourceAttributes() map[string]dsschema.Attribute {
 	return map[string]dsschema.Attribute{
 		attrFlavor: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image flavor."},
+		attrAllowCollationChange: dsschema.BoolAttribute{
+			Computed: true,
+			MarkdownDescription: "Whether an instance created on a Debian bullseye image may move to the current " +
+				"image without a clean locale check.",
+		},
 	}
 }
 

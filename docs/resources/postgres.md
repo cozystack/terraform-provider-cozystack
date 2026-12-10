@@ -65,6 +65,7 @@ resource "cozystack_postgres" "placed" {
 
 ### Optional
 
+- `allow_collation_change` (Boolean) Written to `allowCollationChange`, which allows an instance created on a Debian bullseye image to move to the current image without a clean locale check. Set it to `true` only in a maintenance window: until the indexes on text are rebuilt after the move, replicas can return wrong results and unique indexes can accept duplicates. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason puts it back on the default `false`.
 - `backup` (Attributes) Backup configuration. Only the system-bucket opt-in is managed here — the per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged. Omitting the block leaves the flag to the server; once an instance has opted in, set `use_system_bucket = false` to opt back out, because deleting the block keeps the last applied value. Like every unmanaged part of the spec, backup fields set outside Terraform are not carried over by an apply. (see [below for nested schema](#nestedatt--backup))
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
 - `external` (Boolean) Enable external access from outside the cluster.
