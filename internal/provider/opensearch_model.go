@@ -29,6 +29,12 @@ type opensearchModel struct {
 	UID                  types.String `tfsdk:"uid"`
 
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
+
+	TLS types.Object `tfsdk:"tls"`
+}
+
+func opensearchTLSObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrIssuer: types.StringType}
 }
 
 type opensearchResourceModel struct {
@@ -128,6 +134,10 @@ func (m *opensearchModel) expand(ctx context.Context) (*client.Application, diag
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 	setOptionalString(spec, attrVersion, m.Version)
 
+	if issuer, ok := optionalBlockString(m.TLS, attrIssuer); ok {
+		spec[specTLS] = map[string]any{attrIssuer: issuer}
+	}
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -159,10 +169,39 @@ func (m *opensearchModel) flatten(app *client.Application) diag.Diagnostics {
 	diags.Append(uDiags...)
 
 	m.Users = users
+	m.TLS = flattenOpensearchTLS(app.Spec[specTLS])
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
 
 	return diags
+}
+
+// optionalBlockString reads a string field of a block, reporting whether both
+// the block and the field are set.
+func optionalBlockString(value types.Object, name string) (string, bool) {
+	if value.IsNull() || value.IsUnknown() {
+		return "", false
+	}
+
+	field, ok := value.Attributes()[name].(types.String)
+	if !ok || field.IsNull() || field.IsUnknown() {
+		return "", false
+	}
+
+	return field.ValueString(), true
+}
+
+// flattenOpensearchTLS reads the empty block the schema default produces as
+// null, so an untouched instance does not drift.
+func flattenOpensearchTLS(raw any) types.Object {
+	block, _ := raw.(map[string]any)
+
+	issuer, ok := block[attrIssuer].(string)
+	if !ok {
+		return types.ObjectNull(opensearchTLSObjectType())
+	}
+
+	return types.ObjectValueMust(opensearchTLSObjectType(), map[string]attr.Value{attrIssuer: types.StringValue(issuer)})
 }

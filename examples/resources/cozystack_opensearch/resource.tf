@@ -6,6 +6,9 @@ resource "cozystack_opensearch" "search" {
   version  = "v2"
   size     = "50Gi"
 
+  # A CA of the release's own for the HTTP certificate, whatever `external` is.
+  tls = { issuer = "cert-manager" }
+
   users = {
     app = { password = "change-me", roles = ["admin"] }
   }

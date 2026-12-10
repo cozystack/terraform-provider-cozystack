@@ -40,6 +40,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_postgres`: new `tls.required` flag, also on the data source, written to the spec's `tls.required`: whether the server refuses remote sessions that are not encrypted. Like `tls.enabled`, it has no provider-side default and is left out of the request while unset. `tls.enabled` is no longer required inside the block, so either flag can be set alone; a `tls` block with neither is refused at plan time.
 - `cozystack_postgres`: new `bypass_rls` and `create_role` on each entry of `users`, also on the data source, written to the user's `bypassRls` and `createRole`. They have no provider-side default and are left out of the user's entry while unset. The chart refuses to render a release in which `create_role` is `true`.
 - `cozystack_mariadb`: new `tls` block, also on the data source, written to the spec's `tls`: `issuer` (`operator` or `cert-manager`) selects who issues the server certificate, and `required` sets MariaDB's `require_secure_transport`; turn it on once every remote client connects over TLS. Neither has a provider-side default: unset, a field stays out of every request and the spec's value is read back; where the spec does not set it, that is the API default `operator` for `issuer` and null for `required`. Removing a configured field, or the whole block, plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `cozystack_opensearch`: new `tls` block, also on the data source, whose `issuer` (`operator` or `cert-manager`) is written to the spec's `tls.issuer` and selects who issues the HTTP server certificate. It has no provider-side default: leaving the block out keeps `tls` out of every request. The chart refuses `cert-manager` while the spec's `version` is `v1`.
 
 ### Fixes
 
@@ -86,6 +87,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_postgres`: where a refresh reads a `tls.required` set outside Terraform, the next plan shows its removal; set `tls.required` in the configuration to keep it.
 - `cozystack_postgres`: where a refresh reads a user's `bypassRls` or `createRole` set outside Terraform, the next plan shows its removal; set `bypass_rls` or `create_role` in the configuration to keep it.
 - `cozystack_opensearch`: with `version` left out of the configuration, an in-place update keeps the stored version, where it used to write `v2`.
+- `cozystack_opensearch`: where a refresh reads a `tls.issuer` set outside Terraform, the next plan shows its removal; set `tls.issuer` in the configuration to keep it.
 
 ## v1.6.3
 
