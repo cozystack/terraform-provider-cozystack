@@ -7,7 +7,9 @@ import (
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -59,9 +61,15 @@ func opensearchSchema() rschema.Schema {
 		},
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
-			Default:             stringdefault.StaticString("v2"),
-			Validators:          []validator.String{stringvalidator.OneOf("v3", "v2", "v1")},
-			MarkdownDescription: "OpenSearch major version (`v3`, `v2`, `v1`).",
+			// No provider-side default: the server default is not the newest
+			// release in the enum, so a default would plan a downgrade for any
+			// upgraded instance whose configuration drops the attribute.
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			Validators:    []validator.String{stringvalidator.OneOf("v3", "v2", "v1")},
+			MarkdownDescription: "OpenSearch major version (`v3`, `v2`, `v1`), written to `version`. While unset on " +
+				"create, the key is left out of the spec and the value the server applies is read back; once the " +
+				"instance exists, an unset attribute keeps the version in state. Only raise it: OpenSearch nodes " +
+				"cannot be downgraded.",
 		},
 		"users": opensearchUsersResourceAttribute(),
 	})

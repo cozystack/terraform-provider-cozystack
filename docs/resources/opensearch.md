@@ -46,7 +46,7 @@ resource "cozystack_opensearch" "search" {
 - `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
 - `topology_spread_policy` (String) Pod topology spread policy (`soft` or `hard`).
 - `users` (Attributes Map) OpenSearch users keyed by user name. (see [below for nested schema](#nestedatt--users))
-- `version` (String) OpenSearch major version (`v3`, `v2`, `v1`).
+- `version` (String) OpenSearch major version (`v3`, `v2`, `v1`), written to `version`. While unset on create, the key is left out of the spec and the value the server applies is read back; once the instance exists, an unset attribute keeps the version in state. Only raise it: OpenSearch nodes cannot be downgraded.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
