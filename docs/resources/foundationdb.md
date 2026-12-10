@@ -39,7 +39,7 @@ resource "cozystack_foundationdb" "fdb" {
 - `image_type` (String) Container image deployment type (`unified` or `split`).
 - `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset applied when `resources` is omitted.
-- `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
+- `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `storage` (Attributes) Persistent storage configuration. (see [below for nested schema](#nestedatt--storage))
 - `version` (String) FoundationDB major.minor version (`v7.4` or `v7.3`), written to the spec's `version`. When unset, the provider leaves it to the server default `v7.3` on create and writes back the version in state on update. The FoundationDB operator refuses to move a cluster to an older minor version.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.

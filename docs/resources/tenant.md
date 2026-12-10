@@ -78,7 +78,7 @@ resource "cozystack_tenant" "team_e" {
 
 ### Optional
 
-- `allowed_scheduling_classes` (List of String) SchedulingClasses written to the tenant's `allowedSchedulingClasses`, for its applications to select through their own `scheduling_class`. While unset, the key is left out of the spec and the server's empty default reads back as null; an empty list is refused. Cozystack decides which list actually applies and may override this value.
+- `allowed_scheduling_classes` (List of String) SchedulingClasses written to the tenant's `allowedSchedulingClasses`, for its applications to select through their own `scheduling_class`. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. An empty list is refused. Cozystack decides which list actually applies and may override this value.
 - `etcd` (Boolean) Deploy a dedicated etcd cluster for the tenant.
 - `gateway` (Boolean) Give the tenant a Gateway API Gateway of its own, with its own Service, load-balancer address and certificate, backed by the Cilium Gateway API controller. With `false` the tenant publishes through the nearest ancestor that owns one — routing is not skipped, only ownership — which is why a tenant whose `host` is an apex the ancestor's certificate does not cover has to ask for `true`.
 - `host` (String) Hostname used to access tenant services. Defaults to a subdomain of the parent host.

@@ -757,7 +757,7 @@ func TestBackupBlock_DataSourceSchemas(t *testing.T) {
 // upstream backup schema defaults both flags, so an instance that never asked
 // for backups still reads back as `backup: {useSystemBucket: false, enabled:
 // false}`. An optional-only block has nowhere to put that value when the
-// practitioner omits the block, and every apply then fails with an
+// practitioner omits the block, and every update then fails with an
 // inconsistent-result error. The same default makes enabled computed, while the
 // configuration must still be able to set it.
 func TestBackupBlockIsComputed(t *testing.T) {

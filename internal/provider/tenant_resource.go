@@ -197,9 +197,10 @@ func tenantSpecAttributes() map[string]schema.Attribute {
 			ElementType: types.StringType,
 			Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
 			MarkdownDescription: "SchedulingClasses written to the tenant's `allowedSchedulingClasses`, for its " +
-				"applications to select through their own `scheduling_class`. While unset, the key is left out of " +
-				"the spec and the server's empty default reads back as null; an empty list is refused. Cozystack " +
-				"decides which list actually applies and may override this value.",
+				"applications to select through their own `scheduling_class`. An unset value is left out of " +
+				"every request; without an installation default for it, the server's empty default reads back " +
+				"as null. An empty list is refused. Cozystack decides which list actually applies and may " +
+				"override this value.",
 		},
 		"resource_quotas": schema.MapAttribute{
 			Optional:            true,
