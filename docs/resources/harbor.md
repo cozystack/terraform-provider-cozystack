@@ -3,12 +3,12 @@
 page_title: "cozystack_harbor Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed Harbor registry, deployed inside a tenant namespace. The core, registry, jobservice, trivy, database, and redis component blocks use server defaults.
+  A Cozystack managed Harbor registry, deployed inside a tenant namespace. Component settings without an attribute here are left out of every request.
 ---
 
 # cozystack_harbor (Resource)
 
-A Cozystack managed Harbor registry, deployed inside a tenant namespace. The core, registry, jobservice, trivy, database, and redis component blocks use server defaults.
+A Cozystack managed Harbor registry, deployed inside a tenant namespace. Component settings without an attribute here are left out of every request.
 
 ## Example Usage
 
@@ -19,6 +19,8 @@ resource "cozystack_harbor" "registry" {
 
   host                 = "registry.example.com"
   management_whitelist = ["192.0.2.0/24"]
+
+  core = { replicas = 2 }
 }
 ```
 
@@ -32,8 +34,12 @@ resource "cozystack_harbor" "registry" {
 
 ### Optional
 
+- `core` (Attributes) Core API server settings, written to `core`. (see [below for nested schema](#nestedatt--core))
 - `host` (String) Hostname for external access to Harbor. An empty value, or one left unset on create, writes no host, and the server uses `harbor-<name>.<tenant host>`. Removing the attribute from the configuration keeps the host stored in the spec on an in-place update.
 - `management_whitelist` (List of String) IP addresses or CIDR ranges allowed to reach the Harbor web portal and API, written to `managementWhitelist`. An empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it. The chart refuses to render a non-empty list when the tenant publishes through Gateway API. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `nginx` (Attributes) Entry-point proxy settings, written to `nginx`. (see [below for nested schema](#nestedatt--nginx))
+- `portal` (Attributes) Web portal settings, written to `portal`. (see [below for nested schema](#nestedatt--portal))
+- `registry` (Attributes) Container image registry settings, written to `registry`. (see [below for nested schema](#nestedatt--registry))
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
@@ -45,6 +51,37 @@ resource "cozystack_harbor" "registry" {
 - `id` (String) Synthetic identifier in the form `namespace/name`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `uid` (String) Server-assigned object UID (`metadata.uid`). Stable across updates; changes on recreate.
+
+<a id="nestedatt--core"></a>
+### Nested Schema for `core`
+
+Optional:
+
+- `replicas` (Number) Number of replicas, from 1 to 2147483647, written to `core.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+
+
+<a id="nestedatt--nginx"></a>
+### Nested Schema for `nginx`
+
+Optional:
+
+- `replicas` (Number) Number of replicas, from 1 to 2147483647, written to `nginx.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+
+
+<a id="nestedatt--portal"></a>
+### Nested Schema for `portal`
+
+Optional:
+
+- `replicas` (Number) Number of replicas, from 1 to 2147483647, written to `portal.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+
+
+<a id="nestedatt--registry"></a>
+### Nested Schema for `registry`
+
+Optional:
+
+- `replicas` (Number) Number of replicas, from 1 to 2147483647, written to `registry.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 
 ## Import
 

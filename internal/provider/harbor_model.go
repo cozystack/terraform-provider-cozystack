@@ -4,15 +4,14 @@ import (
 	"context"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 const specManagementWhitelist = "managementWhitelist"
 
-// harborModel maps the cozystack_harbor schema to Go types. The core, registry,
-// jobservice, trivy, database, and redis component blocks are not managed (they
-// use server defaults).
+// harborModel maps the cozystack_harbor schema to Go types.
 type harborModel struct {
 	ID           types.String `tfsdk:"id"`
 	Name         types.String `tfsdk:"name"`
@@ -20,7 +19,11 @@ type harborModel struct {
 	Host         types.String `tfsdk:"host"`
 	StorageClass types.String `tfsdk:"storage_class"`
 
-	ManagementWhitelist types.List `tfsdk:"management_whitelist"`
+	ManagementWhitelist types.List   `tfsdk:"management_whitelist"`
+	Nginx               types.Object `tfsdk:"nginx"`
+	Portal              types.Object `tfsdk:"portal"`
+	Core                types.Object `tfsdk:"core"`
+	Registry            types.Object `tfsdk:"registry"`
 
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
@@ -38,6 +41,16 @@ type harborResourceModel struct {
 
 func (m *harborResourceModel) waitConfig() (types.Bool, types.String) {
 	return m.WaitForReady, m.WaitTimeout
+}
+
+// components maps each modelled component block, keyed by its spec key, which
+// is also its attribute name.
+func (m *harborModel) components() map[string]*types.Object {
+	return map[string]*types.Object{"nginx": &m.Nginx, "portal": &m.Portal, "core": &m.Core, "registry": &m.Registry}
+}
+
+func harborComponentObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrReplicas: types.Int64Type}
 }
 
 func (m *harborModel) identity() (string, string) {
@@ -60,6 +73,13 @@ func (m *harborModel) expand(ctx context.Context) (*client.Application, diag.Dia
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 	diags.Append(setOptionalStringList(ctx, spec, specManagementWhitelist, m.ManagementWhitelist)...)
 
+	for key, block := range m.components() {
+		replicas, ok := block.Attributes()[attrReplicas].(types.Int64)
+		if ok && !replicas.IsNull() && !replicas.IsUnknown() {
+			spec[key] = map[string]any{attrReplicas: replicas.ValueInt64()}
+		}
+	}
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -77,9 +97,28 @@ func (m *harborModel) flatten(app *client.Application) diag.Diagnostics {
 	m.Host = types.StringValue(specString(app.Spec, attrHost))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
 	m.ManagementWhitelist = specStringListOrNull(app.Spec[specManagementWhitelist])
+
+	for key, block := range m.components() {
+		*block = flattenHarborComponent(app.Spec[key])
+	}
+
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
 
 	return diags
+}
+
+func flattenHarborComponent(raw any) types.Object {
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return types.ObjectNull(harborComponentObjectType())
+	}
+
+	replicas := types.Int64Null()
+	if block[attrReplicas] != nil {
+		replicas = types.Int64Value(specInt64(block, attrReplicas))
+	}
+
+	return types.ObjectValueMust(harborComponentObjectType(), map[string]attr.Value{attrReplicas: replicas})
 }
