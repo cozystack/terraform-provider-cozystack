@@ -46,8 +46,8 @@ func (m *harborModel) expand(_ context.Context) (*client.Application, diag.Diagn
 		specStorageClass: m.StorageClass.ValueString(),
 	}
 
-	// host is server-defaulted to a tenant subdomain; only send it when set so
-	// the computed default does not produce a perpetual diff.
+	// The chart treats an empty host like a missing one, so an empty host is
+	// left out like an unset one.
 	if host := m.Host.ValueString(); host != "" {
 		spec[attrHost] = host
 	}
