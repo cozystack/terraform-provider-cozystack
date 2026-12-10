@@ -4,4 +4,6 @@ resource "cozystack_harbor" "registry" {
 
   host                 = "registry.example.com"
   management_whitelist = ["192.0.2.0/24"]
+
+  core = { replicas = 2 }
 }
