@@ -60,5 +60,5 @@ Read-Only:
 
 Read-Only:
 
-- `cidr` (String) IP address range (CIDR).
+- `cidr` (String) IP address range (CIDR), null when unset.
 - `name` (String) Subnet name.

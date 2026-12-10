@@ -14,7 +14,10 @@ func vpcSubnetsResourceAttribute() rschema.ListNestedAttribute {
 		NestedObject: rschema.NestedAttributeObject{
 			Attributes: map[string]rschema.Attribute{
 				"name": rschema.StringAttribute{Required: true, MarkdownDescription: "Subnet name."},
-				"cidr": rschema.StringAttribute{Optional: true, MarkdownDescription: "IP address range (CIDR)."},
+				"cidr": rschema.StringAttribute{
+					Optional:            true,
+					MarkdownDescription: "IP address range (CIDR). While unset, the key is left out of the subnet.",
+				},
 			},
 		},
 	}
@@ -70,7 +73,7 @@ func vpcSubnetsDataSourceAttribute() dsschema.ListNestedAttribute {
 		NestedObject: dsschema.NestedAttributeObject{
 			Attributes: map[string]dsschema.Attribute{
 				"name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Subnet name."},
-				"cidr": dsschema.StringAttribute{Computed: true, MarkdownDescription: "IP address range (CIDR)."},
+				"cidr": dsschema.StringAttribute{Computed: true, MarkdownDescription: "IP address range (CIDR), null when unset."},
 			},
 		},
 	}

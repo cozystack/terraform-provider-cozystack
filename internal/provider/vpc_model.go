@@ -78,7 +78,10 @@ func (m *vpcModel) expand(ctx context.Context) (*client.Application, diag.Diagno
 	var diags diag.Diagnostics
 
 	subnets, sDiags := expandObjectList(ctx, m.Subnets, func(s vpcSubnetData) map[string]any {
-		return map[string]any{"name": s.Name.ValueString(), "cidr": s.Cidr.ValueString()}
+		subnet := map[string]any{"name": s.Name.ValueString()}
+		setOptionalString(subnet, "cidr", s.Cidr)
+
+		return subnet
 	})
 	diags.Append(sDiags...)
 
@@ -118,9 +121,8 @@ func (m *vpcModel) flatten(app *client.Application) diag.Diagnostics {
 
 	subnets, sDiags := flattenObjectList(app.Spec["subnets"], vpcSubnetObjectType(), func(s map[string]any) map[string]attr.Value {
 		name, _ := s["name"].(string)
-		cidr, _ := s["cidr"].(string)
 
-		return map[string]attr.Value{"name": types.StringValue(name), "cidr": types.StringValue(cidr)}
+		return map[string]attr.Value{"name": types.StringValue(name), "cidr": specStringOrNull(s, "cidr")}
 	})
 	diags.Append(sDiags...)
 
