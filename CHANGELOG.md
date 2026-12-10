@@ -4,7 +4,7 @@
 
 Tracks the Cozystack API at v1.8.0 (`apps.cozystack.io`), jumping straight from the 1.6 line; the 1.7 line is skipped.
 
-The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, so a value set outside Terraform on one of those fields is dropped by the next apply that changes the object.
+The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. A value set outside Terraform on a field the provider does not model is dropped by the next apply that changes the object.
 
 ### Features
 
