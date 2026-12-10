@@ -29,6 +29,7 @@ data "cozystack_rabbitmq" "broker" {
 
 ### Read-Only
 
+- `affinity` (String) The spec's `affinity`, as JSON.
 - `chart_version` (String) Deployed chart version.
 - `external` (Boolean) Whether external access is enabled.
 - `id` (String) Synthetic identifier `namespace/name`.

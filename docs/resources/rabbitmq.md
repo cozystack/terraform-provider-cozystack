@@ -23,6 +23,17 @@ resource "cozystack_rabbitmq" "broker" {
   # Serves TLS and leaves every plaintext listener open.
   tls = { enabled = true }
 
+  # Schedules the brokers only onto nodes labelled for messaging.
+  affinity = jsonencode({
+    nodeAffinity = {
+      requiredDuringSchedulingIgnoredDuringExecution = {
+        nodeSelectorTerms = [{
+          matchExpressions = [{ key = "example.com/role", operator = "In", values = ["messaging"] }]
+        }]
+      }
+    }
+  })
+
   users = {
     app = { password = "change-me" }
   }
@@ -42,6 +53,7 @@ resource "cozystack_rabbitmq" "broker" {
 
 ### Optional
 
+- `affinity` (String) Pod affinity for the RabbitMQ pods, a Kubernetes `Affinity` object as JSON (for example `jsonencode({ podAntiAffinity = { ... } })`), written to the spec's `affinity`; the API default is `{}`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 - `external` (Boolean) Enable external access from outside the cluster.
 - `replicas` (Number) Number of RabbitMQ replicas.
 - `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))

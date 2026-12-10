@@ -2,9 +2,11 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -31,12 +33,15 @@ type rabbitmqModel struct {
 
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
 
-	TLS types.Object `tfsdk:"tls"`
+	TLS      types.Object         `tfsdk:"tls"`
+	Affinity jsontypes.Normalized `tfsdk:"affinity"`
 }
 
 const (
 	attrDisableNonTLSListeners = "disable_non_tls_listeners"
 	specDisableNonTLSListeners = "disableNonTLSListeners"
+
+	specAffinity = "affinity"
 )
 
 func rabbitmqTLSObjectType() map[string]attr.Type {
@@ -128,6 +133,17 @@ func (m *rabbitmqModel) expand(ctx context.Context) (*client.Application, diag.D
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 	setRabbitmqTLS(spec, m.TLS)
 
+	if !m.Affinity.IsNull() && !m.Affinity.IsUnknown() {
+		affinity, affinityDiags := decodeRabbitmqAffinity(m.Affinity)
+		diags.Append(affinityDiags...)
+
+		if affinityDiags.HasError() {
+			return nil, diags
+		}
+
+		spec[specAffinity] = affinity
+	}
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -164,6 +180,7 @@ func (m *rabbitmqModel) flatten(app *client.Application) diag.Diagnostics {
 
 	m.Vhosts = vhosts
 	m.TLS = flattenRabbitmqTLS(app.Spec[specTLS])
+	m.Affinity = specJSONOrNull(app.Spec[specAffinity], &diags)
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
@@ -218,10 +235,27 @@ func flattenRabbitmqTLS(raw any) types.Object {
 
 var _ configValidator = (*rabbitmqResourceModel)(nil)
 
-// validateConfig refuses the tls combinations the chart refuses to render. It
-// reads the configuration only and leaves unknown values alone.
+func decodeRabbitmqAffinity(value jsontypes.Normalized) (map[string]any, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	var affinity map[string]any
+	if err := json.Unmarshal([]byte(value.ValueString()), &affinity); err != nil || affinity == nil {
+		diags.AddError("Invalid affinity", "affinity must be a JSON object, got "+value.ValueString())
+	}
+
+	return affinity, diags
+}
+
+// validateConfig refuses an affinity that is not a JSON object, before a
+// replacement destroys the instance, and the tls combinations the chart refuses
+// to render. It reads the configuration only and leaves unknown values alone.
 func (m *rabbitmqModel) validateConfig() diag.Diagnostics {
 	var diags diag.Diagnostics
+
+	if !m.Affinity.IsNull() && !m.Affinity.IsUnknown() {
+		_, affinityDiags := decodeRabbitmqAffinity(m.Affinity)
+		diags.Append(affinityDiags...)
+	}
 
 	// ValueBool and Elements read a null or unknown value as false or empty.
 	closed, _ := m.TLS.Attributes()[attrDisableNonTLSListeners].(types.Bool)
