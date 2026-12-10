@@ -2,12 +2,26 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/harbor"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
+
+func harborStringList(items ...string) types.List {
+	elements := make([]attr.Value, 0, len(items))
+	for _, item := range items {
+		elements = append(elements, types.StringValue(item))
+	}
+
+	return types.ListValueMust(types.StringType, elements)
+}
 
 func fullHarborModel() harborModel {
 	return harborModel{
@@ -15,6 +29,8 @@ func fullHarborModel() harborModel {
 		Namespace:    types.StringValue("tenant-root"),
 		Host:         types.StringValue("registry.example.com"),
 		StorageClass: types.StringValue(""),
+
+		ManagementWhitelist: harborStringList("192.0.2.0/24"),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -79,9 +95,9 @@ func TestHarborFlatten_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestHarborExpandKeysMatchConfigSpec leaves the component blocks and
-// managementWhitelist unmanaged. The other listed omissions are pinned API
-// fields that the provider does not model yet.
+// TestHarborExpandKeysMatchConfigSpec leaves the component blocks unmanaged.
+// The other listed omissions are pinned API fields that the provider does not
+// model yet.
 func TestHarborExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -93,8 +109,127 @@ func TestHarborExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, harbor.ConfigSpec{},
-		"core", "registry", "jobservice", "trivy", "database", "redis", "managementWhitelist",
+		"core", "registry", "jobservice", "trivy", "database", "redis",
 		"nginx",
 		"portal",
 	)
+}
+
+func TestHarborExpand_ManagementWhitelist(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		value   types.List
+		want    []any
+		present bool
+	}{
+		"null":      {value: types.ListNull(types.StringType)},
+		"unknown":   {value: types.ListUnknown(types.StringType)},
+		"empty":     {value: types.ListValueMust(types.StringType, nil), want: []any{}, present: true},
+		"populated": {value: harborStringList("192.0.2.0/24", "2001:db8::/32"), want: []any{"192.0.2.0/24", "2001:db8::/32"}, present: true},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullHarborModel()
+			model.ManagementWhitelist = tt.value
+
+			got, diags := model.expand(context.Background())
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			value, ok := got.Spec["managementWhitelist"]
+			if ok != tt.present || (ok && !reflect.DeepEqual(value, tt.want)) {
+				t.Errorf("managementWhitelist = %#v (present %v), want %#v (present %v)", value, ok, tt.want, tt.present)
+			}
+		})
+	}
+}
+
+// The API defaults the list to empty and returns it on every read, so an
+// empty list must read back as empty rather than null.
+func TestHarborFlatten_ManagementWhitelist(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		spec map[string]any
+		want types.List
+	}{
+		"absent":    {spec: map[string]any{}, want: types.ListNull(types.StringType)},
+		"empty":     {spec: map[string]any{"managementWhitelist": []any{}}, want: types.ListValueMust(types.StringType, []attr.Value{})},
+		"populated": {spec: map[string]any{"managementWhitelist": []any{"192.0.2.0/24"}}, want: harborStringList("192.0.2.0/24")},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var model harborModel
+
+			if diags := model.flatten(&client.Application{Spec: tt.spec}); diags.HasError() {
+				t.Fatalf("flatten diagnostics: %v", diags)
+			}
+
+			if !model.ManagementWhitelist.Equal(tt.want) {
+				t.Errorf("management_whitelist = %v, want %v", model.ManagementWhitelist, tt.want)
+			}
+		})
+	}
+}
+
+// The coverage guard treats a slice as a leaf, so the element type is pinned
+// here: a structured element would need its own fields modelled.
+func TestHarborManagementWhitelistElementType(t *testing.T) {
+	t.Parallel()
+
+	if got := reflect.TypeFor[[]string](); reflect.TypeOf(harbor.ConfigSpec{}.ManagementWhitelist) != got {
+		t.Errorf("ConfigSpec.ManagementWhitelist is %v, want %v",
+			reflect.TypeOf(harbor.ConfigSpec{}.ManagementWhitelist), got)
+	}
+}
+
+// management_whitelist is Optional+Computed with no provider default and no
+// plan modifier, so an unset one follows the server's value.
+func TestHarborSchema_ServerDefaultedAttributes(t *testing.T) {
+	t.Parallel()
+
+	attributes := harborSchema().Attributes
+
+	list, ok := attributes["management_whitelist"].(rschema.ListAttribute)
+	if !ok {
+		t.Fatalf("management_whitelist is %T, want a list attribute", attributes["management_whitelist"])
+	}
+
+	if !list.Optional || !list.Computed || list.Default != nil || len(list.PlanModifiers) != 0 ||
+		list.ElementType != types.StringType {
+		t.Errorf("management_whitelist optional=%v computed=%v default=%v modifiers=%d element=%v, "+
+			"want optional and computed strings with no default or modifier",
+			list.Optional, list.Computed, list.Default, len(list.PlanModifiers), list.ElementType)
+	}
+}
+
+// The data source binds harborModel to its own schema; an attribute or nested
+// type that differs from the resource fails only at runtime.
+func TestHarborModelFitsBothSchemas(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	model := fullHarborModel()
+
+	dataSource := harborDataSourceSchema()
+	dataSourceState := tfsdk.State{Schema: dataSource, Raw: tftypes.NewValue(dataSource.Type().TerraformType(ctx), nil)}
+
+	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {
+		t.Fatalf("data source state.Set: %v", diags)
+	}
+
+	resource := harborSchema()
+	resourceState := tfsdk.State{Schema: resource, Raw: tftypes.NewValue(resource.Type().TerraformType(ctx), nil)}
+
+	if diags := resourceState.Set(ctx, &harborResourceModel{harborModel: model}); diags.HasError() {
+		t.Fatalf("resource state.Set: %v", diags)
+	}
 }

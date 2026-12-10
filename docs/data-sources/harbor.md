@@ -32,6 +32,7 @@ data "cozystack_harbor" "registry" {
 - `chart_version` (String) Deployed chart version.
 - `host` (String) Hostname for external access to Harbor.
 - `id` (String) Synthetic identifier `namespace/name`.
+- `management_whitelist` (List of String) IP addresses or CIDR ranges allowed to reach the Harbor web portal and API; an empty list adds no restriction of its own.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage_class` (String) StorageClass used to store the data.
