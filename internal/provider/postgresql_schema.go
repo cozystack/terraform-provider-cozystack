@@ -8,7 +8,9 @@ import (
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -50,6 +52,28 @@ func pgDatabasesResourceAttribute() rschema.MapNestedAttribute {
 				},
 			},
 		},
+	}
+}
+
+// pgServerAttributes returns the attributes for the server-defaulted spec keys,
+// which carry no provider-side default.
+func pgServerAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		attrFlavor: rschema.StringAttribute{
+			Optional: true, Computed: true,
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			Validators:    []validator.String{stringvalidator.OneOf("postgresql", "postgis")},
+			MarkdownDescription: "Image flavor written to `flavor`: `postgresql`, or `postgis` for the PostGIS image. " +
+				"While unset on create, the key is left out of the spec and the value the server applies is read " +
+				"back; once the instance exists, an unset attribute keeps the value in state. A change on an existing " +
+				"instance is written to the spec, but the chart refuses to render it.",
+		},
+	}
+}
+
+func pgServerDataSourceAttributes() map[string]dsschema.Attribute {
+	return map[string]dsschema.Attribute{
+		attrFlavor: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image flavor."},
 	}
 }
 
@@ -104,6 +128,7 @@ func postgresSchema() rschema.Schema {
 			},
 		},
 	})
+	maps.Copy(attributes, pgServerAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
@@ -166,6 +191,7 @@ func postgresDataSourceSchema() dsschema.Schema {
 			},
 		},
 	})
+	maps.Copy(attributes, pgServerDataSourceAttributes())
 	maps.Copy(attributes, statusDataSourceAttributes())
 
 	return dsschema.Schema{

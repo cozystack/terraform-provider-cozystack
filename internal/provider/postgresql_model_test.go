@@ -7,7 +7,14 @@ import (
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/postgresql"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func fullPostgresqlModel() postgresqlModel {
@@ -33,6 +40,8 @@ func fullPostgresqlModel() postgresqlModel {
 		Databases: types.MapNull(types.ObjectType{AttrTypes: pgDatabaseObjectType()}),
 
 		SchedulingClass: types.StringValue("gpu-west"),
+
+		Flavor: types.StringValue("postgis"),
 	}
 }
 
@@ -128,7 +137,280 @@ func TestPostgresqlExpandKeysMatchConfigSpec(t *testing.T) {
 		"backup.s3SecretKey", "backup.schedule",
 		"allowCollationChange",
 		"audit",
-		"flavor",
 		"tls.required",
 	)
+}
+
+// postgresRaw encodes a resource model as a value of the real schema type; a
+// nil model encodes an absent object.
+func postgresRaw(ctx context.Context, t *testing.T, model *postgresqlResourceModel) tftypes.Value {
+	t.Helper()
+
+	resourceSchema := postgresSchema()
+
+	state := tfsdk.State{Schema: resourceSchema, Raw: tftypes.NewValue(resourceSchema.Type().TerraformType(ctx), nil)}
+	if model == nil {
+		return state.Raw
+	}
+
+	if diags := state.Set(ctx, model); diags.HasError() {
+		t.Fatalf("encoding a postgres value: %v", diags)
+	}
+
+	return state.Raw
+}
+
+// plannedPostgres runs the provider's real PlanResourceChange and returns the
+// planned model. A nil prior plans a create. Like Terraform core, it proposes
+// the prior value for every computed top-level attribute the configuration
+// leaves null.
+func plannedPostgres(
+	ctx context.Context,
+	t *testing.T,
+	prior *postgresqlResourceModel,
+	config postgresqlResourceModel,
+) postgresqlResourceModel {
+	t.Helper()
+
+	resourceSchema := postgresSchema()
+	objectType := resourceSchema.Type().TerraformType(ctx)
+
+	priorRaw, configRaw := postgresRaw(ctx, t, prior), postgresRaw(ctx, t, &config)
+	proposedRaw := configRaw
+
+	if prior != nil {
+		priorValues, configValues := map[string]tftypes.Value{}, map[string]tftypes.Value{}
+		if err := priorRaw.As(&priorValues); err != nil {
+			t.Fatalf("decoding the prior state: %v", err)
+		}
+
+		if err := configRaw.As(&configValues); err != nil {
+			t.Fatalf("decoding the configuration: %v", err)
+		}
+
+		// As shares the decoded map with the value, so the proposal gets its own.
+		proposedValues := make(map[string]tftypes.Value, len(configValues))
+
+		for name, value := range configValues {
+			proposedValues[name] = value
+			if value.IsNull() && resourceSchema.Attributes[name].IsComputed() {
+				proposedValues[name] = priorValues[name]
+			}
+		}
+
+		proposedRaw = tftypes.NewValue(objectType, proposedValues)
+	}
+
+	encode := func(value tftypes.Value) *tfprotov6.DynamicValue {
+		dynamic, err := tfprotov6.NewDynamicValue(objectType, value)
+		if err != nil {
+			t.Fatalf("encoding a dynamic value: %v", err)
+		}
+
+		return &dynamic
+	}
+
+	server := providerserver.NewProtocol6(New("test")())()
+
+	response, err := server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
+		TypeName:         "cozystack_postgres",
+		PriorState:       encode(priorRaw),
+		ProposedNewState: encode(proposedRaw),
+		Config:           encode(configRaw),
+	})
+	if err != nil {
+		t.Fatalf("PlanResourceChange: %v", err)
+	}
+
+	for _, diagnostic := range response.Diagnostics {
+		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+			t.Fatalf("PlanResourceChange: %s: %s", diagnostic.Summary, diagnostic.Detail)
+		}
+	}
+
+	planned, err := response.PlannedState.Unmarshal(objectType)
+	if err != nil {
+		t.Fatalf("decoding the planned state: %v", err)
+	}
+
+	var model postgresqlResourceModel
+	if diags := (tfsdk.Plan{Schema: resourceSchema, Raw: planned}).Get(ctx, &model); diags.HasError() {
+		t.Fatalf("reading the planned state: %v", diags)
+	}
+
+	return model
+}
+
+// existingPostgres is the state of an instance created from fullPostgresqlModel.
+func existingPostgres() postgresqlResourceModel {
+	model := postgresqlResourceModel{postgresqlModel: fullPostgresqlModel()}
+	model.ID = types.StringValue("tenant-root/pg")
+	model.Ready = types.BoolValue(true)
+	model.ChartVersion = types.StringValue("1.0.0")
+	model.UID = types.StringValue("uid")
+	model.Endpoints = types.ObjectNull(pgConnectionObjectType())
+	model.WaitForReady = types.BoolValue(false)
+	model.WaitTimeout = types.StringValue("10m")
+
+	return model
+}
+
+// postgresConfig is the configuration of existingPostgres with replicas raised,
+// so a plan against that state always carries a change.
+func postgresConfig() postgresqlResourceModel {
+	config := existingPostgres()
+	config.ID = types.StringNull()
+	config.Ready = types.BoolNull()
+	config.ChartVersion = types.StringNull()
+	config.UID = types.StringNull()
+	config.Replicas = types.Int64Value(3)
+
+	return config
+}
+
+// The chart refuses a flavor change on an existing cluster, and an update
+// replaces the whole spec, so an unconfigured flavor must carry the value in
+// state; on create it is left to the server.
+func TestPostgresqlFlavorPlannedIntoSpec(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	existing := existingPostgres()
+	existing.Flavor = types.StringValue("postgis")
+
+	// State written before the attribute existed holds no flavor until a
+	// refresh; the plan must leave it to the server rather than plan null.
+	unread := existingPostgres()
+	unread.Flavor = types.StringNull()
+
+	tests := []struct {
+		name    string
+		prior   *postgresqlResourceModel
+		flavor  types.String
+		planned types.String
+	}{
+		{name: "unset on create is left to the server", flavor: types.StringNull(), planned: types.StringUnknown()},
+		{
+			name: "unset on update without a flavor in state is left to the server", prior: &unread,
+			flavor: types.StringNull(), planned: types.StringUnknown(),
+		},
+		{
+			name: "unset on update keeps the flavor in state", prior: &existing,
+			flavor: types.StringNull(), planned: types.StringValue("postgis"),
+		},
+		{
+			name: "explicit value wins over state", prior: &existing,
+			flavor: types.StringValue("postgresql"), planned: types.StringValue("postgresql"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			config := postgresConfig()
+			config.Flavor = tt.flavor
+
+			plan := plannedPostgres(ctx, t, tt.prior, config)
+			if !plan.Flavor.Equal(tt.planned) {
+				t.Fatalf("planned flavor = %v, want %v", plan.Flavor, tt.planned)
+			}
+
+			app, diags := plan.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			value, present := app.Spec[attrFlavor]
+
+			switch {
+			case tt.planned.IsUnknown() && present:
+				t.Errorf("spec.flavor = %v, want the key left out", value)
+			case !tt.planned.IsUnknown() && value != tt.planned.ValueString():
+				t.Errorf("spec.flavor = %v, want %s", value, tt.planned.ValueString())
+			}
+		})
+	}
+}
+
+func TestPostgresqlFlavorValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	attribute, ok := postgresSchema().Attributes[attrFlavor].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("flavor is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"postgresql": false, "postgis": false, "PostGIS": true, "timescaledb": true, "": true,
+	} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.StringResponse{}
+			check.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root(attrFlavor),
+				ConfigValue: types.StringValue(value),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("flavor %q rejected = %v, want %v", value, failed, wantError)
+		}
+	}
+}
+
+func TestPostgresqlFlatten_Flavor(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		spec map[string]any
+		want types.String
+	}{
+		"absent key is null": {spec: map[string]any{}, want: types.StringNull()},
+		"stored value kept":  {spec: map[string]any{"flavor": "postgis"}, want: types.StringValue("postgis")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var model postgresqlModel
+
+			flattenSpec(t, &model, tt.spec)
+
+			if !model.Flavor.Equal(tt.want) {
+				t.Errorf("flavor = %v, want %v", model.Flavor, tt.want)
+			}
+		})
+	}
+}
+
+// The model must fit both schemas: the data source shares flatten.
+func TestPostgresqlModelFitsBothSchemas(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	model := existingPostgres()
+
+	resourceState := tfsdk.State{Schema: postgresSchema(), Raw: postgresRaw(ctx, t, &model)}
+
+	var decoded postgresqlResourceModel
+	if diags := resourceState.Get(ctx, &decoded); diags.HasError() {
+		t.Fatalf("resource schema: %v", diags)
+	}
+
+	dataSourceSchema := postgresDataSourceSchema()
+	dataSourceState := tfsdk.State{
+		Schema: dataSourceSchema,
+		Raw:    tftypes.NewValue(dataSourceSchema.Type().TerraformType(ctx), nil),
+	}
+
+	if diags := dataSourceState.Set(ctx, &model.postgresqlModel); diags.HasError() {
+		t.Fatalf("data source schema: %v", diags)
+	}
 }
