@@ -11,6 +11,35 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
+// mariadbTLSResourceAttribute is computed because the server reads the issuer
+// default back on every read.
+func mariadbTLSResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true, Computed: true,
+		MarkdownDescription: "TLS settings, written to the spec's `tls`. The server always serves TLS; the block " +
+			"selects the certificate issuer and whether plaintext is refused. A field left unset is left out of " +
+			"every request. Removing the whole block plans no change: the spec keeps it until an update made for " +
+			"another reason leaves `tls` out.",
+		Attributes: map[string]rschema.Attribute{
+			attrIssuer: rschema.StringAttribute{
+				Optional: true, Computed: true,
+				Validators: []validator.String{stringvalidator.OneOf("operator", "cert-manager")},
+				MarkdownDescription: "Written to `tls.issuer`: `operator` for the CA mariadb-operator manages, or " +
+					"`cert-manager` for a CA of the instance's own, which also covers the external hostname; the API " +
+					"default is `operator`. A change re-issues the server certificate under the other CA, which breaks " +
+					"clients that pinned the previous `ca.crt`. Unset, the value the server applies is read back. " +
+					"Removing a configured value plans no change: the spec keeps it until an update made for another " +
+					"reason puts it back on the default.",
+			},
+			attrRequired: rschema.BoolAttribute{
+				Optional: true,
+				MarkdownDescription: "Written to `tls.required`: whether the server refuses plaintext connections. " +
+					"Turning it on disconnects every client that does not use TLS. Left out of the spec when unset.",
+			},
+		},
+	}
+}
+
 func mariadbSchema() rschema.Schema {
 	attributes := identityResourceAttributes("MariaDB instance name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
@@ -51,6 +80,7 @@ func mariadbSchema() rschema.Schema {
 			},
 		},
 		"databases": rolesMapResourceAttribute("Databases keyed by name, each with admin/readonly user roles."),
+		specTLS:     mariadbTLSResourceAttribute(),
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -84,6 +114,14 @@ func mariadbDataSourceSchema() dsschema.Schema {
 			},
 		},
 		"databases": rolesMapDataSourceAttribute("Databases keyed by name."),
+		specTLS: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "TLS settings.",
+			Attributes: map[string]dsschema.Attribute{
+				attrIssuer:   dsschema.StringAttribute{Computed: true, MarkdownDescription: "Who issues the server certificate."},
+				attrRequired: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether plaintext connections are refused. Null when unset."},
+			},
+		},
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
