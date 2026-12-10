@@ -52,6 +52,11 @@ const (
 	attrLog   = "log"
 
 	attrRequired = "required"
+
+	attrBypassRLS  = "bypass_rls"
+	specBypassRLS  = "bypassRls"
+	attrCreateRole = "create_role"
+	specCreateRole = "createRole"
 )
 
 func pgTLSObjectType() map[string]attr.Type {
@@ -121,7 +126,9 @@ func (m *postgresqlModel) identity() (string, string) {
 
 func pgUserObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
-		"replication": types.BoolType,
+		"replication":  types.BoolType,
+		attrBypassRLS:  types.BoolType,
+		attrCreateRole: types.BoolType,
 	}
 }
 
@@ -134,6 +141,8 @@ func pgDatabaseObjectType() map[string]attr.Type {
 
 type pgUserData struct {
 	Replication types.Bool `tfsdk:"replication"`
+	BypassRLS   types.Bool `tfsdk:"bypass_rls"`
+	CreateRole  types.Bool `tfsdk:"create_role"`
 }
 
 type pgDatabaseData struct {
@@ -158,7 +167,10 @@ func expandPgUsers(ctx context.Context, value types.Map) (map[string]any, diag.D
 	}
 
 	for name, user := range elements {
-		out[name] = map[string]any{"replication": user.Replication.ValueBool()}
+		entry := map[string]any{"replication": user.Replication.ValueBool()}
+		setPgBool(entry, specBypassRLS, user.BypassRLS)
+		setPgBool(entry, specCreateRole, user.CreateRole)
+		out[name] = entry
 	}
 
 	return out, diags
@@ -169,7 +181,9 @@ func flattenPgUsers(raw any) (types.Map, diag.Diagnostics) {
 		replication, _ := user["replication"].(bool)
 
 		return map[string]attr.Value{
-			"replication": types.BoolValue(replication),
+			"replication":  types.BoolValue(replication),
+			attrBypassRLS:  pgBoolOrNull(user, specBypassRLS),
+			attrCreateRole: pgBoolOrNull(user, specCreateRole),
 		}
 	})
 }

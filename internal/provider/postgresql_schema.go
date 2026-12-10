@@ -30,6 +30,16 @@ func pgUsersResourceAttribute() rschema.MapNestedAttribute {
 					Default:             booldefault.StaticBool(false),
 					MarkdownDescription: "Whether the user has replication privileges.",
 				},
+				attrBypassRLS: rschema.BoolAttribute{
+					Optional: true,
+					MarkdownDescription: "Written to `bypassRls`: whether the user bypasses row-level security " +
+						"policies (BYPASSRLS). Left out of the spec when unset.",
+				},
+				attrCreateRole: rschema.BoolAttribute{
+					Optional: true,
+					MarkdownDescription: "Written to `createRole`; left out of the spec when unset. The chart " +
+						"refuses to render a release in which it is `true`.",
+				},
 			},
 		},
 	}
@@ -258,7 +268,9 @@ func postgresDataSourceSchema() dsschema.Schema {
 			MarkdownDescription: "PostgreSQL users keyed by user name.",
 			NestedObject: dsschema.NestedAttributeObject{
 				Attributes: map[string]dsschema.Attribute{
-					"replication": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the user has replication privileges."},
+					"replication":  dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the user has replication privileges."},
+					attrBypassRLS:  dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the user bypasses row-level security policies."},
+					attrCreateRole: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `createRole`."},
 				},
 			},
 		},

@@ -35,9 +35,7 @@ func fullPostgresqlModel() postgresqlModel {
 		Backup:          backupBlock(true),
 		Version:         types.StringValue("v18"),
 		Users: types.MapValueMust(usersType, map[string]attr.Value{
-			"app": types.ObjectValueMust(pgUserObjectType(), map[string]attr.Value{
-				"replication": types.BoolValue(true),
-			}),
+			"app": pgUser(types.BoolValue(true), types.BoolValue(true), types.BoolValue(false)),
 		}),
 		Databases: types.MapNull(types.ObjectType{AttrTypes: pgDatabaseObjectType()}),
 
@@ -78,10 +76,7 @@ func TestPostgresqlExpandUserKeysMatchUserSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, nestedSpec(t, got.Spec, "users", "app"), postgresql.User{},
-		"bypassRls",
-		"createRole",
-	)
+	assertSpecCoverage(t, nestedSpec(t, got.Spec, "users", "app"), postgresql.User{})
 }
 
 func TestPostgresqlFlatten_RoundTrip(t *testing.T) {
@@ -870,6 +865,51 @@ func TestPostgresqlTLSNeedsAFlag(t *testing.T) {
 
 			if failed != tt.wantError {
 				t.Errorf("rejected = %v, want %v (%v)", failed, tt.wantError, response.Diagnostics)
+			}
+		})
+	}
+}
+
+func pgUser(replication, bypassRLS, createRole types.Bool) attr.Value {
+	return types.ObjectValueMust(pgUserObjectType(), map[string]attr.Value{
+		"replication": replication, attrBypassRLS: bypassRLS, attrCreateRole: createRole,
+	})
+}
+
+// Neither role attribute has a server default, so an unset one stays out of
+// the spec and an absent key reads back as null, apart from an explicit false.
+func TestPostgresqlUsers_RoleAttributes(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		user attr.Value
+		spec map[string]any
+	}{
+		"unset": {
+			user: pgUser(types.BoolValue(false), types.BoolNull(), types.BoolNull()),
+			spec: map[string]any{"replication": false},
+		},
+		"set": {
+			user: pgUser(types.BoolValue(false), types.BoolValue(true), types.BoolValue(false)),
+			spec: map[string]any{"replication": false, specBypassRLS: true, specCreateRole: false},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullPostgresqlModel()
+			model.Users = types.MapValueMust(types.ObjectType{AttrTypes: pgUserObjectType()}, map[string]attr.Value{"app": tt.user})
+
+			if got := nestedSpec(t, expandSpec(t, &model), "users", "app"); !reflect.DeepEqual(got, tt.spec) {
+				t.Errorf("spec.users.app = %v, want %v", got, tt.spec)
+			}
+
+			var flattened postgresqlModel
+
+			flattenSpec(t, &flattened, map[string]any{"users": map[string]any{"app": tt.spec}})
+
+			if got := flattened.Users.Elements()["app"]; !tt.user.Equal(got) {
+				t.Errorf("users.app = %v, want %v", got, tt.user)
 			}
 		})
 	}
