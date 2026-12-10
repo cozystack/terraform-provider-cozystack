@@ -30,6 +30,7 @@ data "cozystack_postgres" "app" {
 ### Read-Only
 
 - `allow_collation_change` (Boolean) Whether a cluster created on a Debian bullseye image may move to the new image on the next upgrade without a clean locale check; until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates.
+- `audit` (Attributes) pgaudit settings. (see [below for nested schema](#nestedatt--audit))
 - `backup` (Attributes) Backup configuration, limited to the modelled flags. (see [below for nested schema](#nestedatt--backup))
 - `chart_version` (String) Deployed chart version.
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
@@ -48,6 +49,15 @@ data "cozystack_postgres" "app" {
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) PostgreSQL users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) PostgreSQL major version.
+
+<a id="nestedatt--audit"></a>
+### Nested Schema for `audit`
+
+Read-Only:
+
+- `enabled` (Boolean) The spec's `audit.enabled`.
+- `log` (String) The spec's `audit.log`, a comma-separated list of pgaudit classes.
+
 
 <a id="nestedatt--backup"></a>
 ### Nested Schema for `backup`

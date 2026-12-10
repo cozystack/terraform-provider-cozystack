@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"maps"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -95,6 +96,30 @@ func pgServerAttributes() map[string]rschema.Attribute {
 				"indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique " +
 				"indexes can accept duplicates, so set it in a maintenance window. " + pgUnsetDescription,
 		},
+		attrAudit: pgAuditResourceAttribute(),
+	}
+}
+
+func pgAuditResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true, Computed: true,
+		MarkdownDescription: "pgaudit settings, written to the spec's `audit`. " + pgUnsetDescription,
+		Attributes: map[string]rschema.Attribute{
+			attrEnabled: rschema.BoolAttribute{
+				Optional: true, Computed: true,
+				MarkdownDescription: "Written to `audit.enabled`, which enables PostgreSQL auditing.",
+			},
+			attrLog: rschema.StringAttribute{
+				Optional: true, Computed: true,
+				Validators: []validator.String{stringvalidator.RegexMatches(
+					regexp.MustCompile(`^(\s*-?(read|write|function|role|ddl|misc_set|misc|all|none)\s*`+
+						`(,\s*-?(read|write|function|role|ddl|misc_set|misc|all|none)\s*)*)?$`),
+					"must be a comma-separated list of pgaudit classes, each optionally prefixed with `-`")},
+				MarkdownDescription: "Written to `audit.log`: a comma-separated list of the pgaudit classes `read`, " +
+					"`write`, `function`, `role`, `ddl`, `misc`, `misc_set`, `all` and `none`, each optionally " +
+					"prefixed with `-`; the API default is `write, ddl, role`.",
+			},
+		},
 	}
 }
 
@@ -106,6 +131,14 @@ func pgServerDataSourceAttributes() map[string]dsschema.Attribute {
 			MarkdownDescription: "Whether a cluster created on a Debian bullseye image may move to the new image on " +
 				"the next upgrade without a clean locale check; until the indexes on affected text are rebuilt, " +
 				"replicas can return wrong results through `-ro` and unique indexes can accept duplicates.",
+		},
+		attrAudit: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "pgaudit settings.",
+			Attributes: map[string]dsschema.Attribute{
+				attrEnabled: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `audit.enabled`."},
+				attrLog:     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `audit.log`, a comma-separated list of pgaudit classes."},
+			},
 		},
 	}
 }
