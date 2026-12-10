@@ -7,6 +7,7 @@ import (
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func harborSchema() rschema.Schema {
@@ -23,6 +24,7 @@ func harborSchema() rschema.Schema {
 		},
 		attrStorageClass: storageClassAttribute(""),
 	})
+	maps.Copy(attributes, harborServerDefaultedAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
@@ -33,6 +35,27 @@ func harborSchema() rschema.Schema {
 	}
 }
 
+// harborServerDefaultedAttributes returns the attributes whose spec keys carry
+// an API default the server reads back, so none has a provider default.
+func harborServerDefaultedAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"management_whitelist": rschema.ListAttribute{
+			Optional: true, Computed: true, ElementType: types.StringType,
+			MarkdownDescription: "IP addresses or CIDR ranges allowed to reach the Harbor web portal and API, " +
+				"written to `managementWhitelist`. An empty list adds no restriction of its own. With Ingress, a " +
+				"non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress " +
+				"`whitelist` for the portal and API instead of narrowing it. The chart refuses to render a " +
+				"non-empty list when the tenant publishes through Gateway API. " +
+				harborUnsetDescription,
+		},
+	}
+}
+
+// harborUnsetDescription states what an unset server-defaulted attribute does.
+const harborUnsetDescription = "Unset, the key is left out of every request and the value the server applies " +
+	"is read back. Removing a configured value plans no change: the spec keeps it until an update made for " +
+	"another reason leaves it out."
+
 func harborDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Harbor instance name.")
 	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
@@ -40,6 +63,13 @@ func harborDataSourceSchema() dsschema.Schema {
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrHost:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Hostname for external access to Harbor."},
 		attrStorageClass: dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
+		"management_whitelist": dsschema.ListAttribute{
+			Computed: true, ElementType: types.StringType,
+			MarkdownDescription: "IP addresses or CIDR ranges allowed to reach the Harbor web portal and API; " +
+				"an empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict " +
+				"`/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API " +
+				"instead of narrowing it.",
+		},
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 

@@ -8,6 +8,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
+const specManagementWhitelist = "managementWhitelist"
+
 // harborModel maps the cozystack_harbor schema to Go types. The core, registry,
 // jobservice, trivy, database, and redis component blocks are not managed (they
 // use server defaults).
@@ -17,6 +19,9 @@ type harborModel struct {
 	Namespace    types.String `tfsdk:"namespace"`
 	Host         types.String `tfsdk:"host"`
 	StorageClass types.String `tfsdk:"storage_class"`
+
+	ManagementWhitelist types.List `tfsdk:"management_whitelist"`
+
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
 	UID          types.String `tfsdk:"uid"`
@@ -39,7 +44,7 @@ func (m *harborModel) identity() (string, string) {
 	return m.Namespace.ValueString(), m.Name.ValueString()
 }
 
-func (m *harborModel) expand(_ context.Context) (*client.Application, diag.Diagnostics) {
+func (m *harborModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	spec := map[string]any{
@@ -53,6 +58,7 @@ func (m *harborModel) expand(_ context.Context) (*client.Application, diag.Diagn
 	}
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+	diags.Append(setOptionalStringList(ctx, spec, specManagementWhitelist, m.ManagementWhitelist)...)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -70,6 +76,7 @@ func (m *harborModel) flatten(app *client.Application) diag.Diagnostics {
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Host = types.StringValue(specString(app.Spec, attrHost))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
+	m.ManagementWhitelist = specStringListOrNull(app.Spec[specManagementWhitelist])
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
