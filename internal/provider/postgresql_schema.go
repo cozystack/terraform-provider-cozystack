@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"maps"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -8,7 +9,9 @@ import (
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -66,6 +69,34 @@ const postgresBackupDescription = "Backup configuration. Backups come from a `co
 	"writes `use_system_bucket = true` fails while the spec on the server holds `bootstrap.enabled = true`, as it " +
 	"does during a restore."
 
+// pgServerAttributes returns the attributes for the server-defaulted spec keys,
+// which carry no provider-side default.
+func pgServerAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		attrFlavor: rschema.StringAttribute{
+			Optional: true, Computed: true,
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseNonNullStateForUnknown(),
+				stringplanmodifier.RequiresReplaceIf(pgFlavorChangeReplaces,
+					"A configured flavor that differs from the stored one replaces the instance.",
+					"A configured flavor that differs from the stored one replaces the instance."),
+			},
+			Validators: []validator.String{stringvalidator.OneOf("postgresql", "postgis")},
+			MarkdownDescription: "Image flavor written to `flavor`: `postgresql`, or `postgis` for the PostGIS image. " +
+				"While unset on create, the key is left out of the request and the value the server applies is " +
+				"read back; an in-place update with the attribute unset writes back the value in state, so removing " +
+				"it from the configuration keeps the stored flavor. A configured value that differs from the flavor " +
+				"stored in state replaces the instance.",
+		},
+	}
+}
+
+func pgServerDataSourceAttributes() map[string]dsschema.Attribute {
+	return map[string]dsschema.Attribute{
+		attrFlavor: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image flavor."},
+	}
+}
+
 func postgresSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Postgres instance name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
@@ -110,6 +141,7 @@ func postgresSchema() rschema.Schema {
 			},
 		},
 	})
+	maps.Copy(attributes, pgServerAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
@@ -173,10 +205,22 @@ func postgresDataSourceSchema() dsschema.Schema {
 			},
 		},
 	})
+	maps.Copy(attributes, pgServerDataSourceAttributes())
 	maps.Copy(attributes, statusDataSourceAttributes())
 
 	return dsschema.Schema{
 		MarkdownDescription: "Read an existing Cozystack PostgreSQL instance by name and namespace.",
 		Attributes:          attributes,
 	}
+}
+
+// pgFlavorChangeReplaces replaces the instance when a known planned flavor
+// differs from a stored one; RequiresReplaceIf calls it only on a difference. A
+// null stored flavor was never read: the server returns one on every read.
+func pgFlavorChangeReplaces(
+	_ context.Context,
+	req planmodifier.StringRequest,
+	resp *stringplanmodifier.RequiresReplaceIfFuncResponse,
+) {
+	resp.RequiresReplace = !req.StateValue.IsNull() && !req.PlanValue.IsUnknown()
 }

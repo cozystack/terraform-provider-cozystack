@@ -34,6 +34,7 @@ data "cozystack_postgres" "app" {
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
 - `endpoints` (Attributes) Connection endpoints. (see [below for nested schema](#nestedatt--endpoints))
 - `external` (Boolean) Whether external access is enabled.
+- `flavor` (String) Image flavor.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `replicas` (Number) Number of replicas.
