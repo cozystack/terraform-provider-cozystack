@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -49,7 +50,13 @@ const (
 
 	attrAudit = "audit"
 	attrLog   = "log"
+
+	attrRequired = "required"
 )
+
+func pgTLSObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrEnabled: types.BoolType, attrRequired: types.BoolType}
+}
 
 func pgAuditObjectType() map[string]attr.Type {
 	return map[string]attr.Type{attrEnabled: types.BoolType, attrLog: types.StringType}
@@ -72,6 +79,38 @@ type postgresqlResourceModel struct {
 
 func (m *postgresqlResourceModel) waitConfig() (types.Bool, types.String) {
 	return m.WaitForReady, m.WaitTimeout
+}
+
+// flatten keeps a tls flag the plan left null out of a new instance's state:
+// the apiserver can fill it from the installation's application defaults on
+// create, and Terraform rejects a result that differs from a planned null.
+// Only create leaves id unknown.
+func (m *postgresqlResourceModel) flatten(app *client.Application) diag.Diagnostics {
+	created, planned := m.ID.IsUnknown(), m.TLS
+
+	diags := m.postgresqlModel.flatten(app)
+
+	if created && !m.TLS.IsNull() {
+		m.TLS = keepPlannedTLSNulls(planned, m.TLS)
+	}
+
+	return diags
+}
+
+func keepPlannedTLSNulls(planned, resolved types.Object) types.Object {
+	if planned.IsNull() {
+		return planned
+	}
+
+	flags := maps.Clone(resolved.Attributes())
+
+	for name, value := range planned.Attributes() {
+		if value.IsNull() {
+			flags[name] = value
+		}
+	}
+
+	return types.ObjectValueMust(pgTLSObjectType(), flags)
 }
 
 func (m *postgresqlModel) identity() (string, string) {
@@ -215,7 +254,7 @@ func (m *postgresqlModel) expand(ctx context.Context) (*client.Application, diag
 		"databases":         databases,
 	}
 
-	setOptionalTLS(spec, m.TLS)
+	setPgTLS(spec, m.TLS)
 	setOptionalBackup(spec, m.Backup)
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
@@ -291,7 +330,7 @@ func (m *postgresqlModel) flatten(app *client.Application) diag.Diagnostics {
 	m.Size = types.StringValue(specQuantity(app.Spec, attrSize))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
 	m.External = types.BoolValue(specBool(app.Spec, attrExternal))
-	m.TLS = flattenTLS(app.Spec[specTLS])
+	m.TLS = flattenPgTLS(app.Spec[specTLS])
 	m.Backup = flattenBackup(app.Spec[specBackup])
 	m.Version = types.StringValue(specString(app.Spec, attrVersion))
 
@@ -372,4 +411,35 @@ func flattenPgAudit(raw any) types.Object {
 		attrEnabled: pgBoolOrNull(block, attrEnabled),
 		attrLog:     specStringOrNull(block, attrLog),
 	})
+}
+
+func setPgTLS(spec map[string]any, value types.Object) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	tls := map[string]any{}
+
+	for _, name := range []string{attrEnabled, attrRequired} {
+		if flag, ok := value.Attributes()[name].(types.Bool); ok {
+			setPgBool(tls, name, flag)
+		}
+	}
+
+	if len(tls) > 0 {
+		spec[specTLS] = tls
+	}
+}
+
+// flattenPgTLS reads a block without flags, the form the server default
+// produces, as null.
+func flattenPgTLS(raw any) types.Object {
+	block, _ := raw.(map[string]any)
+
+	enabled, required := pgBoolOrNull(block, attrEnabled), pgBoolOrNull(block, attrRequired)
+	if enabled.IsNull() && required.IsNull() {
+		return types.ObjectNull(pgTLSObjectType())
+	}
+
+	return types.ObjectValueMust(pgTLSObjectType(), map[string]attr.Value{attrEnabled: enabled, attrRequired: required})
 }

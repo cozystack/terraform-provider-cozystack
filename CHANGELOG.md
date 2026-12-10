@@ -37,6 +37,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_postgres`: new `flavor` attribute (`postgresql` or `postgis`), also on the data source, written to the spec's `flavor`. It has no provider-side default: while unset on create, the key is left out of the request and the value the server applies is read back, and an in-place update with the attribute unset writes back the value in state, so removing it from the configuration keeps the stored flavor. A configured value that differs from the flavor stored in state replaces the instance.
 - `cozystack_postgres`: new `allow_collation_change` attribute, also on the data source, written to the spec's `allowCollationChange`. On a cluster created on a Debian bullseye image, `true` lets the next upgrade move it to the new image without a clean locale check; until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates, so set it in a maintenance window. It has no provider-side default: unset, the key stays out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 - `cozystack_postgres`: new `audit` block, also on the data source, written to the spec's `audit`: `enabled`, and `log`, which is checked against the API's pattern at plan time. A field left unset stays out of every request and the value the server applies is read back. Removing a configured field plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `cozystack_postgres`: new `tls.required` flag, also on the data source, written to the spec's `tls.required`: whether the server refuses remote sessions that are not encrypted. Like `tls.enabled`, it has no provider-side default and is left out of the request while unset. `tls.enabled` is no longer required inside the block, so either flag can be set alone; a `tls` block with neither is refused at plan time.
 
 ### Fixes
 
@@ -79,6 +80,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes`: with `storage_class` removed from the configuration, an in-place update keeps the stored class, where it used to set the spec to the platform default `replicated`.
 - `cozystack_kubernetes`: with `host` removed from the configuration, an in-place update keeps the stored host, where it used to leave the key out of the spec. Set `host = ""` to leave the key out.
 - `cozystack_vpc`: where a refresh reads an `allowSubnets` set outside Terraform, the next plan shows its removal; set `allow_subnets` in the configuration to keep it.
+- `cozystack_postgres`: where a refresh reads a `tls.required` set outside Terraform, the next plan shows its removal; set `tls.required` in the configuration to keep it.
 
 ## v1.6.3
 
