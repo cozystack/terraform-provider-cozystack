@@ -2,6 +2,7 @@ package provider
 
 import (
 	"maps"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -78,6 +79,35 @@ func pgServerAttributes() map[string]rschema.Attribute {
 				"plans no change: the spec keeps it until an update made for another reason puts it back on the " +
 				"default `false`.",
 		},
+		attrAudit: pgAuditResourceAttribute(),
+	}
+}
+
+func pgAuditResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true, Computed: true,
+		MarkdownDescription: "pgaudit settings, written to the spec's `audit`. A field left unset is left out of " +
+			"every request, and the value the server applies is read back. Removing a configured field plans no " +
+			"change: the spec keeps it until an update made for another reason puts it back on its default.",
+		Attributes: map[string]rschema.Attribute{
+			attrEnabled: rschema.BoolAttribute{
+				Optional: true, Computed: true,
+				MarkdownDescription: "Written to `audit.enabled`: whether connections and the audited statement classes " +
+					"are written to the instance log; the API default is `false`. Changing it restarts PostgreSQL, " +
+					"including when an update made for another reason puts a removed `true` back on the default.",
+			},
+			attrLog: rschema.StringAttribute{
+				Optional: true, Computed: true,
+				Validators: []validator.String{stringvalidator.RegexMatches(
+					regexp.MustCompile(`^(\s*-?(read|write|function|role|ddl|misc_set|misc|all|none)\s*`+
+						`(,\s*-?(read|write|function|role|ddl|misc_set|misc|all|none)\s*)*)?$`),
+					"must be a comma-separated list of pgaudit classes, each optionally prefixed with `-`")},
+				MarkdownDescription: "Written to `audit.log`: the comma-separated pgaudit classes recorded while " +
+					"`enabled` is `true` (`read`, `write`, `function`, `role`, `ddl`, `misc`, `misc_set`, `all`, " +
+					"`none`), each optionally prefixed with `-` to subtract it from `all`; the API default is " +
+					"`write, ddl, role`.",
+			},
+		},
 	}
 }
 
@@ -88,6 +118,14 @@ func pgServerDataSourceAttributes() map[string]dsschema.Attribute {
 			Computed: true,
 			MarkdownDescription: "Whether an instance created on a Debian bullseye image may move to the current " +
 				"image without a clean locale check.",
+		},
+		attrAudit: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "pgaudit settings.",
+			Attributes: map[string]dsschema.Attribute{
+				attrEnabled: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether pgaudit is enabled."},
+				attrLog:     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The pgaudit classes recorded."},
+			},
 		},
 	}
 }

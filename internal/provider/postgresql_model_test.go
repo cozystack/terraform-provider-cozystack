@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/postgresql"
@@ -43,6 +44,7 @@ func fullPostgresqlModel() postgresqlModel {
 
 		Flavor:               types.StringValue("postgis"),
 		AllowCollationChange: types.BoolValue(true),
+		Audit:                pgAuditBlock(types.BoolValue(true), types.StringValue("write, ddl")),
 	}
 }
 
@@ -136,7 +138,6 @@ func TestPostgresqlExpandKeysMatchConfigSpec(t *testing.T) {
 		"backup.destinationPath", "backup.enabled", "backup.endpointCA", "backup.endpointURL",
 		"backup.retentionPolicy", "backup.s3AccessKey", "backup.s3CredentialsSecret",
 		"backup.s3SecretKey", "backup.schedule",
-		"audit",
 		"tls.required",
 	)
 }
@@ -488,5 +489,188 @@ func TestPostgresqlFlatten_AllowCollationChange(t *testing.T) {
 				t.Errorf("allow_collation_change = %v, want %v", model.AllowCollationChange, tt.want)
 			}
 		})
+	}
+}
+
+func pgAuditBlock(enabled types.Bool, log types.String) types.Object {
+	return types.ObjectValueMust(pgAuditObjectType(), map[string]attr.Value{attrEnabled: enabled, attrLog: log})
+}
+
+func TestPostgresqlExpand_Audit(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		block types.Object
+		want  any
+	}{
+		"null block leaves the key out":    {block: types.ObjectNull(pgAuditObjectType()), want: nil},
+		"unknown block leaves the key out": {block: types.ObjectUnknown(pgAuditObjectType()), want: nil},
+		"unset fields leave the key out": {
+			block: pgAuditBlock(types.BoolUnknown(), types.StringNull()),
+			want:  nil,
+		},
+		"set fields are written": {
+			block: pgAuditBlock(types.BoolValue(true), types.StringValue("all, -misc")),
+			want:  map[string]any{attrEnabled: true, attrLog: "all, -misc"},
+		},
+		"explicit false is written alone": {
+			block: pgAuditBlock(types.BoolValue(false), types.StringUnknown()),
+			want:  map[string]any{attrEnabled: false},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullPostgresqlModel()
+			model.Audit = tt.block
+
+			got := expandSpec(t, &model)[attrAudit]
+			if tt.want == nil {
+				if got != nil {
+					t.Errorf("spec.audit = %v, want the key left out", got)
+				}
+
+				return
+			}
+
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spec.audit = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPostgresqlFlatten_Audit(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		spec map[string]any
+		want types.Object
+	}{
+		"absent block is null": {spec: map[string]any{}, want: types.ObjectNull(pgAuditObjectType())},
+		"server defaults are read back": {
+			spec: map[string]any{attrAudit: map[string]any{attrEnabled: false, attrLog: "write, ddl, role"}},
+			want: pgAuditBlock(types.BoolValue(false), types.StringValue("write, ddl, role")),
+		},
+		"absent fields are null": {
+			spec: map[string]any{attrAudit: map[string]any{attrEnabled: true}},
+			want: pgAuditBlock(types.BoolValue(true), types.StringNull()),
+		},
+		"empty log is kept": {
+			spec: map[string]any{attrAudit: map[string]any{attrEnabled: true, attrLog: ""}},
+			want: pgAuditBlock(types.BoolValue(true), types.StringValue("")),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var model postgresqlModel
+
+			flattenSpec(t, &model, tt.spec)
+
+			if !model.Audit.Equal(tt.want) {
+				t.Errorf("audit = %v, want %v", model.Audit, tt.want)
+			}
+		})
+	}
+}
+
+// Both audit fields follow the server defaults: whatever state holds, a field
+// the configuration leaves unset is planned unknown on an update and left out
+// of the spec.
+func TestPostgresqlAuditPlannedIntoSpec(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	existing := existingPostgres()
+	existing.Audit = pgAuditBlock(types.BoolValue(true), types.StringValue("ddl"))
+
+	tests := []struct {
+		name    string
+		audit   types.Object
+		planned types.Object
+		want    any
+	}{
+		{
+			name:    "unset block",
+			audit:   types.ObjectNull(pgAuditObjectType()),
+			planned: types.ObjectUnknown(pgAuditObjectType()),
+			want:    nil,
+		},
+		{
+			name:    "unset log",
+			audit:   pgAuditBlock(types.BoolValue(true), types.StringNull()),
+			planned: pgAuditBlock(types.BoolValue(true), types.StringUnknown()),
+			want:    map[string]any{attrEnabled: true},
+		},
+		{
+			name:    "unset enabled",
+			audit:   pgAuditBlock(types.BoolNull(), types.StringValue("ddl")),
+			planned: pgAuditBlock(types.BoolUnknown(), types.StringValue("ddl")),
+			want:    map[string]any{attrLog: "ddl"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			config := postgresConfig()
+			config.Audit = tt.audit
+
+			plan := plannedPostgres(ctx, t, &existing, config)
+			if !plan.Audit.Equal(tt.planned) {
+				t.Fatalf("planned audit = %v, want %v", plan.Audit, tt.planned)
+			}
+
+			app, diags := plan.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			if got := app.Spec[attrAudit]; !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spec.audit = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The pattern is the API's.
+func TestPostgresqlAuditLogValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	audit, ok := postgresSchema().Attributes[attrAudit].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("audit is not a single nested attribute")
+	}
+
+	attribute, ok := audit.Attributes[attrLog].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("audit.log is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"write, ddl, role": false, "all, -misc": false, " read ": false, "misc_set,none": false, "": false,
+		"-misc": false, "ddl, misc_set": false,
+		"WRITE": true, "write, ddl, roles": true, "all;": true, "misc set": true, "write,": true,
+	} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.StringResponse{}
+			check.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root(attrAudit).AtName(attrLog),
+				ConfigValue: types.StringValue(value),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("audit.log %q rejected = %v, want %v", value, failed, wantError)
+		}
 	}
 }

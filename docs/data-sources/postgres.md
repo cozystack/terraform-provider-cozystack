@@ -30,6 +30,7 @@ data "cozystack_postgres" "app" {
 ### Read-Only
 
 - `allow_collation_change` (Boolean) Whether an instance created on a Debian bullseye image may move to the current image without a clean locale check.
+- `audit` (Attributes) pgaudit settings. (see [below for nested schema](#nestedatt--audit))
 - `backup` (Attributes) Backup configuration, limited to the system-bucket opt-in. (see [below for nested schema](#nestedatt--backup))
 - `chart_version` (String) Deployed chart version.
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
@@ -48,6 +49,15 @@ data "cozystack_postgres" "app" {
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) PostgreSQL users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) PostgreSQL major version.
+
+<a id="nestedatt--audit"></a>
+### Nested Schema for `audit`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether pgaudit is enabled.
+- `log` (String) The pgaudit classes recorded.
+
 
 <a id="nestedatt--backup"></a>
 ### Nested Schema for `backup`

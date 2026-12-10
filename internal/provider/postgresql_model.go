@@ -38,6 +38,7 @@ type postgresqlModel struct {
 
 	Flavor               types.String `tfsdk:"flavor"`
 	AllowCollationChange types.Bool   `tfsdk:"allow_collation_change"`
+	Audit                types.Object `tfsdk:"audit"`
 }
 
 const (
@@ -45,7 +46,14 @@ const (
 
 	attrAllowCollationChange = "allow_collation_change"
 	specAllowCollationChange = "allowCollationChange"
+
+	attrAudit = "audit"
+	attrLog   = "log"
 )
+
+func pgAuditObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrEnabled: types.BoolType, attrLog: types.StringType}
+}
 
 func pgConnectionObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
@@ -213,6 +221,7 @@ func (m *postgresqlModel) expand(ctx context.Context) (*client.Application, diag
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 	setOptionalString(spec, attrFlavor, m.Flavor)
 	setPgBool(spec, specAllowCollationChange, m.AllowCollationChange)
+	setPgAudit(spec, m.Audit)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -302,6 +311,7 @@ func (m *postgresqlModel) flatten(app *client.Application) diag.Diagnostics {
 	m.Databases = databases
 	m.Flavor = specStringOrNull(app.Spec, attrFlavor)
 	m.AllowCollationChange = pgBoolOrNull(app.Spec, specAllowCollationChange)
+	m.Audit = flattenPgAudit(app.Spec[attrAudit])
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
@@ -328,4 +338,38 @@ func pgBoolOrNull(spec map[string]any, key string) types.Bool {
 	}
 
 	return types.BoolValue(value)
+}
+
+// setPgAudit writes the set fields of the audit block, leaving the key out when
+// none is set.
+func setPgAudit(spec map[string]any, value types.Object) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	audit := map[string]any{}
+
+	if enabled, ok := value.Attributes()[attrEnabled].(types.Bool); ok {
+		setPgBool(audit, attrEnabled, enabled)
+	}
+
+	if log, ok := value.Attributes()[attrLog].(types.String); ok {
+		setOptionalString(audit, attrLog, log)
+	}
+
+	if len(audit) > 0 {
+		spec[attrAudit] = audit
+	}
+}
+
+func flattenPgAudit(raw any) types.Object {
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return types.ObjectNull(pgAuditObjectType())
+	}
+
+	return types.ObjectValueMust(pgAuditObjectType(), map[string]attr.Value{
+		attrEnabled: pgBoolOrNull(block, attrEnabled),
+		attrLog:     specStringOrNull(block, attrLog),
+	})
 }
