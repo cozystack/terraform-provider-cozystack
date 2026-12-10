@@ -43,6 +43,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes`: an update that changes another attribute no longer replaces the `storage_class` of a cluster whose configuration does not set it, an imported one for example, with the platform default `replicated` while its volumes stay on the old class.
 - `cozystack_kubernetes`: an update that changes another attribute no longer replaces a `host` the configuration does not set, the custom host of an imported cluster for example, with the derived `kubernetes-<cluster-name>.<tenant-host>`.
 - Resources: creating an object no longer fails with an inconsistent result when the installation's application defaults fill a top-level attribute that the create plan leaves out; the new object's state keeps it null. Where a later refresh reads the stored value, the next plan shows its removal; set the attribute in the configuration to keep it. A field left out of a nested block the configuration sets is not covered by this fix.
+- `cozystack_vpc`: a subnet without `cidr` no longer fails the apply with an inconsistent result. The provider wrote an empty `cidr` for it and read that back as an empty string while the plan held null; an unset `cidr` is now left out of the spec and reads back as null.
 
 ### Breaking changes
 

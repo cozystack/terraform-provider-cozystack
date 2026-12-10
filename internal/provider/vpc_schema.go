@@ -14,7 +14,10 @@ func vpcSubnetsResourceAttribute() rschema.ListNestedAttribute {
 		NestedObject: rschema.NestedAttributeObject{
 			Attributes: map[string]rschema.Attribute{
 				"name": rschema.StringAttribute{Required: true, MarkdownDescription: "Subnet name."},
-				"cidr": rschema.StringAttribute{Optional: true, MarkdownDescription: "IP address range (CIDR)."},
+				"cidr": rschema.StringAttribute{
+					Optional:            true,
+					MarkdownDescription: "IP address range (CIDR). While unset, the key is left out of the spec.",
+				},
 			},
 		},
 	}

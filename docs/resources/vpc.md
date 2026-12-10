@@ -78,7 +78,7 @@ Required:
 
 Optional:
 
-- `cidr` (String) IP address range (CIDR).
+- `cidr` (String) IP address range (CIDR). While unset, the key is left out of the spec.
 
 ## Import
 

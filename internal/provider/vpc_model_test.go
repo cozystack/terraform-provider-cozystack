@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/vpc"
@@ -122,4 +123,60 @@ func TestVPCExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 	route, _ := routes[0].(map[string]any)
 	assertSpecCoverage(t, route, vpc.Route{})
+}
+
+func vpcModelWithSubnetCidr(cidr types.String) vpcModel {
+	model := fullVPCModel()
+	subnet := types.ObjectValueMust(vpcSubnetObjectType(), map[string]attr.Value{
+		"name": types.StringValue("web"), "cidr": cidr,
+	})
+	model.Subnets = types.ListValueMust(types.ObjectType{AttrTypes: vpcSubnetObjectType()}, []attr.Value{subnet})
+
+	return model
+}
+
+// cidr has no API default: an unset value stays out of the subnet and reads
+// back as null, so a subnet planned without one matches what the apply stores.
+func TestVPCSubnetCidr_NullStaysNull(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		cidr types.String
+		want any
+	}{
+		"null":  {cidr: types.StringNull()},
+		"empty": {cidr: types.StringValue(""), want: ""},
+		"set":   {cidr: types.StringValue("10.0.0.0/24"), want: "10.0.0.0/24"},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			model := vpcModelWithSubnetCidr(tt.cidr)
+
+			app, diags := model.expand(context.Background())
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			subnets, _ := app.Spec["subnets"].([]any)
+			subnet, _ := subnets[0].(map[string]any)
+
+			value, ok := subnet["cidr"]
+			if ok != (tt.want != nil) || (ok && !reflect.DeepEqual(value, tt.want)) {
+				t.Errorf("cidr = %#v (present %v), want %#v", value, ok, tt.want)
+			}
+
+			var read vpcModel
+
+			if diags := read.flatten(app); diags.HasError() {
+				t.Fatalf("flatten diagnostics: %v", diags)
+			}
+
+			if !read.Subnets.Equal(model.Subnets) {
+				t.Errorf("subnets = %v after flatten, want the planned %v", read.Subnets, model.Subnets)
+			}
+		})
+	}
 }
