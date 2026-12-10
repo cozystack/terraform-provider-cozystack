@@ -4,8 +4,10 @@ import (
 	"maps"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/boolvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
@@ -111,6 +113,46 @@ func pgAuditResourceAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
+// pgTLSResourceAttribute is not computed: the server reads an untouched instance
+// back as an empty block, which flattens to null. A block with neither flag
+// would do the same against a non-null configuration, so it is refused.
+func pgTLSResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional:            true,
+		MarkdownDescription: "TLS settings, written to the spec's `tls`. Leave the block, or a flag in it, out to follow `external`.",
+		Attributes: map[string]rschema.Attribute{
+			attrEnabled: rschema.BoolAttribute{
+				Optional:   true,
+				Validators: []validator.Bool{boolvalidator.AtLeastOneOf(path.MatchRelative().AtParent().AtName(attrRequired))},
+				MarkdownDescription: "Written to `tls.enabled`: whether the external hostnames are added to the " +
+					"operator-managed server certificate. It does not turn TLS on or off on the wire.",
+			},
+			attrRequired: rschema.BoolAttribute{
+				Optional: true,
+				MarkdownDescription: "Written to `tls.required`: whether the server refuses sessions that are not " +
+					"encrypted, from in-cluster clients too.",
+			},
+		},
+	}
+}
+
+func pgTLSDataSourceAttribute() dsschema.SingleNestedAttribute {
+	return dsschema.SingleNestedAttribute{
+		Computed:            true,
+		MarkdownDescription: "TLS settings. Null when neither flag is set.",
+		Attributes: map[string]dsschema.Attribute{
+			attrEnabled: dsschema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Whether the external hostnames are added to the server certificate. Null when it follows `external`.",
+			},
+			attrRequired: dsschema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Whether the server refuses sessions that are not encrypted. Null when it follows `external`.",
+			},
+		},
+	}
+}
+
 func pgServerDataSourceAttributes() map[string]dsschema.Attribute {
 	return map[string]dsschema.Attribute{
 		attrFlavor: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image flavor."},
@@ -149,11 +191,7 @@ func postgresSchema() rschema.Schema {
 		},
 		attrStorageClass: storageClassAttribute(""),
 		attrExternal:     externalAttribute(),
-		specTLS: tlsResourceAttribute(
-			"TLS configuration. This only controls whether the external hostname is added to the " +
-				"operator-managed server certificate; CNPG keeps TLS on the wire either way, and turning " +
-				"PostgreSQL TLS off entirely is a server-parameter matter. Omit the block to follow `external`.",
-		),
+		specTLS:          pgTLSResourceAttribute(),
 		specBackup: backupResourceAttribute(
 			"Backup configuration. Only the system-bucket opt-in is managed here — the per-release S3 " +
 				"settings are deprecated upstream in favour of the platform-managed backup class and are " +
@@ -212,7 +250,7 @@ func postgresDataSourceSchema() dsschema.Schema {
 		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
 		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
 		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
-		specTLS:             tlsDataSourceAttribute("TLS configuration."),
+		specTLS:             pgTLSDataSourceAttribute(),
 		specBackup:          backupDataSourceAttribute("Backup configuration, limited to the system-bucket opt-in."),
 		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "PostgreSQL major version."},
 		"users": dsschema.MapNestedAttribute{

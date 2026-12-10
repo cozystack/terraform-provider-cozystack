@@ -45,7 +45,7 @@ data "cozystack_postgres" "app" {
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `size` (String) Persistent volume size.
 - `storage_class` (String) StorageClass used to store the data.
-- `tls` (Attributes) TLS configuration. (see [below for nested schema](#nestedatt--tls))
+- `tls` (Attributes) TLS settings. Null when neither flag is set. (see [below for nested schema](#nestedatt--tls))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) PostgreSQL users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) PostgreSQL major version.
@@ -109,7 +109,8 @@ Read-Only:
 
 Read-Only:
 
-- `enabled` (Boolean) Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`.
+- `enabled` (Boolean) Whether the external hostnames are added to the server certificate. Null when it follows `external`.
+- `required` (Boolean) Whether the server refuses sessions that are not encrypted. Null when it follows `external`.
 
 
 <a id="nestedatt--users"></a>

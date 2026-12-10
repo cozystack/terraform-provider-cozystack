@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"testing"
 
@@ -30,7 +31,7 @@ func fullPostgresqlModel() postgresqlModel {
 		Size:            types.StringValue("10Gi"),
 		StorageClass:    types.StringValue(""),
 		External:        types.BoolValue(false),
-		TLS:             tlsBlock(true),
+		TLS:             pgTLSBlock(types.BoolValue(true), types.BoolValue(false)),
 		Backup:          backupBlock(true),
 		Version:         types.StringValue("v18"),
 		Users: types.MapValueMust(usersType, map[string]attr.Value{
@@ -138,7 +139,6 @@ func TestPostgresqlExpandKeysMatchConfigSpec(t *testing.T) {
 		"backup.destinationPath", "backup.enabled", "backup.endpointCA", "backup.endpointURL",
 		"backup.retentionPolicy", "backup.s3AccessKey", "backup.s3CredentialsSecret",
 		"backup.s3SecretKey", "backup.schedule",
-		"tls.required",
 	)
 }
 
@@ -672,5 +672,205 @@ func TestPostgresqlAuditLogValidator(t *testing.T) {
 		if failed != wantError {
 			t.Errorf("audit.log %q rejected = %v, want %v", value, failed, wantError)
 		}
+	}
+}
+
+func pgTLSBlock(enabled, required types.Bool) types.Object {
+	return types.ObjectValueMust(pgTLSObjectType(), map[string]attr.Value{attrEnabled: enabled, attrRequired: required})
+}
+
+func TestPostgresqlExpand_TLS(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		block types.Object
+		want  any
+	}{
+		"null block leaves the key out": {block: types.ObjectNull(pgTLSObjectType()), want: nil},
+		"unset flags leave the key out": {block: pgTLSBlock(types.BoolNull(), types.BoolUnknown()), want: nil},
+		"required alone": {
+			block: pgTLSBlock(types.BoolNull(), types.BoolValue(false)),
+			want:  map[string]any{attrRequired: false},
+		},
+		"both flags": {
+			block: pgTLSBlock(types.BoolValue(true), types.BoolValue(true)),
+			want:  map[string]any{attrEnabled: true, attrRequired: true},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullPostgresqlModel()
+			model.TLS = tt.block
+
+			got := expandSpec(t, &model)[specTLS]
+			if tt.want == nil {
+				if got != nil {
+					t.Errorf("spec.tls = %v, want the key left out", got)
+				}
+
+				return
+			}
+
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spec.tls = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The server reads an untouched instance back as `tls: {}`, which has to stay
+// null for a configuration without the block.
+func TestPostgresqlFlatten_TLS(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		spec map[string]any
+		want types.Object
+	}{
+		"absent block is null": {spec: map[string]any{}, want: types.ObjectNull(pgTLSObjectType())},
+		"empty block is null":  {spec: map[string]any{specTLS: map[string]any{}}, want: types.ObjectNull(pgTLSObjectType())},
+		"required alone": {
+			spec: map[string]any{specTLS: map[string]any{attrRequired: false}},
+			want: pgTLSBlock(types.BoolNull(), types.BoolValue(false)),
+		},
+		"both flags": {
+			spec: map[string]any{specTLS: map[string]any{attrEnabled: true, attrRequired: true}},
+			want: pgTLSBlock(types.BoolValue(true), types.BoolValue(true)),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var model postgresqlModel
+
+			flattenSpec(t, &model, tt.spec)
+
+			if !model.TLS.Equal(tt.want) {
+				t.Errorf("tls = %v, want %v", model.TLS, tt.want)
+			}
+		})
+	}
+}
+
+// The apiserver fills a new instance's spec from the installation's application
+// defaults, and it completes a tls block the request sends, so the create
+// response can carry a tls flag the plan left null. Terraform rejects an apply
+// whose result differs from a known planned value.
+func TestPostgresqlResourceFlatten_CreateMatchesThePlan(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	for name, tls := range map[string]types.Object{
+		"no tls block":   types.ObjectNull(pgTLSObjectType()),
+		"enabled alone":  pgTLSBlock(types.BoolValue(true), types.BoolNull()),
+		"required alone": pgTLSBlock(types.BoolNull(), types.BoolValue(false)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			planned := postgresConfig().postgresqlModel
+			planned.TLS = tls
+			planned.ID, planned.Ready = types.StringUnknown(), types.BoolUnknown()
+			planned.ChartVersion, planned.UID = types.StringUnknown(), types.StringUnknown()
+			planned.Endpoints = types.ObjectUnknown(pgConnectionObjectType())
+
+			sent, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			// Installation defaults that set both flags.
+			stored := map[string]any{attrEnabled: true, attrRequired: true}
+			if requested, ok := sent.Spec[specTLS].(map[string]any); ok {
+				maps.Copy(stored, requested)
+			}
+			sent.Spec[specTLS] = stored
+
+			model := postgresqlResourceModel{postgresqlModel: planned}
+			if diags := model.flatten(sent); diags.HasError() {
+				t.Fatalf("flatten diagnostics: %v", diags)
+			}
+
+			want, got := reflect.ValueOf(planned), reflect.ValueOf(model.postgresqlModel)
+
+			for i := range want.NumField() {
+				plannedValue, _ := want.Field(i).Interface().(attr.Value)
+				appliedValue, _ := got.Field(i).Interface().(attr.Value)
+
+				if !plannedValue.IsUnknown() && !plannedValue.Equal(appliedValue) {
+					t.Errorf("%s = %v after create, want the planned %v",
+						want.Type().Field(i).Tag.Get("tfsdk"), appliedValue, plannedValue)
+				}
+			}
+		})
+	}
+}
+
+// Past create, a stored flag the configuration does not set is real state: the
+// plan has to show the removal an update would make.
+func TestPostgresqlResourceFlatten_RefreshReportsStoredTLS(t *testing.T) {
+	t.Parallel()
+
+	model := existingPostgres()
+	model.TLS = types.ObjectNull(pgTLSObjectType())
+
+	spec := map[string]any{specTLS: map[string]any{attrRequired: true}}
+	if diags := model.flatten(&client.Application{Name: "pg", Namespace: "tenant-root", Spec: spec}); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if want := pgTLSBlock(types.BoolNull(), types.BoolValue(true)); !model.TLS.Equal(want) {
+		t.Errorf("tls = %v on refresh, want the stored %v", model.TLS, want)
+	}
+}
+
+// A block with neither flag would expand to nothing and read back as null, so
+// the provider refuses it at plan time.
+func TestPostgresqlTLSNeedsAFlag(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	server := providerserver.NewProtocol6(New("test")())()
+	objectType := postgresSchema().Type().TerraformType(ctx)
+
+	for name, tt := range map[string]struct {
+		block     types.Object
+		wantError bool
+	}{
+		"no block":       {block: types.ObjectNull(pgTLSObjectType()), wantError: false},
+		"empty block":    {block: pgTLSBlock(types.BoolNull(), types.BoolNull()), wantError: true},
+		"enabled alone":  {block: pgTLSBlock(types.BoolValue(false), types.BoolNull()), wantError: false},
+		"required alone": {block: pgTLSBlock(types.BoolNull(), types.BoolValue(true)), wantError: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			config := postgresConfig()
+			config.TLS = tt.block
+
+			value, err := tfprotov6.NewDynamicValue(objectType, postgresRaw(ctx, t, &config))
+			if err != nil {
+				t.Fatalf("encoding the configuration: %v", err)
+			}
+
+			response, err := server.ValidateResourceConfig(ctx, &tfprotov6.ValidateResourceConfigRequest{
+				TypeName: "cozystack_postgres",
+				Config:   &value,
+			})
+			if err != nil {
+				t.Fatalf("ValidateResourceConfig: %v", err)
+			}
+
+			failed := false
+			for _, diagnostic := range response.Diagnostics {
+				failed = failed || diagnostic.Severity == tfprotov6.DiagnosticSeverityError
+			}
+
+			if failed != tt.wantError {
+				t.Errorf("rejected = %v, want %v (%v)", failed, tt.wantError, response.Diagnostics)
+			}
+		})
 	}
 }
