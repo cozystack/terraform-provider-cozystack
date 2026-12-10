@@ -119,4 +119,6 @@ Read-Only:
 
 Read-Only:
 
+- `bypass_rls` (Boolean) The user's `bypassRls`.
+- `create_role` (Boolean) The user's `createRole`.
 - `replication` (Boolean) Whether the user has replication privileges.
