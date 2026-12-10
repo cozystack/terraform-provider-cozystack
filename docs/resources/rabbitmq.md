@@ -20,6 +20,9 @@ resource "cozystack_rabbitmq" "broker" {
   replicas = 3
   version  = "v4.2"
 
+  # AMQPS and management HTTPS next to the plaintext listeners.
+  tls = { enabled = true }
+
   users = {
     app = { password = "change-me" }
   }
@@ -46,6 +49,7 @@ resource "cozystack_rabbitmq" "broker" {
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
 - `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
+- `tls` (Attributes) TLS settings, written to the spec's `tls`. A flag left unset is left out of the spec; neither follows `external`. (see [below for nested schema](#nestedatt--tls))
 - `users` (Attributes Map) RabbitMQ users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) RabbitMQ major version (`v4.2`, `v4.1`, `v4.0`, `v3.13`).
 - `vhosts` (Attributes Map) Virtual hosts keyed by name, each with admin/readonly user roles. (see [below for nested schema](#nestedatt--vhosts))
@@ -66,6 +70,15 @@ Optional:
 
 - `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
 - `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+
+
+<a id="nestedatt--tls"></a>
+### Nested Schema for `tls`
+
+Optional:
+
+- `disable_non_tls_listeners` (Boolean) Written to `tls.disableNonTLSListeners`: close the plaintext AMQP (5672) and management (15672) listeners, for in-cluster clients too. The chart refuses it unless `enabled` is `true`, and together with `users` or `vhosts`.
+- `enabled` (Boolean) Written to `tls.enabled`: serve AMQPS (5671) and management HTTPS (15671). The plaintext listeners stay open unless `disable_non_tls_listeners` is set as well. Turning it on moves the `port` key of the `rabbitmq-<name>-default-user` Secret from 5672 to 5671, and the metrics port from 15692 to 15691.
 
 
 <a id="nestedatt--users"></a>

@@ -39,6 +39,7 @@ data "cozystack_rabbitmq" "broker" {
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `size` (String) Persistent volume size.
 - `storage_class` (String) StorageClass used to store the data.
+- `tls` (Attributes) TLS settings. Null when neither flag is set. (see [below for nested schema](#nestedatt--tls))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) RabbitMQ users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) RabbitMQ major version.
@@ -51,6 +52,15 @@ Read-Only:
 
 - `cpu` (String) CPU available to each replica.
 - `memory` (String) Memory available to each replica.
+
+
+<a id="nestedatt--tls"></a>
+### Nested Schema for `tls`
+
+Read-Only:
+
+- `disable_non_tls_listeners` (Boolean) Whether the plaintext AMQP and management listeners are closed.
+- `enabled` (Boolean) Whether AMQPS and management HTTPS are served.
 
 
 <a id="nestedatt--users"></a>
