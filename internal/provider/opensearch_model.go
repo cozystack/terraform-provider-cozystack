@@ -122,11 +122,11 @@ func (m *opensearchModel) expand(ctx context.Context) (*client.Application, diag
 		specStorageClass:       m.StorageClass.ValueString(),
 		attrExternal:           m.External.ValueBool(),
 		"topologySpreadPolicy": m.TopologySpreadPolicy.ValueString(),
-		attrVersion:            m.Version.ValueString(),
 		"users":                users,
 	}
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+	setOptionalString(spec, attrVersion, m.Version)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -148,7 +148,7 @@ func (m *opensearchModel) flatten(app *client.Application) diag.Diagnostics {
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
 	m.External = types.BoolValue(specBool(app.Spec, attrExternal))
 	m.TopologySpreadPolicy = types.StringValue(specString(app.Spec, "topologySpreadPolicy"))
-	m.Version = types.StringValue(specString(app.Spec, attrVersion))
+	m.Version = specStringOrNull(app.Spec, attrVersion)
 
 	resources, rDiags := flattenResources(app.Spec[attrResources])
 	diags.Append(rDiags...)

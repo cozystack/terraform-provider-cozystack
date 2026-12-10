@@ -63,9 +63,14 @@ func opensearchSchema() rschema.Schema {
 		},
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
-			Default:             stringdefault.StaticString("v2"),
-			Validators:          []validator.String{stringvalidator.OneOf("v3", "v2", "v1")},
-			MarkdownDescription: "OpenSearch major version (`v3`, `v2`, `v1`).",
+			// No provider-side default: the server default is not the newest
+			// release in the enum, so a `v2` default would plan a downgrade for
+			// an instance at `v3` whose configuration drops the attribute.
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			Validators:    []validator.String{stringvalidator.OneOf("v3", "v2", "v1")},
+			MarkdownDescription: "OpenSearch major version (`v3`, `v2`, `v1`), written to `version`. While unset on " +
+				"create, the key is left out of the request and the value the server applies is read back; an " +
+				"in-place update with the attribute unset keeps the version in state.",
 		},
 		"users": opensearchUsersResourceAttribute(),
 	})

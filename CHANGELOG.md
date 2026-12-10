@@ -43,6 +43,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 
 ### Fixes
 
+- `cozystack_opensearch`: `version` no longer carries a provider-side `v2` default. The default sat below `v3`, so an instance at `v3` whose configuration leaves the attribute out planned a downgrade to `v2`. Unset on create, the key is now left out of the request and the value the server applies is read back; an in-place update with the attribute unset keeps the version in state, also one made for another reason. An existing state that holds `v2`, the old default, plans no change after the upgrade.
 - `cozystack_tenant`: `gateway` defaults to `false` and is always written, and the data source reports `false` rather than null for a tenant that never set it. Cozystack v1.8.0 made the field a plain boolean with that default and returns it on every read, so the provider's old handling of an unset attribute, leaving the key out and keeping null in state, failed the apply with an inconsistent result. A tenant that never set the attribute plans no change after the upgrade.
 - `wait_timeout` must now be a positive duration when `wait_for_ready = true`, and a zero, negative, or malformed value fails the plan. A zero or negative value used to pass, and the readiness wait then timed out immediately and failed the apply; a malformed one failed only at apply time. Without `wait_for_ready` the value is unused and still accepted.
 - `cozystack_postgres`: an apply no longer drops the restore state from the spec. An update replaced the whole spec with the modelled fields, so an apply after a restore removed `bootstrap` and the S3 fields the restore reads (`backup.destinationPath`, `backup.endpointURL`, `backup.s3AccessKey`, `backup.s3SecretKey`, `backup.s3CredentialsSecret`, `backup.endpointCA`). The provider now keeps their live values; see the breaking change below for what that means for `bootstrap.enabled`. An apply during a restore still writes the configured `users` and `databases` over the ones the restore set, and every other field the provider does not model, installation defaults included, is still dropped by an update.
@@ -84,6 +85,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_vpc`: where a refresh reads an `allowSubnets` set outside Terraform, the next plan shows its removal; set `allow_subnets` in the configuration to keep it.
 - `cozystack_postgres`: where a refresh reads a `tls.required` set outside Terraform, the next plan shows its removal; set `tls.required` in the configuration to keep it.
 - `cozystack_postgres`: where a refresh reads a user's `bypassRls` or `createRole` set outside Terraform, the next plan shows its removal; set `bypass_rls` or `create_role` in the configuration to keep it.
+- `cozystack_opensearch`: with `version` left out of the configuration, an in-place update keeps the stored version, where it used to write `v2`.
 
 ## v1.6.3
 
