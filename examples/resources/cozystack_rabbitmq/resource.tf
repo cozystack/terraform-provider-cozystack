@@ -5,6 +5,9 @@ resource "cozystack_rabbitmq" "broker" {
   replicas = 3
   version  = "v4.2"
 
+  # Serves TLS and leaves every plaintext listener open.
+  tls = { enabled = true }
+
   users = {
     app = { password = "change-me" }
   }

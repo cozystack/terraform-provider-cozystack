@@ -2,12 +2,19 @@ package provider
 
 import (
 	"context"
+	"maps"
+	"reflect"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/rabbitmq"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func fullRabbitmqModel() rabbitmqModel {
@@ -37,6 +44,8 @@ func fullRabbitmqModel() rabbitmqModel {
 		}),
 
 		SchedulingClass: types.StringValue("gpu-west"),
+
+		TLS: rabbitmqTLSBlock(types.BoolValue(true), types.BoolValue(false)),
 	}
 }
 
@@ -152,8 +161,6 @@ func TestRabbitmqFlatten_ExplicitLegacyPreset(t *testing.T) {
 	}
 }
 
-// TestRabbitmqExpandKeysMatchConfigSpec checks nested resource sizing while
-// excluding the unmodelled TLS block.
 func TestRabbitmqExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -164,7 +171,400 @@ func TestRabbitmqExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, rabbitmq.ConfigSpec{}, "tls",
+	assertSpecCoverage(t, got.Spec, rabbitmq.ConfigSpec{},
 		"affinity",
 	)
+}
+
+func rabbitmqTLSBlock(enabled, disableNonTLSListeners types.Bool) types.Object {
+	return types.ObjectValueMust(rabbitmqTLSObjectType(), map[string]attr.Value{
+		attrEnabled: enabled, attrDisableNonTLSListeners: disableNonTLSListeners,
+	})
+}
+
+func TestRabbitmqExpand_TLS(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		block types.Object
+		want  any
+	}{
+		"null block leaves the key out": {block: types.ObjectNull(rabbitmqTLSObjectType()), want: nil},
+		"unset flags leave the key out": {block: rabbitmqTLSBlock(types.BoolNull(), types.BoolUnknown()), want: nil},
+		"explicit false is written": {
+			block: rabbitmqTLSBlock(types.BoolValue(false), types.BoolNull()),
+			want:  map[string]any{attrEnabled: false},
+		},
+		"listeners flag alone": {
+			block: rabbitmqTLSBlock(types.BoolNull(), types.BoolValue(false)),
+			want:  map[string]any{specDisableNonTLSListeners: false},
+		},
+		"both flags": {
+			block: rabbitmqTLSBlock(types.BoolValue(true), types.BoolValue(true)),
+			want:  map[string]any{attrEnabled: true, specDisableNonTLSListeners: true},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullRabbitmqModel()
+			model.TLS = tt.block
+
+			got := expandSpec(t, &model)[specTLS]
+			if tt.want == nil {
+				if got != nil {
+					t.Errorf("spec.tls = %v, want the key left out", got)
+				}
+
+				return
+			}
+
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spec.tls = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The server reads an untouched instance back as `tls: {}`, which has to stay
+// null for a configuration without the block.
+func TestRabbitmqFlatten_TLS(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		spec map[string]any
+		want types.Object
+	}{
+		"absent block is null": {spec: map[string]any{}, want: types.ObjectNull(rabbitmqTLSObjectType())},
+		"empty block is null": {
+			spec: map[string]any{specTLS: map[string]any{}},
+			want: types.ObjectNull(rabbitmqTLSObjectType()),
+		},
+		"enabled alone": {
+			spec: map[string]any{specTLS: map[string]any{attrEnabled: false}},
+			want: rabbitmqTLSBlock(types.BoolValue(false), types.BoolNull()),
+		},
+		"listeners flag alone": {
+			spec: map[string]any{specTLS: map[string]any{specDisableNonTLSListeners: false}},
+			want: rabbitmqTLSBlock(types.BoolNull(), types.BoolValue(false)),
+		},
+		"both flags": {
+			spec: map[string]any{specTLS: map[string]any{attrEnabled: true, specDisableNonTLSListeners: true}},
+			want: rabbitmqTLSBlock(types.BoolValue(true), types.BoolValue(true)),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var model rabbitmqModel
+
+			flattenSpec(t, &model, tt.spec)
+
+			if !model.TLS.Equal(tt.want) {
+				t.Errorf("tls = %v, want %v", model.TLS, tt.want)
+			}
+		})
+	}
+}
+
+// rabbitmqRaw encodes a resource model as a value of the real schema type.
+func rabbitmqRaw(ctx context.Context, t *testing.T, model *rabbitmqResourceModel) tftypes.Value {
+	t.Helper()
+
+	resourceSchema := rabbitmqSchema()
+
+	state := tfsdk.State{Schema: resourceSchema, Raw: tftypes.NewValue(resourceSchema.Type().TerraformType(ctx), nil)}
+	if diags := state.Set(ctx, model); diags.HasError() {
+		t.Fatalf("encoding a rabbitmq value: %v", diags)
+	}
+
+	return state.Raw
+}
+
+func existingRabbitmq() rabbitmqResourceModel {
+	model := rabbitmqResourceModel{rabbitmqModel: fullRabbitmqModel()}
+	model.ID = types.StringValue("tenant-root/queue")
+	model.Ready = types.BoolValue(true)
+	model.ChartVersion = types.StringValue("1.0.0")
+	model.UID = types.StringValue("uid")
+	model.WaitForReady = types.BoolValue(false)
+	model.WaitTimeout = types.StringValue("10m")
+
+	return model
+}
+
+// rabbitmqConfig is the configuration of existingRabbitmq with replicas raised,
+// so a plan against that state always carries a change.
+func rabbitmqConfig() rabbitmqResourceModel {
+	config := existingRabbitmq()
+	config.ID, config.Ready = types.StringNull(), types.BoolNull()
+	config.ChartVersion, config.UID = types.StringNull(), types.StringNull()
+	config.Replicas = types.Int64Value(5)
+
+	return config
+}
+
+// A block with neither flag would expand to nothing and read back as null, so
+// the provider refuses it at plan time.
+func TestRabbitmqTLSNeedsAFlag(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	for name, tt := range map[string]struct {
+		block     types.Object
+		wantError bool
+	}{
+		"no block":       {block: types.ObjectNull(rabbitmqTLSObjectType()), wantError: false},
+		"empty block":    {block: rabbitmqTLSBlock(types.BoolNull(), types.BoolNull()), wantError: true},
+		"enabled alone":  {block: rabbitmqTLSBlock(types.BoolValue(true), types.BoolNull()), wantError: false},
+		"listeners only": {block: rabbitmqTLSBlock(types.BoolNull(), types.BoolValue(false)), wantError: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			config := rabbitmqConfig()
+			config.TLS = tt.block
+
+			if got := rabbitmqConfigErrors(ctx, t, config); got != tt.wantError {
+				t.Errorf("rejected = %v, want %v", got, tt.wantError)
+			}
+		})
+	}
+}
+
+// rabbitmqConfigErrors runs the provider's real ValidateResourceConfig and
+// reports whether it refused the configuration.
+func rabbitmqConfigErrors(ctx context.Context, t *testing.T, config rabbitmqResourceModel) bool {
+	t.Helper()
+
+	objectType := rabbitmqSchema().Type().TerraformType(ctx)
+
+	value, err := tfprotov6.NewDynamicValue(objectType, rabbitmqRaw(ctx, t, &config))
+	if err != nil {
+		t.Fatalf("encoding the configuration: %v", err)
+	}
+
+	response, err := providerserver.NewProtocol6(New("test")())().ValidateResourceConfig(ctx,
+		&tfprotov6.ValidateResourceConfigRequest{TypeName: "cozystack_rabbitmq", Config: &value})
+	if err != nil {
+		t.Fatalf("ValidateResourceConfig: %v", err)
+	}
+
+	for _, diagnostic := range response.Diagnostics {
+		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+			return true
+		}
+	}
+
+	return false
+}
+
+// The check reads the configuration only and leaves unknown values alone.
+func TestRabbitmqConfigRefusesWhatTheChartRefuses(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	on, off, null, unknown := types.BoolValue(true), types.BoolValue(false), types.BoolNull(), types.BoolUnknown()
+	noUsers := types.MapNull(types.ObjectType{AttrTypes: passwordUserObjectType()})
+	noVhosts := types.MapNull(types.ObjectType{AttrTypes: rolesEntryObjectType()})
+
+	for name, tt := range map[string]struct {
+		tls           types.Object
+		users, vhosts bool
+		usersUnknown  bool
+		emptyMaps     bool
+		wantError     bool
+	}{
+		"listeners closed with enabled unset":          {tls: rabbitmqTLSBlock(null, on), wantError: true},
+		"listeners closed with enabled false":          {tls: rabbitmqTLSBlock(off, on), wantError: true},
+		"listeners closed with users":                  {tls: rabbitmqTLSBlock(on, on), users: true, wantError: true},
+		"listeners closed with vhosts":                 {tls: rabbitmqTLSBlock(on, on), vhosts: true, wantError: true},
+		"enabled alone with users and vhosts":          {tls: rabbitmqTLSBlock(on, null), users: true, vhosts: true},
+		"listeners closed with enabled and no users":   {tls: rabbitmqTLSBlock(on, on)},
+		"listeners left open with users":               {tls: rabbitmqTLSBlock(on, off), users: true},
+		"unknown listeners flag":                       {tls: rabbitmqTLSBlock(off, unknown), users: true},
+		"unknown tls block":                            {tls: types.ObjectUnknown(rabbitmqTLSObjectType()), users: true},
+		"unknown enabled":                              {tls: rabbitmqTLSBlock(unknown, on)},
+		"unknown users":                                {tls: rabbitmqTLSBlock(on, on), usersUnknown: true},
+		"listeners closed with empty users and vhosts": {tls: rabbitmqTLSBlock(on, on), emptyMaps: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			config := rabbitmqConfig()
+			config.TLS = tt.tls
+
+			if !tt.users {
+				config.Users = noUsers
+			}
+
+			if tt.usersUnknown {
+				config.Users = types.MapUnknown(types.ObjectType{AttrTypes: passwordUserObjectType()})
+			}
+
+			if !tt.vhosts {
+				config.Vhosts = noVhosts
+			}
+
+			if tt.emptyMaps {
+				config.Users = types.MapValueMust(types.ObjectType{AttrTypes: passwordUserObjectType()}, map[string]attr.Value{})
+				config.Vhosts = types.MapValueMust(types.ObjectType{AttrTypes: rolesEntryObjectType()}, map[string]attr.Value{})
+			}
+
+			if got := rabbitmqConfigErrors(ctx, t, config); got != tt.wantError {
+				t.Errorf("rejected = %v, want %v", got, tt.wantError)
+			}
+		})
+	}
+}
+
+func TestRabbitmqResourceFlatten_CreateMatchesThePlan(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	for name, tls := range map[string]types.Object{
+		"no tls block":   types.ObjectNull(rabbitmqTLSObjectType()),
+		"enabled alone":  rabbitmqTLSBlock(types.BoolValue(true), types.BoolNull()),
+		"listeners only": rabbitmqTLSBlock(types.BoolNull(), types.BoolValue(false)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			planned := rabbitmqConfig().rabbitmqModel
+			planned.TLS = tls
+			planned.ID, planned.Ready = types.StringUnknown(), types.BoolUnknown()
+			planned.ChartVersion, planned.UID = types.StringUnknown(), types.StringUnknown()
+
+			sent, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			// Installation defaults that set both flags.
+			stored := map[string]any{attrEnabled: true, specDisableNonTLSListeners: true}
+			if requested, ok := sent.Spec[specTLS].(map[string]any); ok {
+				maps.Copy(stored, requested)
+			}
+
+			sent.Spec[specTLS] = stored
+
+			model := rabbitmqResourceModel{rabbitmqModel: planned}
+			if diags := model.flatten(sent); diags.HasError() {
+				t.Fatalf("flatten diagnostics: %v", diags)
+			}
+
+			want, got := reflect.ValueOf(planned), reflect.ValueOf(model.rabbitmqModel)
+
+			for i := range want.NumField() {
+				plannedValue, _ := want.Field(i).Interface().(attr.Value)
+				appliedValue, _ := got.Field(i).Interface().(attr.Value)
+
+				if !plannedValue.IsUnknown() && !plannedValue.Equal(appliedValue) {
+					t.Errorf("%s = %v after create, want the planned %v",
+						want.Type().Field(i).Tag.Get("tfsdk"), appliedValue, plannedValue)
+				}
+			}
+		})
+	}
+}
+
+func TestRabbitmqResourceFlatten_CreateWithoutStoredTLS(t *testing.T) {
+	t.Parallel()
+
+	planned := rabbitmqConfig().rabbitmqModel
+	planned.TLS = rabbitmqTLSBlock(types.BoolValue(true), types.BoolNull())
+	planned.ID = types.StringUnknown()
+
+	sent, diags := planned.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	delete(sent.Spec, specTLS)
+
+	model := rabbitmqResourceModel{rabbitmqModel: planned}
+	if diags := model.flatten(sent); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !model.TLS.IsNull() {
+		t.Errorf("tls = %v for a create response without tls, want null", model.TLS)
+	}
+}
+
+// Past create, a stored flag the configuration does not set is real state: the
+// plan has to show the removal an update would make.
+func TestRabbitmqResourceFlatten_RefreshReportsStoredTLS(t *testing.T) {
+	t.Parallel()
+
+	for name, id := range map[string]types.String{
+		"refresh": types.StringValue("tenant-root/queue"),
+		"import":  types.StringNull(),
+	} {
+		model := existingRabbitmq()
+		model.ID = id
+		model.TLS = types.ObjectNull(rabbitmqTLSObjectType())
+
+		spec := map[string]any{specTLS: map[string]any{attrEnabled: true}}
+		if diags := model.flatten(&client.Application{Name: "queue", Namespace: "tenant-root", Spec: spec}); diags.HasError() {
+			t.Fatalf("%s: flatten diagnostics: %v", name, diags)
+		}
+
+		if want := rabbitmqTLSBlock(types.BoolValue(true), types.BoolNull()); !model.TLS.Equal(want) {
+			t.Errorf("tls = %v on %s, want the stored %v", model.TLS, name, want)
+		}
+	}
+}
+
+// The model must fit both schemas: the data source shares flatten.
+func TestRabbitmqModelFitsBothSchemas(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	model := existingRabbitmq()
+
+	resourceState := tfsdk.State{Schema: rabbitmqSchema(), Raw: rabbitmqRaw(ctx, t, &model)}
+
+	var decoded rabbitmqResourceModel
+	if diags := resourceState.Get(ctx, &decoded); diags.HasError() {
+		t.Fatalf("resource schema: %v", diags)
+	}
+
+	dataSourceSchema := rabbitmqDataSourceSchema()
+	dataSourceState := tfsdk.State{
+		Schema: dataSourceSchema,
+		Raw:    tftypes.NewValue(dataSourceSchema.Type().TerraformType(ctx), nil),
+	}
+
+	if diags := dataSourceState.Set(ctx, &model.rabbitmqModel); diags.HasError() {
+		t.Fatalf("data source schema: %v", diags)
+	}
+
+	var read rabbitmqModel
+	if diags := dataSourceState.Get(ctx, &read); diags.HasError() {
+		t.Fatalf("reading the data source state: %v", diags)
+	}
+}
+
+func TestRabbitmqTLSIsNotComputed(t *testing.T) {
+	t.Parallel()
+
+	block, ok := rabbitmqSchema().Attributes[specTLS].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("tls is not a single nested attribute")
+	}
+
+	if !block.IsOptional() || block.IsComputed() {
+		t.Errorf("tls optional=%v computed=%v, want optional only", block.IsOptional(), block.IsComputed())
+	}
+
+	for name, attribute := range block.Attributes {
+		if !attribute.IsOptional() || attribute.IsComputed() {
+			t.Errorf("tls.%s optional=%v computed=%v, want optional only", name, attribute.IsOptional(), attribute.IsComputed())
+		}
+	}
 }
