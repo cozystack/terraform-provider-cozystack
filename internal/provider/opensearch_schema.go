@@ -72,6 +72,20 @@ func opensearchSchema() rschema.Schema {
 				"cannot be downgraded.",
 		},
 		"users": opensearchUsersResourceAttribute(),
+		specTLS: rschema.SingleNestedAttribute{
+			Optional: true,
+			MarkdownDescription: "HTTP TLS settings, written to the spec's `tls`. Leave the block out to follow " +
+				"`external`.",
+			Attributes: map[string]rschema.Attribute{
+				attrIssuer: rschema.StringAttribute{
+					Required:   true,
+					Validators: []validator.String{stringvalidator.OneOf("operator", "cert-manager")},
+					MarkdownDescription: "Written to `tls.issuer`: `operator` for the CA the opster operator manages, " +
+						"or `cert-manager` for a CA of the release's own, which also covers the external hostname. " +
+						"The chart refuses `cert-manager` on `version = \"v1\"`.",
+				},
+			},
+		},
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -88,6 +102,13 @@ func opensearchDataSourceSchema() dsschema.Schema {
 	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
+		specTLS: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "HTTP TLS settings. Null when the instance follows `external`.",
+			Attributes: map[string]dsschema.Attribute{
+				attrIssuer: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Who issues the HTTP server certificate."},
+			},
+		},
 		attrReplicas:             dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
 		attrResources:            resourcesDataSourceAttribute(),
 		attrResourcesPreset:      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/opensearch"
@@ -39,6 +40,8 @@ func fullOpensearchModel() opensearchModel {
 		}),
 
 		SchedulingClass: types.StringValue("gpu-west"),
+
+		TLS: opensearchTLSBlock("cert-manager"),
 	}
 }
 
@@ -95,7 +98,7 @@ func TestOpensearchFlatten_RoundTrip(t *testing.T) {
 }
 
 // TestOpensearchExpandKeysMatchConfigSpec checks modelled fields while
-// nodeRoles, dashboards, and TLS remain outside the provider's surface.
+// nodeRoles and dashboards remain outside the provider's surface.
 func TestOpensearchExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -106,7 +109,7 @@ func TestOpensearchExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, opensearch.ConfigSpec{}, "nodeRoles", "dashboards", "tls")
+	assertSpecCoverage(t, got.Spec, opensearch.ConfigSpec{}, "nodeRoles", "dashboards")
 }
 
 // opensearchRaw encodes a resource model as a value of the real schema type; a
@@ -349,5 +352,166 @@ func TestOpensearchVersionValidator(t *testing.T) {
 		if failed != wantError {
 			t.Errorf("version %q rejected = %v, want %v", value, failed, wantError)
 		}
+	}
+}
+
+func opensearchTLSBlock(issuer string) types.Object {
+	return types.ObjectValueMust(opensearchTLSObjectType(), map[string]attr.Value{attrIssuer: types.StringValue(issuer)})
+}
+
+func TestOpensearchExpand_TLS(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		block types.Object
+		want  any
+	}{
+		"null block leaves the key out":    {block: types.ObjectNull(opensearchTLSObjectType()), want: nil},
+		"unknown block leaves the key out": {block: types.ObjectUnknown(opensearchTLSObjectType()), want: nil},
+		"issuer is written":                {block: opensearchTLSBlock("operator"), want: map[string]any{attrIssuer: "operator"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullOpensearchModel()
+			model.TLS = tt.block
+
+			got := expandSpec(t, &model)[specTLS]
+			if tt.want == nil {
+				if got != nil {
+					t.Errorf("spec.tls = %v, want the key left out", got)
+				}
+
+				return
+			}
+
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spec.tls = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The server reads an untouched instance back as `tls: {}`, which has to stay
+// null for a configuration without the block.
+func TestOpensearchFlatten_TLS(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		spec map[string]any
+		want types.Object
+	}{
+		"absent block is null": {spec: map[string]any{}, want: types.ObjectNull(opensearchTLSObjectType())},
+		"empty block is null": {
+			spec: map[string]any{specTLS: map[string]any{}},
+			want: types.ObjectNull(opensearchTLSObjectType()),
+		},
+		"issuer is kept": {
+			spec: map[string]any{specTLS: map[string]any{attrIssuer: "cert-manager"}},
+			want: opensearchTLSBlock("cert-manager"),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var model opensearchModel
+
+			flattenSpec(t, &model, tt.spec)
+
+			if !model.TLS.Equal(tt.want) {
+				t.Errorf("tls = %v, want %v", model.TLS, tt.want)
+			}
+		})
+	}
+}
+
+func TestOpensearchTLSIssuerValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	block, ok := opensearchSchema().Attributes[specTLS].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("tls is not a single nested attribute")
+	}
+
+	attribute, ok := block.Attributes[attrIssuer].(rschema.StringAttribute)
+	if !ok || !attribute.Required {
+		t.Fatalf("tls.issuer is not a required string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"operator": false, "cert-manager": false, "certmanager": true, "": true,
+	} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.StringResponse{}
+			check.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root(specTLS).AtName(attrIssuer),
+				ConfigValue: types.StringValue(value),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("tls.issuer %q rejected = %v, want %v", value, failed, wantError)
+		}
+	}
+}
+
+// The block carries no default: removing it from the configuration plans its
+// removal at once and leaves the key out, so the instance follows external.
+func TestOpensearchTLSRemovalPlanned(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	existing := existingOpensearch()
+	existing.TLS = opensearchTLSBlock("cert-manager")
+
+	config := opensearchConfig()
+	config.Replicas = existing.Replicas
+	config.TLS = types.ObjectNull(opensearchTLSObjectType())
+
+	plan := plannedOpensearch(ctx, t, &existing, config)
+	if !plan.TLS.IsNull() {
+		t.Fatalf("planned tls = %v, want null", plan.TLS)
+	}
+
+	app, diags := plan.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if got, present := app.Spec[specTLS]; present {
+		t.Errorf("spec.tls = %v, want the key left out", got)
+	}
+}
+
+// The model must fit both schemas: the data source shares flatten.
+func TestOpensearchModelFitsBothSchemas(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	model := existingOpensearch()
+
+	resourceState := tfsdk.State{Schema: opensearchSchema(), Raw: opensearchRaw(ctx, t, &model)}
+
+	var decoded opensearchResourceModel
+	if diags := resourceState.Get(ctx, &decoded); diags.HasError() {
+		t.Fatalf("resource schema: %v", diags)
+	}
+
+	dataSourceSchema := opensearchDataSourceSchema()
+	dataSourceState := tfsdk.State{
+		Schema: dataSourceSchema,
+		Raw:    tftypes.NewValue(dataSourceSchema.Type().TerraformType(ctx), nil),
+	}
+
+	if diags := dataSourceState.Set(ctx, &model.opensearchModel); diags.HasError() {
+		t.Fatalf("data source schema: %v", diags)
 	}
 }

@@ -21,6 +21,9 @@ resource "cozystack_opensearch" "search" {
   version  = "v2"
   size     = "50Gi"
 
+  # A CA of the release's own for the HTTP certificate, whatever `external` is.
+  tls = { issuer = "cert-manager" }
+
   users = {
     app = { password = "change-me", roles = ["admin"] }
   }
@@ -44,6 +47,7 @@ resource "cozystack_opensearch" "search" {
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
 - `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
+- `tls` (Attributes) HTTP TLS settings, written to the spec's `tls`. Leave the block out to follow `external`. (see [below for nested schema](#nestedatt--tls))
 - `topology_spread_policy` (String) Pod topology spread policy (`soft` or `hard`).
 - `users` (Attributes Map) OpenSearch users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) OpenSearch major version (`v3`, `v2`, `v1`), written to `version`. While unset on create, the key is left out of the spec and the value the server applies is read back; once the instance exists, an unset attribute keeps the version in state. Only raise it: OpenSearch nodes cannot be downgraded.
@@ -64,6 +68,14 @@ Optional:
 
 - `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
 - `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+
+
+<a id="nestedatt--tls"></a>
+### Nested Schema for `tls`
+
+Required:
+
+- `issuer` (String) Written to `tls.issuer`: `operator` for the CA the opster operator manages, or `cert-manager` for a CA of the release's own, which also covers the external hostname. The chart refuses `cert-manager` on `version = "v1"`.
 
 
 <a id="nestedatt--users"></a>
