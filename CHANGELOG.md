@@ -33,6 +33,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_harbor`: new `management_whitelist` attribute, also on the data source, written to `managementWhitelist`: the IP addresses or CIDR ranges allowed to reach the Harbor web portal and API. An empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it. The chart refuses to render a non-empty list when the tenant publishes through Gateway API. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 - `cozystack_harbor`: new `nginx`, `portal`, `core` and `registry` blocks, also on the data source, each holding a `replicas` count (1 to 2147483647) written to the block's `replicas`. The other settings of the `core` and `registry` blocks are not modelled. Unset, a count is left out of every request and the value the server applies is read back. Removing a configured count plans no change: the spec keeps it until an update made for another reason leaves it out.
 - `cozystack_openbao`: new `seal` block, also on the data source, written to `seal`. Unset on create, a field is left out and the value the server applies is read back. On an in-place update, a seal field other than `allow_migration` that the configuration leaves out keeps its stored value; set the previous pair to `""` to remove it. For `allow_migration`, removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `cozystack_vpc`: new `allow_subnets` attribute on each `subnets` entry, also on the data source, written to the subnet's `allowSubnets`. While unset, the key is left out of the subnet and the data source reads it back as null.
 
 ### Fixes
 
@@ -74,6 +75,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes_nodes`: after upgrading, a pool whose spec already holds a value for `pod_cpu_limit`, `pod_cpu_request`, `max_unavailable`, `network`, `kernel_modules` or `os_image` plans its removal on the next plan; set the attribute in the configuration to keep it.
 - `cozystack_kubernetes`: with `storage_class` removed from the configuration, an in-place update keeps the stored class, where it used to set the spec to the platform default `replicated`.
 - `cozystack_kubernetes`: with `host` removed from the configuration, an in-place update keeps the stored host, where it used to leave the key out of the spec. Set `host = ""` to leave the key out.
+- `cozystack_vpc`: where a refresh reads an `allowSubnets` set outside Terraform, the next plan shows its removal; set `allow_subnets` in the configuration to keep it.
 
 ## v1.6.3
 
