@@ -480,15 +480,16 @@ func TestClickhousePasswordKeptWhenUnconfigured(t *testing.T) {
 	}
 }
 
-// backupPlanner plans an update from a stored backup block to a configured one
-// and returns the planned block with the backup key the apply would send, nil
-// when it is left out.
-type backupPlanner func(t *testing.T, stored, configured types.Object) (types.Object, any)
+// backupPlanner plans an update from a stored backup block to a configured one,
+// with another attribute changed when changeOther is set, and returns the
+// planned block with the backup key the apply would send, nil when it is left
+// out.
+type backupPlanner func(t *testing.T, stored, configured types.Object, changeOther bool) (types.Object, any)
 
 // backupPlanners holds a planner for each kind with a backup block.
 func backupPlanners() map[string]backupPlanner {
 	return map[string]backupPlanner{
-		"cozystack_clickhouse": func(t *testing.T, stored, configured types.Object) (types.Object, any) {
+		"cozystack_clickhouse": func(t *testing.T, stored, configured types.Object, changeOther bool) (types.Object, any) {
 			t.Helper()
 
 			ctx := context.Background()
@@ -506,7 +507,10 @@ func backupPlanners() map[string]backupPlanner {
 			config.ID, config.ChartVersion, config.UID = types.StringNull(), types.StringNull(), types.StringNull()
 			config.Ready = types.BoolNull()
 			config.Backup = configured
-			config.WaitTimeout = types.StringValue("20m")
+
+			if changeOther {
+				config.WaitTimeout = types.StringValue("20m")
+			}
 
 			var planned clickhouseResourceModel
 			if diags := planUpdate(t, "cozystack_clickhouse", clickhouseSchema(), prior, &config).Get(ctx, &planned); diags.HasError() {
@@ -520,7 +524,7 @@ func backupPlanners() map[string]backupPlanner {
 
 			return planned.Backup, app.Spec[specBackup]
 		},
-		"cozystack_postgres": func(t *testing.T, stored, configured types.Object) (types.Object, any) {
+		"cozystack_postgres": func(t *testing.T, stored, configured types.Object, changeOther bool) (types.Object, any) {
 			t.Helper()
 
 			ctx := context.Background()
@@ -539,7 +543,10 @@ func backupPlanners() map[string]backupPlanner {
 			config.ID, config.ChartVersion, config.UID = types.StringNull(), types.StringNull(), types.StringNull()
 			config.Ready = types.BoolNull()
 			config.Backup = configured
-			config.WaitTimeout = types.StringValue("20m")
+
+			if changeOther {
+				config.WaitTimeout = types.StringValue("20m")
+			}
 
 			var planned postgresqlResourceModel
 			if diags := planUpdate(t, "cozystack_postgres", postgresSchema(), prior, &config).Get(ctx, &planned); diags.HasError() {
@@ -556,42 +563,75 @@ func backupPlanners() map[string]backupPlanner {
 	}
 }
 
-// The server reads back backup.useSystemBucket on every instance, false by
-// default, so state cannot tell a stored opt-out from the default. Only the
-// opt-in is carried into a plan whose configuration omits the block; a stored
-// false stays unknown, leaving the flag out of the spec to follow the platform
-// default. A known null there would not match the block read back after the
-// apply, and expand cannot tell null from unknown, so the plan is checked too.
+// The server reads back both backup flags on every instance, false by default,
+// so state cannot tell a stored false from the default. A stored true is an
+// opt-in and is carried into a plan whose configuration omits it, whether the
+// whole block or only enabled is left out. On a plan that changes something
+// else a stored false stays unknown, leaving the flag out of the spec to follow
+// the platform default; a plan with no change keeps the stored block and applies
+// nothing. A known null would not match the block read back after the apply,
+// and expand cannot tell null from unknown, so the plan is checked too.
 func TestBackupOptInKeptWhenUnconfigured(t *testing.T) {
 	t.Parallel()
 
 	omitted := types.ObjectNull(backupObjectType())
+	enabledOmitted := backupValue(types.BoolValue(true), types.BoolNull())
 
 	tests := []struct {
 		name        string
 		stored      types.Object
 		configured  types.Object
+		unchanged   bool
 		wantUnknown bool
 		want        any
 	}{
 		{
-			name: "omitted block keeps a stored opt-in", stored: backupBlock(true), configured: omitted,
+			name: "omitted block keeps both stored flags", stored: backupBlock(true, true), configured: omitted,
+			want: map[string]any{specUseSystemBucket: true, attrEnabled: true},
+		},
+		{
+			name: "omitted block keeps a stored opt-in only", stored: backupBlock(true, false), configured: omitted,
 			want: map[string]any{specUseSystemBucket: true},
 		},
 		{
-			name: "omitted block leaves a stored opt-out to the server", stored: backupBlock(false), configured: omitted,
+			name: "omitted block keeps a stored enabled only", stored: backupBlock(false, true), configured: omitted,
+			want: map[string]any{attrEnabled: true},
+		},
+		{
+			name: "omitted block leaves stored defaults to the server", stored: backupBlock(false, false), configured: omitted,
 			wantUnknown: true, want: nil,
 		},
 		{
-			name: "configured opt-out replaces a stored opt-in", stored: backupBlock(true), configured: backupBlock(false),
-			want: map[string]any{specUseSystemBucket: false},
+			name: "omitted enabled keeps a stored true", stored: backupBlock(true, true), configured: enabledOmitted,
+			want: map[string]any{specUseSystemBucket: true, attrEnabled: true},
 		},
 		{
-			name: "configured opt-in replaces a stored opt-out", stored: backupBlock(false), configured: backupBlock(true),
-			want: map[string]any{specUseSystemBucket: true},
+			name: "omitted enabled leaves a stored false to the server", stored: backupBlock(true, false),
+			configured: enabledOmitted, want: map[string]any{specUseSystemBucket: true},
 		},
 		{
-			name: "block unknown in the configuration is left alone", stored: backupBlock(true),
+			name: "enabled unknown in the configuration is left alone", stored: backupBlock(true, true),
+			configured: backupValue(types.BoolValue(true), types.BoolUnknown()),
+			want:       map[string]any{specUseSystemBucket: true},
+		},
+		{
+			name: "configured flags replace stored ones", stored: backupBlock(true, true), configured: backupBlock(false, false),
+			want: map[string]any{specUseSystemBucket: false, attrEnabled: false},
+		},
+		{
+			name: "configured opt-ins replace stored defaults", stored: backupBlock(false, false), configured: backupBlock(true, true),
+			want: map[string]any{specUseSystemBucket: true, attrEnabled: true},
+		},
+		{
+			name: "plan without changes keeps a stored block with an opt-out", stored: backupBlock(true, false),
+			configured: omitted, unchanged: true, want: map[string]any{specUseSystemBucket: true, attrEnabled: false},
+		},
+		{
+			name: "plan without changes keeps a stored block with enabled only", stored: backupBlock(false, true),
+			configured: omitted, unchanged: true, want: map[string]any{specUseSystemBucket: false, attrEnabled: true},
+		},
+		{
+			name: "block unknown in the configuration is left alone", stored: backupBlock(true, true),
 			configured: types.ObjectUnknown(backupObjectType()), wantUnknown: true, want: nil,
 		},
 	}
@@ -610,13 +650,28 @@ func TestBackupOptInKeptWhenUnconfigured(t *testing.T) {
 			t.Run(kind+"/"+tt.name, func(t *testing.T) {
 				t.Parallel()
 
-				planned, got := plan(t, tt.stored, tt.configured)
+				planned, got := plan(t, tt.stored, tt.configured, !tt.unchanged)
+				if tt.unchanged && !planned.Equal(tt.stored) {
+					t.Errorf("planned backup = %v without changes, want the stored %v", planned, tt.stored)
+				}
+
 				if planned.IsUnknown() != tt.wantUnknown {
 					t.Errorf("planned backup = %v, want unknown: %v", planned, tt.wantUnknown)
 				}
 
 				if !reflect.DeepEqual(got, tt.want) {
 					t.Errorf("spec.backup = %v, want %v", got, tt.want)
+				}
+
+				if planned.IsUnknown() || planned.IsNull() {
+					return
+				}
+
+				sent, _ := got.(map[string]any)
+				for name, key := range map[string]string{attrUseSystemBucket: specUseSystemBucket, attrEnabled: attrEnabled} {
+					if _, written := sent[key]; !written && !planned.Attributes()[name].IsUnknown() {
+						t.Errorf("planned %s = %v while %s is not written, want unknown", name, planned.Attributes()[name], key)
+					}
 				}
 			})
 		}

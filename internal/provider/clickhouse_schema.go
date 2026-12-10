@@ -36,6 +36,16 @@ func clickhouseUsersResourceAttribute() rschema.MapNestedAttribute {
 	}
 }
 
+const clickhouseBackupDescription = "Backup configuration. Backups to the platform-managed bucket need `enabled = true` and " +
+	"`use_system_bucket = true` here, plus a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass " +
+	"such as the platform `cozy-default`. The per-release S3 settings are deprecated upstream in favour of the " +
+	"platform-managed backup class and are deliberately left unmanaged. A flag left out of the configuration, by " +
+	"omitting the block or `enabled` inside it, is not written, except that a flag stored as `true` keeps being " +
+	"written; set it to `false` to turn it off. A replacement is planned as a create with no prior state, so a " +
+	"stored `true` is not written into the new object: a flag that has to survive a replacement must be set in " +
+	"the configuration. Like every unmanaged part of the spec, the other backup fields set outside Terraform are " +
+	"not carried over by an apply."
+
 func clickhouseSchema() rschema.Schema {
 	attributes := identityResourceAttributes("ClickHouse instance name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
@@ -83,14 +93,8 @@ func clickhouseSchema() rschema.Schema {
 				"unsafe, because an older server cannot read data written by a newer one and Keeper " +
 				"snapshots are not backward compatible.",
 		},
-		specBackup: backupResourceAttribute(
-			"Backup configuration. Only the system-bucket opt-in is managed here — the per-release S3 " +
-				"settings are deprecated upstream in favour of the platform-managed backup class and are " +
-				"deliberately left unmanaged. Omitting the block writes no flag, except that a stored " +
-				"opt-in keeps being written; set `use_system_bucket = false` to opt back out. Like every " +
-				"unmanaged part of the spec, backup fields set outside Terraform are not carried over by an apply.",
-		),
-		"users": clickhouseUsersResourceAttribute(),
+		specBackup: backupResourceAttribute(clickhouseBackupDescription),
+		"users":    clickhouseUsersResourceAttribute(),
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -116,7 +120,7 @@ func clickhouseDataSourceSchema() dsschema.Schema {
 		"log_storage_size":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size for logs."},
 		"log_ttl":           dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Log retention in days."},
 		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "ClickHouse major.minor version."},
-		specBackup:          backupDataSourceAttribute("Backup configuration, limited to the system-bucket opt-in."),
+		specBackup:          backupDataSourceAttribute("Backup configuration, limited to the modelled flags."),
 		"users": dsschema.MapNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "ClickHouse users keyed by user name.",

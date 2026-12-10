@@ -30,7 +30,7 @@ func fullClickhouseModel() clickhouseModel {
 		LogStorageSize:  types.StringValue("2Gi"),
 		LogTTL:          types.Int64Value(15),
 		Version:         types.StringValue("v24.9"),
-		Backup:          backupBlock(true),
+		Backup:          backupBlock(true, true),
 		Users: types.MapValueMust(usersType, map[string]attr.Value{
 			"reader": types.ObjectValueMust(clickhouseUserObjectType(), map[string]attr.Value{
 				"password": types.StringValue("pw"),
@@ -252,8 +252,8 @@ func TestClickhouseVersionValidator(t *testing.T) {
 }
 
 // TestClickhouseExpandKeysMatchConfigSpec checks the managed backup.useSystemBucket
-// while omitting legacy or unmodelled backup fields individually, so new backup
-// fields remain detectable.
+// and backup.enabled while omitting legacy or unmodelled backup fields
+// individually, so new backup fields remain detectable.
 func TestClickhouseExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -265,7 +265,7 @@ func TestClickhouseExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, clickhouse.ConfigSpec{}, "clickhouseKeeper",
-		"backup.cleanupStrategy", "backup.enabled", "backup.endpoint", "backup.endpointCA",
+		"backup.cleanupStrategy", "backup.endpoint", "backup.endpointCA",
 		"backup.resticPassword", "backup.s3AccessKey", "backup.s3Bucket", "backup.s3CredentialsSecret",
 		"backup.s3PathOverride", "backup.s3Region", "backup.s3SecretKey", "backup.schedule",
 	)

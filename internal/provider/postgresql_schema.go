@@ -53,6 +53,17 @@ func pgDatabasesResourceAttribute() rschema.MapNestedAttribute {
 	}
 }
 
+const postgresBackupDescription = "Backup configuration. Backups come from a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass " +
+	"such as the platform `cozy-default`; `enabled` is the switch for the legacy chart-managed backups, which " +
+	"`use_system_bucket = true` keeps off. The per-release S3 settings are deprecated upstream in favour of the " +
+	"platform-managed backup class and are deliberately left unmanaged. A flag left out of the configuration, by " +
+	"omitting the block or `enabled` inside it, is not written, except that a flag stored as `true` keeps being " +
+	"written; set it to `false` to turn it off. A replacement is planned as a create with no prior state, so a " +
+	"stored `true` is not written into the new object: a flag that has to survive a replacement must be set in " +
+	"the configuration. Other backup fields set outside Terraform are not carried over by an apply, except the S3 " +
+	"fields a restore reads (`destinationPath`, `endpointURL`, `s3AccessKey`, `s3SecretKey`, " +
+	"`s3CredentialsSecret`, `endpointCA`), which an apply keeps wherever the server holds them."
+
 func postgresSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Postgres instance name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
@@ -77,15 +88,7 @@ func postgresSchema() rschema.Schema {
 				"operator-managed server certificate; CNPG keeps TLS on the wire either way, and turning " +
 				"PostgreSQL TLS off entirely is a server-parameter matter. Omit the block to follow `external`.",
 		),
-		specBackup: backupResourceAttribute(
-			"Backup configuration. Only the system-bucket opt-in is managed here — the per-release S3 " +
-				"settings are deprecated upstream in favour of the platform-managed backup class and are " +
-				"deliberately left unmanaged. Omitting the block writes no flag, except that a stored " +
-				"opt-in keeps being written; set `use_system_bucket = false` to opt back out. Other " +
-				"backup fields set outside Terraform are not carried over by an apply, except the S3 " +
-				"fields a restore reads (`destinationPath`, `endpointURL`, `s3AccessKey`, `s3SecretKey`, " +
-				"`s3CredentialsSecret`, `endpointCA`) wherever the server holds them.",
-		),
+		specBackup: backupResourceAttribute(postgresBackupDescription),
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
 			Default:             stringdefault.StaticString("v18"),
@@ -137,7 +140,7 @@ func postgresDataSourceSchema() dsschema.Schema {
 		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
 		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
 		specTLS:             tlsDataSourceAttribute("TLS configuration."),
-		specBackup:          backupDataSourceAttribute("Backup configuration, limited to the system-bucket opt-in."),
+		specBackup:          backupDataSourceAttribute("Backup configuration, limited to the modelled flags."),
 		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "PostgreSQL major version."},
 		"users": dsschema.MapNestedAttribute{
 			Computed:            true,

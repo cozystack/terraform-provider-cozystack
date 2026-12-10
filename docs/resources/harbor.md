@@ -31,7 +31,7 @@ resource "cozystack_harbor" "registry" {
 
 ### Optional
 
-- `host` (String) Hostname for external access to Harbor. Defaults to a `harbor` subdomain of the tenant host.
+- `host` (String) Hostname for external access to Harbor. An empty value, or one left unset on create, writes no host, and the server uses `harbor-<name>.<tenant host>`. Removing the attribute from the configuration keeps the host stored in the spec.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.

@@ -40,7 +40,7 @@ resource "cozystack_clickhouse" "analytics" {
 
 ### Optional
 
-- `backup` (Attributes) Backup configuration. Only the system-bucket opt-in is managed here — the per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged. Omitting the block writes no flag, except that a stored opt-in keeps being written; set `use_system_bucket = false` to opt back out. Like every unmanaged part of the spec, backup fields set outside Terraform are not carried over by an apply. (see [below for nested schema](#nestedatt--backup))
+- `backup` (Attributes) Backup configuration. Backups to the platform-managed bucket need `enabled = true` and `use_system_bucket = true` here, plus a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. The per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged. A flag left out of the configuration, by omitting the block or `enabled` inside it, is not written, except that a flag stored as `true` keeps being written; set it to `false` to turn it off. A replacement is planned as a create with no prior state, so a stored `true` is not written into the new object: a flag that has to survive a replacement must be set in the configuration. Like every unmanaged part of the spec, the other backup fields set outside Terraform are not carried over by an apply. (see [below for nested schema](#nestedatt--backup))
 - `log_storage_size` (String) Persistent volume size for logs (quantity, e.g. `2Gi`).
 - `log_ttl` (Number) Log retention in days.
 - `replicas` (Number) Number of ClickHouse replicas per shard.
@@ -67,7 +67,11 @@ resource "cozystack_clickhouse" "analytics" {
 
 Required:
 
-- `use_system_bucket` (Boolean) Take bucket coordinates and credentials from the platform-managed system bucket instead of per-release S3 settings. On an instance that already exists, backups only start archiving once the first backup job runs, so trigger one right after enabling this.
+- `use_system_bucket` (Boolean) Value of `backup.useSystemBucket`: take bucket coordinates and credentials from the platform-managed system bucket instead of per-release S3 settings.
+
+Optional:
+
+- `enabled` (Boolean) Value of `backup.enabled`, the chart's own backup switch.
 
 
 <a id="nestedatt--resources"></a>
