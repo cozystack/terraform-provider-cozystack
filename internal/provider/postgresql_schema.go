@@ -129,7 +129,7 @@ func pgAuditResourceAttribute() rschema.SingleNestedAttribute {
 func pgTLSResourceAttribute() rschema.SingleNestedAttribute {
 	return rschema.SingleNestedAttribute{
 		Optional:            true,
-		MarkdownDescription: "TLS settings, written to the spec's `tls`. Leave the block, or a flag in it, out to follow `external`.",
+		MarkdownDescription: "TLS settings, written to the spec's `tls`. A flag left unset, or the whole block, is left out of the spec.",
 		Attributes: map[string]rschema.Attribute{
 			attrEnabled: rschema.BoolAttribute{
 				Optional:   true,

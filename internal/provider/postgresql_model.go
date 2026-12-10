@@ -429,8 +429,7 @@ func flattenPgAudit(raw any) types.Object {
 	})
 }
 
-// setPgTLS writes the set flags of the tls block. With neither set, the key is
-// left out and the chart follows `external` for both.
+// setPgTLS writes the set flags of the tls block.
 func setPgTLS(spec map[string]any, value types.Object) {
 	if value.IsNull() || value.IsUnknown() {
 		return

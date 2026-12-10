@@ -81,7 +81,7 @@ resource "cozystack_postgres" "placed" {
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
 - `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
-- `tls` (Attributes) TLS settings, written to the spec's `tls`. Leave the block, or a flag in it, out to follow `external`. (see [below for nested schema](#nestedatt--tls))
+- `tls` (Attributes) TLS settings, written to the spec's `tls`. A flag left unset, or the whole block, is left out of the spec. (see [below for nested schema](#nestedatt--tls))
 - `users` (Attributes Map) PostgreSQL users keyed by user name. The platform generates every user's password and keeps it in the `postgres-<name>-credentials` Secret; it cannot be set here. (see [below for nested schema](#nestedatt--users))
 - `version` (String) PostgreSQL major version (`v18`…`v13`).
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.

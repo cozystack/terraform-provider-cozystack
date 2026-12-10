@@ -39,7 +39,7 @@ data "cozystack_opensearch" "search" {
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `size` (String) Persistent volume size.
 - `storage_class` (String) StorageClass used to store the data.
-- `tls` (Attributes) HTTP TLS settings. Null when the instance follows `external`. (see [below for nested schema](#nestedatt--tls))
+- `tls` (Attributes) HTTP TLS settings. Null when the spec sets no issuer. (see [below for nested schema](#nestedatt--tls))
 - `topology_spread_policy` (String) Pod topology spread policy.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) OpenSearch users keyed by user name. (see [below for nested schema](#nestedatt--users))
