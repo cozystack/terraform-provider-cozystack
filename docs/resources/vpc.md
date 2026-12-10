@@ -19,7 +19,7 @@ resource "cozystack_vpc" "net" {
 
   subnets = [
     { name = "web", cidr = "10.0.0.0/24" },
-    { name = "db", cidr = "10.0.1.0/24" },
+    { name = "db", cidr = "10.0.1.0/24", allow_subnets = ["192.0.2.0/24"] },
   ]
 
   routes = [
@@ -78,6 +78,7 @@ Required:
 
 Optional:
 
+- `allow_subnets` (List of String) Source CIDRs admitted into the subnet in addition to its own, written to the subnet's `allowSubnets`. While unset, the key is left out of the spec.
 - `cidr` (String) IP address range (CIDR). While unset, the key is left out of the spec.
 
 ## Import

@@ -60,5 +60,6 @@ Read-Only:
 
 Read-Only:
 
+- `allow_subnets` (List of String) Source CIDRs admitted into the subnet in addition to its own; null when unset.
 - `cidr` (String) IP address range (CIDR).
 - `name` (String) Subnet name.
