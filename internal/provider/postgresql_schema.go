@@ -88,12 +88,25 @@ func pgServerAttributes() map[string]rschema.Attribute {
 				"it from the configuration keeps the stored flavor. A configured value that differs from the flavor " +
 				"stored in state replaces the instance.",
 		},
+		attrAllowCollationChange: rschema.BoolAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "Written to `allowCollationChange`. On a cluster created on a Debian bullseye image, " +
+				"`true` lets the next upgrade move it to the new image without a clean locale check; until the " +
+				"indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique " +
+				"indexes can accept duplicates, so set it in a maintenance window. " + pgUnsetDescription,
+		},
 	}
 }
 
 func pgServerDataSourceAttributes() map[string]dsschema.Attribute {
 	return map[string]dsschema.Attribute{
 		attrFlavor: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image flavor."},
+		attrAllowCollationChange: dsschema.BoolAttribute{
+			Computed: true,
+			MarkdownDescription: "Whether a cluster created on a Debian bullseye image may move to the new image on " +
+				"the next upgrade without a clean locale check; until the indexes on affected text are rebuilt, " +
+				"replicas can return wrong results through `-ro` and unique indexes can accept duplicates.",
+		},
 	}
 }
 
@@ -213,6 +226,10 @@ func postgresDataSourceSchema() dsschema.Schema {
 		Attributes:          attributes,
 	}
 }
+
+const pgUnsetDescription = "Unset, the key is left out of every request and the value the server applies is " +
+	"read back. Removing a configured value plans no change: the spec keeps it until an update made for another " +
+	"reason leaves it out."
 
 // pgFlavorChangeReplaces replaces the instance when a known planned flavor
 // differs from a stored one; RequiresReplaceIf calls it only on a difference. A

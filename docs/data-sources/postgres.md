@@ -29,6 +29,7 @@ data "cozystack_postgres" "app" {
 
 ### Read-Only
 
+- `allow_collation_change` (Boolean) Whether a cluster created on a Debian bullseye image may move to the new image on the next upgrade without a clean locale check; until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates.
 - `backup` (Attributes) Backup configuration, limited to the modelled flags. (see [below for nested schema](#nestedatt--backup))
 - `chart_version` (String) Deployed chart version.
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))

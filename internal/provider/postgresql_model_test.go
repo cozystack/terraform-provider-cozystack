@@ -42,7 +42,8 @@ func fullPostgresqlModel() postgresqlModel {
 
 		SchedulingClass: types.StringValue("gpu-west"),
 
-		Flavor: types.StringValue("postgis"),
+		Flavor:               types.StringValue("postgis"),
+		AllowCollationChange: types.BoolValue(true),
 	}
 }
 
@@ -136,7 +137,6 @@ func TestPostgresqlExpandKeysMatchConfigSpec(t *testing.T) {
 		"backup.destinationPath", "backup.endpointCA", "backup.endpointURL",
 		"backup.retentionPolicy", "backup.s3AccessKey", "backup.s3CredentialsSecret",
 		"backup.s3SecretKey", "backup.schedule",
-		"allowCollationChange",
 		"audit",
 		"tls.required",
 	)
@@ -473,5 +473,78 @@ func TestPostgresqlModelFitsBothSchemas(t *testing.T) {
 
 	if diags := dataSourceState.Set(ctx, &model.postgresqlModel); diags.HasError() {
 		t.Fatalf("data source schema: %v", diags)
+	}
+}
+
+func TestPostgresqlAllowCollationChangePlannedIntoSpec(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	existing := existingPostgres()
+	existing.AllowCollationChange = types.BoolValue(true)
+
+	tests := []struct {
+		name    string
+		prior   *postgresqlResourceModel
+		value   types.Bool
+		planned types.Bool
+	}{
+		{name: "unset on create is left to the server", value: types.BoolNull(), planned: types.BoolUnknown()},
+		{name: "unset on update is left to the server", prior: &existing, value: types.BoolNull(), planned: types.BoolUnknown()},
+		{name: "explicit value is sent", prior: &existing, value: types.BoolValue(false), planned: types.BoolValue(false)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			config := postgresConfig()
+			config.AllowCollationChange = tt.value
+
+			plan := plannedPostgres(ctx, t, tt.prior, config)
+			if !plan.AllowCollationChange.Equal(tt.planned) {
+				t.Fatalf("planned allow_collation_change = %v, want %v", plan.AllowCollationChange, tt.planned)
+			}
+
+			app, diags := plan.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			value, present := app.Spec[specAllowCollationChange]
+
+			switch {
+			case tt.planned.IsUnknown() && present:
+				t.Errorf("spec.allowCollationChange = %v, want the key left out", value)
+			case !tt.planned.IsUnknown() && value != tt.planned.ValueBool():
+				t.Errorf("spec.allowCollationChange = %v, want %v", value, tt.planned.ValueBool())
+			}
+		})
+	}
+}
+
+func TestPostgresqlFlatten_AllowCollationChange(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		spec map[string]any
+		want types.Bool
+	}{
+		"absent key is null": {spec: map[string]any{}, want: types.BoolNull()},
+		"stored false kept":  {spec: map[string]any{specAllowCollationChange: false}, want: types.BoolValue(false)},
+		"stored true kept":   {spec: map[string]any{specAllowCollationChange: true}, want: types.BoolValue(true)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var model postgresqlModel
+
+			flattenSpec(t, &model, tt.spec)
+
+			if !model.AllowCollationChange.Equal(tt.want) {
+				t.Errorf("allow_collation_change = %v, want %v", model.AllowCollationChange, tt.want)
+			}
+		})
 	}
 }
