@@ -37,6 +37,7 @@ data "cozystack_openbao" "vault" {
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
+- `seal` (Attributes) Seal configuration (`seal`). (see [below for nested schema](#nestedatt--seal))
 - `size` (String) Persistent volume size.
 - `storage_class` (String) StorageClass used to store the data.
 - `ui` (Boolean) Whether the web UI is enabled.
@@ -49,3 +50,16 @@ Read-Only:
 
 - `cpu` (String) CPU available to each replica.
 - `memory` (String) Memory available to each replica.
+
+
+<a id="nestedatt--seal"></a>
+### Nested Schema for `seal`
+
+Read-Only:
+
+- `allow_migration` (Boolean) Whether a seal migration is acknowledged.
+- `key_id` (String) Identifier of the current key.
+- `previous_key_id` (String) Identifier of the previous key.
+- `previous_secret_name` (String) Secret holding the previous key.
+- `secret_name` (String) Secret holding the current key.
+- `type` (String) Seal type.
