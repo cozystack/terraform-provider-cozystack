@@ -2,9 +2,11 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -31,12 +33,15 @@ type rabbitmqModel struct {
 
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
 
-	TLS types.Object `tfsdk:"tls"`
+	TLS      types.Object         `tfsdk:"tls"`
+	Affinity jsontypes.Normalized `tfsdk:"affinity"`
 }
 
 const (
 	attrDisableNonTLSListeners = "disable_non_tls_listeners"
 	specDisableNonTLSListeners = "disableNonTLSListeners"
+
+	specAffinity = "affinity"
 )
 
 func rabbitmqTLSObjectType() map[string]attr.Type {
@@ -128,6 +133,17 @@ func (m *rabbitmqModel) expand(ctx context.Context) (*client.Application, diag.D
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 	setRabbitmqTLS(spec, m.TLS)
 
+	if !m.Affinity.IsNull() && !m.Affinity.IsUnknown() {
+		var affinity map[string]any
+		if err := json.Unmarshal([]byte(m.Affinity.ValueString()), &affinity); err != nil || affinity == nil {
+			diags.AddError("Invalid affinity", "affinity must be a JSON object, got "+m.Affinity.ValueString())
+
+			return nil, diags
+		}
+
+		spec[specAffinity] = affinity
+	}
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -164,6 +180,7 @@ func (m *rabbitmqModel) flatten(app *client.Application) diag.Diagnostics {
 
 	m.Vhosts = vhosts
 	m.TLS = flattenRabbitmqTLS(app.Spec[specTLS])
+	m.Affinity = specJSONOrNull(app.Spec[specAffinity], &diags)
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)

@@ -2,12 +2,14 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"reflect"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/rabbitmq"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -44,7 +46,8 @@ func fullRabbitmqModel() rabbitmqModel {
 
 		SchedulingClass: types.StringValue("gpu-west"),
 
-		TLS: rabbitmqTLSBlock(types.BoolValue(true), types.BoolValue(false)),
+		TLS:      rabbitmqTLSBlock(types.BoolValue(true), types.BoolValue(false)),
+		Affinity: jsontypes.NewNormalizedValue(rabbitmqAntiAffinity),
 	}
 }
 
@@ -170,9 +173,7 @@ func TestRabbitmqExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, rabbitmq.ConfigSpec{},
-		"affinity",
-	)
+	assertSpecCoverage(t, got.Spec, rabbitmq.ConfigSpec{})
 }
 
 func rabbitmqTLSBlock(enabled, disableNonTLSListeners types.Bool) types.Object {
@@ -503,5 +504,203 @@ func TestRabbitmqModelFitsBothSchemas(t *testing.T) {
 
 	if diags := dataSourceState.Set(ctx, &model.rabbitmqModel); diags.HasError() {
 		t.Fatalf("data source schema: %v", diags)
+	}
+}
+
+// plannedRabbitmq runs the provider's real PlanResourceChange against prior and
+// returns the planned model. Like Terraform core, it proposes the prior value
+// for every computed top-level attribute the configuration leaves null.
+func plannedRabbitmq(
+	ctx context.Context,
+	t *testing.T,
+	prior rabbitmqResourceModel,
+	config rabbitmqResourceModel,
+) rabbitmqResourceModel {
+	t.Helper()
+
+	resourceSchema := rabbitmqSchema()
+	objectType := resourceSchema.Type().TerraformType(ctx)
+
+	priorRaw, configRaw := rabbitmqRaw(ctx, t, &prior), rabbitmqRaw(ctx, t, &config)
+
+	priorValues, configValues := map[string]tftypes.Value{}, map[string]tftypes.Value{}
+	if err := priorRaw.As(&priorValues); err != nil {
+		t.Fatalf("decoding the prior state: %v", err)
+	}
+
+	if err := configRaw.As(&configValues); err != nil {
+		t.Fatalf("decoding the configuration: %v", err)
+	}
+
+	// As shares the decoded map with the value, so the proposal gets its own.
+	proposedValues := make(map[string]tftypes.Value, len(configValues))
+
+	for name, value := range configValues {
+		proposedValues[name] = value
+		if value.IsNull() && resourceSchema.Attributes[name].IsComputed() {
+			proposedValues[name] = priorValues[name]
+		}
+	}
+
+	encode := func(value tftypes.Value) *tfprotov6.DynamicValue {
+		dynamic, err := tfprotov6.NewDynamicValue(objectType, value)
+		if err != nil {
+			t.Fatalf("encoding a dynamic value: %v", err)
+		}
+
+		return &dynamic
+	}
+
+	server := providerserver.NewProtocol6(New("test")())()
+
+	response, err := server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
+		TypeName:         "cozystack_rabbitmq",
+		PriorState:       encode(priorRaw),
+		ProposedNewState: encode(tftypes.NewValue(objectType, proposedValues)),
+		Config:           encode(configRaw),
+	})
+	if err != nil {
+		t.Fatalf("PlanResourceChange: %v", err)
+	}
+
+	for _, diagnostic := range response.Diagnostics {
+		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+			t.Fatalf("PlanResourceChange: %s: %s", diagnostic.Summary, diagnostic.Detail)
+		}
+	}
+
+	planned, err := response.PlannedState.Unmarshal(objectType)
+	if err != nil {
+		t.Fatalf("decoding the planned state: %v", err)
+	}
+
+	var model rabbitmqResourceModel
+	if diags := (tfsdk.Plan{Schema: resourceSchema, Raw: planned}).Get(ctx, &model); diags.HasError() {
+		t.Fatalf("reading the planned state: %v", diags)
+	}
+
+	return model
+}
+
+const rabbitmqAntiAffinity = `{"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":` +
+	`[{"labelSelector":{"matchLabels":{"app.kubernetes.io/name":"queue"}},"topologyKey":"kubernetes.io/hostname"}]}}`
+
+func TestRabbitmqExpand_Affinity(t *testing.T) {
+	t.Parallel()
+
+	var antiAffinity map[string]any
+	if err := json.Unmarshal([]byte(rabbitmqAntiAffinity), &antiAffinity); err != nil {
+		t.Fatalf("decoding the fixture: %v", err)
+	}
+
+	for name, tt := range map[string]struct {
+		affinity jsontypes.Normalized
+		want     any
+	}{
+		"null leaves the key out":    {affinity: jsontypes.NewNormalizedNull(), want: nil},
+		"unknown leaves the key out": {affinity: jsontypes.NewNormalizedUnknown(), want: nil},
+		"empty object is written":    {affinity: jsontypes.NewNormalizedValue("{}"), want: map[string]any{}},
+		"rules are written":          {affinity: jsontypes.NewNormalizedValue(rabbitmqAntiAffinity), want: antiAffinity},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullRabbitmqModel()
+			model.Affinity = tt.affinity
+
+			got, present := expandSpec(t, &model)[specAffinity]
+			if tt.want == nil {
+				if present {
+					t.Errorf("spec.affinity = %v, want the key left out", got)
+				}
+
+				return
+			}
+
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spec.affinity = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRabbitmqExpand_AffinityMustBeAnObject(t *testing.T) {
+	t.Parallel()
+
+	for _, document := range []string{`["podAntiAffinity"]`, `null`, `"podAntiAffinity"`} {
+		model := fullRabbitmqModel()
+		model.Affinity = jsontypes.NewNormalizedValue(document)
+
+		if _, diags := model.expand(context.Background()); !diags.HasError() {
+			t.Errorf("affinity %s expanded without an error", document)
+		}
+	}
+}
+
+func TestRabbitmqFlatten_Affinity(t *testing.T) {
+	t.Parallel()
+
+	var antiAffinity map[string]any
+	if err := json.Unmarshal([]byte(rabbitmqAntiAffinity), &antiAffinity); err != nil {
+		t.Fatalf("decoding the fixture: %v", err)
+	}
+
+	for name, tt := range map[string]struct {
+		spec map[string]any
+		want jsontypes.Normalized
+	}{
+		"absent key is null":          {spec: map[string]any{}, want: jsontypes.NewNormalizedNull()},
+		"server default is read back": {spec: map[string]any{specAffinity: map[string]any{}}, want: jsontypes.NewNormalizedValue("{}")},
+		"rules are read back as JSON": {spec: map[string]any{specAffinity: antiAffinity}, want: jsontypes.NewNormalizedValue(rabbitmqAntiAffinity)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var model rabbitmqModel
+
+			flattenSpec(t, &model, tt.spec)
+
+			if tt.want.IsNull() {
+				if !model.Affinity.IsNull() {
+					t.Errorf("affinity = %v, want null", model.Affinity)
+				}
+
+				return
+			}
+
+			equal, diags := tt.want.StringSemanticEquals(context.Background(), model.Affinity)
+			if diags.HasError() || !equal {
+				t.Errorf("affinity = %v, want %v (%v)", model.Affinity, tt.want, diags)
+			}
+		})
+	}
+}
+
+// Affinity follows the server default: whatever state holds, an affinity the
+// configuration leaves unset is planned unknown on an update and left out of
+// the spec.
+func TestRabbitmqAffinityPlannedIntoSpec(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	existing := existingRabbitmq()
+	existing.Affinity = jsontypes.NewNormalizedValue(rabbitmqAntiAffinity)
+
+	config := rabbitmqConfig()
+	config.Affinity = jsontypes.NewNormalizedNull()
+
+	plan := plannedRabbitmq(ctx, t, existing, config)
+	if !plan.Affinity.IsUnknown() {
+		t.Fatalf("planned affinity = %v, want unknown", plan.Affinity)
+	}
+
+	app, diags := plan.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if got, present := app.Spec[specAffinity]; present {
+		t.Errorf("spec.affinity = %v, want the key left out", got)
 	}
 }

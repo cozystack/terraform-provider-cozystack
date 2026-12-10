@@ -3,6 +3,7 @@ package provider
 import (
 	"maps"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/boolvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -69,6 +70,15 @@ func rabbitmqSchema() rschema.Schema {
 		"users":  passwordUsersResourceAttribute("RabbitMQ users keyed by user name."),
 		"vhosts": rolesMapResourceAttribute("Virtual hosts keyed by name, each with admin/readonly user roles."),
 		specTLS:  rabbitmqTLSResourceAttribute(),
+		specAffinity: rschema.StringAttribute{
+			Optional: true, Computed: true,
+			CustomType: jsontypes.NormalizedType{},
+			MarkdownDescription: "Pod affinity for the RabbitMQ pods, a Kubernetes `Affinity` object as JSON (for " +
+				"example `jsonencode({ podAntiAffinity = { ... } })`), written to the spec's `affinity`; the API " +
+				"default is `{}`. Unset, the key is left out of every request and the value the server applies is " +
+				"read back. Removing a configured value plans no change: the spec keeps it until an update made " +
+				"for another reason puts it back on the default.",
+		},
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -93,6 +103,10 @@ func rabbitmqDataSourceSchema() dsschema.Schema {
 		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "RabbitMQ major version."},
 		"users":             passwordUsersDataSourceAttribute("RabbitMQ users keyed by user name."),
 		"vhosts":            rolesMapDataSourceAttribute("Virtual hosts keyed by name."),
+		specAffinity: dsschema.StringAttribute{
+			Computed: true, CustomType: jsontypes.NormalizedType{},
+			MarkdownDescription: "Pod affinity for the RabbitMQ pods, as JSON.",
+		},
 		specTLS: dsschema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "TLS settings. Null when neither flag is set.",
