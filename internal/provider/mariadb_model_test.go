@@ -2,12 +2,22 @@ package provider
 
 import (
 	"context"
+	"maps"
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/mariadb"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func fullMariadbModel() mariadbModel {
@@ -31,6 +41,8 @@ func fullMariadbModel() mariadbModel {
 		Databases: types.MapNull(types.ObjectType{AttrTypes: rolesEntryObjectType()}),
 
 		SchedulingClass: types.StringValue("gpu-west"),
+
+		TLS: mariadbTLSBlock(types.StringValue("cert-manager"), types.BoolValue(true)),
 	}
 }
 
@@ -101,7 +113,7 @@ func TestMariadbFlatten_RoundTrip(t *testing.T) {
 }
 
 // TestMariadbExpandKeysMatchConfigSpec excludes the deprecated inline backup
-// block and the pinned API's unmodelled TLS block.
+// block.
 func TestMariadbExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -112,5 +124,360 @@ func TestMariadbExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, mariadb.ConfigSpec{}, "backup", "tls")
+	assertSpecCoverage(t, got.Spec, mariadb.ConfigSpec{}, "backup")
+}
+
+func mariadbTLSBlock(issuer types.String, required types.Bool) types.Object {
+	return types.ObjectValueMust(mariadbTLSObjectType(), map[string]attr.Value{attrIssuer: issuer, attrRequired: required})
+}
+
+func TestMariadbExpand_TLS(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		block types.Object
+		want  any
+	}{
+		"null block leaves the key out":    {block: types.ObjectNull(mariadbTLSObjectType()), want: nil},
+		"unknown block leaves the key out": {block: types.ObjectUnknown(mariadbTLSObjectType()), want: nil},
+		"unset fields leave the key out": {
+			block: mariadbTLSBlock(types.StringUnknown(), types.BoolNull()),
+			want:  nil,
+		},
+		"explicit false is written": {
+			block: mariadbTLSBlock(types.StringUnknown(), types.BoolValue(false)),
+			want:  map[string]any{attrRequired: false},
+		},
+		"both fields": {
+			block: mariadbTLSBlock(types.StringValue("cert-manager"), types.BoolValue(true)),
+			want:  map[string]any{attrIssuer: "cert-manager", attrRequired: true},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullMariadbModel()
+			model.TLS = tt.block
+
+			got := expandSpec(t, &model)[specTLS]
+			if tt.want == nil {
+				if got != nil {
+					t.Errorf("spec.tls = %v, want the key left out", got)
+				}
+
+				return
+			}
+
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spec.tls = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMariadbFlatten_TLS(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		spec map[string]any
+		want types.Object
+	}{
+		"absent block is null": {spec: map[string]any{}, want: types.ObjectNull(mariadbTLSObjectType())},
+		"server default is read back": {
+			spec: map[string]any{specTLS: map[string]any{attrIssuer: "operator"}},
+			want: mariadbTLSBlock(types.StringValue("operator"), types.BoolNull()),
+		},
+		"explicit false is kept": {
+			spec: map[string]any{specTLS: map[string]any{attrIssuer: "operator", attrRequired: false}},
+			want: mariadbTLSBlock(types.StringValue("operator"), types.BoolValue(false)),
+		},
+		"stored values are read back": {
+			spec: map[string]any{specTLS: map[string]any{attrIssuer: "cert-manager", attrRequired: true}},
+			want: mariadbTLSBlock(types.StringValue("cert-manager"), types.BoolValue(true)),
+		},
+		"block without an issuer": {
+			spec: map[string]any{specTLS: map[string]any{attrRequired: true}},
+			want: mariadbTLSBlock(types.StringNull(), types.BoolValue(true)),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var model mariadbModel
+
+			flattenSpec(t, &model, tt.spec)
+
+			if !model.TLS.Equal(tt.want) {
+				t.Errorf("tls = %v, want %v", model.TLS, tt.want)
+			}
+		})
+	}
+}
+
+func TestMariadbTLSIssuerValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	block, ok := mariadbSchema().Attributes[specTLS].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("tls is not a single nested attribute")
+	}
+
+	attribute, ok := block.Attributes[attrIssuer].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("tls.issuer is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"operator": false, "cert-manager": false, "certmanager": true, "Operator": true, "": true,
+	} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.StringResponse{}
+			check.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root(specTLS).AtName(attrIssuer),
+				ConfigValue: types.StringValue(value),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("tls.issuer %q rejected = %v, want %v", value, failed, wantError)
+		}
+	}
+}
+
+// mariadbRaw encodes a resource model as a value of the real schema type; a nil
+// model encodes an absent object.
+func mariadbRaw(ctx context.Context, t *testing.T, model *mariadbResourceModel) tftypes.Value {
+	t.Helper()
+
+	resourceSchema := mariadbSchema()
+
+	state := tfsdk.State{Schema: resourceSchema, Raw: tftypes.NewValue(resourceSchema.Type().TerraformType(ctx), nil)}
+	if model == nil {
+		return state.Raw
+	}
+
+	if diags := state.Set(ctx, model); diags.HasError() {
+		t.Fatalf("encoding a mariadb value: %v", diags)
+	}
+
+	return state.Raw
+}
+
+// plannedMariadb runs the provider's real PlanResourceChange against prior and
+// returns the planned model. Like Terraform core, it proposes the prior value
+// for every computed top-level attribute the configuration leaves null.
+func plannedMariadb(
+	ctx context.Context,
+	t *testing.T,
+	prior *mariadbResourceModel,
+	config mariadbResourceModel,
+) mariadbResourceModel {
+	t.Helper()
+
+	resourceSchema := mariadbSchema()
+	objectType := resourceSchema.Type().TerraformType(ctx)
+
+	priorRaw, configRaw := mariadbRaw(ctx, t, prior), mariadbRaw(ctx, t, &config)
+
+	priorValues, configValues := map[string]tftypes.Value{}, map[string]tftypes.Value{}
+	if err := priorRaw.As(&priorValues); err != nil {
+		t.Fatalf("decoding the prior state: %v", err)
+	}
+
+	if err := configRaw.As(&configValues); err != nil {
+		t.Fatalf("decoding the configuration: %v", err)
+	}
+
+	// As shares the decoded map with the value, so the proposal gets its own.
+	proposedValues := make(map[string]tftypes.Value, len(configValues))
+
+	for name, value := range configValues {
+		proposedValues[name] = value
+		if value.IsNull() && resourceSchema.Attributes[name].IsComputed() {
+			proposedValues[name] = priorValues[name]
+		}
+	}
+
+	encode := func(value tftypes.Value) *tfprotov6.DynamicValue {
+		dynamic, err := tfprotov6.NewDynamicValue(objectType, value)
+		if err != nil {
+			t.Fatalf("encoding a dynamic value: %v", err)
+		}
+
+		return &dynamic
+	}
+
+	server := providerserver.NewProtocol6(New("test")())()
+
+	response, err := server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
+		TypeName:         "cozystack_mariadb",
+		PriorState:       encode(priorRaw),
+		ProposedNewState: encode(tftypes.NewValue(objectType, proposedValues)),
+		Config:           encode(configRaw),
+	})
+	if err != nil {
+		t.Fatalf("PlanResourceChange: %v", err)
+	}
+
+	for _, diagnostic := range response.Diagnostics {
+		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+			t.Fatalf("PlanResourceChange: %s: %s", diagnostic.Summary, diagnostic.Detail)
+		}
+	}
+
+	planned, err := response.PlannedState.Unmarshal(objectType)
+	if err != nil {
+		t.Fatalf("decoding the planned state: %v", err)
+	}
+
+	var model mariadbResourceModel
+	if diags := (tfsdk.Plan{Schema: resourceSchema, Raw: planned}).Get(ctx, &model); diags.HasError() {
+		t.Fatalf("reading the planned state: %v", diags)
+	}
+
+	return model
+}
+
+func existingMariadb() mariadbResourceModel {
+	model := mariadbResourceModel{mariadbModel: fullMariadbModel()}
+	model.ID = types.StringValue("tenant-root/db")
+	model.Ready = types.BoolValue(true)
+	model.ChartVersion = types.StringValue("1.0.0")
+	model.UID = types.StringValue("uid")
+	model.WaitForReady = types.BoolValue(false)
+	model.WaitTimeout = types.StringValue("10m")
+
+	return model
+}
+
+func TestMariadbTLSPlannedIntoSpec(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	existing := existingMariadb()
+
+	tests := []struct {
+		name    string
+		tls     types.Object
+		planned types.Object
+		want    any
+	}{
+		{
+			name:    "unset block",
+			tls:     types.ObjectNull(mariadbTLSObjectType()),
+			planned: types.ObjectUnknown(mariadbTLSObjectType()),
+			want:    nil,
+		},
+		{
+			name:    "unset issuer",
+			tls:     mariadbTLSBlock(types.StringNull(), types.BoolValue(true)),
+			planned: mariadbTLSBlock(types.StringUnknown(), types.BoolValue(true)),
+			want:    map[string]any{attrRequired: true},
+		},
+		{
+			name:    "unset required",
+			tls:     mariadbTLSBlock(types.StringValue("operator"), types.BoolNull()),
+			planned: mariadbTLSBlock(types.StringValue("operator"), types.BoolUnknown()),
+			want:    map[string]any{attrIssuer: "operator"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			config := existing
+			config.ID, config.Ready = types.StringNull(), types.BoolNull()
+			config.ChartVersion, config.UID = types.StringNull(), types.StringNull()
+			config.Replicas = types.Int64Value(3)
+			config.TLS = tt.tls
+
+			plan := plannedMariadb(ctx, t, &existing, config)
+			if !plan.TLS.Equal(tt.planned) {
+				t.Fatalf("planned tls = %v, want %v", plan.TLS, tt.planned)
+			}
+
+			app, diags := plan.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			if got := app.Spec[specTLS]; !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spec.tls = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMariadbTLSIsOptionalAndComputed(t *testing.T) {
+	t.Parallel()
+
+	block, ok := mariadbSchema().Attributes[specTLS].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("tls is not a single nested attribute")
+	}
+
+	if !block.IsOptional() || !block.IsComputed() {
+		t.Errorf("tls optional=%v computed=%v, want optional and computed", block.IsOptional(), block.IsComputed())
+	}
+
+	names := slices.Sorted(maps.Keys(block.Attributes))
+	if want := slices.Sorted(maps.Keys(mariadbTLSObjectType())); !slices.Equal(names, want) {
+		t.Fatalf("tls attributes = %v, want %v", names, want)
+	}
+
+	for name, attribute := range block.Attributes {
+		if !attribute.IsOptional() || !attribute.IsComputed() {
+			t.Errorf("tls.%s optional=%v computed=%v, want optional and computed", name, attribute.IsOptional(), attribute.IsComputed())
+		}
+	}
+}
+
+func TestMariadbTLSRemovedPlansNoChange(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	existing := existingMariadb()
+	existing.TLS = mariadbTLSBlock(types.StringValue("cert-manager"), types.BoolValue(true))
+
+	config := existing
+	config.ID, config.Ready = types.StringNull(), types.BoolNull()
+	config.ChartVersion, config.UID = types.StringNull(), types.StringNull()
+	config.TLS = types.ObjectNull(mariadbTLSObjectType())
+
+	if plan := plannedMariadb(ctx, t, &existing, config); !plan.TLS.Equal(existing.TLS) {
+		t.Errorf("planned tls = %v with nothing else changing, want the stored %v", plan.TLS, existing.TLS)
+	}
+}
+
+func TestMariadbModelFitsDataSourceSchema(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	model := fullMariadbModel()
+
+	schema := mariadbDataSourceSchema()
+	state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
+
+	if diags := state.Set(ctx, &model); diags.HasError() {
+		t.Fatalf("data source schema: %v", diags)
+	}
+
+	var read mariadbModel
+	if diags := state.Get(ctx, &read); diags.HasError() {
+		t.Fatalf("reading the data source state: %v", diags)
+	}
+
+	if !read.TLS.Equal(model.TLS) {
+		t.Errorf("data source tls = %v, want %v", read.TLS, model.TLS)
+	}
 }
