@@ -26,6 +26,10 @@ resource "cozystack_kubernetes_nodes" "gpu" {
     kube_reserved_memory = "1Gi"
   }
 
+  # More time for a new worker to register before the cluster-autoscaler
+  # stops counting it toward the pool's capacity.
+  max_node_provision_time = "45m"
+
   # Worker OS images pulled from a self-hosted image factory. The Talos release
   # and schematic stay unset, so they keep following the platform.
   talos = {

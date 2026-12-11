@@ -2,14 +2,22 @@ package provider
 
 import (
 	"context"
+	"maps"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/kubernetesnodes"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func fullKubernetesNodesModel() kubernetesNodesModel {
@@ -31,11 +39,20 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 			attrCPU:    types.StringValue("4"),
 			attrMemory: types.StringValue("8Gi"),
 		}),
-		Gpus:               types.ListValueMust(types.ObjectType{AttrTypes: vmGpuObjectType()}, []attr.Value{gpu}),
-		Kubelet:            fullKubernetesNodesKubelet(),
-		MaxUnhealthy:       types.StringValue("50%"),
-		NodeStartupTimeout: types.StringValue("10m"),
-		Version:            types.StringValue("v1.35"),
+		Gpus:                 types.ListValueMust(types.ObjectType{AttrTypes: vmGpuObjectType()}, []attr.Value{gpu}),
+		Kubelet:              fullKubernetesNodesKubelet(),
+		MaxUnhealthy:         types.StringValue("50%"),
+		NodeStartupTimeout:   types.StringValue("10m"),
+		MaxNodeProvisionTime: types.StringValue("45m"),
+		ReadyUnknownTimeout:  types.StringValue("2m"),
+		ReadyFalseTimeout:    types.StringValue("15m"),
+		LogSerialConsole:     types.BoolValue(true),
+		PodCPULimit:          types.StringValue("4"),
+		PodCPURequest:        types.StringValue("1500m"),
+		MaxUnavailable:       types.Int64Value(1),
+		Network:              types.ObjectValueMust(k8sNodesNetworkObjectType(), map[string]attr.Value{attrName: types.StringValue("demo-vpc")}),
+		RouteTable:           types.StringValue("workers"),
+		Version:              types.StringValue("v1.35"),
 		Talos: types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
 			"version":              types.StringValue("v1.13.6"),
 			"schematic_id":         types.StringValue("ce4c9805"),
@@ -70,11 +87,7 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
-		"substrate", "proxmox", "osImage", "kernelModules", "logSerialConsole", "podCpuLimit", "podCpuRequest",
-		"readyUnknownTimeout", "readyFalseTimeout", "maxNodeProvisionTime", "talos.registryMirrors",
-		"maxUnavailable",
-		"network",
-		"routeTable",
+		"substrate", "proxmox", "osImage", "kernelModules", "talos.registryMirrors",
 		"talos.imageFactoryCA",
 		"talos.sysctls",
 	)
@@ -135,6 +148,29 @@ func TestKubernetesNodesExpand_NestedBlocks(t *testing.T) {
 	}
 }
 
+func TestKubernetesNodesExpand_PoolFieldValues(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	want := map[string]any{
+		"nodeStartupTimeout": "10m", "maxNodeProvisionTime": "45m", "readyUnknownTimeout": "2m",
+		"readyFalseTimeout": "15m", "logSerialConsole": true, "podCpuLimit": "4", "podCpuRequest": "1500m",
+		"maxUnavailable": int64(1), "network": map[string]any{attrName: "demo-vpc"}, "routeTable": "workers",
+	}
+
+	for key, value := range want {
+		if !reflect.DeepEqual(got.Spec[key], value) {
+			t.Errorf("%s = %#v, want %#v", key, got.Spec[key], value)
+		}
+	}
+}
+
 // An unset Talos or kubelet block must leave its keys out entirely: the chart's
 // own image factory, schematic, and Talos release move with the Cozystack
 // release, and the kubelet reservations are computed from the worker's size, so
@@ -183,6 +219,289 @@ func TestKubernetesNodesExpand_UnsetListsOmitTheirKeys(t *testing.T) {
 	}
 }
 
+// A chart-defaulted attribute the configuration leaves unset is planned
+// unknown, and its key has to stay out of the spec so the server applies the
+// default of the installed chart rather than one the provider chose.
+func TestKubernetesNodesExpand_UnsetChartDefaultsOmitTheirKeys(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+	model.NodeStartupTimeout = types.StringUnknown()
+	model.MaxNodeProvisionTime = types.StringUnknown()
+	model.ReadyUnknownTimeout = types.StringUnknown()
+	model.ReadyFalseTimeout = types.StringUnknown()
+	model.LogSerialConsole = types.BoolUnknown()
+	model.RouteTable = types.StringUnknown()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	for _, key := range []string{
+		"nodeStartupTimeout", "maxNodeProvisionTime", "readyUnknownTimeout", "readyFalseTimeout", "logSerialConsole",
+		"routeTable",
+	} {
+		if value, ok := got.Spec[key]; ok {
+			t.Errorf("%s = %v for an unset attribute, want the key omitted", key, value)
+		}
+	}
+}
+
+// The server resolves these attributes when they are unset, so they must be
+// computed, and a provider-side default would override the chart's on every
+// pool that left them unset.
+func TestKubernetesNodesChartDefaultedAttributesHaveNoProviderDefault(t *testing.T) {
+	t.Parallel()
+
+	attributes := kubernetesNodesSchema().Attributes
+
+	for _, name := range []string{
+		"node_startup_timeout", "max_node_provision_time", "ready_unknown_timeout", "ready_false_timeout",
+		"log_serial_console", "route_table",
+	} {
+		attribute, ok := attributes[name]
+		if !ok {
+			t.Errorf("%s: no such attribute", name)
+
+			continue
+		}
+
+		if !attribute.IsOptional() || !attribute.IsComputed() {
+			t.Errorf("%s: optional=%v computed=%v, want both", name, attribute.IsOptional(), attribute.IsComputed())
+		}
+
+		text, isText := attribute.(interface{ StringDefaultValue() defaults.String })
+		flag, isFlag := attribute.(interface{ BoolDefaultValue() defaults.Bool })
+
+		if (isText && text.StringDefaultValue() != nil) || (isFlag && flag.BoolDefaultValue() != nil) {
+			t.Errorf("%s carries a provider-side default, want the chart's", name)
+		}
+	}
+}
+
+// A field the chart gives no default is absent from the spec until a pool sets
+// it, and the chart acts on its presence, so an unset attribute must neither
+// write the key nor read anything back.
+func TestKubernetesNodes_UnsetOptionalFieldsStayAbsent(t *testing.T) {
+	t.Parallel()
+
+	model := unsetKubernetesNodesModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	for _, key := range []string{"podCpuLimit", "podCpuRequest", "maxUnavailable", "network"} {
+		if value, ok := got.Spec[key]; ok {
+			t.Errorf("%s = %v for an unset attribute, want the key omitted", key, value)
+		}
+	}
+
+	var read kubernetesNodesModel
+
+	if diags := read.flatten(serverResolvedApplication()); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !read.PodCPULimit.IsNull() || !read.PodCPURequest.IsNull() {
+		t.Errorf("pod_cpu_limit/pod_cpu_request = %v/%v for absent keys, want null", read.PodCPULimit, read.PodCPURequest)
+	}
+
+	if !read.MaxUnavailable.IsNull() {
+		t.Errorf("max_unavailable = %v for an absent key, want null", read.MaxUnavailable)
+	}
+
+	// The chart defaults network to an empty object, which is no VPC at all.
+	if !read.Network.IsNull() {
+		t.Errorf("network = %v for an empty block, want null", read.Network)
+	}
+}
+
+func TestKubernetesNodesMaxUnavailableValidatorFollowsTheAPIRange(t *testing.T) {
+	t.Parallel()
+
+	attribute, ok := kubernetesNodesSchema().Attributes["max_unavailable"].(rschema.Int64Attribute)
+	if !ok {
+		t.Fatalf("max_unavailable is not an int64 attribute")
+	}
+
+	for value, wantError := range map[int64]bool{-1: true, 0: false, 1: false, 2147483647: false, 2147483648: true} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.Int64Response{}
+			check.ValidateInt64(context.Background(), validator.Int64Request{
+				Path:        path.Root("max_unavailable"),
+				ConfigValue: types.Int64Value(value),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("max_unavailable = %d rejected = %v, want %v", value, failed, wantError)
+		}
+	}
+}
+
+// The chart validates both CPU fields against the Kubernetes quantity pattern,
+// so a malformed value fails the render after apply unless the plan catches it.
+func TestKubernetesNodesPodCPUValidatorsFollowTheQuantityPattern(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	for _, name := range []string{"pod_cpu_limit", "pod_cpu_request"} {
+		attribute, ok := kubernetesNodesSchema().Attributes[name].(rschema.StringAttribute)
+		if !ok {
+			t.Fatalf("%s is not a string attribute", name)
+		}
+
+		for value, wantError := range map[string]bool{
+			"2": false, "1500m": false, "0": false, "0.5": false, "": true, "2 cores": true, "500mi": true,
+		} {
+			if got := stringValidatorsReject(ctx, attribute, name, value, tfsdk.Config{}); got != wantError {
+				t.Errorf("%s = %q rejected = %v, want %v", name, value, got, wantError)
+			}
+		}
+	}
+}
+
+func stringValidatorsReject(
+	ctx context.Context,
+	attribute rschema.StringAttribute,
+	name, value string,
+	config tfsdk.Config,
+) bool {
+	for _, check := range attribute.Validators {
+		response := &validator.StringResponse{}
+		check.ValidateString(ctx, validator.StringRequest{
+			Path:        path.Root(name),
+			ConfigValue: types.StringValue(value),
+			Config:      config,
+		}, response)
+
+		if response.Diagnostics.HasError() {
+			return true
+		}
+	}
+
+	return false
+}
+
+func TestKubernetesNodesStartupTimeoutValidatorFollowsTheAPIPattern(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	attribute, ok := kubernetesNodesSchema().Attributes["node_startup_timeout"].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("node_startup_timeout is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"20m": false, "1h30m": false, "20m0s": false, "1.5h": false, "0": false,
+		"20": true, "": true, "-5m": true, "20 m": true, "1d": true,
+	} {
+		if got := stringValidatorsReject(ctx, attribute, "node_startup_timeout", value, tfsdk.Config{}); got != wantError {
+			t.Errorf("node_startup_timeout = %q rejected = %v, want %v", value, got, wantError)
+		}
+	}
+}
+
+// The chart refuses a route table on a pool outside a VPC, but an empty one is
+// the default table and needs no VPC.
+func TestKubernetesNodesRouteTableValidators(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	attribute, ok := kubernetesNodesSchema().Attributes["route_table"].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("route_table is not a string attribute")
+	}
+
+	tests := []struct {
+		name       string
+		routeTable string
+		network    string
+		wantError  bool
+	}{
+		{name: "named table in a VPC", routeTable: "workers.example", network: "demo-vpc"},
+		{name: "default table outside a VPC", routeTable: ""},
+		{name: "named table outside a VPC", routeTable: "workers", wantError: true},
+		{name: "not a DNS subdomain", routeTable: "Workers", network: "demo-vpc", wantError: true},
+		{name: "too long", routeTable: strings.Repeat("a", 254), network: "demo-vpc", wantError: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullKubernetesNodesModel()
+			model.RouteTable = types.StringValue(tt.routeTable)
+			model.Network = types.ObjectNull(k8sNodesNetworkObjectType())
+
+			if tt.network != "" {
+				model.Network = types.ObjectValueMust(k8sNodesNetworkObjectType(),
+					map[string]attr.Value{attrName: types.StringValue(tt.network)})
+			}
+
+			config := kubernetesNodesConfig(ctx, t, model)
+			if got := stringValidatorsReject(ctx, attribute, "route_table", tt.routeTable, config); got != tt.wantError {
+				t.Errorf("route_table %q with network %q rejected = %v, want %v", tt.routeTable, tt.network, got, tt.wantError)
+			}
+		})
+	}
+}
+
+func TestKubernetesNodesNetworkNameValidators(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	network, ok := kubernetesNodesSchema().Attributes["network"].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("network is not a single nested attribute")
+	}
+
+	attribute, ok := network.Attributes[attrName].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("network.name is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"demo-vpc": false, "a": false, "Demo": true, "-vpc": true, "": true, strings.Repeat("a", 64): true,
+	} {
+		if got := stringValidatorsReject(ctx, attribute, "name", value, tfsdk.Config{}); got != wantError {
+			t.Errorf("network.name = %q rejected = %v, want %v", value, got, wantError)
+		}
+	}
+}
+
+// kubernetesNodesConfig renders a model into a config against the resource
+// schema, for validators that read sibling attributes.
+func kubernetesNodesConfig(ctx context.Context, t *testing.T, model kubernetesNodesModel) tfsdk.Config {
+	t.Helper()
+
+	schema := kubernetesNodesSchema()
+	state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
+
+	resourceModel := kubernetesNodesResourceModel{
+		kubernetesNodesModel: model,
+		WaitForReady:         types.BoolValue(false),
+		WaitTimeout:          types.StringValue("10m"),
+	}
+
+	if diags := state.Set(ctx, &resourceModel); diags.HasError() {
+		t.Fatalf("state.Set: %v", diags)
+	}
+
+	return tfsdk.Config{Schema: schema, Raw: state.Raw}
+}
+
 // Clearing a chart-defaulted field is a deliberate opt-out, so the empty value
 // has to reach the spec rather than collapsing into an omitted key.
 func TestKubernetesNodesExpand_KeepsExplicitlyEmptyFields(t *testing.T) {
@@ -227,6 +546,9 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 			"gpus":         []any{map[string]any{"name": "nvidia.com/AD102GL_L40S"}},
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "10m", "version": "v1.34",
+			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
+			"logSerialConsole": true, "podCpuLimit": "0", "podCpuRequest": "0", "maxUnavailable": int64(0),
+			"network": map[string]any{"name": "demo-vpc"}, "routeTable": "workers",
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -251,6 +573,30 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 
 	if model.MaxReplicas.ValueInt64() != 5 {
 		t.Errorf("max_replicas = %d, want 5", model.MaxReplicas.ValueInt64())
+	}
+
+	if model.MaxNodeProvisionTime.ValueString() != "30m" || model.ReadyUnknownTimeout.ValueString() != "5m" ||
+		model.ReadyFalseTimeout.ValueString() != "10m" {
+		t.Errorf("timers = %v/%v/%v, want 30m/5m/10m",
+			model.MaxNodeProvisionTime, model.ReadyUnknownTimeout, model.ReadyFalseTimeout)
+	}
+
+	if !model.LogSerialConsole.ValueBool() {
+		t.Errorf("log_serial_console = %v, want true", model.LogSerialConsole)
+	}
+
+	// Zero is a quantity the chart acts on, not an unset value.
+	if model.PodCPULimit.ValueString() != "0" || model.PodCPURequest.ValueString() != "0" {
+		t.Errorf("pod_cpu_limit/pod_cpu_request = %v/%v, want 0/0", model.PodCPULimit, model.PodCPURequest)
+	}
+
+	if model.MaxUnavailable.IsNull() || model.MaxUnavailable.ValueInt64() != 0 {
+		t.Errorf("max_unavailable = %v, want 0", model.MaxUnavailable)
+	}
+
+	network, _ := model.Network.Attributes()[attrName].(types.String)
+	if network.ValueString() != "demo-vpc" || model.RouteTable.ValueString() != "workers" {
+		t.Errorf("network/route_table = %v/%v, want demo-vpc/workers", model.Network, model.RouteTable)
 	}
 
 	if len(model.Roles.Elements()) != 1 || len(model.Gpus.Elements()) != 1 {
@@ -400,25 +746,34 @@ func TestKubernetesNodesExpand_RejectsNameWithoutClusterPrefix(t *testing.T) {
 
 // unsetKubernetesNodesModel is a pool as it arrives off a plan that configured
 // none of the chart-owned blocks: the attributes carrying a schema default hold
-// it, everything else is a typed null.
+// it, the computed ones are unknown, everything else is a typed null.
 func unsetKubernetesNodesModel() kubernetesNodesModel {
 	return kubernetesNodesModel{
-		Name:               types.StringValue("demo-md1"),
-		Namespace:          types.StringValue("tenant-root"),
-		Cluster:            types.StringValue("demo"),
-		StorageClass:       types.StringValue("replicated"),
-		MinReplicas:        types.Int64Value(0),
-		MaxReplicas:        types.Int64Value(10),
-		InstanceType:       types.StringValue("u1.medium"),
-		DiskSize:           types.StringValue("20Gi"),
-		Roles:              types.ListNull(types.StringType),
-		Resources:          types.ObjectNull(resourcesObjectType()),
-		Gpus:               types.ListNull(types.ObjectType{AttrTypes: vmGpuObjectType()}),
-		Kubelet:            types.ObjectNull(k8sNodesKubeletObjectType()),
-		MaxUnhealthy:       types.StringValue("50%"),
-		NodeStartupTimeout: types.StringValue("10m"),
-		Version:            types.StringValue("v1.35"),
-		Talos:              types.ObjectNull(k8sNodesTalosObjectType()),
+		Name:                 types.StringValue("demo-md1"),
+		Namespace:            types.StringValue("tenant-root"),
+		Cluster:              types.StringValue("demo"),
+		StorageClass:         types.StringValue("replicated"),
+		MinReplicas:          types.Int64Value(0),
+		MaxReplicas:          types.Int64Value(10),
+		InstanceType:         types.StringValue("u1.medium"),
+		DiskSize:             types.StringValue("20Gi"),
+		Roles:                types.ListNull(types.StringType),
+		Resources:            types.ObjectNull(resourcesObjectType()),
+		Gpus:                 types.ListNull(types.ObjectType{AttrTypes: vmGpuObjectType()}),
+		Kubelet:              types.ObjectNull(k8sNodesKubeletObjectType()),
+		MaxUnhealthy:         types.StringValue("50%"),
+		NodeStartupTimeout:   types.StringUnknown(),
+		MaxNodeProvisionTime: types.StringUnknown(),
+		ReadyUnknownTimeout:  types.StringUnknown(),
+		ReadyFalseTimeout:    types.StringUnknown(),
+		LogSerialConsole:     types.BoolUnknown(),
+		PodCPULimit:          types.StringNull(),
+		PodCPURequest:        types.StringNull(),
+		MaxUnavailable:       types.Int64Null(),
+		Network:              types.ObjectNull(k8sNodesNetworkObjectType()),
+		RouteTable:           types.StringUnknown(),
+		Version:              types.StringValue("v1.35"),
+		Talos:                types.ObjectNull(k8sNodesTalosObjectType()),
 	}
 }
 
@@ -434,7 +789,9 @@ func serverResolvedApplication() *client.Application {
 			"maxReplicas": int64(10), "instanceType": "u1.medium", "diskSize": "20Gi",
 			"roles": []any{}, "resources": map[string]any{}, "gpus": []any{},
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
-			"maxUnhealthy": "50%", "nodeStartupTimeout": "10m", "version": "v1.35",
+			"maxUnhealthy": "50%", "nodeStartupTimeout": "20m", "version": "v1.35",
+			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
+			"logSerialConsole": false, "network": map[string]any{}, "routeTable": "",
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
@@ -524,6 +881,98 @@ func TestKubernetesNodesResourceFlatten_KeepsConfiguredFieldsOnly(t *testing.T) 
 	emitted, _ := got.Spec["talos"].(map[string]any)
 	if len(emitted) != 1 || emitted["schematicID"] != "custom" {
 		t.Errorf("talos = %v, want only the configured schematicID", emitted)
+	}
+}
+
+// The chart's schema takes either form of a quantity, and a value written as an
+// integer outside Terraform comes back from the server as a number.
+func TestKubernetesNodesFlatten_ReadsIntegerPodCPUQuantities(t *testing.T) {
+	t.Parallel()
+
+	app := serverResolvedApplication()
+	app.Spec["podCpuLimit"] = int64(2)
+	app.Spec["podCpuRequest"] = int64(1)
+
+	var model kubernetesNodesModel
+
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if model.PodCPULimit.ValueString() != "2" || model.PodCPURequest.ValueString() != "1" {
+		t.Errorf("pod_cpu_limit/pod_cpu_request = %v/%v, want 2/1", model.PodCPULimit, model.PodCPURequest)
+	}
+}
+
+// The apiserver fills a new pool's spec from the installation's application
+// defaults before storing it, so the create response can carry keys the plan
+// left null. Terraform rejects an apply whose result differs from a known
+// planned value, so every value the plan knew has to come back unchanged.
+func TestKubernetesNodesResourceFlatten_CreateMatchesThePlan(t *testing.T) {
+	t.Parallel()
+
+	planned := unsetKubernetesNodesModel()
+	planned.ID = types.StringUnknown()
+	planned.Ready = types.BoolUnknown()
+	planned.ChartVersion = types.StringUnknown()
+	planned.UID = types.StringUnknown()
+
+	app := serverResolvedApplication()
+	maps.Copy(app.Spec, storedOptionalFields())
+
+	model := kubernetesNodesResourceModel{kubernetesNodesModel: planned}
+
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	want, got := reflect.ValueOf(planned), reflect.ValueOf(model.kubernetesNodesModel)
+
+	for i := range want.NumField() {
+		plannedValue, _ := want.Field(i).Interface().(attr.Value)
+		appliedValue, _ := got.Field(i).Interface().(attr.Value)
+
+		if !plannedValue.IsUnknown() && !plannedValue.Equal(appliedValue) {
+			t.Errorf("%s = %v after create, want the planned %v",
+				want.Type().Field(i).Tag.Get("tfsdk"), appliedValue, plannedValue)
+		}
+	}
+}
+
+// Past create, a stored value the configuration does not set is real state,
+// whether the installation's application defaults put it there or something
+// outside Terraform did: the plan has to show the removal an update would make.
+func TestKubernetesNodesResourceFlatten_RefreshReportsStoredFields(t *testing.T) {
+	t.Parallel()
+
+	model := kubernetesNodesResourceModel{kubernetesNodesModel: unsetKubernetesNodesModel()}
+	model.ID = types.StringValue("tenant-root/demo-md1")
+
+	app := serverResolvedApplication()
+	maps.Copy(app.Spec, storedOptionalFields())
+
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	for name, value := range map[string]attr.Value{
+		"roles": model.Roles, "gpus": model.Gpus, "resources": model.Resources,
+		"pod_cpu_limit": model.PodCPULimit, "pod_cpu_request": model.PodCPURequest,
+		"max_unavailable": model.MaxUnavailable, "network": model.Network,
+	} {
+		if value.IsNull() {
+			t.Errorf("%s = null on refresh, want the stored value", name)
+		}
+	}
+}
+
+// storedOptionalFields is a spec fragment for the optional, non-computed
+// attributes, as the server could return them after create.
+func storedOptionalFields() map[string]any {
+	return map[string]any{
+		"roles": []any{"ingress-nginx"}, "gpus": []any{map[string]any{attrName: "nvidia.com/AD102GL_L40S"}},
+		"resources": map[string]any{attrCPU: "4", attrMemory: "8Gi"}, "podCpuLimit": "4", "podCpuRequest": "2",
+		"maxUnavailable": int64(1), "network": map[string]any{attrName: "demo-vpc"},
 	}
 }
 

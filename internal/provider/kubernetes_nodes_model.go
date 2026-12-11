@@ -15,26 +15,35 @@ import (
 // A pool is a worker node group of a cozystack_kubernetes cluster: its sizing
 // fields, plus the kubelet and Talos image blocks.
 type kubernetesNodesModel struct {
-	ID                 types.String `tfsdk:"id"`
-	Name               types.String `tfsdk:"name"`
-	Namespace          types.String `tfsdk:"namespace"`
-	Cluster            types.String `tfsdk:"cluster"`
-	StorageClass       types.String `tfsdk:"storage_class"`
-	MinReplicas        types.Int64  `tfsdk:"min_replicas"`
-	MaxReplicas        types.Int64  `tfsdk:"max_replicas"`
-	InstanceType       types.String `tfsdk:"instance_type"`
-	DiskSize           types.String `tfsdk:"disk_size"`
-	Roles              types.List   `tfsdk:"roles"`
-	Resources          types.Object `tfsdk:"resources"`
-	Gpus               types.List   `tfsdk:"gpus"`
-	Kubelet            types.Object `tfsdk:"kubelet"`
-	MaxUnhealthy       types.String `tfsdk:"max_unhealthy"`
-	NodeStartupTimeout types.String `tfsdk:"node_startup_timeout"`
-	Version            types.String `tfsdk:"version"`
-	Talos              types.Object `tfsdk:"talos"`
-	Ready              types.Bool   `tfsdk:"ready"`
-	ChartVersion       types.String `tfsdk:"chart_version"`
-	UID                types.String `tfsdk:"uid"`
+	ID                   types.String `tfsdk:"id"`
+	Name                 types.String `tfsdk:"name"`
+	Namespace            types.String `tfsdk:"namespace"`
+	Cluster              types.String `tfsdk:"cluster"`
+	StorageClass         types.String `tfsdk:"storage_class"`
+	MinReplicas          types.Int64  `tfsdk:"min_replicas"`
+	MaxReplicas          types.Int64  `tfsdk:"max_replicas"`
+	InstanceType         types.String `tfsdk:"instance_type"`
+	DiskSize             types.String `tfsdk:"disk_size"`
+	Roles                types.List   `tfsdk:"roles"`
+	Resources            types.Object `tfsdk:"resources"`
+	Gpus                 types.List   `tfsdk:"gpus"`
+	Kubelet              types.Object `tfsdk:"kubelet"`
+	MaxUnhealthy         types.String `tfsdk:"max_unhealthy"`
+	NodeStartupTimeout   types.String `tfsdk:"node_startup_timeout"`
+	MaxNodeProvisionTime types.String `tfsdk:"max_node_provision_time"`
+	ReadyUnknownTimeout  types.String `tfsdk:"ready_unknown_timeout"`
+	ReadyFalseTimeout    types.String `tfsdk:"ready_false_timeout"`
+	LogSerialConsole     types.Bool   `tfsdk:"log_serial_console"`
+	PodCPULimit          types.String `tfsdk:"pod_cpu_limit"`
+	PodCPURequest        types.String `tfsdk:"pod_cpu_request"`
+	MaxUnavailable       types.Int64  `tfsdk:"max_unavailable"`
+	Network              types.Object `tfsdk:"network"`
+	RouteTable           types.String `tfsdk:"route_table"`
+	Version              types.String `tfsdk:"version"`
+	Talos                types.Object `tfsdk:"talos"`
+	Ready                types.Bool   `tfsdk:"ready"`
+	ChartVersion         types.String `tfsdk:"chart_version"`
+	UID                  types.String `tfsdk:"uid"`
 }
 
 type kubernetesNodesResourceModel struct {
@@ -67,25 +76,47 @@ func (m *kubernetesNodesResourceModel) waitConfig() (types.Bool, types.String) {
 // replaces the spec whole, delete it. That read is identifiable: ImportState
 // writes only the identity, so id is still null, while create leaves it unknown
 // and every later call has it known.
+//
+// Create masks more, not less. The apiserver fills a new object's spec from the
+// installation's application defaults before storing it, so the create response
+// can carry keys the plan left null, and Terraform rejects an apply whose result
+// differs from a planned value. A null the plan held therefore stays null on
+// create; the next refresh reads the stored value, and the plan shows it as the
+// removal that the next update, which replaces the spec whole, would make.
 func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Diagnostics {
-	imported := m.ID.IsNull()
+	imported, created := m.ID.IsNull(), m.ID.IsUnknown()
 
-	roles, gpus := m.Roles, m.Gpus
-	kubelet, talos := m.Kubelet, m.Talos
+	planned := m.kubernetesNodesModel
 
 	diags := m.kubernetesNodesModel.flatten(app)
 
-	m.Roles = keepConfiguredList(roles, m.Roles, types.StringType)
-	m.Gpus = keepConfiguredList(gpus, m.Gpus, types.ObjectType{AttrTypes: vmGpuObjectType()})
+	m.Roles = keepConfiguredList(planned.Roles, m.Roles, types.StringType)
+	m.Gpus = keepConfiguredList(planned.Gpus, m.Gpus, types.ObjectType{AttrTypes: vmGpuObjectType()})
 
 	if imported {
 		return diags
 	}
 
-	m.Kubelet = keepConfiguredFields(kubelet, m.Kubelet, k8sNodesKubeletObjectType(), &diags)
-	m.Talos = keepConfiguredFields(talos, m.Talos, k8sNodesTalosObjectType(), &diags)
+	if created {
+		keepPlannedNull(planned.Roles, &m.Roles)
+		keepPlannedNull(planned.Gpus, &m.Gpus)
+		keepPlannedNull(planned.Resources, &m.Resources)
+		keepPlannedNull(planned.PodCPULimit, &m.PodCPULimit)
+		keepPlannedNull(planned.PodCPURequest, &m.PodCPURequest)
+		keepPlannedNull(planned.MaxUnavailable, &m.MaxUnavailable)
+		keepPlannedNull(planned.Network, &m.Network)
+	}
+
+	m.Kubelet = keepConfiguredFields(planned.Kubelet, m.Kubelet, k8sNodesKubeletObjectType(), &diags)
+	m.Talos = keepConfiguredFields(planned.Talos, m.Talos, k8sNodesTalosObjectType(), &diags)
 
 	return diags
+}
+
+func keepPlannedNull[T attr.Value](planned T, resolved *T) {
+	if planned.IsNull() {
+		*resolved = planned
+	}
 }
 
 // keepConfiguredList drops a resolved list the configuration did not ask for.
@@ -157,6 +188,10 @@ type k8sNodesKubeletData struct {
 	SystemReservedMemory types.String `tfsdk:"system_reserved_memory"`
 }
 
+func k8sNodesNetworkObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrName: types.StringType}
+}
+
 func k8sNodesTalosObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
 		"version":              types.StringType,
@@ -188,19 +223,20 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 	diags.Append(m.validateConfig()...)
 
 	spec := map[string]any{
-		"cluster":            m.Cluster.ValueString(),
-		specStorageClass:     m.StorageClass.ValueString(),
-		"minReplicas":        m.MinReplicas.ValueInt64(),
-		"maxReplicas":        m.MaxReplicas.ValueInt64(),
-		"instanceType":       m.InstanceType.ValueString(),
-		"diskSize":           m.DiskSize.ValueString(),
-		attrResources:        resources,
-		"kubelet":            kubelet,
-		"maxUnhealthy":       m.MaxUnhealthy.ValueString(),
-		"nodeStartupTimeout": m.NodeStartupTimeout.ValueString(),
-		attrVersion:          m.Version.ValueString(),
-		"talos":              talos,
+		"cluster":        m.Cluster.ValueString(),
+		specStorageClass: m.StorageClass.ValueString(),
+		"minReplicas":    m.MinReplicas.ValueInt64(),
+		"maxReplicas":    m.MaxReplicas.ValueInt64(),
+		"instanceType":   m.InstanceType.ValueString(),
+		"diskSize":       m.DiskSize.ValueString(),
+		attrResources:    resources,
+		"kubelet":        kubelet,
+		"maxUnhealthy":   m.MaxUnhealthy.ValueString(),
+		attrVersion:      m.Version.ValueString(),
+		"talos":          talos,
 	}
+
+	m.expandOptionalFields(spec)
 
 	diags.Append(setOptionalStringList(ctx, spec, "roles", m.Roles)...)
 
@@ -219,6 +255,35 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 		Namespace: m.Namespace.ValueString(),
 		Spec:      spec,
 	}, diags
+}
+
+// expandOptionalFields writes the top-level fields that stay out of the spec
+// while unset, leaving the chart to default them or to act on their absence.
+func (m *kubernetesNodesModel) expandOptionalFields(spec map[string]any) {
+	setOptionalString(spec, "nodeStartupTimeout", m.NodeStartupTimeout)
+	setOptionalString(spec, "maxNodeProvisionTime", m.MaxNodeProvisionTime)
+	setOptionalString(spec, "readyUnknownTimeout", m.ReadyUnknownTimeout)
+	setOptionalString(spec, "readyFalseTimeout", m.ReadyFalseTimeout)
+	setOptionalString(spec, "podCpuLimit", m.PodCPULimit)
+	setOptionalString(spec, "podCpuRequest", m.PodCPURequest)
+	setOptionalString(spec, "routeTable", m.RouteTable)
+
+	if !m.Network.IsNull() && !m.Network.IsUnknown() {
+		network := map[string]any{}
+		if name, ok := m.Network.Attributes()[attrName].(types.String); ok {
+			setOptionalString(network, attrName, name)
+		}
+
+		spec["network"] = network
+	}
+
+	if !m.LogSerialConsole.IsNull() && !m.LogSerialConsole.IsUnknown() {
+		spec["logSerialConsole"] = m.LogSerialConsole.ValueBool()
+	}
+
+	if !m.MaxUnavailable.IsNull() && !m.MaxUnavailable.IsUnknown() {
+		spec["maxUnavailable"] = m.MaxUnavailable.ValueInt64()
+	}
 }
 
 // The plan-time guard reaches the pool only through this interface, so the
@@ -330,12 +395,32 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 	m.Roles = specStringListOrNull(app.Spec["roles"])
 	m.MaxUnhealthy = types.StringValue(specString(app.Spec, "maxUnhealthy"))
 	m.NodeStartupTimeout = types.StringValue(specString(app.Spec, "nodeStartupTimeout"))
+	m.MaxNodeProvisionTime = specStringOrNull(app.Spec, "maxNodeProvisionTime")
+	m.ReadyUnknownTimeout = specStringOrNull(app.Spec, "readyUnknownTimeout")
+	m.ReadyFalseTimeout = specStringOrNull(app.Spec, "readyFalseTimeout")
+	m.LogSerialConsole = types.BoolValue(specBool(app.Spec, "logSerialConsole"))
+	m.PodCPULimit = specQuantityOrNull(app.Spec, "podCpuLimit")
+	m.PodCPURequest = specQuantityOrNull(app.Spec, "podCpuRequest")
+	m.RouteTable = specStringOrNull(app.Spec, "routeTable")
+	m.MaxUnavailable = types.Int64Null()
+
+	if app.Spec["maxUnavailable"] != nil {
+		m.MaxUnavailable = types.Int64Value(specInt64(app.Spec, "maxUnavailable"))
+	}
 	m.Version = types.StringValue(specString(app.Spec, attrVersion))
 
 	resources, resourceDiags := flattenResources(app.Spec[attrResources])
 	diags.Append(resourceDiags...)
 
 	m.Resources = resources
+
+	network, networkDiags := flattenSpecObject(app.Spec["network"], k8sNodesNetworkObjectType(),
+		func(fields map[string]any) map[string]attr.Value {
+			return map[string]attr.Value{attrName: types.StringValue(specString(fields, attrName))}
+		})
+	diags.Append(networkDiags...)
+
+	m.Network = network
 
 	gpus, gpuDiags := specObjectListOrNull(app.Spec["gpus"], vmGpuObjectType(), func(gpu map[string]any) map[string]attr.Value {
 		return map[string]attr.Value{attrName: types.StringValue(specString(gpu, attrName))}
@@ -389,6 +474,16 @@ func (m *kubernetesNodesModel) flattenBlocks(spec map[string]any) diag.Diagnosti
 	m.Talos = talos
 
 	return diags
+}
+
+// specQuantityOrNull reads a quantity the server may return as a string or, when
+// it was written as an integer, as a number.
+func specQuantityOrNull(spec map[string]any, key string) types.String {
+	if spec[key] == nil {
+		return types.StringNull()
+	}
+
+	return types.StringValue(quantityToString(spec[key]))
 }
 
 // flattenSpecObject builds a single nested object from a spec submap,

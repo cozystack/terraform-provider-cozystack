@@ -2,7 +2,10 @@ package provider
 
 import (
 	"maps"
+	"math"
+	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -27,10 +30,19 @@ const k8sNodesDescription = "A worker node pool for a Cozystack managed Kubernet
 	"pool keeps following the Talos release and schematic that ship with the installed Cozystack version.\n\n" +
 	"A pool cannot report `Ready` until its workers join, which needs the parent control plane up first, so " +
 	"`wait_for_ready` on a pool created alongside its cluster will usually spend the whole `wait_timeout`.\n\n" +
+	"An attribute whose description ends with its `Chart default:` is computed: a pool that never sets it reads the " +
+	"value the server applies back into state. Removing such an attribute from the configuration plans no change. The pool " +
+	"keeps the removed value until its next update for another reason, which plans the attribute as `(known " +
+	"after apply)` and reverts it to the chart default, rolling the workers where the attribute does. Set the " +
+	"chart default explicitly to revert at once.\n\n" +
 	"Import captures the overrides an existing pool carries. Copy the imported `talos`, `kubelet`, `roles`, " +
-	"and `gpus` values into the configuration before the first apply: an update replaces the whole " +
-	"spec, so an override present on the object but absent from configuration is removed by that apply — the " +
-	"plan shows the removal, but only the configuration can prevent it."
+	"and `gpus` values, and any other override, into the configuration before the first apply: an update " +
+	"replaces the whole spec, so an override present on the object but absent from configuration is removed " +
+	"by the first apply that updates the pool. The plan shows that change, for some attributes only as " +
+	"`(known after apply)`, but only the configuration can prevent it."
+
+const k8sNodesTimerFormat = "A positive duration in whole seconds, minutes, or hours, such as `30m` or " +
+	"`1h30m`; the chart refuses a value outside that form when it renders the pool."
 
 // k8sNodesSizingAttributes returns the pool sizing and placement attributes.
 func k8sNodesSizingAttributes() map[string]rschema.Attribute {
@@ -115,9 +127,85 @@ func k8sNodesResourcesAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
-// k8sNodesLifecycleAttributes returns the remediation, version, kubelet, and
-// Talos attributes.
-func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
+// k8sNodesQuantity is the Kubernetes quantity pattern the chart's schema
+// validates the pod CPU fields against.
+var k8sNodesQuantity = regexp.MustCompile(`^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))` +
+	`(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`)
+
+// k8sNodesPodCPUAttributes returns the CPU request and limit of each worker
+// VM's virt-launcher pod.
+func k8sNodesPodCPUAttributes() map[string]rschema.Attribute {
+	quantity := []validator.String{stringvalidator.RegexMatches(k8sNodesQuantity, "must be a Kubernetes quantity, such as `2` or `1500m`")}
+
+	return map[string]rschema.Attribute{
+		"pod_cpu_limit": rschema.StringAttribute{
+			Optional:   true,
+			Validators: quantity,
+			MarkdownDescription: "CPU limit for each worker VM's virt-launcher `compute` container: the ceiling " +
+				"the guest vCPUs and the QEMU emulator and IO threads share, distinct from `resources.cpu`, which " +
+				"sizes the guest. Usable only on a pool sized by `resources` (both `cpu` and `memory`); the chart " +
+				"refuses it with `instance_type` sizing. KubeVirt copies a declared limit into the CPU request " +
+				"when the VM declares none, so setting this alone raises what every worker asks the scheduler " +
+				"for; pair it with `pod_cpu_request` to move the ceiling without the request. `0` removes the " +
+				"ceiling and is accepted only beside `pod_cpu_request = \"0\"`. Changing it rolls the pool's " +
+				"workers. Unset, KubeVirt derives the limit from the guest vCPU count in a namespace whose " +
+				"ResourceQuota limits CPU.",
+		},
+		"pod_cpu_request": rschema.StringAttribute{
+			Optional:   true,
+			Validators: quantity,
+			MarkdownDescription: "CPU request for each worker VM's virt-launcher `compute` container: what the " +
+				"scheduler reserves for a worker on its host, distinct from `resources.cpu`, which sizes the " +
+				"guest. Pair it with `pod_cpu_limit` to hold the request still while the ceiling moves. The " +
+				"chart refuses it with `instance_type` sizing, above `pod_cpu_limit`, and as `0` beside a " +
+				"non-zero `pod_cpu_limit`, which KubeVirt would replace with the limit. Changing it rolls the " +
+				"pool's workers. Unset, KubeVirt computes the request from the guest vCPU count.",
+		},
+	}
+}
+
+// k8sNodesNetworkAttributes returns the cozyplane VPC and route table the
+// pool's workers join.
+func k8sNodesNetworkAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"network": rschema.SingleNestedAttribute{
+			Optional: true,
+			MarkdownDescription: "Joins the pool's worker VMs to a cozyplane VPC. Must name the VPC the parent " +
+				"cluster's control plane runs in, which the chart checks against the running control plane, and " +
+				"needs the cozyplane networking variant. Setting or changing it rolls every worker of the pool.",
+			Attributes: map[string]rschema.Attribute{
+				attrName: rschema.StringAttribute{
+					Required: true,
+					Validators: []validator.String{
+						stringvalidator.LengthAtMost(63),
+						stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`),
+							"must be lowercase letters, digits, and `-`, starting and ending with a letter or digit"),
+					},
+					MarkdownDescription: "Name of the VirtualPrivateCloud in the pool's namespace, without the " +
+						"`virtualprivatecloud-` prefix.",
+				},
+			},
+		},
+		"route_table": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			Validators: []validator.String{
+				stringvalidator.LengthAtMost(253),
+				stringvalidator.RegexMatches(
+					regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`),
+					"must be empty or a DNS subdomain, such as `workers`"),
+				stringvalidator.Any(stringvalidator.AlsoRequires(path.MatchRoot("network").AtName(attrName)),
+					stringvalidator.OneOf("")),
+			},
+			MarkdownDescription: "Name of a cozyplane RouteTable in the VPC's namespace that routes the pool's " +
+				"worker VMs. A named table requires `network`. Setting or changing it rolls every worker of the " +
+				"pool. Empty leaves them on the VPC's default table. Chart default: empty.",
+		},
+	}
+}
+
+// k8sNodesHealthAttributes returns the machine health check and autoscaler
+// registration attributes.
+func k8sNodesHealthAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
 		"max_unhealthy": rschema.StringAttribute{
 			Optional: true, Computed: true,
@@ -127,9 +215,56 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 		},
 		"node_startup_timeout": rschema.StringAttribute{
 			Optional: true, Computed: true,
-			Default: stringdefault.StaticString("10m"),
+			Validators: []validator.String{stringvalidator.RegexMatches(
+				regexp.MustCompile(`^(0|(\d+(\.\d+)?(ns|us|µs|ms|s|m|h))+)$`),
+				"must be a duration such as `20m` or `1h30m`")},
 			MarkdownDescription: "How long a machine may take to reach `Ready` before it is remediated (Go " +
-				"duration). Raise it for slow first boots.",
+				"duration). Raise it for slow first boots. Chart default: `20m`.",
+		},
+		"max_node_provision_time": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register as a node. " +
+				"Past it the machine stops counting toward the pool's upcoming capacity and becomes eligible " +
+				"for removal, so size it above the slowest join a healthy worker takes. " + k8sNodesTimerFormat +
+				" Chart default: `30m`.",
+		},
+		"ready_unknown_timeout": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "How long a worker node may report `Ready=Unknown` before its machine is " +
+				"remediated, which deletes the worker VM. " + k8sNodesTimerFormat +
+				" Chart default: `5m`.",
+		},
+		"ready_false_timeout": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "How long a worker node may report `Ready=False` before its machine is " +
+				"remediated. A node without a working CNI yet reports `Ready=False`, so this is also the " +
+				"budget a first boot has for the CNI to reach it. " + k8sNodesTimerFormat +
+				" Chart default: `10m`.",
+		},
+	}
+}
+
+// k8sNodesLifecycleAttributes returns the version, rollout, kubelet, Talos, and
+// serial console attributes.
+func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"max_unavailable": rschema.Int64Attribute{
+			Optional:   true,
+			Validators: []validator.Int64{int64validator.Between(0, math.MaxInt32)},
+			MarkdownDescription: "How many workers a rollout (an instance type, image, or version change) may " +
+				"remove before their replacements are up. Unset, the chart uses `0`, so each replacement joins " +
+				"before an old worker drains, or `1` on a pool with `gpus`, whose replacement may need the GPU " +
+				"the old worker holds. With `0` a rollout needs room for one extra VM: a pool short of quota or " +
+				"capacity for it stalls with the new machine pending until room is made or this is set to `1`.",
+		},
+		"log_serial_console": rschema.BoolAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "Stream each worker VM's guest serial console into a `guest-console-log` " +
+				"container beside virt-launcher, readable with `kubectl logs`: the only view of a worker that " +
+				"stalls during boot before Talos answers. Changing it rolls the pool's workers, the stalled one " +
+				"included, so it shows the next boot rather than the current one. It overrides the platform's " +
+				"`disableSerialConsoleLog`, so check that the pool's virt-launcher pods still reach `Running` " +
+				"after enabling it. Chart default: `false`.",
 		},
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
@@ -180,6 +315,9 @@ func kubernetesNodesSchema() rschema.Schema {
 	attributes := identityResourceAttributes(k8sNodesNameDescription)
 
 	maps.Copy(attributes, k8sNodesSizingAttributes())
+	maps.Copy(attributes, k8sNodesPodCPUAttributes())
+	maps.Copy(attributes, k8sNodesNetworkAttributes())
+	maps.Copy(attributes, k8sNodesHealthAttributes())
 	maps.Copy(attributes, k8sNodesLifecycleAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -208,10 +346,25 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 				attrMemory: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each node."},
 			},
 		},
-		"gpus":                 vmNameListDataSourceAttribute("GPUs attached to each node."),
-		"max_unhealthy":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
-		"node_startup_timeout": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Machine startup budget before remediation."},
-		attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
+		"gpus":                    vmNameListDataSourceAttribute("GPUs attached to each node."),
+		"max_unhealthy":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
+		"node_startup_timeout":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Machine startup budget before remediation."},
+		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register."},
+		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=Unknown` before remediation."},
+		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=False` before remediation."},
+		"network": dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Cozyplane VPC the pool's workers join, when set.",
+			Attributes: map[string]dsschema.Attribute{
+				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
+		"route_table":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Cozyplane RouteTable routing the pool's workers; empty for the VPC's default table."},
+		"max_unavailable":    dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Workers a rollout may remove before their replacements are up, when set."},
+		"pod_cpu_limit":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU limit of each worker's virt-launcher `compute` container, when set."},
+		"pod_cpu_request":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU request of each worker's virt-launcher `compute` container, when set."},
+		"log_serial_console": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether worker serial consoles are streamed to a `guest-console-log` container."},
+		attrVersion:          dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "Kubelet resource reservations.",
