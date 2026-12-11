@@ -9,6 +9,7 @@ import (
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/kubernetesnodes"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -52,14 +53,43 @@ func fullKubernetesNodesModel() kubernetesNodesModel {
 		MaxUnavailable:       types.Int64Value(1),
 		Network:              types.ObjectValueMust(k8sNodesNetworkObjectType(), map[string]attr.Value{attrName: types.StringValue("demo-vpc")}),
 		RouteTable:           types.StringValue("workers"),
-		Version:              types.StringValue("v1.35"),
-		Talos: types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
+		KernelModules:        types.ListValueMust(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}, []attr.Value{nvidiaKernelModule()}),
+		// The chart refuses both sources at once; the coverage guard only needs
+		// every key emitted.
+		OSImage: k8sNodesOSImage(
+			k8sNodesOSImageSource(k8sNodesBuiltinObjectType(), map[string]string{"schematic_id": "ce4c9805", "version": "v1.13.12"}),
+			k8sNodesOSImageSource(k8sNodesFactoryObjectType(), map[string]string{
+				"image_factory_url": "https://factory.example.com", "schematic_id": "ce4c9805", "version": "v1.13.12",
+			}),
+		),
+		Version: types.StringValue("v1.35"),
+		Talos: k8sNodesTalos(map[string]attr.Value{
 			"version":              types.StringValue("v1.13.6"),
 			"schematic_id":         types.StringValue("ce4c9805"),
 			"image_factory_url":    types.StringValue("https://factory.example.com"),
 			"installer_repository": types.StringValue("registry.example.com/installer"),
+			"image_factory_ca":     types.StringValue(testFactoryCA),
+			"sysctls": types.MapValueMust(types.StringType, map[string]attr.Value{
+				"user.max_user_namespaces": types.StringValue("11255"),
+			}),
+			"registry_mirrors": jsontypes.NewNormalizedValue(`{"ghcr.io": {"endpoints": ["https://mirror.example.com"]}}`),
 		}),
 	}
+}
+
+const testFactoryCA = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+
+// k8sNodesTalos builds a talos block from the given fields, leaving the rest
+// null.
+func k8sNodesTalos(fields map[string]attr.Value) types.Object {
+	values := map[string]attr.Value{
+		attrVersion: types.StringNull(), "schematic_id": types.StringNull(), "image_factory_url": types.StringNull(),
+		"installer_repository": types.StringNull(), "image_factory_ca": types.StringNull(),
+		"sysctls": types.MapNull(types.StringType), "registry_mirrors": jsontypes.NewNormalizedNull(),
+	}
+	maps.Copy(values, fields)
+
+	return types.ObjectValueMust(k8sNodesTalosObjectType(), values)
 }
 
 func fullKubernetesNodesKubelet() types.Object {
@@ -87,10 +117,313 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
-		"substrate", "proxmox", "osImage", "kernelModules", "talos.registryMirrors",
-		"talos.imageFactoryCA",
-		"talos.sysctls",
-	)
+		"substrate", "proxmox")
+}
+
+func k8sNodesOSImage(builtin, factory types.Object) types.Object {
+	return types.ObjectValueMust(k8sNodesOSImageObjectType(), map[string]attr.Value{"builtin": builtin, "factory": factory})
+}
+
+// k8sNodesOSImageSource builds one osImage branch, leaving the fields absent
+// from values null.
+func k8sNodesOSImageSource(objectType map[string]attr.Type, values map[string]string) types.Object {
+	fields := make(map[string]attr.Value, len(objectType))
+	for name := range objectType {
+		fields[name] = types.StringNull()
+		if value, ok := values[name]; ok {
+			fields[name] = types.StringValue(value)
+		}
+	}
+
+	return types.ObjectValueMust(objectType, fields)
+}
+
+// The chart picks the image source by which osImage branch is present, not by
+// what it holds: an empty builtin still asks for a clone with the pool's Talos
+// defaults, so it has to be written and read back as present.
+func TestKubernetesNodes_EmptyBuiltinOSImageIsARequest(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+	model.OSImage = k8sNodesOSImage(k8sNodesOSImageSource(k8sNodesBuiltinObjectType(), nil),
+		types.ObjectNull(k8sNodesFactoryObjectType()))
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	want := map[string]any{"builtin": map[string]any{}}
+	if !reflect.DeepEqual(got.Spec["osImage"], want) {
+		t.Errorf("osImage = %#v, want %#v", got.Spec["osImage"], want)
+	}
+
+	var read kubernetesNodesModel
+
+	if diags := read.flatten(got); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !read.OSImage.Equal(model.OSImage) {
+		t.Errorf("os_image = %v after a round trip, want %v", read.OSImage, model.OSImage)
+	}
+}
+
+// The server reads back an unset osImage as the empty object the chart
+// defaults it to, and an os_image block configured with neither source sends
+// exactly that, so the two must not be confused in either direction.
+func TestKubernetesNodes_OSImageWithoutASource(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+	model.OSImage = types.ObjectNull(k8sNodesOSImageObjectType())
+
+	unset, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if value, ok := unset.Spec["osImage"]; ok {
+		t.Errorf("osImage = %#v for a null attribute, want the key omitted", value)
+	}
+
+	var read kubernetesNodesModel
+
+	if diags := read.flatten(serverResolvedApplication()); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !read.OSImage.IsNull() {
+		t.Errorf("os_image = %v for the chart's empty default, want null", read.OSImage)
+	}
+
+	empty := k8sNodesOSImage(types.ObjectNull(k8sNodesBuiltinObjectType()), types.ObjectNull(k8sNodesFactoryObjectType()))
+
+	planned := kubernetesNodesResourceModel{kubernetesNodesModel: unsetKubernetesNodesModel()}
+	planned.ID = types.StringValue("tenant-root/demo-md1")
+	planned.OSImage = empty
+
+	if diags := planned.flatten(serverResolvedApplication()); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !planned.OSImage.Equal(empty) {
+		t.Errorf("os_image = %v for a configured block without a source, want it kept", planned.OSImage)
+	}
+
+	// A source the server stores is real state, even when the configuration
+	// holds an os_image without one.
+	stored := serverResolvedApplication()
+	stored.Spec["osImage"] = map[string]any{"builtin": map[string]any{}}
+
+	drifted := kubernetesNodesResourceModel{kubernetesNodesModel: unsetKubernetesNodesModel()}
+	drifted.ID = types.StringValue("tenant-root/demo-md1")
+	drifted.OSImage = empty
+
+	if diags := drifted.flatten(stored); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if builtin, ok := drifted.OSImage.Attributes()["builtin"]; !ok || builtin.IsNull() {
+		t.Errorf("os_image = %v for a stored builtin source, want the source reported", drifted.OSImage)
+	}
+}
+
+func TestKubernetesNodesOSImageSourcesExcludeEachOther(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	osImage, ok := kubernetesNodesSchema().Attributes["os_image"].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("os_image is not a single nested attribute")
+	}
+
+	builtin, ok := osImage.Attributes["builtin"].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("os_image.builtin is not a single nested attribute")
+	}
+
+	source := k8sNodesOSImageSource(k8sNodesBuiltinObjectType(), nil)
+
+	for name, factory := range map[string]types.Object{
+		"builtin alone":       types.ObjectNull(k8sNodesFactoryObjectType()),
+		"builtin and factory": k8sNodesOSImageSource(k8sNodesFactoryObjectType(), nil),
+	} {
+		model := fullKubernetesNodesModel()
+		model.OSImage = k8sNodesOSImage(source, factory)
+
+		failed := false
+
+		for _, check := range builtin.Validators {
+			response := &validator.ObjectResponse{}
+			check.ValidateObject(ctx, validator.ObjectRequest{
+				Path:           path.Root("os_image").AtName("builtin"),
+				PathExpression: path.MatchRoot("os_image").AtName("builtin"),
+				ConfigValue:    source,
+				Config:         kubernetesNodesConfig(ctx, t, model),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if wantError := !factory.IsNull(); failed != wantError {
+			t.Errorf("%s rejected = %v, want %v", name, failed, wantError)
+		}
+	}
+}
+
+func nvidiaKernelModule() attr.Value {
+	return types.ObjectValueMust(k8sNodesKernelModuleObjectType(), map[string]attr.Value{
+		attrName:     types.StringValue("nvidia"),
+		"parameters": types.ListValueMust(types.StringType, []attr.Value{types.StringValue("NVreg_NvLinkDisable=1")}),
+	})
+}
+
+func TestKubernetesNodesExpandKernelModuleKeysMatchKernelModuleSpec(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	modules, _ := got.Spec["kernelModules"].([]any)
+	if len(modules) != 1 {
+		t.Fatalf("kernelModules has %d entries, want 1", len(modules))
+	}
+
+	module, ok := modules[0].(map[string]any)
+	if !ok {
+		t.Fatalf("kernelModules[0] = %#v, want a submap", modules[0])
+	}
+
+	assertSpecCoverage(t, module, kubernetesnodes.KernelModule{})
+}
+
+// An absent kernelModules lets the chart pick the NVIDIA set for a GPU pool,
+// while an empty list loads nothing even there, so the two must stay apart in
+// both directions.
+func TestKubernetesNodes_KernelModulesKeepNullAndEmptyApart(t *testing.T) {
+	t.Parallel()
+
+	elementType := types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}
+
+	model := fullKubernetesNodesModel()
+	model.KernelModules = types.ListNull(elementType)
+
+	unset, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if value, ok := unset.Spec["kernelModules"]; ok {
+		t.Errorf("kernelModules = %#v for a null attribute, want the key omitted", value)
+	}
+
+	model.KernelModules = types.ListValueMust(elementType, []attr.Value{})
+
+	optedOut, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if modules, ok := optedOut.Spec["kernelModules"].([]any); !ok || len(modules) != 0 {
+		t.Errorf("kernelModules = %#v for an empty list, want an empty list written", optedOut.Spec["kernelModules"])
+	}
+
+	var absent, empty kubernetesNodesModel
+
+	if diags := absent.flatten(serverResolvedApplication()); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	app := serverResolvedApplication()
+	app.Spec["kernelModules"] = []any{}
+
+	if diags := empty.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !absent.KernelModules.IsNull() {
+		t.Errorf("kernel_modules = %v for an absent key, want null", absent.KernelModules)
+	}
+
+	if empty.KernelModules.IsNull() || len(empty.KernelModules.Elements()) != 0 {
+		t.Errorf("kernel_modules = %v for a stored empty list, want an empty list", empty.KernelModules)
+	}
+}
+
+// A null parameter would reach the spec as an empty string, which the chart
+// refuses, so the plan rejects it.
+func TestKubernetesNodesKernelModuleParametersRejectNullElements(t *testing.T) {
+	t.Parallel()
+
+	modules, ok := kubernetesNodesSchema().Attributes["kernel_modules"].(rschema.ListNestedAttribute)
+	if !ok {
+		t.Fatalf("kernel_modules is not a list nested attribute")
+	}
+
+	parameters, ok := modules.NestedObject.Attributes["parameters"].(rschema.ListAttribute)
+	if !ok {
+		t.Fatalf("kernel_modules.parameters is not a list attribute")
+	}
+
+	for element, wantError := range map[attr.Value]bool{types.StringValue("NVreg_NvLinkDisable=1"): false, types.StringNull(): true} {
+		failed := false
+
+		for _, check := range parameters.Validators {
+			response := &validator.ListResponse{}
+			check.ValidateList(context.Background(), validator.ListRequest{
+				Path:        path.Root("kernel_modules").AtListIndex(0).AtName("parameters"),
+				ConfigValue: types.ListValueMust(types.StringType, []attr.Value{element}),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("parameters [%v] rejected = %v, want %v", element, failed, wantError)
+		}
+	}
+}
+
+// A module without parameters must not grow a parameters key, and an empty
+// list must stay one, or the read-back would not match the plan.
+func TestKubernetesNodes_KernelModuleParametersKeepNullAndEmptyApart(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesNodesModel()
+	model.KernelModules = types.ListValueMust(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}, []attr.Value{
+		types.ObjectValueMust(k8sNodesKernelModuleObjectType(), map[string]attr.Value{
+			attrName: types.StringValue("nvidia_uvm"), "parameters": types.ListNull(types.StringType),
+		}),
+		types.ObjectValueMust(k8sNodesKernelModuleObjectType(), map[string]attr.Value{
+			attrName: types.StringValue("nvidia_drm"), "parameters": types.ListValueMust(types.StringType, []attr.Value{}),
+		}),
+	})
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	want := []any{map[string]any{attrName: "nvidia_uvm"}, map[string]any{attrName: "nvidia_drm", "parameters": []any{}}}
+	if !reflect.DeepEqual(got.Spec["kernelModules"], want) {
+		t.Errorf("kernelModules = %#v, want %#v", got.Spec["kernelModules"], want)
+	}
+
+	var read kubernetesNodesModel
+
+	if diags := read.flatten(got); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !read.KernelModules.Equal(model.KernelModules) {
+		t.Errorf("kernel_modules = %v after a round trip, want %v", read.KernelModules, model.KernelModules)
+	}
 }
 
 // GPU slice elements need an explicit guard because ConfigSpec treats slices as leaves.
@@ -132,6 +465,19 @@ func TestKubernetesNodesExpand_NestedBlocks(t *testing.T) {
 		t.Errorf("talos = %v, want the configured schematic and installer repository", talos)
 	}
 
+	wantTalos := map[string]any{
+		"imageFactoryCA": testFactoryCA,
+		"sysctls":        map[string]any{"user.max_user_namespaces": "11255"},
+		"registryMirrors": map[string]any{
+			"ghcr.io": map[string]any{"endpoints": []any{"https://mirror.example.com"}},
+		},
+	}
+	for key, value := range wantTalos {
+		if !reflect.DeepEqual(talos[key], value) {
+			t.Errorf("talos.%s = %#v, want %#v", key, talos[key], value)
+		}
+	}
+
 	kubelet, _ := got.Spec["kubelet"].(map[string]any)
 	if kubelet["kubeReservedCpu"] != "100m" || kubelet["evictionHardMemory"] != "7%" {
 		t.Errorf("kubelet = %v, want the configured reservations", kubelet)
@@ -162,6 +508,13 @@ func TestKubernetesNodesExpand_PoolFieldValues(t *testing.T) {
 		"nodeStartupTimeout": "10m", "maxNodeProvisionTime": "45m", "readyUnknownTimeout": "2m",
 		"readyFalseTimeout": "15m", "logSerialConsole": true, "podCpuLimit": "4", "podCpuRequest": "1500m",
 		"maxUnavailable": int64(1), "network": map[string]any{attrName: "demo-vpc"}, "routeTable": "workers",
+		"kernelModules": []any{map[string]any{attrName: "nvidia", "parameters": []any{"NVreg_NvLinkDisable=1"}}},
+		"osImage": map[string]any{
+			"builtin": map[string]any{"schematicID": "ce4c9805", "version": "v1.13.12"},
+			"factory": map[string]any{
+				"imageFactoryURL": "https://factory.example.com", "schematicID": "ce4c9805", "version": "v1.13.12",
+			},
+		},
 	}
 
 	for key, value := range want {
@@ -508,7 +861,7 @@ func TestKubernetesNodesExpand_KeepsExplicitlyEmptyFields(t *testing.T) {
 	t.Parallel()
 
 	model := fullKubernetesNodesModel()
-	model.Talos = types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
+	model.Talos = k8sNodesTalos(map[string]attr.Value{
 		"version":              types.StringNull(),
 		"schematic_id":         types.StringNull(),
 		"image_factory_url":    types.StringValue(""),
@@ -549,9 +902,17 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
 			"logSerialConsole": true, "podCpuLimit": "0", "podCpuRequest": "0", "maxUnavailable": int64(0),
 			"network": map[string]any{"name": "demo-vpc"}, "routeTable": "workers",
+			"kernelModules": []any{map[string]any{"name": "nvidia", "parameters": []any{"NVreg_NvLinkDisable=1"}}},
+			"osImage": map[string]any{"factory": map[string]any{
+				"imageFactoryURL": "https://factory.example.com", "schematicID": "ce4c9805", "version": "v1.13.12",
+			}},
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
+				"imageFactoryCA": testFactoryCA, "sysctls": map[string]any{"user.max_user_namespaces": "11255"},
+				"registryMirrors": map[string]any{
+					"ghcr.io": map[string]any{"endpoints": []any{"https://mirror.example.com"}},
+				},
 			},
 		},
 		Status: client.ApplicationStatus{Version: "1.6.1", Ready: true},
@@ -597,6 +958,31 @@ func TestKubernetesNodesFlatten_RoundTrip(t *testing.T) {
 	network, _ := model.Network.Attributes()[attrName].(types.String)
 	if network.ValueString() != "demo-vpc" || model.RouteTable.ValueString() != "workers" {
 		t.Errorf("network/route_table = %v/%v, want demo-vpc/workers", model.Network, model.RouteTable)
+	}
+
+	modules := types.ListValueMust(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}, []attr.Value{nvidiaKernelModule()})
+	if !model.KernelModules.Equal(modules) {
+		t.Errorf("kernel_modules = %v, want %v", model.KernelModules, modules)
+	}
+
+	image := k8sNodesOSImage(types.ObjectNull(k8sNodesBuiltinObjectType()),
+		k8sNodesOSImageSource(k8sNodesFactoryObjectType(), map[string]string{
+			"image_factory_url": "https://factory.example.com", "schematic_id": "ce4c9805", "version": "v1.13.12",
+		}))
+	if !model.OSImage.Equal(image) {
+		t.Errorf("os_image = %v, want %v", model.OSImage, image)
+	}
+
+	var talos k8sNodesTalosData
+	if diags := model.Talos.As(context.Background(), &talos, basetypes.ObjectAsOptions{}); diags.HasError() {
+		t.Fatalf("talos decode diagnostics: %v", diags)
+	}
+
+	sysctls := types.MapValueMust(types.StringType, map[string]attr.Value{"user.max_user_namespaces": types.StringValue("11255")})
+	if talos.ImageFactoryCA.ValueString() != testFactoryCA || !talos.Sysctls.Equal(sysctls) ||
+		talos.RegistryMirrors.ValueString() != `{"ghcr.io":{"endpoints":["https://mirror.example.com"]}}` {
+		t.Errorf("talos ca/sysctls/mirrors = %v/%v/%v, want the stored values",
+			talos.ImageFactoryCA, talos.Sysctls, talos.RegistryMirrors)
 	}
 
 	if len(model.Roles.Elements()) != 1 || len(model.Gpus.Elements()) != 1 {
@@ -772,6 +1158,8 @@ func unsetKubernetesNodesModel() kubernetesNodesModel {
 		MaxUnavailable:       types.Int64Null(),
 		Network:              types.ObjectNull(k8sNodesNetworkObjectType()),
 		RouteTable:           types.StringUnknown(),
+		KernelModules:        types.ListNull(types.ObjectType{AttrTypes: k8sNodesKernelModuleObjectType()}),
+		OSImage:              types.ObjectNull(k8sNodesOSImageObjectType()),
 		Version:              types.StringValue("v1.35"),
 		Talos:                types.ObjectNull(k8sNodesTalosObjectType()),
 	}
@@ -791,10 +1179,11 @@ func serverResolvedApplication() *client.Application {
 			"kubelet":      map[string]any{"evictionHardMemory": "7%", "evictionSoftMemory": "10%"},
 			"maxUnhealthy": "50%", "nodeStartupTimeout": "20m", "version": "v1.35",
 			"maxNodeProvisionTime": "30m", "readyUnknownTimeout": "5m", "readyFalseTimeout": "10m",
-			"logSerialConsole": false, "network": map[string]any{}, "routeTable": "",
+			"logSerialConsole": false, "network": map[string]any{}, "routeTable": "", "osImage": map[string]any{},
 			"talos": map[string]any{
 				"version": "v1.13.6", "schematicID": "ce4c9805",
 				"imageFactoryURL": "https://factory.talos.dev", "installerRepository": "factory.talos.dev/installer",
+				"imageFactoryCA": "", "sysctls": map[string]any{}, "registryMirrors": map[string]any{},
 			},
 		},
 	}
@@ -842,7 +1231,7 @@ func TestKubernetesNodesResourceFlatten_KeepsConfiguredFieldsOnly(t *testing.T) 
 	t.Parallel()
 
 	base := unsetKubernetesNodesModel()
-	base.Talos = types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
+	base.Talos = k8sNodesTalos(map[string]attr.Value{
 		"version":              types.StringNull(),
 		"schematic_id":         types.StringValue("custom"),
 		"image_factory_url":    types.StringNull(),
@@ -958,7 +1347,8 @@ func TestKubernetesNodesResourceFlatten_RefreshReportsStoredFields(t *testing.T)
 	for name, value := range map[string]attr.Value{
 		"roles": model.Roles, "gpus": model.Gpus, "resources": model.Resources,
 		"pod_cpu_limit": model.PodCPULimit, "pod_cpu_request": model.PodCPURequest,
-		"max_unavailable": model.MaxUnavailable, "network": model.Network,
+		"max_unavailable": model.MaxUnavailable, "network": model.Network, "kernel_modules": model.KernelModules,
+		"os_image": model.OSImage,
 	} {
 		if value.IsNull() {
 			t.Errorf("%s = null on refresh, want the stored value", name)
@@ -973,6 +1363,111 @@ func storedOptionalFields() map[string]any {
 		"roles": []any{"ingress-nginx"}, "gpus": []any{map[string]any{attrName: "nvidia.com/AD102GL_L40S"}},
 		"resources": map[string]any{attrCPU: "4", attrMemory: "8Gi"}, "podCpuLimit": "4", "podCpuRequest": "2",
 		"maxUnavailable": int64(1), "network": map[string]any{attrName: "demo-vpc"},
+		"kernelModules": []any{map[string]any{attrName: "nvidia"}},
+		"osImage":       map[string]any{"builtin": map[string]any{}},
+	}
+}
+
+// A server that answers a talos block without registryMirrors leaves the field
+// null rather than the JSON document "null".
+func TestKubernetesNodesFlatten_AbsentRegistryMirrorsStayNull(t *testing.T) {
+	t.Parallel()
+
+	app := serverResolvedApplication()
+	delete(app.Spec["talos"].(map[string]any), "registryMirrors")
+
+	var model kubernetesNodesModel
+
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	var talos k8sNodesTalosData
+	if diags := model.Talos.As(context.Background(), &talos, basetypes.ObjectAsOptions{}); diags.HasError() {
+		t.Fatalf("talos decode diagnostics: %v", diags)
+	}
+
+	if !talos.RegistryMirrors.IsNull() {
+		t.Errorf("talos.registry_mirrors = %v for an absent key, want null", talos.RegistryMirrors)
+	}
+}
+
+// A configured empty sysctls map or mirror document is what the chart also
+// defaults to, and it has to read back as written rather than as null.
+func TestKubernetesNodesResourceFlatten_KeepsConfiguredEmptyTalosFields(t *testing.T) {
+	t.Parallel()
+
+	configured := k8sNodesTalos(map[string]attr.Value{
+		"sysctls":          types.MapValueMust(types.StringType, map[string]attr.Value{}),
+		"registry_mirrors": jsontypes.NewNormalizedValue(`{}`),
+		"image_factory_ca": types.StringValue(""),
+	})
+
+	model := kubernetesNodesResourceModel{kubernetesNodesModel: unsetKubernetesNodesModel()}
+	model.ID = types.StringValue("tenant-root/demo-md1")
+	model.Talos = configured
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if diags := model.flatten(got); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !model.Talos.Equal(configured) {
+		t.Errorf("talos = %v after a round trip, want %v", model.Talos, configured)
+	}
+}
+
+// The API types registryMirrors as an object, so a document of any other shape
+// is refused before the request instead of failing the release.
+func TestKubernetesNodesExpand_RejectsRegistryMirrorsThatAreNotAnObject(t *testing.T) {
+	t.Parallel()
+
+	for _, document := range []string{`["ghcr.io"]`, `null`} {
+		model := fullKubernetesNodesModel()
+		model.Talos = k8sNodesTalos(map[string]attr.Value{"registry_mirrors": jsontypes.NewNormalizedValue(document)})
+
+		_, diags := model.expand(context.Background())
+		if len(diags.Errors()) != 1 || diags.Errors()[0].Summary() != "Invalid talos.registry_mirrors" {
+			t.Errorf("expand of registry_mirrors %s = %v, want only the registry_mirrors error", document, diags)
+		}
+	}
+}
+
+// A null sysctl would reach the machine config as an empty value, so the plan
+// rejects it.
+func TestKubernetesNodesTalosSysctlsRejectNullValues(t *testing.T) {
+	t.Parallel()
+
+	talos, ok := kubernetesNodesSchema().Attributes["talos"].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("talos is not a single nested attribute")
+	}
+
+	sysctls, ok := talos.Attributes["sysctls"].(rschema.MapAttribute)
+	if !ok {
+		t.Fatalf("talos.sysctls is not a map attribute")
+	}
+
+	for value, wantError := range map[attr.Value]bool{types.StringValue("11255"): false, types.StringNull(): true} {
+		failed := false
+
+		for _, check := range sysctls.Validators {
+			response := &validator.MapResponse{}
+			check.ValidateMap(context.Background(), validator.MapRequest{
+				Path:        path.Root("talos").AtName("sysctls"),
+				ConfigValue: types.MapValueMust(types.StringType, map[string]attr.Value{"user.max_user_namespaces": value}),
+			}, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != wantError {
+			t.Errorf("sysctls value %v rejected = %v, want %v", value, failed, wantError)
+		}
 	}
 }
 
@@ -1082,7 +1577,7 @@ func TestKubernetesNodesResourceFlatten_KeepsConfiguredFieldsTheServerDrops(t *t
 	t.Parallel()
 
 	base := unsetKubernetesNodesModel()
-	base.Talos = types.ObjectValueMust(k8sNodesTalosObjectType(), map[string]attr.Value{
+	base.Talos = k8sNodesTalos(map[string]attr.Value{
 		"version":              types.StringNull(),
 		"schematic_id":         types.StringNull(),
 		"image_factory_url":    types.StringNull(),

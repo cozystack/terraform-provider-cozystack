@@ -2,9 +2,11 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -39,6 +41,8 @@ type kubernetesNodesModel struct {
 	MaxUnavailable       types.Int64  `tfsdk:"max_unavailable"`
 	Network              types.Object `tfsdk:"network"`
 	RouteTable           types.String `tfsdk:"route_table"`
+	KernelModules        types.List   `tfsdk:"kernel_modules"`
+	OSImage              types.Object `tfsdk:"os_image"`
 	Version              types.String `tfsdk:"version"`
 	Talos                types.Object `tfsdk:"talos"`
 	Ready                types.Bool   `tfsdk:"ready"`
@@ -105,6 +109,14 @@ func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Dia
 		keepPlannedNull(planned.PodCPURequest, &m.PodCPURequest)
 		keepPlannedNull(planned.MaxUnavailable, &m.MaxUnavailable)
 		keepPlannedNull(planned.Network, &m.Network)
+		keepPlannedNull(planned.KernelModules, &m.KernelModules)
+		keepPlannedNull(planned.OSImage, &m.OSImage)
+	}
+
+	// An os_image with neither source sends the empty object the chart also
+	// defaults an unset one to, so the read cannot tell them apart.
+	if m.OSImage.IsNull() && k8sNodesOSImageWithoutSource(planned.OSImage) {
+		m.OSImage = planned.OSImage
 	}
 
 	m.Kubelet = keepConfiguredFields(planned.Kubelet, m.Kubelet, k8sNodesKubeletObjectType(), &diags)
@@ -133,8 +145,9 @@ func keepConfiguredList(configured, resolved types.List, elementType attr.Type) 
 
 // keepConfiguredFields merges a resolved block over the configured one, keeping
 // every field the configuration left null. A block that was not configured at
-// all stays null, and a field the server did not answer with keeps what was
-// configured, which also covers the server dropping the block entirely.
+// all stays null, and a block the server dropped entirely keeps what was
+// configured. A configured field missing from a block the server does return
+// reads back null, so the plan shows it as drift.
 func keepConfiguredFields(
 	configured, resolved types.Object,
 	objectType map[string]attr.Type,
@@ -192,20 +205,154 @@ func k8sNodesNetworkObjectType() map[string]attr.Type {
 	return map[string]attr.Type{attrName: types.StringType}
 }
 
+func k8sNodesKernelModuleObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrName: types.StringType, "parameters": types.ListType{ElemType: types.StringType}}
+}
+
+type k8sNodesKernelModuleData struct {
+	Name       types.String `tfsdk:"name"`
+	Parameters types.List   `tfsdk:"parameters"`
+}
+
+func expandK8sNodesKernelModule(module k8sNodesKernelModuleData) map[string]any {
+	out := map[string]any{attrName: module.Name.ValueString()}
+
+	if !module.Parameters.IsNull() && !module.Parameters.IsUnknown() {
+		parameters := make([]any, 0, len(module.Parameters.Elements()))
+		for _, parameter := range module.Parameters.Elements() {
+			text, _ := parameter.(types.String)
+			parameters = append(parameters, text.ValueString())
+		}
+
+		out["parameters"] = parameters
+	}
+
+	return out
+}
+
+func k8sNodesBuiltinObjectType() map[string]attr.Type {
+	return map[string]attr.Type{"schematic_id": types.StringType, attrVersion: types.StringType}
+}
+
+func k8sNodesFactoryObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"image_factory_url": types.StringType, "schematic_id": types.StringType, attrVersion: types.StringType,
+	}
+}
+
+func k8sNodesOSImageObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"builtin": types.ObjectType{AttrTypes: k8sNodesBuiltinObjectType()},
+		"factory": types.ObjectType{AttrTypes: k8sNodesFactoryObjectType()},
+	}
+}
+
+func k8sNodesOSImageKeys() map[string]string {
+	return map[string]string{"image_factory_url": "imageFactoryURL", "schematic_id": "schematicID", attrVersion: attrVersion}
+}
+
+// expandK8sNodesOSImage renders os_image into the osImage spec value. A source
+// is written whenever it is set, empty included: the chart chooses the source
+// by the key's presence.
+func expandK8sNodesOSImage(image types.Object) (map[string]any, bool) {
+	if image.IsNull() || image.IsUnknown() {
+		return nil, false
+	}
+
+	out := map[string]any{}
+
+	for branch, value := range image.Attributes() {
+		source, _ := value.(types.Object)
+		if source.IsNull() || source.IsUnknown() {
+			continue
+		}
+
+		fields := map[string]any{}
+
+		for name, field := range source.Attributes() {
+			text, _ := field.(types.String)
+			setOptionalString(fields, k8sNodesOSImageKeys()[name], text)
+		}
+
+		out[branch] = fields
+	}
+
+	return out, true
+}
+
+// flattenK8sNodesOSImage reads osImage back, keeping a present source non-null
+// even when it is empty. The chart's empty default flattens to null.
+func flattenK8sNodesOSImage(raw any) (types.Object, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	image, ok := raw.(map[string]any)
+	if !ok || len(image) == 0 {
+		return types.ObjectNull(k8sNodesOSImageObjectType()), diags
+	}
+
+	branches := map[string]attr.Value{}
+
+	for branch, branchType := range k8sNodesOSImageObjectType() {
+		objectType, _ := branchType.(types.ObjectType)
+
+		source, present := image[branch].(map[string]any)
+		if !present {
+			branches[branch] = types.ObjectNull(objectType.AttrTypes)
+
+			continue
+		}
+
+		fields := map[string]attr.Value{}
+		for name := range objectType.AttrTypes {
+			fields[name] = specStringOrNull(source, k8sNodesOSImageKeys()[name])
+		}
+
+		object, objectDiags := types.ObjectValue(objectType.AttrTypes, fields)
+		diags.Append(objectDiags...)
+
+		branches[branch] = object
+	}
+
+	value, valueDiags := types.ObjectValue(k8sNodesOSImageObjectType(), branches)
+	diags.Append(valueDiags...)
+
+	return value, diags
+}
+
+func k8sNodesOSImageWithoutSource(image types.Object) bool {
+	if image.IsNull() || image.IsUnknown() {
+		return false
+	}
+
+	for _, source := range image.Attributes() {
+		if !source.IsNull() {
+			return false
+		}
+	}
+
+	return true
+}
+
 func k8sNodesTalosObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
 		"version":              types.StringType,
 		"schematic_id":         types.StringType,
 		"image_factory_url":    types.StringType,
 		"installer_repository": types.StringType,
+		"image_factory_ca":     types.StringType,
+		"sysctls":              types.MapType{ElemType: types.StringType},
+		"registry_mirrors":     jsontypes.NormalizedType{},
 	}
 }
 
 type k8sNodesTalosData struct {
-	Version             types.String `tfsdk:"version"`
-	SchematicID         types.String `tfsdk:"schematic_id"`
-	ImageFactoryURL     types.String `tfsdk:"image_factory_url"`
-	InstallerRepository types.String `tfsdk:"installer_repository"`
+	Version             types.String         `tfsdk:"version"`
+	SchematicID         types.String         `tfsdk:"schematic_id"`
+	ImageFactoryURL     types.String         `tfsdk:"image_factory_url"`
+	InstallerRepository types.String         `tfsdk:"installer_repository"`
+	ImageFactoryCA      types.String         `tfsdk:"image_factory_ca"`
+	Sysctls             types.Map            `tfsdk:"sysctls"`
+	RegistryMirrors     jsontypes.Normalized `tfsdk:"registry_mirrors"`
 }
 
 func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
@@ -245,6 +392,7 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 	diags.Append(setOptionalObjectList(ctx, spec, "gpus", m.Gpus, func(gpu vmNameData) map[string]any {
 		return map[string]any{attrName: gpu.Name.ValueString()}
 	})...)
+	diags.Append(setOptionalObjectList(ctx, spec, "kernelModules", m.KernelModules, expandK8sNodesKernelModule)...)
 
 	if diags.HasError() {
 		return nil, diags
@@ -283,6 +431,10 @@ func (m *kubernetesNodesModel) expandOptionalFields(spec map[string]any) {
 
 	if !m.MaxUnavailable.IsNull() && !m.MaxUnavailable.IsUnknown() {
 		spec["maxUnavailable"] = m.MaxUnavailable.ValueInt64()
+	}
+
+	if image, ok := expandK8sNodesOSImage(m.OSImage); ok {
+		spec["osImage"] = image
 	}
 }
 
@@ -376,6 +528,29 @@ func expandK8sNodesTalos(ctx context.Context, obj types.Object) (map[string]any,
 	setOptionalString(out, "schematicID", data.SchematicID)
 	setOptionalString(out, "imageFactoryURL", data.ImageFactoryURL)
 	setOptionalString(out, "installerRepository", data.InstallerRepository)
+	setOptionalString(out, "imageFactoryCA", data.ImageFactoryCA)
+
+	if !data.Sysctls.IsNull() && !data.Sysctls.IsUnknown() {
+		sysctls := make(map[string]any, len(data.Sysctls.Elements()))
+		for name, value := range data.Sysctls.Elements() {
+			text, _ := value.(types.String)
+			sysctls[name] = text.ValueString()
+		}
+
+		out["sysctls"] = sysctls
+	}
+
+	if !data.RegistryMirrors.IsNull() && !data.RegistryMirrors.IsUnknown() {
+		var mirrors map[string]any
+		if err := json.Unmarshal([]byte(data.RegistryMirrors.ValueString()), &mirrors); err != nil || mirrors == nil {
+			diags.AddError("Invalid talos.registry_mirrors",
+				"registry_mirrors must be a JSON object mapping a registry host to its mirror settings.")
+
+			return out, diags
+		}
+
+		out["registryMirrors"] = mirrors
+	}
 
 	return out, diags
 }
@@ -395,32 +570,12 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 	m.Roles = specStringListOrNull(app.Spec["roles"])
 	m.MaxUnhealthy = types.StringValue(specString(app.Spec, "maxUnhealthy"))
 	m.NodeStartupTimeout = types.StringValue(specString(app.Spec, "nodeStartupTimeout"))
-	m.MaxNodeProvisionTime = specStringOrNull(app.Spec, "maxNodeProvisionTime")
-	m.ReadyUnknownTimeout = specStringOrNull(app.Spec, "readyUnknownTimeout")
-	m.ReadyFalseTimeout = specStringOrNull(app.Spec, "readyFalseTimeout")
-	m.LogSerialConsole = types.BoolValue(specBool(app.Spec, "logSerialConsole"))
-	m.PodCPULimit = specQuantityOrNull(app.Spec, "podCpuLimit")
-	m.PodCPURequest = specQuantityOrNull(app.Spec, "podCpuRequest")
-	m.RouteTable = specStringOrNull(app.Spec, "routeTable")
-	m.MaxUnavailable = types.Int64Null()
-
-	if app.Spec["maxUnavailable"] != nil {
-		m.MaxUnavailable = types.Int64Value(specInt64(app.Spec, "maxUnavailable"))
-	}
 	m.Version = types.StringValue(specString(app.Spec, attrVersion))
 
 	resources, resourceDiags := flattenResources(app.Spec[attrResources])
 	diags.Append(resourceDiags...)
 
 	m.Resources = resources
-
-	network, networkDiags := flattenSpecObject(app.Spec["network"], k8sNodesNetworkObjectType(),
-		func(fields map[string]any) map[string]attr.Value {
-			return map[string]attr.Value{attrName: types.StringValue(specString(fields, attrName))}
-		})
-	diags.Append(networkDiags...)
-
-	m.Network = network
 
 	gpus, gpuDiags := specObjectListOrNull(app.Spec["gpus"], vmGpuObjectType(), func(gpu map[string]any) map[string]attr.Value {
 		return map[string]attr.Value{attrName: types.StringValue(specString(gpu, attrName))}
@@ -429,11 +584,55 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 
 	m.Gpus = gpus
 
+	diags.Append(m.flattenOptionalFields(app.Spec)...)
 	diags.Append(m.flattenBlocks(app.Spec)...)
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
+
+	return diags
+}
+
+func (m *kubernetesNodesModel) flattenOptionalFields(spec map[string]any) diag.Diagnostics {
+	var diags diag.Diagnostics
+
+	m.MaxNodeProvisionTime = specStringOrNull(spec, "maxNodeProvisionTime")
+	m.ReadyUnknownTimeout = specStringOrNull(spec, "readyUnknownTimeout")
+	m.ReadyFalseTimeout = specStringOrNull(spec, "readyFalseTimeout")
+	m.LogSerialConsole = types.BoolValue(specBool(spec, "logSerialConsole"))
+	m.PodCPULimit = specQuantityOrNull(spec, "podCpuLimit")
+	m.PodCPURequest = specQuantityOrNull(spec, "podCpuRequest")
+	m.RouteTable = specStringOrNull(spec, "routeTable")
+	m.MaxUnavailable = types.Int64Null()
+
+	if spec["maxUnavailable"] != nil {
+		m.MaxUnavailable = types.Int64Value(specInt64(spec, "maxUnavailable"))
+	}
+
+	network, networkDiags := flattenSpecObject(spec["network"], k8sNodesNetworkObjectType(),
+		func(fields map[string]any) map[string]attr.Value {
+			return map[string]attr.Value{attrName: types.StringValue(specString(fields, attrName))}
+		})
+	diags.Append(networkDiags...)
+
+	m.Network = network
+
+	modules, moduleDiags := specObjectListOrNull(spec["kernelModules"], k8sNodesKernelModuleObjectType(),
+		func(module map[string]any) map[string]attr.Value {
+			return map[string]attr.Value{
+				attrName:     types.StringValue(specString(module, attrName)),
+				"parameters": specStringListOrNull(module["parameters"]),
+			}
+		})
+	diags.Append(moduleDiags...)
+
+	m.KernelModules = modules
+
+	image, imageDiags := flattenK8sNodesOSImage(spec["osImage"])
+	diags.Append(imageDiags...)
+
+	m.OSImage = image
 
 	return diags
 }
@@ -467,6 +666,9 @@ func (m *kubernetesNodesModel) flattenBlocks(spec map[string]any) diag.Diagnosti
 				"schematic_id":         specStringOrNull(fields, "schematicID"),
 				"image_factory_url":    specStringOrNull(fields, "imageFactoryURL"),
 				"installer_repository": specStringOrNull(fields, "installerRepository"),
+				"image_factory_ca":     specStringOrNull(fields, "imageFactoryCA"),
+				"sysctls":              specStringMapOrNull(fields["sysctls"]),
+				"registry_mirrors":     specJSONOrNull(fields["registryMirrors"], &diags),
 			}
 		})
 	diags.Append(talosDiags...)
@@ -484,6 +686,37 @@ func specQuantityOrNull(spec map[string]any, key string) types.String {
 	}
 
 	return types.StringValue(quantityToString(spec[key]))
+}
+
+// specStringMapOrNull reads a string map, keeping a present empty map empty.
+func specStringMapOrNull(raw any) types.Map {
+	entries, ok := raw.(map[string]any)
+	if !ok {
+		return types.MapNull(types.StringType)
+	}
+
+	elements := make(map[string]attr.Value, len(entries))
+	for name, value := range entries {
+		text, _ := value.(string)
+		elements[name] = types.StringValue(text)
+	}
+
+	return types.MapValueMust(types.StringType, elements)
+}
+
+func specJSONOrNull(raw any, diags *diag.Diagnostics) jsontypes.Normalized {
+	if raw == nil {
+		return jsontypes.NewNormalizedNull()
+	}
+
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		diags.AddError("Unable to encode a spec document", err.Error())
+
+		return jsontypes.NewNormalizedNull()
+	}
+
+	return jsontypes.NewNormalizedValue(string(encoded))
 }
 
 // flattenSpecObject builds a single nested object from a spec submap,

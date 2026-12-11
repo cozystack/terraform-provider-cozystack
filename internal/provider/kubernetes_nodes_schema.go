@@ -5,7 +5,11 @@ import (
 	"math"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -203,6 +207,77 @@ func k8sNodesNetworkAttributes() map[string]rschema.Attribute {
 	}
 }
 
+func k8sNodesOSImageAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true,
+		MarkdownDescription: "Worker OS image source. Unset, workers import the Talos raw image over HTTP from " +
+			"the image factory the `talos` block resolves to. Set `builtin` to clone a golden image from the " +
+			"worker image catalog instead, or `factory` to keep the HTTP import with this pool's own factory " +
+			"URL, schematic, or version. The two exclude each other, and either one is a request even when " +
+			"empty: `builtin = {}` clones the golden for the pool's Talos schematic and release. A change that " +
+			"resolves to a different image re-images the pool's workers.",
+		Attributes: map[string]rschema.Attribute{
+			"builtin": rschema.SingleNestedAttribute{
+				Optional: true,
+				Validators: []validator.Object{
+					objectvalidator.ConflictsWith(path.MatchRoot("os_image").AtName("factory")),
+				},
+				MarkdownDescription: "Clone a golden image from the worker image catalog. The chart refuses " +
+					"the pool unless the catalog carries a golden for the resolved schematic and release, " +
+					"`storage_class` matches the golden's class, and `disk_size` is at least the golden's size.",
+				Attributes: map[string]rschema.Attribute{
+					"schematic_id": k8sNodesChartField("Talos schematic of the golden to clone. Unset, the " +
+						"pool's Talos schematic applies."),
+					attrVersion: k8sNodesChartField("Talos release of the golden to clone. Unset, the pool's " +
+						"Talos release applies."),
+				},
+			},
+			"factory": rschema.SingleNestedAttribute{
+				Optional: true,
+				MarkdownDescription: "Import over HTTP with this pool's own image source. The installer image " +
+					"still comes from `talos.installer_repository`.",
+				Attributes: map[string]rschema.Attribute{
+					"image_factory_url": k8sNodesChartField("Base URL of the Image Factory serving the boot " +
+						"image. Unset, the pool's Talos image factory applies. No trailing slash."),
+					"schematic_id": k8sNodesChartField("Talos schematic. Unset, the pool's Talos schematic " +
+						"applies."),
+					attrVersion: k8sNodesChartField("Talos release. Unset, the pool's Talos release applies."),
+				},
+			},
+		},
+	}
+}
+
+func k8sNodesWorkerOSAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"os_image": k8sNodesOSImageAttribute(),
+		"kernel_modules": rschema.ListNestedAttribute{
+			Optional: true,
+			MarkdownDescription: "Kernel modules loaded on every worker, emitted as Talos `machine.kernel.modules`: " +
+				"a Talos system extension installs a module but does not load it. Unset, the chart decides: a " +
+				"pool with an `nvidia.com/*` GPU loads `nvidia` (with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, " +
+				"`nvidia_drm`, and `nvidia_modeset`, and any other pool loads none. A list replaces that choice, so " +
+				"`[]` loads nothing even on a GPU pool. The chart refuses a module name outside `[a-z0-9_-]`, and a " +
+				"parameter that is empty, holds anything but printable ASCII without whitespace, or carries a " +
+				"quote, `$`, a backtick, or a backslash. A change to the modules the pool loads rolls its workers.",
+			NestedObject: rschema.NestedAttributeObject{
+				Attributes: map[string]rschema.Attribute{
+					attrName: rschema.StringAttribute{
+						Required:            true,
+						MarkdownDescription: "Module name as `modprobe` takes it, such as `nvidia_uvm`.",
+					},
+					"parameters": rschema.ListAttribute{
+						Optional:            true,
+						ElementType:         types.StringType,
+						Validators:          []validator.List{listvalidator.NoNullValues()},
+						MarkdownDescription: "Module parameters, each a bare `key=value` string.",
+					},
+				},
+			},
+		},
+	}
+}
+
 // k8sNodesHealthAttributes returns the machine health check and autoscaler
 // registration attributes.
 func k8sNodesHealthAttributes() map[string]rschema.Attribute {
@@ -270,8 +345,10 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 			Optional: true, Computed: true,
 			Default:    stringdefault.StaticString("v1.35"),
 			Validators: []validator.String{stringvalidator.OneOf("v1.35", "v1.34", "v1.33", "v1.32", "v1.31")},
-			MarkdownDescription: "Kubernetes major.minor version the pool joins. Must match the parent cluster's " +
-				"version and satisfy the Talos/Kubernetes support matrix against `talos.version`.",
+			MarkdownDescription: "Kubernetes major.minor version the pool joins. It must not be ahead of the " +
+				"parent cluster's version, which the render refuses, and may lag it during a rolling upgrade: bump " +
+				"the parent first, then each pool. It must also satisfy the Talos/Kubernetes support matrix against " +
+				"`talos.version`, and against the release `os_image` pins when it pins one.",
 		},
 		"kubelet": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -286,18 +363,48 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 				"system_reserved_memory": k8sNodesChartField("Memory reserved for the host OS."),
 			},
 		},
-		"talos": rschema.SingleNestedAttribute{
-			Optional: true,
-			MarkdownDescription: "Talos worker image configuration for this pool. Every field follows the " +
-				"chart when unset.",
-			Attributes: map[string]rschema.Attribute{
-				attrVersion: k8sNodesChartField("Talos release used for the worker OS image and installer."),
-				"schematic_id": k8sNodesChartField("Talos image-factory schematic ID. Set it for a custom " +
-					"schematic carrying system extensions or extra kernel arguments."),
-				"image_factory_url": k8sNodesChartField("Base URL of the Talos Image Factory serving the worker " +
-					"OS disk image. Point it at a mirror or self-hosted factory for air-gapped installs. No trailing slash."),
-				"installer_repository": k8sNodesChartField("OCI repository prefix for the Talos installer image, " +
-					"resolved as `<installer_repository>/<schematic_id>:<version>`. No trailing slash."),
+		"talos": k8sNodesTalosAttribute(),
+	}
+}
+
+func k8sNodesTalosAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true,
+		MarkdownDescription: "Talos worker image configuration for this pool. Every field follows the " +
+			"chart when unset.",
+		Attributes: map[string]rschema.Attribute{
+			attrVersion: k8sNodesChartField("Talos release used for the worker OS image and installer, " +
+				"unless `os_image` pins another."),
+			"schematic_id": k8sNodesChartField("Talos image-factory schematic ID, unless `os_image` pins " +
+				"another. Set it for a custom schematic carrying system extensions or extra kernel arguments."),
+			"image_factory_url": k8sNodesChartField("Base URL of the Talos Image Factory serving the worker " +
+				"OS disk image, unless `os_image` clones a golden or names its own factory URL. Point it at a mirror or self-hosted " +
+				"factory for air-gapped installs. No trailing slash."),
+			"installer_repository": k8sNodesChartField("OCI repository prefix for the Talos installer image, " +
+				"resolved as `<installer_repository>/<schematic>:<release>` for the schematic and release the " +
+				"pool resolves, an `os_image` override included. No trailing slash."),
+			"image_factory_ca": k8sNodesChartField("Complete PEM certificate block(s) CDI trusts when it " +
+				"imports the worker OS disk image over HTTPS, on the default import and `os_image.factory`; " +
+				"set it for a factory served under an internal CA. On those paths the chart refuses anything " +
+				"but certificate blocks, and setting or clearing it rolls the pool's workers, while replacing " +
+				"one CA with another updates the trusted bundle without a roll. A pool on `os_image.builtin` " +
+				"does not use it."),
+			"sysctls": rschema.MapAttribute{
+				Optional:    true,
+				ElementType: types.StringType,
+				Validators:  []validator.Map{mapvalidator.NoNullValues()},
+				MarkdownDescription: "Sysctl overrides rendered into Talos `machine.sysctls` on this pool's " +
+					"workers, such as `{ \"user.max_user_namespaces\" = \"11255\" }`. Adding, changing, or " +
+					"removing an override rolls the pool's workers.",
+			},
+			"registry_mirrors": rschema.StringAttribute{
+				Optional:   true,
+				CustomType: jsontypes.NormalizedType{},
+				MarkdownDescription: "Talos `machine.registries.mirrors` for the workers, as a JSON object " +
+					"mapping a registry host to `{ endpoints = [...] }`, such as " +
+					"`jsonencode({ \"ghcr.io\" = { endpoints = [\"https://mirror.example.com\"] } })`. Talos " +
+					"still falls back to the upstream registry unless a host sets `skipFallback`. A change " +
+					"rolls the pool's workers.",
 			},
 		},
 	}
@@ -317,6 +424,7 @@ func kubernetesNodesSchema() rschema.Schema {
 	maps.Copy(attributes, k8sNodesSizingAttributes())
 	maps.Copy(attributes, k8sNodesPodCPUAttributes())
 	maps.Copy(attributes, k8sNodesNetworkAttributes())
+	maps.Copy(attributes, k8sNodesWorkerOSAttributes())
 	maps.Copy(attributes, k8sNodesHealthAttributes())
 	maps.Copy(attributes, k8sNodesLifecycleAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
@@ -328,7 +436,6 @@ func kubernetesNodesSchema() rschema.Schema {
 	}
 }
 
-// k8sNodesDataSourceAttributes returns the computed pool attributes.
 func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 	return map[string]dsschema.Attribute{
 		"cluster":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Parent Kubernetes cluster the pool attaches to."},
@@ -346,25 +453,10 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 				attrMemory: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each node."},
 			},
 		},
-		"gpus":                    vmNameListDataSourceAttribute("GPUs attached to each node."),
-		"max_unhealthy":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
-		"node_startup_timeout":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Machine startup budget before remediation."},
-		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register."},
-		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=Unknown` before remediation."},
-		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=False` before remediation."},
-		"network": dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Cozyplane VPC the pool's workers join, when set.",
-			Attributes: map[string]dsschema.Attribute{
-				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
-			},
-		},
-		"route_table":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Cozyplane RouteTable routing the pool's workers; empty for the VPC's default table."},
-		"max_unavailable":    dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Workers a rollout may remove before their replacements are up, when set."},
-		"pod_cpu_limit":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU limit of each worker's virt-launcher `compute` container, when set."},
-		"pod_cpu_request":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU request of each worker's virt-launcher `compute` container, when set."},
-		"log_serial_console": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether worker serial consoles are streamed to a `guest-console-log` container."},
-		attrVersion:          dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
+		"gpus":                 vmNameListDataSourceAttribute("GPUs attached to each node."),
+		"max_unhealthy":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
+		"node_startup_timeout": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Machine startup budget before remediation."},
+		attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "Kubelet resource reservations.",
@@ -385,8 +477,64 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 				"schematic_id":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos image-factory schematic ID."},
 				"image_factory_url":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos Image Factory base URL."},
 				"installer_repository": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos installer image repository."},
+				"image_factory_ca":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "PEM CA bundle trusted for the image import."},
+				"sysctls":              dsschema.MapAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Sysctl overrides on the workers."},
+				"registry_mirrors":     dsschema.StringAttribute{Computed: true, CustomType: jsontypes.NormalizedType{}, MarkdownDescription: "Registry mirrors as a JSON object."},
 			},
 		},
+	}
+}
+
+func k8sNodesPoolDataSourceAttributes() map[string]dsschema.Attribute {
+	return map[string]dsschema.Attribute{
+		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register."},
+		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=Unknown` before remediation."},
+		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "How long a node may report `Ready=False` before remediation."},
+		"network": dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Cozyplane VPC the pool's workers join, when set.",
+			Attributes: map[string]dsschema.Attribute{
+				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
+		"os_image": dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Worker OS image source, when set; null imports from the `talos` image factory.",
+			Attributes: map[string]dsschema.Attribute{
+				"builtin": dsschema.SingleNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "Golden image cloned from the worker image catalog, when chosen.",
+					Attributes: map[string]dsschema.Attribute{
+						"schematic_id": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos schematic of the golden."},
+						attrVersion:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release of the golden."},
+					},
+				},
+				"factory": dsschema.SingleNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "Pool-specific HTTP image source, when chosen.",
+					Attributes: map[string]dsschema.Attribute{
+						"image_factory_url": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image Factory base URL."},
+						"schematic_id":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos schematic."},
+						attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release."},
+					},
+				},
+			},
+		},
+		"kernel_modules": dsschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Kernel modules loaded on every worker, when set; null leaves the choice to the chart.",
+			NestedObject: dsschema.NestedAttributeObject{
+				Attributes: map[string]dsschema.Attribute{
+					attrName:     dsschema.StringAttribute{Computed: true, MarkdownDescription: "Module name."},
+					"parameters": dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Module parameters."},
+				},
+			},
+		},
+		"route_table":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Cozyplane RouteTable routing the pool's workers; empty for the VPC's default table."},
+		"max_unavailable":    dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Workers a rollout may remove before their replacements are up, when set."},
+		"pod_cpu_limit":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU limit of each worker's virt-launcher `compute` container, when set."},
+		"pod_cpu_request":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU request of each worker's virt-launcher `compute` container, when set."},
+		"log_serial_console": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether worker serial consoles are streamed to a `guest-console-log` container."},
 	}
 }
 
@@ -394,6 +542,7 @@ func kubernetesNodesDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Node pool name (`<cluster>-<pool>`).")
 
 	maps.Copy(attributes, k8sNodesDataSourceAttributes())
+	maps.Copy(attributes, k8sNodesPoolDataSourceAttributes())
 	maps.Copy(attributes, statusDataSourceAttributes())
 
 	return dsschema.Schema{

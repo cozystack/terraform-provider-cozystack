@@ -30,10 +30,12 @@ resource "cozystack_kubernetes_nodes" "gpu" {
   # stops counting it toward the pool's capacity.
   max_node_provision_time = "45m"
 
-  # Worker OS images pulled from a self-hosted image factory. The Talos release
-  # and schematic stay unset, so they keep following the platform.
+  # Worker OS images pulled from a self-hosted image factory served under an
+  # internal CA. The Talos release and schematic stay unset, so they keep
+  # following the platform.
   talos = {
     image_factory_url    = "https://factory.example.test"
+    image_factory_ca     = file("${path.module}/factory-ca.pem")
     installer_repository = "registry.example.test/installer"
   }
 }
