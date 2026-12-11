@@ -4,7 +4,7 @@
 
 Tracks the Cozystack API at v1.8.0 (`apps.cozystack.io`), jumping straight from the 1.6 line; the 1.7 line is skipped.
 
-The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, so a value set on one of those fields outside Terraform, such as an OpenBao `seal`, is dropped by the next apply that changes the object.
+The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, so a value set outside Terraform on one of those fields is dropped by the next apply that changes the object.
 
 ### Features
 
@@ -32,6 +32,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_vminstance`: new `route_table` attribute, also on the data source, written to the VM's `routeTable`: the cozyplane RouteTable that routes the VM's traffic, empty for the VPC's default table. A named table requires `networks` and the cozyplane networking variant. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason puts it back on the empty default.
 - `cozystack_harbor`: new `management_whitelist` attribute, also on the data source, written to `managementWhitelist`: the IP addresses or CIDR ranges allowed to reach the Harbor web portal and API. An empty list adds no restriction of its own. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured list plans no change: the spec keeps it until an update made for another reason puts it back on the empty default; set `[]` to clear it now.
 - `cozystack_harbor`: new `nginx`, `portal`, `core` and `registry` blocks, also on the data source, each holding a `replicas` count (1 to 2147483647) written to the block's `replicas`. The other settings of the `core` and `registry` blocks are not modelled. Unset, a count is left out of every request and the value the server applies is read back. Removing a configured count plans no change: the spec keeps it until an update made for another reason puts it back on the default `1`; set `1` to go back now.
+- `cozystack_openbao`: new `seal` block, also on the data source, written to `seal`, for a `static` auto-unseal seal and its key rotation. Unset on create, a field is left out and the value the server applies is read back. Once the instance exists, a seal field the configuration leaves out keeps its stored value, so an update made for another reason neither moves a `static` instance back to the `shamir` default, which the chart refuses to render, nor drops a previous key that data is still wrapped with; set the previous pair to `""` to remove it. `allow_migration` follows its default instead: removing a configured value plans no change until an update made for another reason puts it back on `false`.
 
 ### Fixes
 

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -21,6 +22,7 @@ type openbaoModel struct {
 	UI              types.Bool   `tfsdk:"ui"`
 	ResourcesPreset types.String `tfsdk:"resources_preset"`
 	Resources       types.Object `tfsdk:"resources"`
+	Seal            types.Object `tfsdk:"seal"`
 	Ready           types.Bool   `tfsdk:"ready"`
 	ChartVersion    types.String `tfsdk:"chart_version"`
 	UID             types.String `tfsdk:"uid"`
@@ -70,6 +72,10 @@ func (m *openbaoModel) expand(ctx context.Context) (*client.Application, diag.Di
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 
+	if seal := expandOpenbaoSeal(m.Seal); len(seal) > 0 {
+		spec["seal"] = seal
+	}
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -96,10 +102,67 @@ func (m *openbaoModel) flatten(app *client.Application) diag.Diagnostics {
 	diags.Append(rDiags...)
 
 	m.Resources = resources
+	m.Seal = flattenOpenbaoSeal(app.Spec["seal"])
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
 
 	return diags
+}
+
+func openbaoSealStringFields() map[string]string {
+	return map[string]string{
+		"type":                 "type",
+		"secret_name":          "secretName",
+		"key_id":               "keyId",
+		"previous_secret_name": "previousSecretName",
+		"previous_key_id":      "previousKeyId",
+	}
+}
+
+func openbaoSealObjectType() map[string]attr.Type {
+	objectType := map[string]attr.Type{"allow_migration": types.BoolType}
+	for name := range openbaoSealStringFields() {
+		objectType[name] = types.StringType
+	}
+
+	return objectType
+}
+
+// expandOpenbaoSeal writes the seal fields that are set, so an unset one keeps
+// its server default.
+func expandOpenbaoSeal(block types.Object) map[string]any {
+	seal := map[string]any{}
+	fields := block.Attributes()
+
+	for name, key := range openbaoSealStringFields() {
+		if value, ok := fields[name].(types.String); ok {
+			setOptionalString(seal, key, value)
+		}
+	}
+
+	if flag, ok := fields["allow_migration"].(types.Bool); ok && !flag.IsNull() && !flag.IsUnknown() {
+		seal["allowMigration"] = flag.ValueBool()
+	}
+
+	return seal
+}
+
+func flattenOpenbaoSeal(raw any) types.Object {
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return types.ObjectNull(openbaoSealObjectType())
+	}
+
+	fields := map[string]attr.Value{"allow_migration": types.BoolNull()}
+	if flag, ok := block["allowMigration"].(bool); ok {
+		fields["allow_migration"] = types.BoolValue(flag)
+	}
+
+	for name, key := range openbaoSealStringFields() {
+		fields[name] = specStringOrNull(block, key)
+	}
+
+	return types.ObjectValueMust(openbaoSealObjectType(), fields)
 }
