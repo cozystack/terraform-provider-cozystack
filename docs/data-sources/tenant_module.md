@@ -3,18 +3,18 @@
 page_title: "cozystack_tenant_module Data Source - cozystack"
 subcategory: ""
 description: |-
-  Read a Cozystack TenantModule by name and namespace.
+  Read a Cozystack TenantModule by name and namespace: the read-only view the API serves of a HelmRelease labelled internal.cozystack.io/tenantmodule: "true". The tenant chart creates these HelmReleases; cozystack_tenant flags such as etcd and monitoring enable the matching modules.
 ---
 
 # cozystack_tenant_module (Data Source)
 
-Read a Cozystack TenantModule by name and namespace.
+Read a Cozystack TenantModule by name and namespace: the read-only view the API serves of a HelmRelease labelled `internal.cozystack.io/tenantmodule: "true"`. The tenant chart creates these HelmReleases; `cozystack_tenant` flags such as `etcd` and `monitoring` enable the matching modules.
 
 ## Example Usage
 
 ```terraform
 data "cozystack_tenant_module" "example" {
-  name      = "example"
+  name      = "etcd"
   namespace = "tenant-root"
 }
 ```
@@ -24,7 +24,7 @@ data "cozystack_tenant_module" "example" {
 
 ### Required
 
-- `name` (String) TenantModule name.
+- `name` (String) TenantModule name, the same as its HelmRelease (e.g. `etcd`).
 - `namespace` (String) Tenant namespace.
 
 ### Read-Only

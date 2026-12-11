@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/provider"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	fwprovider "github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 )
 
 func TestProviderMetadata(t *testing.T) {
@@ -57,5 +59,46 @@ func TestProviderSchema(t *testing.T) {
 	token, ok := resp.Schema.Attributes["token"]
 	if !ok || !token.IsSensitive() {
 		t.Errorf("token attribute should be marked sensitive")
+	}
+}
+
+// TestReadOnlyKindsAreDataSourcesOnly pins kinds the Cozystack API serves
+// read-only: a managed resource for them could never be created or destroyed.
+func TestReadOnlyKindsAreDataSourcesOnly(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	p := provider.New("test")()
+
+	resources := map[string]bool{}
+
+	for _, factory := range p.Resources(ctx) {
+		var metadata resource.MetadataResponse
+
+		factory().Metadata(ctx, resource.MetadataRequest{ProviderTypeName: "cozystack"}, &metadata)
+		resources[metadata.TypeName] = true
+	}
+
+	if !resources["cozystack_tenant"] {
+		t.Fatal("cozystack_tenant is missing from the resources: the enumeration is broken")
+	}
+
+	dataSources := map[string]bool{}
+
+	for _, factory := range p.DataSources(ctx) {
+		var metadata datasource.MetadataResponse
+
+		factory().Metadata(ctx, datasource.MetadataRequest{ProviderTypeName: "cozystack"}, &metadata)
+		dataSources[metadata.TypeName] = true
+	}
+
+	for _, name := range []string{"cozystack_tenant_namespace", "cozystack_tenant_module"} {
+		if resources[name] {
+			t.Errorf("%s is registered as a managed resource", name)
+		}
+
+		if !dataSources[name] {
+			t.Errorf("%s is not registered as a data source", name)
+		}
 	}
 }

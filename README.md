@@ -75,8 +75,8 @@ These do not follow the spec pattern, so they have purpose-built models:
 | Kind | Resource | Shape |
 | --- | --- | --- |
 | TenantSecret | [`cozystack_tenant_secret`](docs/resources/tenant_secret.md) | Secret-shaped: `type` + `data` (plaintext in, stored base64) |
-| TenantModule | [`cozystack_tenant_module`](docs/resources/tenant_module.md) | namespaced marker (existence enables the module) |
-| TenantNamespace | [`cozystack_tenant_namespace`](docs/resources/tenant_namespace.md) | cluster-scoped marker |
+| TenantModule | data source only: [`cozystack_tenant_module`](docs/data-sources/tenant_module.md) | read-only view |
+| TenantNamespace | data source only: [`cozystack_tenant_namespace`](docs/data-sources/tenant_namespace.md) | read-only view |
 
 Deliberately not exposed: the `strategy.backups.cozystack.io` per-engine backup strategies and the `dashboard.cozystack.io` UI-customization CRDs (Sidebar, Navigation, Factory, …) — platform internals shipped and reconciled by Cozystack itself, with no Infrastructure-as-Code use case.
 
