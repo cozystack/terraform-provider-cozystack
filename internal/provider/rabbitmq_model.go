@@ -2,9 +2,14 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
+	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -27,6 +32,25 @@ type rabbitmqModel struct {
 	UID             types.String `tfsdk:"uid"`
 
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
+
+	TLS      types.Object         `tfsdk:"tls"`
+	Affinity jsontypes.Normalized `tfsdk:"affinity"`
+}
+
+const (
+	attrDisableNonTLSListeners = "disable_non_tls_listeners"
+	specDisableNonTLSListeners = "disableNonTLSListeners"
+
+	specAffinity = "affinity"
+)
+
+func rabbitmqTLSObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrEnabled: types.BoolType, attrDisableNonTLSListeners: types.BoolType}
+}
+
+// rabbitmqTLSKeys maps each tls attribute to its spec key.
+func rabbitmqTLSKeys() map[string]string {
+	return map[string]string{attrEnabled: attrEnabled, attrDisableNonTLSListeners: specDisableNonTLSListeners}
 }
 
 type rabbitmqResourceModel struct {
@@ -38,6 +62,40 @@ type rabbitmqResourceModel struct {
 
 func (m *rabbitmqResourceModel) waitConfig() (types.Bool, types.String) {
 	return m.WaitForReady, m.WaitTimeout
+}
+
+// flatten keeps a tls flag the plan left null out of a new instance's state.
+// The apiserver fills a new object's spec from the installation's application
+// defaults before storing it, completing a tls block the request sends, and
+// Terraform rejects an apply whose result differs from a planned value. Only
+// create leaves id unknown; the next refresh reads the stored flag, and the plan
+// shows it as the removal that the next update would make.
+func (m *rabbitmqResourceModel) flatten(app *client.Application) diag.Diagnostics {
+	created, planned := m.ID.IsUnknown(), m.TLS
+
+	diags := m.rabbitmqModel.flatten(app)
+
+	if !created || m.TLS.IsNull() {
+		return diags
+	}
+
+	if planned.IsNull() {
+		m.TLS = planned
+
+		return diags
+	}
+
+	flags := maps.Clone(m.TLS.Attributes())
+
+	for name, value := range planned.Attributes() {
+		if value.IsNull() {
+			flags[name] = value
+		}
+	}
+
+	m.TLS = types.ObjectValueMust(rabbitmqTLSObjectType(), flags)
+
+	return diags
 }
 
 func (m *rabbitmqModel) identity() (string, string) {
@@ -73,6 +131,18 @@ func (m *rabbitmqModel) expand(ctx context.Context) (*client.Application, diag.D
 	}
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+	setRabbitmqTLS(spec, m.TLS)
+
+	if !m.Affinity.IsNull() && !m.Affinity.IsUnknown() {
+		var affinity map[string]any
+		if err := json.Unmarshal([]byte(m.Affinity.ValueString()), &affinity); err != nil || affinity == nil {
+			diags.AddError("Invalid affinity", "affinity must be a JSON object, got "+m.Affinity.ValueString())
+
+			return nil, diags
+		}
+
+		spec[specAffinity] = affinity
+	}
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -109,10 +179,91 @@ func (m *rabbitmqModel) flatten(app *client.Application) diag.Diagnostics {
 	diags.Append(vDiags...)
 
 	m.Vhosts = vhosts
+	m.TLS = flattenRabbitmqTLS(app.Spec[specTLS])
+	m.Affinity = specJSONOrNull(app.Spec[specAffinity], &diags)
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
+
+	return diags
+}
+
+// setRabbitmqTLS writes the set flags of the tls block. With neither set, the
+// key is left out.
+func setRabbitmqTLS(spec map[string]any, value types.Object) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	tls := map[string]any{}
+
+	for name, key := range rabbitmqTLSKeys() {
+		flag, ok := value.Attributes()[name].(types.Bool)
+		if ok && !flag.IsNull() && !flag.IsUnknown() {
+			tls[key] = flag.ValueBool()
+		}
+	}
+
+	if len(tls) > 0 {
+		spec[specTLS] = tls
+	}
+}
+
+// flattenRabbitmqTLS reads a block without flags, the form the server default
+// produces, as null.
+func flattenRabbitmqTLS(raw any) types.Object {
+	block, _ := raw.(map[string]any)
+
+	flags := make(map[string]attr.Value, len(rabbitmqTLSKeys()))
+	set := false
+
+	for name, key := range rabbitmqTLSKeys() {
+		flags[name] = types.BoolNull()
+
+		if flag, ok := block[key].(bool); ok {
+			flags[name], set = types.BoolValue(flag), true
+		}
+	}
+
+	if !set {
+		return types.ObjectNull(rabbitmqTLSObjectType())
+	}
+
+	return types.ObjectValueMust(rabbitmqTLSObjectType(), flags)
+}
+
+var _ configValidator = (*rabbitmqResourceModel)(nil)
+
+// validateConfig refuses the tls combinations the chart refuses to render, which
+// would otherwise apply cleanly and fail only when the chart renders. It reads
+// the configuration only and leaves unknown values alone.
+func (m *rabbitmqModel) validateConfig() diag.Diagnostics {
+	var diags diag.Diagnostics
+
+	// A null or unknown block, flag or map reads as false or empty.
+	closed, _ := m.TLS.Attributes()[attrDisableNonTLSListeners].(types.Bool)
+	if !closed.ValueBool() {
+		return diags
+	}
+
+	field := path.Root(specTLS).AtName(attrDisableNonTLSListeners)
+
+	if enabled, _ := m.TLS.Attributes()[attrEnabled].(types.Bool); !enabled.IsUnknown() && !enabled.ValueBool() {
+		diags.AddAttributeError(field, "Plaintext listeners closed without TLS",
+			"disable_non_tls_listeners = true needs enabled = true in the same block; "+
+				"the RabbitMQ chart refuses to render the release otherwise.")
+	}
+
+	for _, entries := range []types.Map{m.Users, m.Vhosts} {
+		if len(entries.Elements()) > 0 {
+			diags.AddAttributeError(field, "Plaintext listeners closed with users or vhosts",
+				"disable_non_tls_listeners = true cannot be combined with users or vhosts; "+
+					"the RabbitMQ chart refuses to render the release otherwise.")
+
+			break
+		}
+	}
 
 	return diags
 }
