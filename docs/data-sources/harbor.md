@@ -30,9 +30,45 @@ data "cozystack_harbor" "registry" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
+- `core` (Attributes) Core API server settings. (see [below for nested schema](#nestedatt--core))
 - `host` (String) Hostname for external access to Harbor.
 - `id` (String) Synthetic identifier `namespace/name`.
+- `management_whitelist` (List of String) IP addresses or CIDR ranges allowed to reach the Harbor web portal and API; an empty list adds no restriction of its own.
+- `nginx` (Attributes) Entry-point proxy settings. (see [below for nested schema](#nestedatt--nginx))
+- `portal` (Attributes) Web portal settings. (see [below for nested schema](#nestedatt--portal))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `registry` (Attributes) Container image registry settings. (see [below for nested schema](#nestedatt--registry))
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage_class` (String) StorageClass used to store the data.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
+
+<a id="nestedatt--core"></a>
+### Nested Schema for `core`
+
+Read-Only:
+
+- `replicas` (Number) Number of replicas.
+
+
+<a id="nestedatt--nginx"></a>
+### Nested Schema for `nginx`
+
+Read-Only:
+
+- `replicas` (Number) Number of replicas.
+
+
+<a id="nestedatt--portal"></a>
+### Nested Schema for `portal`
+
+Read-Only:
+
+- `replicas` (Number) Number of replicas.
+
+
+<a id="nestedatt--registry"></a>
+### Nested Schema for `registry`
+
+Read-Only:
+
+- `replicas` (Number) Number of replicas.
