@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -29,7 +30,7 @@ var storageClassReplaceExempt = map[string]bool{}
 func TestStorageClassRequiresReplace(t *testing.T) {
 	t.Parallel()
 
-	for typeName, found := range storageClassAttributes(t) {
+	for typeName, found := range namedAttributes(t, attrStorageClass) {
 		for path, attribute := range found {
 			text, ok := attribute.(schema.StringAttribute)
 			if !ok {
@@ -68,7 +69,7 @@ func TestStorageClassRequiresReplace(t *testing.T) {
 func TestStorageClassKeepsUnconfiguredInstance(t *testing.T) {
 	t.Parallel()
 
-	for typeName, found := range storageClassAttributes(t) {
+	for typeName, found := range namedAttributes(t, attrStorageClass) {
 		for path, attribute := range found {
 			text, ok := attribute.(schema.StringAttribute)
 			if !ok {
@@ -82,9 +83,9 @@ func TestStorageClassKeepsUnconfiguredInstance(t *testing.T) {
 	}
 }
 
-// storageClassAttributes collects every resource's storage_class attributes,
-// keyed by resource type name and then by dotted attribute path.
-func storageClassAttributes(t *testing.T) map[string]map[string]schema.Attribute {
+// namedAttributes collects every resource's attributes called name, keyed by
+// resource type name and then by dotted attribute path.
+func namedAttributes(t *testing.T, name string) map[string]map[string]schema.Attribute {
 	t.Helper()
 
 	ctx := context.Background()
@@ -106,7 +107,7 @@ func storageClassAttributes(t *testing.T) map[string]map[string]schema.Attribute
 		}
 
 		found := map[string]schema.Attribute{}
-		collectStorageClassAttributes(schemaResp.Schema.Attributes, "", found)
+		collectNamedAttributes(schemaResp.Schema.Attributes, name, "", found)
 
 		if len(found) > 0 {
 			out[metadata.TypeName] = found
@@ -116,23 +117,23 @@ func storageClassAttributes(t *testing.T) map[string]map[string]schema.Attribute
 	return out
 }
 
-// collectStorageClassAttributes gathers every storage_class attribute in a
-// schema, descending into nested blocks, keyed by its dotted path.
-func collectStorageClassAttributes(attributes map[string]schema.Attribute, prefix string, found map[string]schema.Attribute) {
-	for name, attribute := range attributes {
-		path := prefix + name
+// collectNamedAttributes gathers every attribute called name in a schema,
+// descending into nested blocks, keyed by its dotted path.
+func collectNamedAttributes(attributes map[string]schema.Attribute, name, prefix string, found map[string]schema.Attribute) {
+	for attributeName, attribute := range attributes {
+		path := prefix + attributeName
 
-		if name == attrStorageClass {
+		if attributeName == name {
 			found[path] = attribute
 		}
 
 		switch nested := attribute.(type) {
 		case schema.SingleNestedAttribute:
-			collectStorageClassAttributes(nested.Attributes, path+".", found)
+			collectNamedAttributes(nested.Attributes, name, path+".", found)
 		case schema.ListNestedAttribute:
-			collectStorageClassAttributes(nested.NestedObject.Attributes, path+".", found)
+			collectNamedAttributes(nested.NestedObject.Attributes, name, path+".", found)
 		case schema.MapNestedAttribute:
-			collectStorageClassAttributes(nested.NestedObject.Attributes, path+".", found)
+			collectNamedAttributes(nested.NestedObject.Attributes, name, path+".", found)
 		}
 	}
 }
@@ -247,5 +248,76 @@ func TestWaitTimeoutValidation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// passwordAttributes lists every password attribute the guard below expects
+// to find. A walk that finds a different set fails, so a renamed attribute or a
+// broken walk cannot switch the guard off, and a new password attribute has to
+// be added here deliberately.
+var passwordAttributes = []string{
+	"cozystack_clickhouse.users.password",
+	"cozystack_mongodb.users.password",
+	"cozystack_nats.users.password",
+	"cozystack_opensearch.users.password",
+	"cozystack_rabbitmq.users.password",
+	"cozystack_vpn.users.password",
+}
+
+// TestPasswordsKeptWhenUnconfigured checks every password attribute. An update
+// replaces the whole spec, so a stored password has to be carried into a plan
+// whose configuration leaves it out, while a user with nothing stored keeps an
+// unknown password for the chart to generate rather than a known null.
+func TestPasswordsKeptWhenUnconfigured(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	attributes := namedAttributes(t, "password")
+
+	var walked []string
+
+	for typeName, found := range attributes {
+		for path := range found {
+			walked = append(walked, typeName+"."+path)
+		}
+	}
+
+	slices.Sort(walked)
+
+	if !slices.Equal(walked, passwordAttributes) {
+		t.Fatalf("password attributes = %v, want %v", walked, passwordAttributes)
+	}
+
+	for typeName, found := range attributes {
+		for path, attribute := range found {
+			text, ok := attribute.(schema.StringAttribute)
+			if !ok {
+				t.Errorf("%s: %s is not a string attribute", typeName, path)
+
+				continue
+			}
+
+			for _, stored := range []types.String{types.StringValue("stored"), types.StringNull()} {
+				resp := &planmodifier.StringResponse{PlanValue: types.StringUnknown()}
+
+				for _, modifier := range text.PlanModifiers {
+					modifier.PlanModifyString(ctx, planmodifier.StringRequest{
+						State:       tfsdk.State{Raw: tftypes.NewValue(tftypes.Object{}, map[string]tftypes.Value{})},
+						StateValue:  stored,
+						PlanValue:   resp.PlanValue,
+						ConfigValue: types.StringNull(),
+					}, resp)
+				}
+
+				want := stored
+				if stored.IsNull() {
+					want = types.StringUnknown()
+				}
+
+				if !resp.PlanValue.Equal(want) {
+					t.Errorf("%s: %s with %v stored plans %v, want %v", typeName, path, stored, resp.PlanValue, want)
+				}
+			}
+		}
 	}
 }

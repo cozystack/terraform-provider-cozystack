@@ -368,3 +368,111 @@ func TestRawSpecExplicitEmptySpecReadsBackAsPlanned(t *testing.T) {
 		t.Errorf("spec read back as %v, planned %v", readBack.Spec, planned.Spec)
 	}
 }
+
+// clickhouseUsers builds a users map from per-user passwords; every user is
+// read-only, which is not under test.
+func clickhouseUsers(passwords map[string]types.String) types.Map {
+	users := map[string]attr.Value{}
+	for name, password := range passwords {
+		users[name] = types.ObjectValueMust(clickhouseUserObjectType(), map[string]attr.Value{
+			"password": password,
+			"readonly": types.BoolValue(true),
+		})
+	}
+
+	return types.MapValueMust(types.ObjectType{AttrTypes: clickhouseUserObjectType()}, users)
+}
+
+// An update replaces the whole spec, so a password the configuration leaves
+// out is sent as stored. A user added without one has nothing stored: its
+// password stays unknown for the chart to generate, because a known null would
+// not match the empty string read back after the apply.
+func TestClickhousePasswordKeptWhenUnconfigured(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		config      map[string]types.String
+		wantOnWire  map[string]any
+		wantUnknown string
+	}{
+		{
+			name:       "unset password keeps the stored one",
+			config:     map[string]types.String{"reader": types.StringNull()},
+			wantOnWire: map[string]any{"reader": "stored"},
+		},
+		{
+			name:       "configured password wins",
+			config:     map[string]types.String{"reader": types.StringValue("rotated")},
+			wantOnWire: map[string]any{"reader": "rotated"},
+		},
+		{
+			name:        "new user without a password is left to the chart",
+			config:      map[string]types.String{"reader": types.StringNull(), "writer": types.StringNull()},
+			wantOnWire:  map[string]any{"reader": "stored", "writer": nil},
+			wantUnknown: "writer",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+
+			prior := &clickhouseResourceModel{
+				clickhouseModel: fullClickhouseModel(),
+				WaitForReady:    types.BoolValue(false),
+				WaitTimeout:     types.StringValue("10m"),
+			}
+			prior.ID = types.StringValue("tenant-root/ch")
+			prior.Ready = types.BoolValue(true)
+			prior.ChartVersion = types.StringValue("1.0.0")
+			prior.UID = types.StringValue("uid-1")
+			prior.Users = clickhouseUsers(map[string]types.String{"reader": types.StringValue("stored")})
+
+			config := *prior
+			config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+			config.Ready = types.BoolNull()
+			config.Users = clickhouseUsers(tt.config)
+			config.WaitTimeout = types.StringValue("20m")
+
+			plan := planUpdate(t, "cozystack_clickhouse", clickhouseSchema(), prior, &config)
+
+			var planned clickhouseResourceModel
+			if diags := plan.Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			if tt.wantUnknown != "" {
+				users := map[string]clickhouseUserData{}
+				if diags := planned.Users.ElementsAs(ctx, &users, false); diags.HasError() {
+					t.Fatalf("users: %v", diags)
+				}
+
+				if !users[tt.wantUnknown].Password.IsUnknown() {
+					t.Errorf("planned %s password = %v, want unknown", tt.wantUnknown, users[tt.wantUnknown].Password)
+				}
+			}
+
+			app, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand: %v", diags)
+			}
+
+			sent, _ := app.Spec["users"].(map[string]any)
+			for name, want := range tt.wantOnWire {
+				user, ok := sent[name].(map[string]any)
+				if !ok {
+					t.Errorf("spec.users.%s is missing", name)
+
+					continue
+				}
+
+				if got := user["password"]; got != want {
+					t.Errorf("spec.users.%s.password = %v, want %v", name, got, want)
+				}
+			}
+		})
+	}
+}
