@@ -6,6 +6,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 )
 
 // rawSpecSchema builds a resource schema for a cluster-scoped kind whose spec is
@@ -14,17 +16,26 @@ func rawSpecSchema(schemaDesc, nameDesc, specDesc string) rschema.Schema {
 	attributes := clusterIdentityResourceAttributes(nameDesc)
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
-		"spec": rschema.StringAttribute{
-			Optional:            true,
-			Computed:            true,
-			CustomType:          jsontypes.NormalizedType{},
-			MarkdownDescription: specDesc,
-		},
+		"spec": rawSpecResourceAttribute(specDesc),
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
 	return rschema.Schema{MarkdownDescription: schemaDesc, Attributes: attributes}
+}
+
+// rawSpecResourceAttribute returns the spec attribute. An update replaces the
+// whole spec, so a spec left out of the configuration is sent as stored rather
+// than as an empty object.
+func rawSpecResourceAttribute(description string) rschema.StringAttribute {
+	return rschema.StringAttribute{
+		Optional:      true,
+		Computed:      true,
+		CustomType:    jsontypes.NormalizedType{},
+		PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+		MarkdownDescription: description + " Removing the attribute from the configuration keeps the " +
+			"stored spec.",
+	}
 }
 
 // rawSpecDataSourceSchema builds the matching data source schema.
@@ -49,12 +60,7 @@ func rawSpecNsSchema(schemaDesc, nameDesc, specDesc string) rschema.Schema {
 	attributes := identityResourceAttributes(nameDesc)
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
-		"spec": rschema.StringAttribute{
-			Optional:            true,
-			Computed:            true,
-			CustomType:          jsontypes.NormalizedType{},
-			MarkdownDescription: specDesc,
-		},
+		"spec": rawSpecResourceAttribute(specDesc),
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())

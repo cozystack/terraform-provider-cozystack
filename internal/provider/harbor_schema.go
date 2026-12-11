@@ -5,6 +5,8 @@ import (
 
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 )
 
 func harborSchema() rschema.Schema {
@@ -14,8 +16,10 @@ func harborSchema() rschema.Schema {
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrHost: rschema.StringAttribute{
 			Optional: true, Computed: true,
-			MarkdownDescription: "Hostname for external access to Harbor. " +
-				"Defaults to a `harbor` subdomain of the tenant host.",
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Hostname for external access to Harbor. An empty value, or one left unset " +
+				"on create, writes no host, and the server uses `harbor-<name>.<tenant host>`. Removing the " +
+				"attribute from the configuration keeps the host stored in the spec.",
 		},
 		attrStorageClass: storageClassAttribute(""),
 	})
