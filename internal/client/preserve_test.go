@@ -1,0 +1,298 @@
+package client_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"testing"
+
+	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
+)
+
+var postgresGVR = schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: "postgreses"}
+
+func seedPostgres(spec map[string]any) *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "apps.cozystack.io/v1alpha1",
+		"kind":       "Postgres",
+		"metadata":   map[string]any{"name": "db", "namespace": "tenant-root"},
+		"spec":       spec,
+	}}
+}
+
+func updatePostgres(t *testing.T, fake *dynamicfake.FakeDynamicClient, spec map[string]any) map[string]any {
+	t.Helper()
+
+	c := client.New(fake)
+	ctx := context.Background()
+	res := client.PostgresResource()
+
+	if _, err := c.Update(ctx, res, &client.Application{Name: "db", Namespace: "tenant-root", Spec: spec}); err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+
+	got, err := c.Get(ctx, res, "tenant-root", "db")
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+
+	return got.Spec
+}
+
+func conflict() *apierrors.StatusError {
+	return apierrors.NewConflict(postgresGVR.GroupResource(), "db", errors.New("the object has been modified"))
+}
+
+func TestUpdate_KeepsPostgresRestoreState(t *testing.T) {
+	t.Parallel()
+
+	bootstrap := map[string]any{
+		"enabled":         true,
+		"oldName":         "src",
+		"newServerName":   "db-restored",
+		"sourceImageName": "ghcr.io/cloudnative-pg/postgresql:17.2",
+	}
+	credentials := map[string]any{"name": "src-creds"}
+	ca := map[string]any{"name": "src-ca", "key": "ca.crt"}
+
+	fake := newFake(seedPostgres(map[string]any{
+		"replicas":  int64(2),
+		"bootstrap": bootstrap,
+		"backup": map[string]any{
+			"useSystemBucket":     false,
+			"retentionPolicy":     "7d",
+			"destinationPath":     "s3://restore/src/",
+			"endpointURL":         "https://s3.example.test",
+			"s3CredentialsSecret": credentials,
+			"endpointCA":          ca,
+		},
+		"postgresql": map[string]any{"parameters": map[string]any{"max_connections": int64(200)}},
+	}))
+
+	got := updatePostgres(t, fake, map[string]any{
+		"replicas": int64(3),
+		"backup":   map[string]any{"useSystemBucket": false},
+	})
+
+	want := map[string]any{
+		"replicas":  int64(3),
+		"bootstrap": bootstrap,
+		"backup": map[string]any{
+			"useSystemBucket":     false,
+			"destinationPath":     "s3://restore/src/",
+			"endpointURL":         "https://s3.example.test",
+			"s3CredentialsSecret": credentials,
+			"endpointCA":          ca,
+		},
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("spec after update =\n%v\nwant\n%v", got, want)
+	}
+}
+
+func TestUpdate_EmittedValueWinsOverPreservedPath(t *testing.T) {
+	t.Parallel()
+
+	fake := newFake(seedPostgres(map[string]any{
+		"bootstrap": map[string]any{"oldName": "src", "sourceImageName": "image-a"},
+		"backup":    map[string]any{"useSystemBucket": false, "destinationPath": "s3://restore/src/"},
+	}))
+
+	got := updatePostgres(t, fake, map[string]any{
+		"bootstrap": map[string]any{"sourceImageName": "image-b"},
+		"backup":    map[string]any{"useSystemBucket": true},
+	})
+
+	want := map[string]any{
+		"bootstrap": map[string]any{"oldName": "src", "sourceImageName": "image-b"},
+		"backup":    map[string]any{"useSystemBucket": true, "destinationPath": "s3://restore/src/"},
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("spec after update =\n%v\nwant\n%v", got, want)
+	}
+}
+
+// A server that predates the preserved fields has none of them in the live
+// spec; the request must then carry the expanded spec exactly.
+func TestUpdate_SendsExpandedSpecWhenNothingIsPreserved(t *testing.T) {
+	t.Parallel()
+
+	fake := newFake(seedPostgres(map[string]any{
+		"replicas":   int64(2),
+		"postgresql": map[string]any{"parameters": map[string]any{"max_connections": int64(200)}},
+	}))
+
+	spec := map[string]any{
+		"replicas": int64(3),
+		"backup":   map[string]any{"useSystemBucket": true},
+		"users":    map[string]any{"app": map[string]any{"replication": false}},
+	}
+
+	updatePostgres(t, fake, spec)
+
+	var sent *unstructured.Unstructured
+
+	for _, action := range fake.Actions() {
+		if update, ok := action.(k8stesting.UpdateAction); ok {
+			sent, _ = update.GetObject().(*unstructured.Unstructured)
+		}
+	}
+
+	if sent == nil {
+		t.Fatal("no update request was sent")
+	}
+
+	gotJSON, err := json.Marshal(sent.Object["spec"])
+	if err != nil {
+		t.Fatalf("marshal sent spec: %v", err)
+	}
+
+	wantJSON, err := json.Marshal(spec)
+	if err != nil {
+		t.Fatalf("marshal expanded spec: %v", err)
+	}
+
+	if string(gotJSON) != string(wantJSON) {
+		t.Errorf("sent spec = %s, want %s", gotJSON, wantJSON)
+	}
+}
+
+func TestUpdate_PreservesFromTheReadAfterAConflict(t *testing.T) {
+	t.Parallel()
+
+	fake := newFake(seedPostgres(map[string]any{
+		"bootstrap": map[string]any{"sourceImageName": "image-old"},
+	}))
+
+	var updates int
+
+	fake.PrependReactor("update", "postgreses", func(_ k8stesting.Action) (bool, runtime.Object, error) {
+		updates++
+		if updates > 1 {
+			return false, nil, nil
+		}
+
+		if err := fake.Tracker().Update(postgresGVR, seedPostgres(map[string]any{
+			"bootstrap": map[string]any{"sourceImageName": "image-new"},
+		}), "tenant-root"); err != nil {
+			t.Errorf("concurrent write: %v", err)
+		}
+
+		return true, nil, conflict()
+	})
+
+	got := updatePostgres(t, fake, map[string]any{"replicas": int64(3)})
+
+	image, _, _ := unstructured.NestedString(got, "bootstrap", "sourceImageName")
+	if image != "image-new" {
+		t.Errorf("bootstrap.sourceImageName = %q, want the value written before the retry, image-new", image)
+	}
+}
+
+func TestUpdate_GivesUpAfterTwoConflicts(t *testing.T) {
+	t.Parallel()
+
+	fake := newFake(seedPostgres(map[string]any{}))
+
+	var updates int
+
+	fake.PrependReactor("update", "postgreses", func(_ k8stesting.Action) (bool, runtime.Object, error) {
+		updates++
+
+		return true, nil, conflict()
+	})
+
+	_, err := client.New(fake).Update(context.Background(), client.PostgresResource(), &client.Application{
+		Name: "db", Namespace: "tenant-root", Spec: map[string]any{},
+	})
+
+	if !apierrors.IsConflict(err) {
+		t.Errorf("Update() error = %v, want a conflict", err)
+	}
+
+	if updates != 2 {
+		t.Errorf("update attempts = %d, want 2", updates)
+	}
+}
+
+func TestUpdate_KeepsInlineRestoreCredentials(t *testing.T) {
+	t.Parallel()
+
+	bootstrap := map[string]any{"enabled": true, "oldName": "src"}
+
+	fake := newFake(seedPostgres(map[string]any{
+		"bootstrap": bootstrap,
+		"backup": map[string]any{
+			"useSystemBucket": false,
+			"s3AccessKey":     "example-access-key",
+			"s3SecretKey":     "example-secret-key",
+		},
+	}))
+
+	got := updatePostgres(t, fake, map[string]any{"backup": map[string]any{"useSystemBucket": false}})
+
+	want := map[string]any{
+		"bootstrap": bootstrap,
+		"backup": map[string]any{
+			"useSystemBucket": false,
+			"s3AccessKey":     "example-access-key",
+			"s3SecretKey":     "example-secret-key",
+		},
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("spec after update =\n%v\nwant\n%v", got, want)
+	}
+}
+
+func TestUpdate_SkipsALiveValueThatIsNotAMap(t *testing.T) {
+	t.Parallel()
+
+	fake := newFake(seedPostgres(map[string]any{"backup": "not-a-map"}))
+
+	spec := map[string]any{"backup": map[string]any{"useSystemBucket": true}}
+
+	if got := updatePostgres(t, fake, spec); !reflect.DeepEqual(got, spec) {
+		t.Errorf("spec after update = %v, want %v", got, spec)
+	}
+}
+
+func TestUpdate_ReplacesTheSpecOfAKindWithoutPreservedPaths(t *testing.T) {
+	t.Parallel()
+
+	c := client.New(newFake())
+	ctx := context.Background()
+	res := client.TenantResource()
+
+	if _, err := c.Create(ctx, res, &client.Application{
+		Name:      "dev",
+		Namespace: "tenant-root",
+		Spec:      map[string]any{"etcd": true, "host": "dev.example.test"},
+	}); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	spec := map[string]any{"monitoring": true}
+
+	if _, err := c.Update(ctx, res, &client.Application{Name: "dev", Namespace: "tenant-root", Spec: spec}); err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+
+	got, err := c.Get(ctx, res, "tenant-root", "dev")
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+
+	if !reflect.DeepEqual(got.Spec, spec) {
+		t.Errorf("spec after update = %v, want %v", got.Spec, spec)
+	}
+}

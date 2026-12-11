@@ -3,6 +3,9 @@ package client
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -37,6 +40,11 @@ type Resource struct {
 	// NoSpec marks a kind that has no spec (a marker resource); the spec field
 	// is omitted on create/update.
 	NoSpec bool
+	// Preserve lists dotted spec paths that Update fills from the live object
+	// wherever the expanded spec leaves them unset. The live spec carries the
+	// schema defaults, so a listed path also writes its default back as an
+	// explicit value: list only paths where that renders the same manifests.
+	Preserve []string
 }
 
 func (r Resource) group() string {
@@ -116,8 +124,9 @@ func (c *Client) Get(ctx context.Context, res Resource, namespace, name string) 
 	return fromUnstructured(got), nil
 }
 
-// Update replaces the application spec. It reads the current object for its
-// resourceVersion and retries once on an optimistic-concurrency conflict.
+// Update replaces the application spec, keeping the live values of the kind's
+// preserved paths. It reads the current object for its resourceVersion and
+// retries once on an optimistic-concurrency conflict.
 func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Application, error) {
 	var lastErr error
 
@@ -129,7 +138,8 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 		}
 
 		if !res.NoSpec {
-			current.Object["spec"] = app.Spec
+			live, _ := current.Object["spec"].(map[string]any)
+			current.Object["spec"] = preserveLive(app.Spec, live, res.Preserve)
 		}
 
 		updated, err := c.resource(res, app.Namespace).
@@ -146,6 +156,55 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 	}
 
 	return Application{}, fmt.Errorf("updating %s %s/%s after retry: %w", res.Kind, app.Namespace, app.Name, lastErr)
+}
+
+// preserveLive returns spec with the live value of each path merged under it.
+// spec is returned as is when live holds none of the paths, and is never
+// modified: Update may call this again with the same spec after a conflict.
+func preserveLive(spec, live map[string]any, paths []string) map[string]any {
+	for _, path := range paths {
+		keys := strings.Split(path, ".")
+
+		value, found, err := unstructured.NestedFieldNoCopy(live, keys...)
+		if !found || err != nil {
+			continue
+		}
+
+		nested := map[string]any{keys[len(keys)-1]: value}
+		for _, key := range slices.Backward(keys[:len(keys)-1]) {
+			nested = map[string]any{key: nested}
+		}
+
+		spec = mergeUnder(spec, nested)
+	}
+
+	return spec
+}
+
+// mergeUnder returns a copy of top with the keys of bottom it lacks added.
+// Where both hold a map under the same key the maps merge the same way; any
+// other value in top wins.
+func mergeUnder(top, bottom map[string]any) map[string]any {
+	out := make(map[string]any, len(top)+len(bottom))
+	maps.Copy(out, top)
+
+	for key, value := range bottom {
+		current, set := out[key]
+		if !set {
+			out[key] = value
+
+			continue
+		}
+
+		topMap, topIsMap := current.(map[string]any)
+		bottomMap, bottomIsMap := value.(map[string]any)
+
+		if topIsMap && bottomIsMap {
+			out[key] = mergeUnder(topMap, bottomMap)
+		}
+	}
+
+	return out
 }
 
 // Delete deletes an application. A missing object is treated as success.

@@ -3,12 +3,12 @@
 page_title: "cozystack_postgres Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. The postgresql tuning, quorum, and bootstrap blocks use server defaults.
+  A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. The postgresql tuning and quorum blocks use server defaults. The bootstrap block, which a restore writes, is not managed either, and an apply keeps whatever the server holds in it.
 ---
 
 # cozystack_postgres (Resource)
 
-A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. The postgresql tuning, quorum, and bootstrap blocks use server defaults.
+A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. The postgresql tuning and quorum blocks use server defaults. The bootstrap block, which a restore writes, is not managed either, and an apply keeps whatever the server holds in it.
 
 ## Example Usage
 
@@ -61,7 +61,7 @@ resource "cozystack_postgres" "placed" {
 
 ### Optional
 
-- `backup` (Attributes) Backup configuration. Only the system-bucket opt-in is managed here — the per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged. Omitting the block leaves the flag to the server; once an instance has opted in, set `use_system_bucket = false` to opt back out, because deleting the block keeps the last applied value. Like every unmanaged part of the spec, backup fields set outside Terraform are not carried over by an apply. (see [below for nested schema](#nestedatt--backup))
+- `backup` (Attributes) Backup configuration. Only the system-bucket opt-in is managed here — the per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged. Omitting the block leaves the flag to the server; once an instance has opted in, set `use_system_bucket = false` to opt back out, because deleting the block keeps the last applied value. Like every unmanaged part of the spec, backup fields set outside Terraform are not carried over by an apply, with one exception: an apply keeps the S3 fields a restore reads (`destinationPath`, `endpointURL`, `s3AccessKey`, `s3SecretKey`, `s3CredentialsSecret`, `endpointCA`) wherever the server holds them. (see [below for nested schema](#nestedatt--backup))
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
 - `external` (Boolean) Enable external access from outside the cluster.
 - `replicas` (Number) Number of PostgreSQL replicas.
