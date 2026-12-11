@@ -40,8 +40,9 @@ func (m *vpcModel) identity() (string, string) {
 
 func vpcSubnetObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
-		"name": types.StringType,
-		"cidr": types.StringType,
+		"name":          types.StringType,
+		"cidr":          types.StringType,
+		"allow_subnets": types.ListType{ElemType: types.StringType},
 	}
 }
 
@@ -60,8 +61,9 @@ func vpcRouteObjectType() map[string]attr.Type {
 }
 
 type vpcSubnetData struct {
-	Name types.String `tfsdk:"name"`
-	Cidr types.String `tfsdk:"cidr"`
+	Name         types.String `tfsdk:"name"`
+	Cidr         types.String `tfsdk:"cidr"`
+	AllowSubnets types.List   `tfsdk:"allow_subnets"`
 }
 
 type vpcPeerData struct {
@@ -78,7 +80,11 @@ func (m *vpcModel) expand(ctx context.Context) (*client.Application, diag.Diagno
 	var diags diag.Diagnostics
 
 	subnets, sDiags := expandObjectList(ctx, m.Subnets, func(s vpcSubnetData) map[string]any {
-		return map[string]any{"name": s.Name.ValueString(), "cidr": s.Cidr.ValueString()}
+		subnet := map[string]any{"name": s.Name.ValueString()}
+		setOptionalString(subnet, "cidr", s.Cidr)
+		diags.Append(setOptionalStringList(ctx, subnet, "allowSubnets", s.AllowSubnets)...)
+
+		return subnet
 	})
 	diags.Append(sDiags...)
 
@@ -116,11 +122,13 @@ func (m *vpcModel) flatten(app *client.Application) diag.Diagnostics {
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
 
-	subnets, sDiags := flattenObjectList(app.Spec["subnets"], vpcSubnetObjectType(), func(s map[string]any) map[string]attr.Value {
-		name, _ := s["name"].(string)
-		cidr, _ := s["cidr"].(string)
+	subnets, sDiags := flattenObjectList(app.Spec["subnets"], vpcSubnetObjectType(), func(subnet map[string]any) map[string]attr.Value {
+		name, _ := subnet["name"].(string)
 
-		return map[string]attr.Value{"name": types.StringValue(name), "cidr": types.StringValue(cidr)}
+		return map[string]attr.Value{
+			"name": types.StringValue(name), "cidr": specStringOrNull(subnet, "cidr"),
+			"allow_subnets": specStringListOrNull(subnet["allowSubnets"]),
+		}
 	})
 	diags.Append(sDiags...)
 
