@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -35,6 +36,35 @@ type postgresqlModel struct {
 	Endpoints       types.Object `tfsdk:"endpoints"`
 
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
+
+	Flavor               types.String `tfsdk:"flavor"`
+	AllowCollationChange types.Bool   `tfsdk:"allow_collation_change"`
+	Audit                types.Object `tfsdk:"audit"`
+}
+
+const (
+	attrFlavor = "flavor"
+
+	attrAllowCollationChange = "allow_collation_change"
+	specAllowCollationChange = "allowCollationChange"
+
+	attrAudit = "audit"
+	attrLog   = "log"
+
+	attrRequired = "required"
+
+	attrBypassRLS  = "bypass_rls"
+	specBypassRLS  = "bypassRls"
+	attrCreateRole = "create_role"
+	specCreateRole = "createRole"
+)
+
+func pgTLSObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrEnabled: types.BoolType, attrRequired: types.BoolType}
+}
+
+func pgAuditObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrEnabled: types.BoolType, attrLog: types.StringType}
 }
 
 func pgConnectionObjectType() map[string]attr.Type {
@@ -56,13 +86,49 @@ func (m *postgresqlResourceModel) waitConfig() (types.Bool, types.String) {
 	return m.WaitForReady, m.WaitTimeout
 }
 
+// flatten keeps a tls flag the plan left null out of a new instance's state.
+// The apiserver fills a new object's spec from the installation's application
+// defaults before storing it, completing a tls block the request sends, and
+// Terraform rejects an apply whose result differs from a planned value. Only
+// create leaves id unknown; the next refresh reads the stored flag, and the plan
+// shows it as the removal that the next update would make.
+func (m *postgresqlResourceModel) flatten(app *client.Application) diag.Diagnostics {
+	created, planned := m.ID.IsUnknown(), m.TLS
+
+	diags := m.postgresqlModel.flatten(app)
+
+	if created && !m.TLS.IsNull() {
+		m.TLS = keepPlannedTLSNulls(planned, m.TLS)
+	}
+
+	return diags
+}
+
+func keepPlannedTLSNulls(planned, resolved types.Object) types.Object {
+	if planned.IsNull() {
+		return planned
+	}
+
+	flags := maps.Clone(resolved.Attributes())
+
+	for name, value := range planned.Attributes() {
+		if value.IsNull() {
+			flags[name] = value
+		}
+	}
+
+	return types.ObjectValueMust(pgTLSObjectType(), flags)
+}
+
 func (m *postgresqlModel) identity() (string, string) {
 	return m.Namespace.ValueString(), m.Name.ValueString()
 }
 
 func pgUserObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
-		"replication": types.BoolType,
+		"replication":  types.BoolType,
+		attrBypassRLS:  types.BoolType,
+		attrCreateRole: types.BoolType,
 	}
 }
 
@@ -75,6 +141,8 @@ func pgDatabaseObjectType() map[string]attr.Type {
 
 type pgUserData struct {
 	Replication types.Bool `tfsdk:"replication"`
+	BypassRLS   types.Bool `tfsdk:"bypass_rls"`
+	CreateRole  types.Bool `tfsdk:"create_role"`
 }
 
 type pgDatabaseData struct {
@@ -99,7 +167,10 @@ func expandPgUsers(ctx context.Context, value types.Map) (map[string]any, diag.D
 	}
 
 	for name, user := range elements {
-		out[name] = map[string]any{"replication": user.Replication.ValueBool()}
+		entry := map[string]any{"replication": user.Replication.ValueBool()}
+		setPgBool(entry, specBypassRLS, user.BypassRLS)
+		setPgBool(entry, specCreateRole, user.CreateRole)
+		out[name] = entry
 	}
 
 	return out, diags
@@ -110,7 +181,9 @@ func flattenPgUsers(raw any) (types.Map, diag.Diagnostics) {
 		replication, _ := user["replication"].(bool)
 
 		return map[string]attr.Value{
-			"replication": types.BoolValue(replication),
+			"replication":  types.BoolValue(replication),
+			attrBypassRLS:  pgBoolOrNull(user, specBypassRLS),
+			attrCreateRole: pgBoolOrNull(user, specCreateRole),
 		}
 	})
 }
@@ -197,10 +270,13 @@ func (m *postgresqlModel) expand(ctx context.Context) (*client.Application, diag
 		"databases":         databases,
 	}
 
-	setOptionalTLS(spec, m.TLS)
+	setPgTLS(spec, m.TLS)
 	setOptionalBackup(spec, m.Backup)
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+	setOptionalString(spec, attrFlavor, m.Flavor)
+	setPgBool(spec, specAllowCollationChange, m.AllowCollationChange)
+	setPgAudit(spec, m.Audit)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -270,7 +346,7 @@ func (m *postgresqlModel) flatten(app *client.Application) diag.Diagnostics {
 	m.Size = types.StringValue(specString(app.Spec, attrSize))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
 	m.External = types.BoolValue(specBool(app.Spec, attrExternal))
-	m.TLS = flattenTLS(app.Spec[specTLS])
+	m.TLS = flattenPgTLS(app.Spec[specTLS])
 	m.Backup = flattenBackup(app.Spec[specBackup])
 	m.Version = types.StringValue(specString(app.Spec, attrVersion))
 
@@ -288,10 +364,100 @@ func (m *postgresqlModel) flatten(app *client.Application) diag.Diagnostics {
 	diags.Append(dDiags...)
 
 	m.Databases = databases
+	m.Flavor = specStringOrNull(app.Spec, attrFlavor)
+	m.AllowCollationChange = pgBoolOrNull(app.Spec, specAllowCollationChange)
+	m.Audit = flattenPgAudit(app.Spec[attrAudit])
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
 
 	return diags
+}
+
+// setPgBool writes a boolean into spec under key. A null or unknown attribute
+// leaves the key out; an explicit false is written.
+func setPgBool(spec map[string]any, key string, value types.Bool) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	spec[key] = value.ValueBool()
+}
+
+// pgBoolOrNull reads a boolean from spec, flattening an absent key to null.
+func pgBoolOrNull(spec map[string]any, key string) types.Bool {
+	value, ok := spec[key].(bool)
+	if !ok {
+		return types.BoolNull()
+	}
+
+	return types.BoolValue(value)
+}
+
+// setPgAudit writes the set fields of the audit block, leaving the key out when
+// none is set.
+func setPgAudit(spec map[string]any, value types.Object) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	audit := map[string]any{}
+
+	if enabled, ok := value.Attributes()[attrEnabled].(types.Bool); ok {
+		setPgBool(audit, attrEnabled, enabled)
+	}
+
+	if log, ok := value.Attributes()[attrLog].(types.String); ok {
+		setOptionalString(audit, attrLog, log)
+	}
+
+	if len(audit) > 0 {
+		spec[attrAudit] = audit
+	}
+}
+
+func flattenPgAudit(raw any) types.Object {
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return types.ObjectNull(pgAuditObjectType())
+	}
+
+	return types.ObjectValueMust(pgAuditObjectType(), map[string]attr.Value{
+		attrEnabled: pgBoolOrNull(block, attrEnabled),
+		attrLog:     specStringOrNull(block, attrLog),
+	})
+}
+
+// setPgTLS writes the set flags of the tls block. With neither set, the key is
+// left out and the chart follows `external` for both.
+func setPgTLS(spec map[string]any, value types.Object) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	tls := map[string]any{}
+
+	for _, name := range []string{attrEnabled, attrRequired} {
+		if flag, ok := value.Attributes()[name].(types.Bool); ok {
+			setPgBool(tls, name, flag)
+		}
+	}
+
+	if len(tls) > 0 {
+		spec[specTLS] = tls
+	}
+}
+
+// flattenPgTLS reads a block without flags, the form the server default
+// produces, as null.
+func flattenPgTLS(raw any) types.Object {
+	block, _ := raw.(map[string]any)
+
+	enabled, required := pgBoolOrNull(block, attrEnabled), pgBoolOrNull(block, attrRequired)
+	if enabled.IsNull() && required.IsNull() {
+		return types.ObjectNull(pgTLSObjectType())
+	}
+
+	return types.ObjectValueMust(pgTLSObjectType(), map[string]attr.Value{attrEnabled: enabled, attrRequired: required})
 }

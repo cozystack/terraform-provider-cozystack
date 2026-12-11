@@ -734,7 +734,7 @@ func TestCreateKeepsAnUnsetTLSBlockNull(t *testing.T) {
 	api := installationDefaultsClient(client.PostgresResource(), map[string]any{specTLS: map[string]any{attrEnabled: true}})
 
 	configured := postgresqlResourceModel{postgresqlModel: fullPostgresqlModel()}
-	configured.TLS = types.ObjectNull(tlsObjectType())
+	configured.TLS = types.ObjectNull(pgTLSObjectType())
 	configured.Endpoints = types.ObjectNull(pgConnectionObjectType())
 	configured.WaitForReady = types.BoolValue(false)
 	configured.WaitTimeout = types.StringValue("10m")

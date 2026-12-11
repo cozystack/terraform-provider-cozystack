@@ -29,11 +29,14 @@ data "cozystack_postgres" "app" {
 
 ### Read-Only
 
+- `allow_collation_change` (Boolean) Whether an instance created on a Debian bullseye image may move to the current image without a clean locale check.
+- `audit` (Attributes) pgaudit settings. (see [below for nested schema](#nestedatt--audit))
 - `backup` (Attributes) Backup configuration, limited to the system-bucket opt-in. (see [below for nested schema](#nestedatt--backup))
 - `chart_version` (String) Deployed chart version.
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
 - `endpoints` (Attributes) Connection endpoints. (see [below for nested schema](#nestedatt--endpoints))
 - `external` (Boolean) Whether external access is enabled.
+- `flavor` (String) Image flavor.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `replicas` (Number) Number of replicas.
@@ -42,10 +45,19 @@ data "cozystack_postgres" "app" {
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `size` (String) Persistent volume size.
 - `storage_class` (String) StorageClass used to store the data.
-- `tls` (Attributes) TLS configuration. (see [below for nested schema](#nestedatt--tls))
+- `tls` (Attributes) TLS settings. Null when neither flag is set. (see [below for nested schema](#nestedatt--tls))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) PostgreSQL users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) PostgreSQL major version.
+
+<a id="nestedatt--audit"></a>
+### Nested Schema for `audit`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether pgaudit is enabled.
+- `log` (String) The pgaudit classes recorded.
+
 
 <a id="nestedatt--backup"></a>
 ### Nested Schema for `backup`
@@ -97,7 +109,8 @@ Read-Only:
 
 Read-Only:
 
-- `enabled` (Boolean) Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`.
+- `enabled` (Boolean) Whether the external hostnames are added to the server certificate. Null when it follows `external`.
+- `required` (Boolean) Whether the server refuses sessions that are not encrypted. Null when it follows `external`.
 
 
 <a id="nestedatt--users"></a>
@@ -105,4 +118,6 @@ Read-Only:
 
 Read-Only:
 
+- `bypass_rls` (Boolean) Whether the user bypasses row-level security policies.
+- `create_role` (Boolean) The user's `createRole`.
 - `replication` (Boolean) Whether the user has replication privileges.
