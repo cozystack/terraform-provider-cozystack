@@ -261,10 +261,7 @@ func (r *tenantSecretResource) Delete(ctx context.Context, _ resource.DeleteRequ
 		return
 	}
 
-	err := r.client.Delete(ctx, client.TenantSecretResource(), model.Namespace.ValueString(), model.Name.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Unable to delete TenantSecret", err.Error())
-	}
+	deleteAndWait(ctx, r.client, client.TenantSecretResource(), model.Namespace.ValueString(), model.Name.ValueString(), &resp.Diagnostics)
 }
 
 func (r *tenantSecretResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
