@@ -2,6 +2,9 @@ package provider
 
 import (
 	"context"
+	"maps"
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
@@ -474,5 +477,148 @@ func TestClickhousePasswordKeptWhenUnconfigured(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// backupPlanner plans an update from a stored backup block to a configured one
+// and returns the planned block with the backup key the apply would send, nil
+// when it is left out.
+type backupPlanner func(t *testing.T, stored, configured types.Object) (types.Object, any)
+
+// backupPlanners holds a planner for each kind with a backup block.
+func backupPlanners() map[string]backupPlanner {
+	return map[string]backupPlanner{
+		"cozystack_clickhouse": func(t *testing.T, stored, configured types.Object) (types.Object, any) {
+			t.Helper()
+
+			ctx := context.Background()
+
+			prior := &clickhouseResourceModel{
+				clickhouseModel: fullClickhouseModel(),
+				WaitForReady:    types.BoolValue(false),
+				WaitTimeout:     types.StringValue("10m"),
+			}
+			prior.ID, prior.ChartVersion, prior.UID = types.StringValue("tenant-root/ch"), types.StringValue("1.0.0"), types.StringValue("uid-1")
+			prior.Ready = types.BoolValue(true)
+			prior.Backup = stored
+
+			config := *prior
+			config.ID, config.ChartVersion, config.UID = types.StringNull(), types.StringNull(), types.StringNull()
+			config.Ready = types.BoolNull()
+			config.Backup = configured
+			config.WaitTimeout = types.StringValue("20m")
+
+			var planned clickhouseResourceModel
+			if diags := planUpdate(t, "cozystack_clickhouse", clickhouseSchema(), prior, &config).Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			app, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand: %v", diags)
+			}
+
+			return planned.Backup, app.Spec[specBackup]
+		},
+		"cozystack_postgres": func(t *testing.T, stored, configured types.Object) (types.Object, any) {
+			t.Helper()
+
+			ctx := context.Background()
+
+			prior := &postgresqlResourceModel{
+				postgresqlModel: fullPostgresqlModel(),
+				WaitForReady:    types.BoolValue(false),
+				WaitTimeout:     types.StringValue("10m"),
+			}
+			prior.ID, prior.ChartVersion, prior.UID = types.StringValue("tenant-root/pg"), types.StringValue("1.0.0"), types.StringValue("uid-1")
+			prior.Ready = types.BoolValue(true)
+			prior.Endpoints = types.ObjectNull(pgConnectionObjectType())
+			prior.Backup = stored
+
+			config := *prior
+			config.ID, config.ChartVersion, config.UID = types.StringNull(), types.StringNull(), types.StringNull()
+			config.Ready = types.BoolNull()
+			config.Backup = configured
+			config.WaitTimeout = types.StringValue("20m")
+
+			var planned postgresqlResourceModel
+			if diags := planUpdate(t, "cozystack_postgres", postgresSchema(), prior, &config).Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			app, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand: %v", diags)
+			}
+
+			return planned.Backup, app.Spec[specBackup]
+		},
+	}
+}
+
+// The server reads back backup.useSystemBucket on every instance, false by
+// default, so state cannot tell a stored opt-out from the default. Only the
+// opt-in is carried into a plan whose configuration omits the block; a stored
+// false stays unknown, leaving the flag out of the spec to follow the platform
+// default. A known null there would not match the block read back after the
+// apply, and expand cannot tell null from unknown, so the plan is checked too.
+func TestBackupOptInKeptWhenUnconfigured(t *testing.T) {
+	t.Parallel()
+
+	omitted := types.ObjectNull(backupObjectType())
+
+	tests := []struct {
+		name        string
+		stored      types.Object
+		configured  types.Object
+		wantUnknown bool
+		want        any
+	}{
+		{
+			name: "omitted block keeps a stored opt-in", stored: backupBlock(true), configured: omitted,
+			want: map[string]any{specUseSystemBucket: true},
+		},
+		{
+			name: "omitted block leaves a stored opt-out to the server", stored: backupBlock(false), configured: omitted,
+			wantUnknown: true, want: nil,
+		},
+		{
+			name: "configured opt-out replaces a stored opt-in", stored: backupBlock(true), configured: backupBlock(false),
+			want: map[string]any{specUseSystemBucket: false},
+		},
+		{
+			name: "configured opt-in replaces a stored opt-out", stored: backupBlock(false), configured: backupBlock(true),
+			want: map[string]any{specUseSystemBucket: true},
+		},
+		{
+			name: "block unknown in the configuration is left alone", stored: backupBlock(true),
+			configured: types.ObjectUnknown(backupObjectType()), wantUnknown: true, want: nil,
+		},
+	}
+
+	planners := backupPlanners()
+
+	covered := slices.Sorted(maps.Keys(planners))
+	withBlock := slices.Sorted(maps.Keys(namedAttributes(t, attrUseSystemBucket)))
+
+	if !slices.Equal(covered, withBlock) {
+		t.Fatalf("kinds planned here = %v, kinds with a backup opt-in = %v", covered, withBlock)
+	}
+
+	for kind, plan := range planners {
+		for _, tt := range tests {
+			t.Run(kind+"/"+tt.name, func(t *testing.T) {
+				t.Parallel()
+
+				planned, got := plan(t, tt.stored, tt.configured)
+				if planned.IsUnknown() != tt.wantUnknown {
+					t.Errorf("planned backup = %v, want unknown: %v", planned, tt.wantUnknown)
+				}
+
+				if !reflect.DeepEqual(got, tt.want) {
+					t.Errorf("spec.backup = %v, want %v", got, tt.want)
+				}
+			})
+		}
 	}
 }
