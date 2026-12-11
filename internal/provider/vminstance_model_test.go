@@ -2,18 +2,26 @@ package provider
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/vminstance"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func fullVMInstanceModel() vminstanceModel {
 	disk := types.ObjectValueMust(vmDiskObjectType(), map[string]attr.Value{
-		"name": types.StringValue("os"),
-		"bus":  types.StringNull(),
+		"name":       types.StringValue("os"),
+		"bus":        types.StringNull(),
+		"boot_order": types.Int64Null(),
 	})
 
 	return vminstanceModel{
@@ -38,6 +46,8 @@ func fullVMInstanceModel() vminstanceModel {
 		SSHKeys:       types.ListNull(types.StringType),
 		CloudInit:     types.StringValue(""),
 		CloudInitSeed: types.StringValue(""),
+		NetplanDHCP:   types.BoolValue(true),
+		RouteTable:    types.StringValue("workers"),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -126,8 +136,347 @@ func TestVMInstanceExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware",
-		"netplanDhcp",
-		"routeTable",
+	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware")
+}
+
+func vmDisksValue(disks ...map[string]attr.Value) types.List {
+	elements := make([]attr.Value, 0, len(disks))
+
+	for _, disk := range disks {
+		elements = append(elements, types.ObjectValueMust(vmDiskObjectType(), disk))
+	}
+
+	return types.ListValueMust(types.ObjectType{AttrTypes: vmDiskObjectType()}, elements)
+}
+
+// The coverage guard stops at the disks slice, so its elements are checked
+// against the Disk type separately.
+func TestVMInstanceExpandDiskKeysMatchDiskSpec(t *testing.T) {
+	t.Parallel()
+
+	model := fullVMInstanceModel()
+	model.Disks = vmDisksValue(map[string]attr.Value{
+		"name":       types.StringValue("installer"),
+		"bus":        types.StringValue("sata"),
+		"boot_order": types.Int64Value(1),
+	})
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	disks, _ := got.Spec["disks"].([]any)
+	if len(disks) != 1 {
+		t.Fatalf("disks = %v, want one entry", got.Spec["disks"])
+	}
+
+	disk, _ := disks[0].(map[string]any)
+
+	assertSpecCoverage(t, disk, vminstance.Disk{})
+}
+
+// bootOrder has no default: unset, the chart falls back to the disk's
+// position, so the key must stay out rather than be written as zero.
+func TestVMInstanceDiskBootOrder(t *testing.T) {
+	t.Parallel()
+
+	model := fullVMInstanceModel()
+	model.Disks = vmDisksValue(
+		map[string]attr.Value{"name": types.StringValue("os"), "bus": types.StringNull(), "boot_order": types.Int64Null()},
+		map[string]attr.Value{"name": types.StringValue("iso"), "bus": types.StringNull(), "boot_order": types.Int64Value(1)},
 	)
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	disks, _ := got.Spec["disks"].([]any)
+	first, _ := disks[0].(map[string]any)
+	second, _ := disks[1].(map[string]any)
+
+	if _, ok := first["bootOrder"]; ok {
+		t.Errorf("disks[0].bootOrder = %v for an unset boot_order, want omitted", first["bootOrder"])
+	}
+
+	if second["bootOrder"] != int64(1) {
+		t.Errorf("disks[1].bootOrder = %#v, want 1", second["bootOrder"])
+	}
+
+	var back vminstanceModel
+
+	if diags := back.flatten(&client.Application{Spec: map[string]any{"disks": []any{
+		map[string]any{"name": "os"},
+		map[string]any{"name": "iso", "bootOrder": float64(1)},
+	}}}); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	elements := back.Disks.Elements()
+	if len(elements) != 2 {
+		t.Fatalf("disks = %v, want two entries", back.Disks)
+	}
+
+	for i, want := range []types.Int64{types.Int64Null(), types.Int64Value(1)} {
+		disk, _ := elements[i].(types.Object)
+		if got := disk.Attributes()["boot_order"]; !got.Equal(want) {
+			t.Errorf("disks[%d].boot_order = %v, want %v", i, got, want)
+		}
+	}
+}
+
+func TestVMInstanceDiskBootOrderValidator(t *testing.T) {
+	t.Parallel()
+
+	disks, ok := vminstanceSchema().Attributes["disks"].(rschema.ListNestedAttribute)
+	if !ok {
+		t.Fatalf("disks is not a list nested attribute")
+	}
+
+	attribute, ok := disks.NestedObject.Attributes["boot_order"].(rschema.Int64Attribute)
+	if !ok {
+		t.Fatalf("disks.boot_order is not an int64 attribute")
+	}
+
+	if attribute.Computed || attribute.Default != nil {
+		t.Errorf("disks.boot_order computed=%v default=%v, want plain optional", attribute.Computed, attribute.Default)
+	}
+
+	for value, wantError := range map[int64]bool{0: true, 1: false, 7: false} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.Int64Response{}
+			check.ValidateInt64(context.Background(), validator.Int64Request{
+				Path:        path.Root("disks").AtListIndex(0).AtName("boot_order"),
+				ConfigValue: types.Int64Value(value),
+			}, response)
+
+			if response.Diagnostics.HasError() {
+				failed = true
+			}
+		}
+
+		if failed != wantError {
+			t.Errorf("boot_order %d rejected = %v, want %v", value, failed, wantError)
+		}
+	}
+}
+
+// netplanDhcp has a server default the apiserver returns on every read: unset
+// leaves the key out, a configured false is still written, and an absent key
+// reads back as null.
+func TestVMInstanceNetplanDHCP(t *testing.T) {
+	t.Parallel()
+
+	for name, value := range map[string]types.Bool{"null": types.BoolNull(), "unknown": types.BoolUnknown()} {
+		model := fullVMInstanceModel()
+		model.NetplanDHCP = value
+
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand diagnostics: %v", name, diags)
+		}
+
+		if _, ok := got.Spec["netplanDhcp"]; ok {
+			t.Errorf("netplanDhcp present for a %s attribute, want omitted", name)
+		}
+	}
+
+	model := fullVMInstanceModel()
+	model.NetplanDHCP = types.BoolValue(false)
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if value, ok := got.Spec["netplanDhcp"]; !ok || value != false {
+		t.Errorf("netplanDhcp = %#v for a configured false, want false", got.Spec["netplanDhcp"])
+	}
+
+	for raw, want := range map[any]types.Bool{nil: types.BoolNull(), true: types.BoolValue(true), false: types.BoolValue(false)} {
+		spec := map[string]any{}
+		if raw != nil {
+			spec["netplanDhcp"] = raw
+		}
+
+		var back vminstanceModel
+
+		if diags := back.flatten(&client.Application{Spec: spec}); diags.HasError() {
+			t.Fatalf("flatten diagnostics: %v", diags)
+		}
+
+		if !back.NetplanDHCP.Equal(want) {
+			t.Errorf("netplan_dhcp = %v for spec %v, want %v", back.NetplanDHCP, spec, want)
+		}
+	}
+
+	attribute, ok := vminstanceSchema().Attributes["netplan_dhcp"].(rschema.BoolAttribute)
+	if !ok {
+		t.Fatalf("netplan_dhcp is not a bool attribute")
+	}
+
+	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
+		t.Errorf("netplan_dhcp optional=%v computed=%v default=%v, want optional and computed with no default",
+			attribute.Optional, attribute.Computed, attribute.Default)
+	}
+}
+
+// The data source binds vminstanceModel to its own schema; a tfsdk tag missing
+// there fails only at runtime.
+func TestVMInstanceModelFitsBothSchemas(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	model := fullVMInstanceModel()
+	model.IPAddresses = types.ListNull(types.StringType)
+
+	resourceSchema := vminstanceSchema()
+	resourceState := tfsdk.State{
+		Schema: resourceSchema,
+		Raw:    tftypes.NewValue(resourceSchema.Type().TerraformType(ctx), nil),
+	}
+
+	if diags := resourceState.Set(ctx, &vminstanceResourceModel{vminstanceModel: model}); diags.HasError() {
+		t.Errorf("resource state.Set: %v", diags)
+	}
+
+	dataSourceSchema := vminstanceDataSourceSchema()
+	dataSourceState := tfsdk.State{
+		Schema: dataSourceSchema,
+		Raw:    tftypes.NewValue(dataSourceSchema.Type().TerraformType(ctx), nil),
+	}
+
+	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {
+		t.Errorf("data source state.Set: %v", diags)
+	}
+}
+
+// routeTable defaults to empty: unset leaves the key out, a configured empty
+// string is still written, and the server's empty default reads back as an
+// empty string rather than null.
+func TestVMInstanceRouteTable(t *testing.T) {
+	t.Parallel()
+
+	for name, value := range map[string]types.String{"null": types.StringNull(), "unknown": types.StringUnknown()} {
+		model := fullVMInstanceModel()
+		model.RouteTable = value
+
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand diagnostics: %v", name, diags)
+		}
+
+		if _, ok := got.Spec["routeTable"]; ok {
+			t.Errorf("routeTable present for a %s attribute, want omitted", name)
+		}
+	}
+
+	model := fullVMInstanceModel()
+	model.RouteTable = types.StringValue("")
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if value, ok := got.Spec["routeTable"]; !ok || value != "" {
+		t.Errorf("routeTable = %#v for a configured empty string, want empty", got.Spec["routeTable"])
+	}
+
+	for raw, want := range map[any]types.String{nil: types.StringNull(), "": types.StringValue(""), "workers": types.StringValue("workers")} {
+		spec := map[string]any{}
+		if raw != nil {
+			spec["routeTable"] = raw
+		}
+
+		var back vminstanceModel
+
+		if diags := back.flatten(&client.Application{Spec: spec}); diags.HasError() {
+			t.Fatalf("flatten diagnostics: %v", diags)
+		}
+
+		if !back.RouteTable.Equal(want) {
+			t.Errorf("route_table = %v for spec %v, want %v", back.RouteTable, spec, want)
+		}
+	}
+}
+
+func TestVMInstanceRouteTableValidators(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	schema := vminstanceSchema()
+
+	attribute, ok := schema.Attributes["route_table"].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("route_table is not a string attribute")
+	}
+
+	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
+		t.Errorf("route_table optional=%v computed=%v default=%v, want optional and computed with no default",
+			attribute.Optional, attribute.Computed, attribute.Default)
+	}
+
+	withNetwork := fullVMInstanceModel()
+	withNetwork.Networks = types.ListValueMust(types.ObjectType{AttrTypes: vmNetworkObjectType()}, []attr.Value{
+		types.ObjectValueMust(vmNetworkObjectType(), map[string]attr.Value{"name": types.StringValue("vpc-a")}),
+	})
+
+	withoutNetwork := fullVMInstanceModel()
+
+	tests := []struct {
+		name      string
+		model     vminstanceModel
+		value     string
+		wantError bool
+	}{
+		{name: "named table with a network", model: withNetwork, value: "workers"},
+		{name: "dotted name", model: withNetwork, value: "rt.workers"},
+		{name: "empty without a network", model: withoutNetwork, value: ""},
+		{name: "named table without a network", model: withoutNetwork, value: "workers", wantError: true},
+		{name: "uppercase", model: withNetwork, value: "Workers", wantError: true},
+		{name: "too long", model: withNetwork, value: strings.Repeat("a", 254), wantError: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			model := tt.model
+			model.RouteTable = types.StringValue(tt.value)
+			model.IPAddresses = types.ListNull(types.StringType)
+
+			state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
+			if diags := state.Set(ctx, &vminstanceResourceModel{
+				vminstanceModel: model,
+				WaitForReady:    types.BoolValue(false),
+				WaitTimeout:     types.StringValue("10m"),
+			}); diags.HasError() {
+				t.Fatalf("state.Set: %v", diags)
+			}
+
+			// One response per validator, as the framework runs them: a shared
+			// one lets stringvalidator.Any clear its neighbours' errors.
+			var diags diag.Diagnostics
+
+			for _, check := range attribute.Validators {
+				response := &validator.StringResponse{}
+				check.ValidateString(ctx, validator.StringRequest{
+					Path:           path.Root("route_table"),
+					PathExpression: path.Root("route_table").Expression(),
+					Config:         tfsdk.Config{Schema: schema, Raw: state.Raw},
+					ConfigValue:    types.StringValue(tt.value),
+				}, response)
+				diags.Append(response.Diagnostics...)
+			}
+
+			if diags.HasError() != tt.wantError {
+				t.Errorf("route_table %q rejected = %v, want %v: %v", tt.value, diags.HasError(), tt.wantError, diags)
+			}
+		})
+	}
 }

@@ -31,6 +31,8 @@ type vminstanceModel struct {
 	SSHKeys           types.List   `tfsdk:"ssh_keys"`
 	CloudInit         types.String `tfsdk:"cloud_init"`
 	CloudInitSeed     types.String `tfsdk:"cloud_init_seed"`
+	NetplanDHCP       types.Bool   `tfsdk:"netplan_dhcp"`
+	RouteTable        types.String `tfsdk:"route_table"`
 	Ready             types.Bool   `tfsdk:"ready"`
 	ChartVersion      types.String `tfsdk:"chart_version"`
 	UID               types.String `tfsdk:"uid"`
@@ -56,7 +58,7 @@ func (m *vminstanceModel) identity() (string, string) {
 }
 
 func vmDiskObjectType() map[string]attr.Type {
-	return map[string]attr.Type{"name": types.StringType, "bus": types.StringType}
+	return map[string]attr.Type{"name": types.StringType, "bus": types.StringType, "boot_order": types.Int64Type}
 }
 
 func vmNetworkObjectType() map[string]attr.Type {
@@ -76,8 +78,9 @@ func vmResourcesObjectType() map[string]attr.Type {
 }
 
 type vmDiskData struct {
-	Name types.String `tfsdk:"name"`
-	Bus  types.String `tfsdk:"bus"`
+	Name      types.String `tfsdk:"name"`
+	Bus       types.String `tfsdk:"bus"`
+	BootOrder types.Int64  `tfsdk:"boot_order"`
 }
 
 type vmNameData struct {
@@ -96,14 +99,7 @@ func (m *vminstanceModel) expand(ctx context.Context) (*client.Application, diag
 	ports, portDiags := expandIntList(ctx, m.ExternalPorts)
 	diags.Append(portDiags...)
 
-	disks, dDiags := expandObjectList(ctx, m.Disks, func(d vmDiskData) map[string]any {
-		entry := map[string]any{"name": d.Name.ValueString()}
-		if bus := d.Bus.ValueString(); bus != "" {
-			entry["bus"] = bus
-		}
-
-		return entry
-	})
+	disks, dDiags := expandObjectList(ctx, m.Disks, expandVMDisk)
 	diags.Append(dDiags...)
 
 	networks, nDiags := expandObjectList(ctx, m.Networks, func(n vmNameData) map[string]any {
@@ -145,12 +141,32 @@ func (m *vminstanceModel) expand(ctx context.Context) (*client.Application, diag
 	}
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+	setOptionalString(spec, "routeTable", m.RouteTable)
+
+	if !m.NetplanDHCP.IsNull() && !m.NetplanDHCP.IsUnknown() {
+		spec["netplanDhcp"] = m.NetplanDHCP.ValueBool()
+	}
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
 		Spec:      spec,
 	}, diags
+}
+
+// expandVMDisk writes the optional disk keys only when they are set: an unset
+// bootOrder leaves the chart to derive it from the disk's position.
+func expandVMDisk(disk vmDiskData) map[string]any {
+	entry := map[string]any{"name": disk.Name.ValueString()}
+	if bus := disk.Bus.ValueString(); bus != "" {
+		entry["bus"] = bus
+	}
+
+	if !disk.BootOrder.IsNull() && !disk.BootOrder.IsUnknown() {
+		entry["bootOrder"] = disk.BootOrder.ValueInt64()
+	}
+
+	return entry
 }
 
 func expandVMResources(ctx context.Context, value types.Object) (map[string]any, diag.Diagnostics) {
@@ -201,6 +217,8 @@ func (m *vminstanceModel) flatten(app *client.Application) diag.Diagnostics {
 	m.CPUModel = types.StringValue(specString(app.Spec, "cpuModel"))
 	m.CloudInit = types.StringValue(specString(app.Spec, "cloudInit"))
 	m.CloudInitSeed = types.StringValue(specString(app.Spec, "cloudInitSeed"))
+	m.NetplanDHCP = vmSpecBoolOrNull(app.Spec, "netplanDhcp")
+	m.RouteTable = specStringOrNull(app.Spec, "routeTable")
 	m.ExternalPorts = flattenIntList(app.Spec["externalPorts"])
 
 	disks, dDiags := flattenObjectList(app.Spec["disks"], vmDiskObjectType(), func(disk map[string]any) map[string]attr.Value {
@@ -212,7 +230,12 @@ func (m *vminstanceModel) flatten(app *client.Application) diag.Diagnostics {
 			busValue = types.StringValue(bus)
 		}
 
-		return map[string]attr.Value{"name": types.StringValue(name), "bus": busValue}
+		bootOrder := types.Int64Null()
+		if _, ok := disk["bootOrder"]; ok {
+			bootOrder = types.Int64Value(specInt64(disk, "bootOrder"))
+		}
+
+		return map[string]attr.Value{"name": types.StringValue(name), "bus": busValue, "boot_order": bootOrder}
 	})
 	diags.Append(dDiags...)
 
@@ -282,6 +305,17 @@ func (m *vminstanceModel) outputsPending() bool {
 	default:
 		return false
 	}
+}
+
+// vmSpecBoolOrNull reads a boolean back as null when the key is absent or not a
+// boolean.
+func vmSpecBoolOrNull(spec map[string]any, key string) types.Bool {
+	value, ok := spec[key].(bool)
+	if !ok {
+		return types.BoolNull()
+	}
+
+	return types.BoolValue(value)
 }
 
 func vmNameValue(entry map[string]any) map[string]attr.Value {

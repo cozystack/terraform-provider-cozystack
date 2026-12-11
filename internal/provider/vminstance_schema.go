@@ -2,10 +2,13 @@ package provider
 
 import (
 	"maps"
+	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
@@ -82,6 +85,13 @@ func vminstanceComputeAttributes() map[string]rschema.Attribute {
 				Attributes: map[string]rschema.Attribute{
 					"name": rschema.StringAttribute{Required: true, MarkdownDescription: "Disk name (references a `cozystack_vmdisk`)."},
 					"bus":  rschema.StringAttribute{Optional: true, MarkdownDescription: "Disk bus type (e.g. `sata`, `virtio`)."},
+					"boot_order": rschema.Int64Attribute{
+						Optional:   true,
+						Validators: []validator.Int64{int64validator.AtLeast(1)},
+						MarkdownDescription: "Boot priority of the disk, `1` tried first, written to `bootOrder`. Unset, " +
+							"the key is not sent and the chart uses the disk's position in `disks`, the first disk " +
+							"getting `1`. The chart refuses to render two disks with the same effective boot order.",
+					},
 				},
 			},
 		},
@@ -119,6 +129,40 @@ func vminstanceComputeAttributes() map[string]rschema.Attribute {
 	}
 }
 
+// vminstanceNetworkAttributes returns the guest network settings that carry a
+// server default and no provider default.
+func vminstanceNetworkAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"netplan_dhcp": rschema.BoolAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "Whether to supply cloud-init network-data that requests DHCP on every `en*` and " +
+				"`eth*` interface and keeps the DNS search domains DHCP offers, written to `netplanDhcp`. A netplan " +
+				"guest (Ubuntu, Debian) needs it to address a secondary network such as a VPC subnet. Leave it off " +
+				"for a guest not rendered by netplan, which then loses DHCP on every interface, and for one that " +
+				"configures an interface statically through netplan, which this shadows. Turning it on for a VM " +
+				"with neither `cloud_init` nor `ssh_keys` adds a cloud-init disk, and the guest's next boot then " +
+				"runs as a first boot. Unset, the key is left out of every request and the value the server applies " +
+				"is read back. Removing a configured value plans no change: the spec keeps it until an update made " +
+				"for another reason puts it back on the default `false`. To change it now, set `false`.",
+		},
+		"route_table": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			Validators: []validator.String{
+				stringvalidator.LengthAtMost(253),
+				stringvalidator.RegexMatches(
+					regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`),
+					"must be empty or a DNS subdomain, such as `workers`"),
+				stringvalidator.Any(stringvalidator.AlsoRequires(path.MatchRoot("networks")), stringvalidator.OneOf("")),
+			},
+			MarkdownDescription: "Name of a cozyplane RouteTable in the VM's namespace that routes the VM's traffic, " +
+				"written to `routeTable`. Empty uses the VPC's default table. A named table requires `networks` and " +
+				"the cozyplane networking variant. Unset, the key is left out of every request and the value the " +
+				"server applies is read back. Removing a configured value plans no change: the spec keeps it until " +
+				"an update made for another reason puts it back on the empty default. To change it now, set `\"\"`.",
+		},
+	}
+}
+
 func vminstanceOutputAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
 		"ip_address": rschema.StringAttribute{
@@ -141,6 +185,7 @@ func vminstanceSchema() rschema.Schema {
 
 	maps.Copy(attributes, vminstanceAccessAttributes())
 	maps.Copy(attributes, vminstanceComputeAttributes())
+	maps.Copy(attributes, vminstanceNetworkAttributes())
 	maps.Copy(attributes, vminstanceOutputAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -183,6 +228,10 @@ func vminstanceDataSourceSchema() dsschema.Schema {
 				Attributes: map[string]dsschema.Attribute{
 					"name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Disk name."},
 					"bus":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "Disk bus type."},
+					"boot_order": dsschema.Int64Attribute{
+						Computed:            true,
+						MarkdownDescription: "The disk's `bootOrder`, null when it is left to the disk's position.",
+					},
 				},
 			},
 		},
@@ -201,6 +250,8 @@ func vminstanceDataSourceSchema() dsschema.Schema {
 		"ssh_keys":        dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "SSH public keys."},
 		"cloud_init":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Cloud-init user data."},
 		"cloud_init_seed": dsschema.StringAttribute{Computed: true, MarkdownDescription: "SMBIOS UUID seed."},
+		"route_table":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The VM's `routeTable`; empty for the VPC's default table."},
+		"netplan_dhcp":    dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The VM's `netplanDhcp`, which selects the DHCP network-data for netplan guests."},
 		"ip_address":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Primary IP address of the running guest."},
 		"ip_addresses":    dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "All guest IP addresses."},
 	})

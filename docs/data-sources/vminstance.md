@@ -44,9 +44,11 @@ data "cozystack_vminstance" "vm" {
 - `instance_type` (String) Instance type.
 - `ip_address` (String) Primary IP address of the running guest.
 - `ip_addresses` (List of String) All guest IP addresses.
+- `netplan_dhcp` (Boolean) The VM's `netplanDhcp`, which selects the DHCP network-data for netplan guests.
 - `networks` (Attributes List) Attached networks. (see [below for nested schema](#nestedatt--networks))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `resources` (Attributes) Explicit CPU, memory, and socket configuration. (see [below for nested schema](#nestedatt--resources))
+- `route_table` (String) The VM's `routeTable`; empty for the VPC's default table.
 - `run_strategy` (String) Requested running state.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `ssh_keys` (List of String) SSH public keys.
@@ -57,6 +59,7 @@ data "cozystack_vminstance" "vm" {
 
 Read-Only:
 
+- `boot_order` (Number) The disk's `bootOrder`, null when it is left to the disk's position.
 - `bus` (String) Disk bus type.
 - `name` (String) Disk name.
 
