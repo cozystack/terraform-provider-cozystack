@@ -52,7 +52,13 @@ func (d *bucketDataSource) Schema(
 			attrName:            schema.StringAttribute{Required: true, MarkdownDescription: "Bucket name."},
 			attrNamespace:       schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
 			"locking":           schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether object lock is enabled."},
-			"storage_pool":      schema.StringAttribute{Computed: true, MarkdownDescription: "BucketClass storage pool name."},
+			"locking_default_retention": schema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "The bucket's `lockingDefaultRetention`, which selects the `-lock` BucketClass over `-lock-noretention` when the bucket is created.",
+			},
+			"storage_pool": schema.StringAttribute{Computed: true, MarkdownDescription: "BucketClass storage pool name."},
+			"ui":           schema.BoolAttribute{Computed: true, MarkdownDescription: "The bucket's `ui`, which selects whether its web UI is deployed."},
+			"public_read":  schema.BoolAttribute{Computed: true, MarkdownDescription: "The bucket's `publicRead`, which selects whether its objects are served without credentials."},
 			"users": schema.MapNestedAttribute{
 				Computed:            true,
 				MarkdownDescription: "Bucket users keyed by user name.",

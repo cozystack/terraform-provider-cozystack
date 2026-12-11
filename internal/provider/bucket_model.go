@@ -13,11 +13,16 @@ import (
 // bucketModel maps the cozystack_bucket schema to Go types. The spec attributes
 // mirror the json tags of the pinned bucket.ConfigSpec one-to-one.
 type bucketModel struct {
-	ID           types.String `tfsdk:"id"`
-	Name         types.String `tfsdk:"name"`
-	Namespace    types.String `tfsdk:"namespace"`
-	Locking      types.Bool   `tfsdk:"locking"`
+	ID        types.String `tfsdk:"id"`
+	Name      types.String `tfsdk:"name"`
+	Namespace types.String `tfsdk:"namespace"`
+	Locking   types.Bool   `tfsdk:"locking"`
+
+	LockingDefaultRetention types.Bool `tfsdk:"locking_default_retention"`
+
 	StoragePool  types.String `tfsdk:"storage_pool"`
+	UI           types.Bool   `tfsdk:"ui"`
+	PublicRead   types.Bool   `tfsdk:"public_read"`
 	Users        types.Map    `tfsdk:"users"`
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
@@ -144,6 +149,9 @@ func (m *bucketModel) expand(ctx context.Context) (*client.Application, diag.Dia
 	}
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+	setBucketToggle(spec, "ui", m.UI)
+	setBucketToggle(spec, "publicRead", m.PublicRead)
+	setBucketToggle(spec, "lockingDefaultRetention", m.LockingDefaultRetention)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -162,6 +170,9 @@ func (m *bucketModel) flatten(app *client.Application) diag.Diagnostics {
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Locking = types.BoolValue(specBool(app.Spec, "locking"))
 	m.StoragePool = types.StringValue(specString(app.Spec, "storagePool"))
+	m.UI = bucketToggleOrNull(app.Spec, "ui")
+	m.PublicRead = bucketToggleOrNull(app.Spec, "publicRead")
+	m.LockingDefaultRetention = bucketToggleOrNull(app.Spec, "lockingDefaultRetention")
 
 	users, uDiags := flattenBucketUsers(app.Spec["users"])
 	diags.Append(uDiags...)
@@ -206,4 +217,25 @@ func flattenBucketUsers(raw any) (types.Map, diag.Diagnostics) {
 
 		return map[string]attr.Value{"readonly": types.BoolValue(readonly)}
 	})
+}
+
+// setBucketToggle writes a server-defaulted boolean only when it is set, so an
+// unset attribute leaves the server's default in charge.
+func setBucketToggle(spec map[string]any, key string, value types.Bool) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	spec[key] = value.ValueBool()
+}
+
+// bucketToggleOrNull reads a boolean back as null when the key is absent, so a
+// toggle that defaults to true never reads as false.
+func bucketToggleOrNull(spec map[string]any, key string) types.Bool {
+	value, ok := spec[key].(bool)
+	if !ok {
+		return types.BoolNull()
+	}
+
+	return types.BoolValue(value)
 }
