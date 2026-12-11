@@ -86,10 +86,9 @@ func clickhouseSchema() rschema.Schema {
 		specBackup: backupResourceAttribute(
 			"Backup configuration. Only the system-bucket opt-in is managed here — the per-release S3 " +
 				"settings are deprecated upstream in favour of the platform-managed backup class and are " +
-				"deliberately left unmanaged. Omitting the block leaves the flag to the server; once an " +
-				"instance has opted in, set `use_system_bucket = false` to opt back out, because deleting " +
-				"the block keeps the last applied value. Like every unmanaged part of the spec, backup " +
-				"fields set outside Terraform are not carried over by an apply.",
+				"deliberately left unmanaged. Omitting the block writes no flag, except that a stored " +
+				"opt-in keeps being written; set `use_system_bucket = false` to opt back out. Like every " +
+				"unmanaged part of the spec, backup fields set outside Terraform are not carried over by an apply.",
 		),
 		"users": clickhouseUsersResourceAttribute(),
 	})
