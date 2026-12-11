@@ -12,8 +12,9 @@ import (
 // postgresqlModel maps the cozystack_postgresql schema to Go types. The
 // postgresql tuning and quorum blocks are not managed (they use server
 // defaults), nor is bootstrap, whose live value an update keeps; of the backup
-// block only the system-bucket opt-in is: every other backup field is
-// deprecated upstream in favour of the platform-managed default BackupClass.
+// block only the enabled and system-bucket flags are, and upstream deprecated
+// its per-release S3 fields in favour of the platform-managed default
+// BackupClass.
 type postgresqlModel struct {
 	ID              types.String `tfsdk:"id"`
 	Name            types.String `tfsdk:"name"`

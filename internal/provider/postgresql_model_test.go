@@ -23,7 +23,7 @@ func fullPostgresqlModel() postgresqlModel {
 		StorageClass:    types.StringValue(""),
 		External:        types.BoolValue(false),
 		TLS:             tlsBlock(true),
-		Backup:          backupBlock(true),
+		Backup:          backupBlock(true, true),
 		Version:         types.StringValue("v18"),
 		Users: types.MapValueMust(usersType, map[string]attr.Value{
 			"app": types.ObjectValueMust(pgUserObjectType(), map[string]attr.Value{
@@ -109,8 +109,8 @@ func TestPostgresqlFlatten_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestPostgresqlExpandKeysMatchConfigSpec guards backup.useSystemBucket; other
-// backup fields stay with the platform's default BackupClass. The postgresql,
+// TestPostgresqlExpandKeysMatchConfigSpec guards backup.useSystemBucket and
+// backup.enabled; the other backup fields stay unmanaged. The postgresql,
 // quorum, bootstrap, and autoscaling blocks remain unmodelled.
 func TestPostgresqlExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
@@ -123,7 +123,7 @@ func TestPostgresqlExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, postgresql.ConfigSpec{}, "postgresql", "quorum", "bootstrap", "autoscaling",
-		"backup.destinationPath", "backup.enabled", "backup.endpointCA", "backup.endpointURL",
+		"backup.destinationPath", "backup.endpointCA", "backup.endpointURL",
 		"backup.retentionPolicy", "backup.s3AccessKey", "backup.s3CredentialsSecret",
 		"backup.s3SecretKey", "backup.schedule",
 		"allowCollationChange",

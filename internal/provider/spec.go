@@ -657,12 +657,11 @@ func specObjectListOrNull(
 
 // Shared tri-state blocks.
 //
-// The tls and backup blocks below hold a single flag whose absence carries its
-// own meaning upstream: an absent tls key inherits `external`, and an absent
-// backup key leaves the chart's own backup defaults in place instead of pinning
-// a partial block. Both therefore write their spec key only when the flag is
-// set, and read an empty block back as null so the schema default the
-// aggregated API may echo does not drift.
+// The tls and backup blocks below hold flags whose absence carries its own
+// meaning upstream: an absent tls key inherits `external`, and an absent backup
+// flag leaves the chart's own default in place instead of pinning it. Both
+// therefore write a flag only when it is set, and read a block holding no flag
+// back as null so the schema default the aggregated API may echo does not drift.
 
 // tlsObjectType is the {enabled} object of the tls block.
 func tlsObjectType() map[string]attr.Type {
@@ -684,28 +683,58 @@ func flattenTLS(raw any) types.Object {
 	return flattenBlockFlag(raw, tlsObjectType(), attrEnabled, attrEnabled)
 }
 
-// backupObjectType is the {use_system_bucket} object of the backup block.
+// backupObjectType is the {use_system_bucket, enabled} object of the backup block.
 func backupObjectType() map[string]attr.Type {
-	return map[string]attr.Type{attrUseSystemBucket: types.BoolType}
+	return map[string]attr.Type{attrUseSystemBucket: types.BoolType, attrEnabled: types.BoolType}
 }
 
-// setOptionalBackup writes the backup block into spec. Only the system-bucket
-// opt-in is managed, so an unset block leaves the key out entirely rather than
-// overwriting the unmanaged backup fields of an existing release.
+// backupSpecKeys maps each backup block flag to its spec key.
+func backupSpecKeys() map[string]string {
+	return map[string]string{attrUseSystemBucket: specUseSystemBucket, attrEnabled: attrEnabled}
+}
+
+// setOptionalBackup writes each set backup flag into spec; a block with no flag
+// set leaves the backup key out.
 func setOptionalBackup(spec map[string]any, value types.Object) {
-	if useSystemBucket, ok := optionalBlockFlag(value, attrUseSystemBucket); ok {
-		spec[specBackup] = map[string]any{specUseSystemBucket: useSystemBucket}
+	block := map[string]any{}
+
+	for name, key := range backupSpecKeys() {
+		if flag, ok := optionalBlockFlag(value, name); ok {
+			block[key] = flag
+		}
+	}
+
+	if len(block) > 0 {
+		spec[specBackup] = block
 	}
 }
 
 // flattenBackup builds the backup block from a spec value, keeping the
-// unmanaged sibling fields out of state.
+// unmanaged sibling fields out of state. A block holding neither flag flattens
+// to null.
 func flattenBackup(raw any) types.Object {
-	return flattenBlockFlag(raw, backupObjectType(), attrUseSystemBucket, specUseSystemBucket)
+	block, _ := raw.(map[string]any)
+	attributes := map[string]attr.Value{}
+	found := false
+
+	for name, key := range backupSpecKeys() {
+		attributes[name] = types.BoolNull()
+
+		if flag, ok := block[key].(bool); ok {
+			attributes[name] = types.BoolValue(flag)
+			found = true
+		}
+	}
+
+	if !found {
+		return types.ObjectNull(backupObjectType())
+	}
+
+	return types.ObjectValueMust(backupObjectType(), attributes)
 }
 
-// optionalBlockFlag reads the single boolean of a one-flag block, reporting
-// whether it is set.
+// optionalBlockFlag reads one boolean of a flag block, reporting whether it is
+// set.
 func optionalBlockFlag(value types.Object, name string) (bool, bool) {
 	if value.IsNull() || value.IsUnknown() {
 		return false, false

@@ -21,7 +21,7 @@ resource "cozystack_backup" "db_snapshot" {
   namespace = "tenant-root"
   spec = jsonencode({
     applicationRef = { apiGroup = "apps.cozystack.io", kind = "Postgres", name = "db" }
-    strategyRef    = { apiGroup = "strategy.backups.cozystack.io", kind = "PostgresBackupStrategy", name = "s3" }
+    strategyRef    = { apiGroup = "strategy.backups.cozystack.io", kind = "CNPG", name = "s3" }
     takenAt        = "2026-06-02T03:00:00Z"
   })
 }

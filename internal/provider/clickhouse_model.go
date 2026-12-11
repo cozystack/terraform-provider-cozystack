@@ -11,8 +11,8 @@ import (
 
 // clickhouseModel maps the cozystack_clickhouse schema to Go types. The
 // clickhouseKeeper block is not managed, and of the backup block only the
-// system-bucket opt-in is: every other backup field is deprecated or legacy
-// upstream, superseded by the platform-managed default BackupClass.
+// enabled and system-bucket flags are, and upstream deprecated its per-release
+// S3 fields in favour of the platform-managed default BackupClass.
 type clickhouseModel struct {
 	ID              types.String `tfsdk:"id"`
 	Name            types.String `tfsdk:"name"`

@@ -7,7 +7,7 @@ resource "cozystack_backup_class" "s3_daily" {
     strategies = [
       {
         application = { apiGroup = "apps.cozystack.io", kind = "Postgres" }
-        strategyRef = { apiGroup = "strategy.backups.cozystack.io", kind = "PostgresBackupStrategy", name = "s3" }
+        strategyRef = { apiGroup = "strategy.backups.cozystack.io", kind = "CNPG", name = "s3" }
         parameters  = { schedule = "0 3 * * *", retention = "7d" }
       },
     ]
