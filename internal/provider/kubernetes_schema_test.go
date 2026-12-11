@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -164,8 +165,8 @@ func TestKubernetesStorageClassRequiresReplace(t *testing.T) {
 			// An imported cluster on a non-default class with a configuration that
 			// never mentions storage_class: nothing may plan a change here at all,
 			// and an unconditional modifier would turn one into a destroy nobody
-			// asked for. The attribute carries no default, so the plan keeps the
-			// prior value and this path stays theoretical.
+			// asked for. The attribute carries no default and its state modifier
+			// keeps the prior value in the plan, so this path stays theoretical.
 			name:        "unconfigured change is not a replacement",
 			plan:        after,
 			value:       after.StorageClass,
@@ -241,5 +242,155 @@ func TestKubernetesDataSourceModelRoundTrip(t *testing.T) {
 
 	if out.ControlPlane.IsNull() {
 		t.Errorf("control_plane lost through the data-source schema: %v", out.ControlPlane)
+	}
+}
+
+// An update that changes another attribute must not let the platform default
+// replace a storage class the configuration never names, as on an imported
+// cluster: the spec on the wire carries the class last read.
+func TestKubernetesStorageClassKeptOnUnrelatedUpdate(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	schema := kubernetesSchema()
+
+	attribute, ok := schema.Attributes[attrStorageClass].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("storage_class is not a string attribute")
+	}
+
+	before := fullKubernetesModel()
+	before.StorageClass = types.StringValue("local")
+
+	plan := before
+	plan.Version = types.StringValue("v1.34")
+	plan.StorageClass = types.StringUnknown()
+
+	config := plan
+	config.StorageClass = types.StringNull()
+
+	request := planmodifier.StringRequest{
+		Path:           path.Root(attrStorageClass),
+		PathExpression: path.Root(attrStorageClass).Expression(),
+		State:          tfsdk.State{Schema: schema, Raw: kubernetesRaw(ctx, t, before)},
+		StateValue:     before.StorageClass,
+		Plan:           tfsdk.Plan{Schema: schema, Raw: kubernetesRaw(ctx, t, plan)},
+		PlanValue:      plan.StorageClass,
+		Config:         kubernetesConfig(ctx, t, config),
+		ConfigValue:    config.StorageClass,
+	}
+
+	response := &planmodifier.StringResponse{PlanValue: request.PlanValue}
+
+	for _, modifier := range attribute.PlanModifiers {
+		modifier.PlanModifyString(ctx, request, response)
+		request.PlanValue = response.PlanValue
+	}
+
+	if response.RequiresReplace {
+		t.Errorf("an unconfigured storage_class planned a replacement")
+	}
+
+	plan.StorageClass = response.PlanValue
+
+	app, diags := plan.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if got := app.Spec[specStorageClass]; got != "local" {
+		t.Errorf("storageClass on the wire = %#v, want the stored local", got)
+	}
+}
+
+func TestKubernetesNetworkNameValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	network, ok := kubernetesSchema().Attributes[attrNetwork].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("network is not a single nested attribute")
+	}
+
+	attribute, ok := network.Attributes[attrName].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("network.name is not a string attribute")
+	}
+
+	for value, wantError := range map[string]bool{
+		"vpc-a":                 false,
+		"a":                     false,
+		strings.Repeat("a", 63): false,
+		strings.Repeat("a", 64): true,
+		"":                      true,
+		"Vpc":                   true,
+		"-vpc":                  true,
+		"vpc-":                  true,
+		"vpc.a":                 true,
+	} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.StringResponse{}
+			check.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root(attrNetwork).AtName(attrName),
+				ConfigValue: types.StringValue(value),
+			}, response)
+
+			if response.Diagnostics.HasError() {
+				failed = true
+			}
+		}
+
+		if failed != wantError {
+			t.Errorf("network.name %q rejected = %v, want %v", value, failed, wantError)
+		}
+	}
+}
+
+func TestKubernetesEtcdReplicasValidator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	etcd, ok := kubernetesSchema().Attributes[attrEtcd].(rschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatalf("etcd is not a single nested attribute")
+	}
+
+	attribute, ok := etcd.Attributes[attrReplicas].(rschema.Int64Attribute)
+	if !ok {
+		t.Fatalf("etcd.replicas is not an int64 attribute")
+	}
+
+	// The server returns the block on every read, so a create that leaves it
+	// unset fails with an inconsistent result unless both levels are computed.
+	if !etcd.Computed || !attribute.Computed {
+		t.Errorf("etcd computed = %v, etcd.replicas computed = %v, want both", etcd.Computed, attribute.Computed)
+	}
+
+	if attribute.Default != nil {
+		t.Errorf("etcd.replicas carries a provider default, want the server's read back")
+	}
+
+	for value, wantError := range map[int64]bool{0: true, 1: false, 2: true, 3: false, 4: true} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.Int64Response{}
+			check.ValidateInt64(ctx, validator.Int64Request{
+				Path:        path.Root(attrEtcd).AtName(attrReplicas),
+				ConfigValue: types.Int64Value(value),
+			}, response)
+
+			if response.Diagnostics.HasError() {
+				failed = true
+			}
+		}
+
+		if failed != wantError {
+			t.Errorf("etcd.replicas %d rejected = %v, want %v", value, failed, wantError)
+		}
 	}
 }

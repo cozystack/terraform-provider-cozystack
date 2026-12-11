@@ -31,6 +31,23 @@ resource "cozystack_kubernetes" "tuned" {
       { email = "bob@example.test", role = "view" },
     ]
   }
+
+  # A single etcd member, with no failover.
+  etcd = {
+    replicas = 1
+  }
+}
+
+# A cluster inside a cozyplane VPC, which needs the cozyplane networking
+# variant. Set network when the cluster is created: the chart refuses to add,
+# change, or remove it later.
+resource "cozystack_kubernetes" "in_vpc" {
+  name      = "in-vpc"
+  namespace = "tenant-root"
+
+  network = {
+    name = "tenant-vpc"
+  }
 }
 
 # A tenant-supplied issuer, and the escape hatch onto the kube-apiserver. Do not

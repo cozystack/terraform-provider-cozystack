@@ -2,8 +2,10 @@ package provider
 
 import (
 	"maps"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -203,6 +205,45 @@ func k8sControlPlaneDataSourceAttribute() dsschema.SingleNestedAttribute {
 	}
 }
 
+func k8sNetworkResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true,
+		MarkdownDescription: "Cozyplane VPC to run the cluster in, written to `network`. Unset, the key is not sent. " +
+			"The chart refuses to render a later change to it, adding or removing it included, and the release stays " +
+			"failed until the value is put back.",
+		Attributes: map[string]rschema.Attribute{
+			attrName: rschema.StringAttribute{
+				Required: true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(63),
+					stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`),
+						"must be lowercase letters, digits, and `-`, starting and ending with a letter or digit"),
+				},
+				MarkdownDescription: "Name of a VirtualPrivateCloud in the cluster's namespace, without the " +
+					"`virtualprivatecloud-` prefix.",
+			},
+		},
+	}
+}
+
+func k8sEtcdResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true, Computed: true,
+		MarkdownDescription: "Settings for the cluster's own etcd, written to `etcd`. A cluster that runs on its tenant's " +
+			"shared etcd ignores it.",
+		Attributes: map[string]rschema.Attribute{
+			attrReplicas: rschema.Int64Attribute{
+				Optional: true, Computed: true,
+				Validators: []validator.Int64{int64validator.OneOf(1, 3)},
+				MarkdownDescription: "Number of etcd members, `1` or `3`. Unset, the key is left out of every " +
+					"request and the value the server applies is read back, so an update made while it is unset " +
+					"puts the spec back on the default `3`, whatever count it held. The chart can refuse a change " +
+					"from `3` to `1`, depending on the StorageClass the etcd was created on.",
+			},
+		},
+	}
+}
+
 func kubernetesSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Kubernetes cluster name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
@@ -215,11 +256,18 @@ func kubernetesSchema() rschema.Schema {
 			// cluster running on another class whose configuration is silent —
 			// either silently rewriting a field that PVCs can never follow, or,
 			// with an unconditional modifier, destroying a cluster on behalf of a
-			// configuration that never mentions storage at all. The platform
-			// supplies "replicated" itself when the key is absent.
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
-			MarkdownDescription: "StorageClass used to store the data. Follows the platform default " +
-				"(`replicated`) while unset. Changing a configured value replaces the cluster: a " +
+			// configuration that never mentions storage at all. The server
+			// supplies its own value when the key is absent. Without the state
+			// modifier an update that changes another attribute plans this one
+			// unknown, expand leaves it out, and the server's default lands
+			// anyway.
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseNonNullStateForUnknown(),
+				stringplanmodifier.RequiresReplaceIfConfigured(),
+			},
+			MarkdownDescription: "StorageClass used to store the data. Unset, the key is left out on create and " +
+				"the class the server applies is read back; every later update writes that value back. Changing " +
+				"a configured value replaces the cluster: a " +
 				"PersistentVolumeClaim's class is fixed when it is created, so an in-place change would be " +
 				"recorded in state while every existing volume stayed on the old class.",
 		},
@@ -236,6 +284,8 @@ func kubernetesSchema() rschema.Schema {
 		},
 		attrOIDC:         k8sOIDCResourceAttribute(),
 		attrControlPlane: k8sControlPlaneResourceAttribute(),
+		attrNetwork:      k8sNetworkResourceAttribute(),
+		attrEtcd:         k8sEtcdResourceAttribute(),
 		"kubeconfig": rschema.StringAttribute{
 			Computed:  true,
 			Sensitive: true,
@@ -274,6 +324,23 @@ func kubernetesDataSourceSchema() dsschema.Schema {
 		attrHost:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "External hostname for the cluster."},
 		attrOIDC:         k8sOIDCDataSourceAttribute(),
 		attrControlPlane: k8sControlPlaneDataSourceAttribute(),
+		attrNetwork: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Cozyplane VPC named in the cluster's `network`, null when unset.",
+			Attributes: map[string]dsschema.Attribute{
+				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
+		attrEtcd: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "The cluster's `etcd`. A cluster that runs on its tenant's shared etcd ignores it.",
+			Attributes: map[string]dsschema.Attribute{
+				attrReplicas: dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Member count in the cluster's `etcd.replicas`.",
+				},
+			},
+		},
 		"kubeconfig": dsschema.StringAttribute{
 			Computed:            true,
 			Sensitive:           true,

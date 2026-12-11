@@ -4,7 +4,7 @@
 
 Tracks the Cozystack API at v1.8.0 (`apps.cozystack.io`), jumping straight from the 1.6 line; the 1.7 line is skipped.
 
-The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, so a value set on one of those fields outside Terraform, such as an OpenBao `seal` or a Kubernetes `network`, is dropped by the next apply that changes the object.
+The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, so a value set on one of those fields outside Terraform, such as an OpenBao `seal`, is dropped by the next apply that changes the object.
 
 ### Features
 
@@ -22,6 +22,8 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes_nodes`: new `kernel_modules` attribute, also on the data source: the kernel modules every worker loads, each a `name` with optional `parameters`. Unset leaves the choice to the chart, which loads the NVIDIA modules on a pool with an `nvidia.com/*` GPU; `[]` loads nothing, even there. A change to the modules a pool loads rolls its workers.
 - `cozystack_kubernetes_nodes`: new `os_image` block, also on the data source, which picks where workers get their OS image: `builtin` clones a golden image from the worker image catalog, and `factory` keeps the HTTP import with the pool's own factory URL, schematic, or version. The two exclude each other, and an empty source is still a request: `builtin = {}` clones the golden for the pool's Talos schematic and release. A change that resolves to a different image re-images the pool's workers.
 - `cozystack_kubernetes_nodes`: the `talos` block gains `image_factory_ca`, `sysctls`, and `registry_mirrors` (a JSON object), also on the data source: the CA bundle trusted when workers import their OS image from a factory under an internal CA, sysctl overrides on the workers, and Talos registry mirrors. Like the other `talos` fields, each follows the chart unless set. A change to the sysctls or the mirrors rolls the pool's workers, and so does setting or clearing the CA on a pool that imports its image over HTTP.
+- `cozystack_kubernetes`: new `network` block with `name`, also on the data source, written to the cluster's `network.name`: the cozyplane VPC to run the cluster in. Unset, the key is not sent. The chart refuses to render a later change to it, adding or removing it included, and the release stays failed until the value is put back, so set it when the cluster is created. A cluster put in a VPC outside Terraform plans the removal of `network` until the configuration names it.
+- `cozystack_kubernetes`: new `etcd` block with `replicas`, also on the data source, written to the cluster's `etcd.replicas`: the member count of the cluster's own etcd, `1` or `3`. Unset, the key is left out of every request and the value the server applies is read back, so an update made while it is unset puts the spec back on the default `3`. A cluster on its tenant's shared etcd ignores it.
 
 ### Fixes
 
@@ -29,6 +31,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes_nodes`: `node_startup_timeout` no longer carries a provider-side `10m` default. It matched the chart up to Cozystack v1.6, but v1.7.0 raised the chart default to `20m`, and the provider kept writing `10m` into every pool that left the attribute unset. Unset now leaves the key out of the spec, and the value the server applies is read back into state. A pool created by an earlier provider version without the attribute holds `10m` in both its state and its spec, and the upgrade alone plans no change for it. The first apply that updates such a pool for any other reason plans `node_startup_timeout` as `"10m" -> (known after apply)` and moves the pool to the chart's `20m`. Set `node_startup_timeout = "10m"` to keep the old timeout. Removing a configured value now plans no change either, where it used to plan a return to `10m`: the pool reverts to `20m` on its next update for another reason.
 - `cozystack_kubernetes_nodes`: creating a pool no longer fails with an inconsistent result when the installation's application defaults fill a field the configuration leaves unset, such as `roles` or `gpus`. The new pool's state keeps such a field null. The next plan reads the stored value and shows it as a removal, because an update replaces the whole spec; set the value in the configuration to keep it.
 - `cozystack_kubernetes_nodes`: `node_startup_timeout` is checked at plan time against the duration pattern the API declares. A malformed value used to reach the server and fail only when Helm validated the release values.
+- `cozystack_kubernetes`: an update that changes another attribute no longer replaces the `storage_class` of a cluster whose configuration does not set it, an imported one for example, with the platform default `replicated` while its volumes stay on the old class.
 
 ### Breaking changes
 
