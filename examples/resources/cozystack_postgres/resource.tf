@@ -33,4 +33,21 @@ resource "cozystack_postgres" "placed" {
   namespace = "tenant-team-e"
 
   scheduling_class = "fast-nodes"
+||||||| parent of 6a973decdf9e (docs(examples): back up through the platform cozy-default class)
+# Backups run from a plan on the platform BackupClass.
+resource "cozystack_backup_plan" "app_nightly" {
+  name              = "app-nightly"
+  namespace         = "tenant-root"
+  backup_class_name = "cozy-default"
+
+  application_ref = {
+    api_group = "apps.cozystack.io"
+    kind      = "Postgres"
+    name      = cozystack_postgres.app.name
+  }
+
+  schedule = {
+    cron = "0 3 * * *"
+    type = "Cron"
+  }
 }

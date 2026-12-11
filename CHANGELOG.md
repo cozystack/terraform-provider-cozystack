@@ -56,7 +56,6 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `users` passwords on `clickhouse`, `mongodb`, `nats`, `opensearch`, `rabbitmq` and `vpn`: an apply with a password left out of the configuration keeps the stored password instead of dropping it from the spec and recording an empty one in state.
 - `clickhouse` and `postgres`: an apply with the `backup` block left out of the configuration keeps a stored system-bucket opt-in instead of dropping it from the spec, which returned the instance to the default `useSystemBucket: false`. A replacement is planned as a create with no prior state, so a stored opt-in is not written into the new object: an opt-in that has to survive a replacement must be set in the configuration.
 - `clickhouse` and `postgres`: `backup.use_system_bucket` alone does not produce backups, although the v1.6.1 notes and the examples presented it as the whole setup. Backups come from a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`, and ClickHouse also needs `backup.enabled = true` for its backup sidecar, which the provider could not write before: the `backup` block now has an `enabled` attribute, and a stored `enabled = true` is kept when the configuration leaves it out, like the opt-in. On PostgreSQL `enabled` is the switch for the legacy chart-managed backups, which `use_system_bucket = true` keeps off.
->>>>>>> 8add9d16c017 (fix(clickhouse,postgres): write backup.enabled)
 
 ## v1.6.3
 
