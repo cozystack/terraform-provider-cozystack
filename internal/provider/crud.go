@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -211,6 +213,30 @@ func createOrUpdate[M any, PM planModelPtr[M]](
 	// timeout warning would contradict the readiness error already raised.
 	readOutputsAfterPersist(ctx, pm, api, wait && !diags.HasError(), deadline, diags)
 	diags.Append(state.Set(ctx, &model)...)
+
+	if create {
+		keepPlannedNulls(ctx, plan, state, diags)
+	}
+}
+
+// keepPlannedNulls stores every top-level null of the plan as null, because
+// the installation's application defaults can fill an unset attribute in a new
+// object's spec and Terraform rejects a create whose result differs from a
+// planned null.
+func keepPlannedNulls(ctx context.Context, plan tfsdk.Plan, state *tfsdk.State, diags *diag.Diagnostics) {
+	if state.Raw.IsNull() {
+		return
+	}
+
+	for name := range plan.Schema.GetAttributes() {
+		var planned attr.Value
+
+		diags.Append(plan.GetAttribute(ctx, path.Root(name), &planned)...)
+
+		if planned != nil && planned.IsNull() {
+			diags.Append(state.SetAttribute(ctx, path.Root(name), planned)...)
+		}
+	}
 }
 
 // readResource is the shared resource Read implementation. A missing object is

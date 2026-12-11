@@ -11,8 +11,16 @@ import (
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -453,5 +461,317 @@ func TestPersistApplication_ReadinessTimeoutKeepsTheObject(t *testing.T) {
 
 	if !diags.HasError() {
 		t.Error("diagnostics = none, want the readiness timeout reported")
+	}
+}
+
+// installationDefaultsClient answers every create and update the way Cozystack
+// answers a create under installation application defaults: each spec key the
+// request leaves out comes back filled.
+func installationDefaultsClient(res client.Resource, defaults map[string]any) *client.Client {
+	gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
+		runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: res.Kind + "List"},
+	)
+
+	fill := func(action k8stesting.Action) (bool, runtime.Object, error) {
+		object, _ := action.(interface{ GetObject() runtime.Object }).GetObject().(*unstructured.Unstructured)
+		spec, _ := object.Object["spec"].(map[string]any)
+
+		for key, value := range defaults {
+			if _, set := spec[key]; !set {
+				spec[key] = value
+			}
+		}
+
+		return false, nil, nil
+	}
+
+	dyn.PrependReactor("create", res.Resource, fill)
+	dyn.PrependReactor("update", res.Resource, fill)
+
+	return client.New(dyn)
+}
+
+// plannedCreate runs the provider's real PlanResourceChange for creating the
+// configured model and returns the configuration and the plan.
+func plannedCreate(
+	ctx context.Context,
+	t *testing.T,
+	typeName string,
+	resourceSchema rschema.Schema,
+	configured any,
+) (tfsdk.Config, tfsdk.Plan) {
+	t.Helper()
+
+	objectType := resourceSchema.Type().TerraformType(ctx)
+	absent := tftypes.NewValue(objectType, nil)
+
+	config := tfsdk.State{Schema: resourceSchema, Raw: absent}
+	if diags := config.Set(ctx, configured); diags.HasError() {
+		t.Fatalf("encoding the configuration: %v", diags)
+	}
+
+	encode := func(value tftypes.Value) *tfprotov6.DynamicValue {
+		dynamic, err := tfprotov6.NewDynamicValue(objectType, value)
+		if err != nil {
+			t.Fatalf("encoding a dynamic value: %v", err)
+		}
+
+		return &dynamic
+	}
+
+	response, err := providerserver.NewProtocol6(New("test")())().PlanResourceChange(ctx,
+		&tfprotov6.PlanResourceChangeRequest{
+			TypeName:         typeName,
+			PriorState:       encode(absent),
+			ProposedNewState: encode(config.Raw),
+			Config:           encode(config.Raw),
+		})
+	if err != nil {
+		t.Fatalf("PlanResourceChange: %v", err)
+	}
+
+	for _, diagnostic := range response.Diagnostics {
+		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+			t.Fatalf("PlanResourceChange: %s: %s", diagnostic.Summary, diagnostic.Detail)
+		}
+	}
+
+	planned, err := response.PlannedState.Unmarshal(objectType)
+	if err != nil {
+		t.Fatalf("decoding the planned state: %v", err)
+	}
+
+	return tfsdk.Config{Schema: resourceSchema, Raw: config.Raw}, tfsdk.Plan{Schema: resourceSchema, Raw: planned}
+}
+
+// createThrough plans a create of the configured model and applies it through
+// the resource's own Create against api.
+func createThrough(
+	ctx context.Context,
+	t *testing.T,
+	typeName string,
+	newResource func() resource.Resource,
+	api *client.Client,
+	configured any,
+) (resource.Resource, tfsdk.State) {
+	t.Helper()
+
+	r := newResource()
+
+	var schemaResponse resource.SchemaResponse
+
+	r.Schema(ctx, resource.SchemaRequest{}, &schemaResponse)
+
+	config, plan := plannedCreate(ctx, t, typeName, schemaResponse.Schema, configured)
+
+	var configureResponse resource.ConfigureResponse
+
+	r.(resource.ResourceWithConfigure).Configure(ctx, resource.ConfigureRequest{ProviderData: api}, &configureResponse)
+
+	response := resource.CreateResponse{State: tfsdk.State{Schema: plan.Schema, Raw: tftypes.NewValue(plan.Raw.Type(), nil)}}
+
+	r.Create(ctx, resource.CreateRequest{Config: config, Plan: plan}, &response)
+
+	if response.Diagnostics.HasError() {
+		t.Fatalf("Create: %v", response.Diagnostics)
+	}
+
+	if !response.State.Raw.IsFullyKnown() {
+		t.Fatalf("Create left unknown values in state: %v", response.State.Raw)
+	}
+
+	return r, response.State
+}
+
+func natsCreateConfig(schedulingClass types.String) *natsResourceModel {
+	model := natsResourceModel{natsModel: fullNatsModel()}
+	model.SchedulingClass = schedulingClass
+	model.WaitForReady = types.BoolValue(false)
+	model.WaitTimeout = types.StringValue("10m")
+
+	return &model
+}
+
+func newNATSResource() resource.Resource {
+	return newAppResource[natsResourceModel, *natsResourceModel](client.NATSResource(), "nats", natsSchema)()
+}
+
+// An installation default fills an unset scheduling class on create. Terraform
+// rejects a result that differs from the plan, so create stores the planned
+// null; a configured class is stored as the server answers it.
+func TestCreateKeepsAnUnsetSchedulingClassNull(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		configured types.String
+		want       types.String
+	}{
+		"unset class filled by the installation": {configured: types.StringNull(), want: types.StringNull()},
+		"configured class":                       {configured: types.StringValue("gpu-west"), want: types.StringValue("gpu-west")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+			api := installationDefaultsClient(client.NATSResource(), map[string]any{specSchedulingClass: "from-defaults"})
+
+			_, state := createThrough(ctx, t, "cozystack_nats", newNATSResource, api, natsCreateConfig(tt.configured))
+
+			var got types.String
+			if diags := state.GetAttribute(ctx, path.Root(attrSchedulingClass), &got); diags.HasError() {
+				t.Fatalf("reading scheduling_class: %v", diags)
+			}
+
+			if !got.Equal(tt.want) {
+				t.Errorf("scheduling_class = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The class an installation default filled is what the next refresh reads, so
+// the plan after it shows the removal an update makes.
+func TestReadReportsAnInstallationDefaultSchedulingClass(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	api := installationDefaultsClient(client.NATSResource(), map[string]any{specSchedulingClass: "from-defaults"})
+
+	r, state := createThrough(ctx, t, "cozystack_nats", newNATSResource, api, natsCreateConfig(types.StringNull()))
+
+	response := resource.ReadResponse{State: state}
+
+	r.Read(ctx, resource.ReadRequest{State: state}, &response)
+
+	if response.Diagnostics.HasError() {
+		t.Fatalf("Read: %v", response.Diagnostics)
+	}
+
+	var got types.String
+	if diags := response.State.GetAttribute(ctx, path.Root(attrSchedulingClass), &got); diags.HasError() {
+		t.Fatalf("reading scheduling_class: %v", diags)
+	}
+
+	if got.ValueString() != "from-defaults" {
+		t.Errorf("scheduling_class = %v, want the stored from-defaults", got)
+	}
+}
+
+// Only a create hides what the server answers: an update stores it.
+func TestUpdateStoresTheSchedulingClassTheServerAnswers(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	api := installationDefaultsClient(client.NATSResource(), map[string]any{specSchedulingClass: "from-defaults"})
+
+	r, state := createThrough(ctx, t, "cozystack_nats", newNATSResource, api, natsCreateConfig(types.StringNull()))
+
+	config, plan := plannedCreate(ctx, t, "cozystack_nats", natsSchema(), natsCreateConfig(types.StringNull()))
+
+	response := resource.UpdateResponse{State: state}
+
+	r.Update(ctx, resource.UpdateRequest{Config: config, Plan: plan, State: state}, &response)
+
+	if response.Diagnostics.HasError() {
+		t.Fatalf("Update: %v", response.Diagnostics)
+	}
+
+	var got types.String
+	if diags := response.State.GetAttribute(ctx, path.Root(attrSchedulingClass), &got); diags.HasError() {
+		t.Fatalf("reading scheduling_class: %v", diags)
+	}
+
+	if got.ValueString() != "from-defaults" {
+		t.Errorf("scheduling_class = %v, want the from-defaults the update answered", got)
+	}
+}
+
+func TestCreateKeepsUnsetAllowedSchedulingClassesNull(t *testing.T) {
+	t.Parallel()
+
+	gpuWest := types.ListValueMust(types.StringType, []attr.Value{types.StringValue("gpu-west")})
+
+	for name, tt := range map[string]struct {
+		configured types.List
+		want       types.List
+	}{
+		"unset list filled by the installation": {configured: types.ListNull(types.StringType), want: types.ListNull(types.StringType)},
+		"configured list":                       {configured: gpuWest, want: gpuWest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+			api := installationDefaultsClient(client.TenantResource(),
+				map[string]any{specAllowedSchedulingClasses: []any{"from-defaults"}})
+
+			configured := tenantResourceModel{tenantModel: fullModel()}
+			configured.AllowedSchedulingClasses = tt.configured
+			configured.WaitForReady = types.BoolValue(false)
+			configured.WaitTimeout = types.StringValue("10m")
+
+			_, state := createThrough(ctx, t, "cozystack_tenant", NewTenantResource, api, &configured)
+
+			var got types.List
+			if diags := state.GetAttribute(ctx, path.Root("allowed_scheduling_classes"), &got); diags.HasError() {
+				t.Fatalf("reading allowed_scheduling_classes: %v", diags)
+			}
+
+			if !got.Equal(tt.want) {
+				t.Errorf("allowed_scheduling_classes = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The same holds for an attribute released before installation defaults
+// existed, here the tls block.
+func TestCreateKeepsAnUnsetTLSBlockNull(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	api := installationDefaultsClient(client.PostgresResource(), map[string]any{specTLS: map[string]any{attrEnabled: true}})
+
+	configured := postgresqlResourceModel{postgresqlModel: fullPostgresqlModel()}
+	configured.TLS = types.ObjectNull(tlsObjectType())
+	configured.Endpoints = types.ObjectNull(pgConnectionObjectType())
+	configured.WaitForReady = types.BoolValue(false)
+	configured.WaitTimeout = types.StringValue("10m")
+
+	newPostgres := func() resource.Resource {
+		return newAppResource[postgresqlResourceModel, *postgresqlResourceModel](
+			client.PostgresResource(), "postgres", postgresSchema,
+		)()
+	}
+
+	_, state := createThrough(ctx, t, "cozystack_postgres", newPostgres, api, &configured)
+
+	var got types.Object
+	if diags := state.GetAttribute(ctx, path.Root(specTLS), &got); diags.HasError() {
+		t.Fatalf("reading tls: %v", diags)
+	}
+
+	if !got.IsNull() {
+		t.Errorf("tls = %v, want null", got)
+	}
+}
+
+// A state that failed to encode stays absent rather than becoming an object of
+// nulls.
+func TestKeepPlannedNullsLeavesAnAbsentStateAbsent(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	_, plan := plannedCreate(ctx, t, "cozystack_nats", natsSchema(), natsCreateConfig(types.StringNull()))
+	state := tfsdk.State{Schema: plan.Schema, Raw: tftypes.NewValue(plan.Raw.Type(), nil)}
+
+	var diags diag.Diagnostics
+
+	keepPlannedNulls(ctx, plan, &state, &diags)
+
+	if !state.Raw.IsNull() || diags.HasError() {
+		t.Errorf("state = %v, diagnostics = %v, want an absent state and none", state.Raw, diags)
 	}
 }
