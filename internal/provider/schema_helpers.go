@@ -1,12 +1,14 @@
 package provider
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -136,6 +138,28 @@ func externalAttribute() rschema.BoolAttribute {
 		Computed:            true,
 		Default:             booldefault.StaticBool(false),
 		MarkdownDescription: "Enable external access from outside the cluster.",
+	}
+}
+
+// appSchedulingClassAttribute returns the per-application scheduling_class
+// attribute. It carries no default, so an unset class leaves the key out of the
+// spec. An empty string would read back as null, so it is refused.
+func appSchedulingClassAttribute() rschema.StringAttribute {
+	return rschema.StringAttribute{
+		Optional:   true,
+		Validators: []validator.String{stringvalidator.LengthBetween(1, 63)},
+		MarkdownDescription: "SchedulingClass (`cozystack_scheduling_class`) written to the application's " +
+			"`schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left " +
+			"out of the spec and the server's empty default reads back as null. Cozystack decides which class " +
+			"the pods actually get and may reject or override this value.",
+	}
+}
+
+func appSchedulingClassDataSourceAttribute() dsschema.StringAttribute {
+	return dsschema.StringAttribute{
+		Computed: true,
+		MarkdownDescription: "The application's `schedulingClass`; null when it is empty. Cozystack decides " +
+			"which class the pods actually get.",
 	}
 }
 

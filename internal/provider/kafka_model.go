@@ -18,11 +18,14 @@ type kafkaModel struct {
 	Namespace    types.String `tfsdk:"namespace"`
 	External     types.Bool   `tfsdk:"external"`
 	TLS          types.Object `tfsdk:"tls"`
+	Users        types.Map    `tfsdk:"users"`
 	Topics       types.List   `tfsdk:"topics"`
 	Kafka        types.Object `tfsdk:"kafka"`
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
 	UID          types.String `tfsdk:"uid"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 type kafkaResourceModel struct {
@@ -38,6 +41,12 @@ func (m *kafkaResourceModel) waitConfig() (types.Bool, types.String) {
 
 func (m *kafkaModel) identity() (string, string) {
 	return m.Namespace.ValueString(), m.Name.ValueString()
+}
+
+// kafkaUserObjectType is empty because a Kafka user carries no settings: its
+// password is always generated.
+func kafkaUserObjectType() map[string]attr.Type {
+	return map[string]attr.Type{}
 }
 
 func kafkaTopicObjectType() map[string]attr.Type {
@@ -99,6 +108,17 @@ func (m *kafkaModel) expand(ctx context.Context) (*client.Application, diag.Diag
 
 	setOptionalTLS(spec, m.TLS)
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
+	if !m.Users.IsNull() && !m.Users.IsUnknown() {
+		users := make(map[string]any, len(m.Users.Elements()))
+		for name := range m.Users.Elements() {
+			users[name] = map[string]any{}
+		}
+
+		spec["users"] = users
+	}
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -141,8 +161,10 @@ func (m *kafkaModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.External = types.BoolValue(specBool(app.Spec, attrExternal))
 	m.TLS = flattenTLS(app.Spec[specTLS])
+	m.Users = flattenKafkaUsers(app.Spec["users"])
 
 	topics, tDiags := flattenObjectList(app.Spec["topics"], kafkaTopicObjectType(), func(topic map[string]any) map[string]attr.Value {
 		name, _ := topic["name"].(string)
@@ -167,6 +189,24 @@ func (m *kafkaModel) flatten(app *client.Application) diag.Diagnostics {
 	m.UID = types.StringValue(app.UID)
 
 	return diags
+}
+
+// flattenKafkaUsers keeps an empty map distinct from an absent one, unlike
+// flattenObjectMap: the server fills the empty schema default on every read.
+func flattenKafkaUsers(raw any) types.Map {
+	elementType := types.ObjectType{AttrTypes: kafkaUserObjectType()}
+
+	items, ok := raw.(map[string]any)
+	if !ok {
+		return types.MapNull(elementType)
+	}
+
+	elements := make(map[string]attr.Value, len(items))
+	for name := range items {
+		elements[name] = types.ObjectValueMust(kafkaUserObjectType(), map[string]attr.Value{})
+	}
+
+	return types.MapValueMust(elementType, elements)
 }
 
 func flattenKafkaBroker(raw any) (types.Object, diag.Diagnostics) {

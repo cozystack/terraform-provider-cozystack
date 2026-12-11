@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -178,6 +180,9 @@ func TestTenantResourceModelRoundTrip(t *testing.T) {
 			Ingress:         types.BoolValue(false),
 			Seaweedfs:       types.BoolValue(false),
 			SchedulingClass: types.StringValue(""),
+			AllowedSchedulingClasses: types.ListValueMust(types.StringType, []attr.Value{
+				types.StringValue("gpu-west"),
+			}),
 			ResourceQuotas:  types.MapValueMust(types.StringType, map[string]attr.Value{}),
 			StatusNamespace: types.StringValue("tenant-dev"),
 			Ready:           types.BoolValue(true),
@@ -195,6 +200,10 @@ func TestTenantResourceModelRoundTrip(t *testing.T) {
 
 	if diags := state.Get(ctx, &out); diags.HasError() {
 		t.Fatalf("state.Get: %v", diags)
+	}
+
+	if !out.AllowedSchedulingClasses.Equal(in.AllowedSchedulingClasses) {
+		t.Errorf("allowed_scheduling_classes round-trip = %v, want %v", out.AllowedSchedulingClasses, in.AllowedSchedulingClasses)
 	}
 
 	if out.Name.ValueString() != "dev" || out.Namespace.ValueString() != "tenant-root" {
@@ -229,5 +238,70 @@ func TestTenantSchema_TracingCentralDefaultsFalse(t *testing.T) {
 
 	if resp.PlanValue.IsNull() || resp.PlanValue.ValueBool() {
 		t.Errorf("tracing_central default = %v, want false", resp.PlanValue)
+	}
+}
+
+// The v1.8.0 API defaults gateway to false and the server reports that value
+// for every tenant, so an attribute without the same default would plan null
+// and read back false.
+func TestTenantSchema_GatewayDefaultsFalse(t *testing.T) {
+	t.Parallel()
+
+	attribute, ok := tenantSchema().Attributes["gateway"].(schema.BoolAttribute)
+	if !ok {
+		t.Fatalf("gateway is not a bool attribute")
+	}
+
+	if attribute.Default == nil {
+		t.Fatalf("gateway has no default")
+	}
+
+	var resp defaults.BoolResponse
+
+	attribute.Default.DefaultBool(context.Background(), defaults.BoolRequest{}, &resp)
+
+	if resp.PlanValue.IsNull() || resp.PlanValue.ValueBool() {
+		t.Errorf("gateway default = %v, want false", resp.PlanValue)
+	}
+}
+
+// An empty list would read back as null, so the schema refuses it instead of
+// planning a value that cannot round-trip.
+func TestTenantSchema_AllowedSchedulingClassesHasNoDefault(t *testing.T) {
+	t.Parallel()
+
+	attribute, ok := tenantSchema().Attributes["allowed_scheduling_classes"].(schema.ListAttribute)
+	if !ok {
+		t.Fatalf("allowed_scheduling_classes is not a list attribute")
+	}
+
+	if attribute.Computed || attribute.Default != nil {
+		t.Errorf("allowed_scheduling_classes computed=%v default=%v, want plain optional", attribute.Computed, attribute.Default)
+	}
+
+	for _, tt := range []struct {
+		value     types.List
+		wantError bool
+	}{
+		{value: types.ListValueMust(types.StringType, []attr.Value{}), wantError: true},
+		{value: types.ListValueMust(types.StringType, []attr.Value{types.StringValue("gpu-west")})},
+	} {
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.ListResponse{}
+			check.ValidateList(context.Background(), validator.ListRequest{
+				Path:        path.Root("allowed_scheduling_classes"),
+				ConfigValue: tt.value,
+			}, response)
+
+			if response.Diagnostics.HasError() {
+				failed = true
+			}
+		}
+
+		if failed != tt.wantError {
+			t.Errorf("allowed_scheduling_classes %v rejected = %v, want %v", tt.value, failed, tt.wantError)
+		}
 	}
 }

@@ -23,9 +23,12 @@ type foundationdbModel struct {
 	CustomParameters      types.List   `tfsdk:"custom_parameters"`
 	ImageType             types.String `tfsdk:"image_type"`
 	AutomaticReplacements types.Bool   `tfsdk:"automatic_replacements"`
+	Version               types.String `tfsdk:"version"`
 	Ready                 types.Bool   `tfsdk:"ready"`
 	ChartVersion          types.String `tfsdk:"chart_version"`
 	UID                   types.String `tfsdk:"uid"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 type foundationdbResourceModel struct {
@@ -87,6 +90,9 @@ func (m *foundationdbModel) expand(ctx context.Context) (*client.Application, di
 		"automaticReplacements": m.AutomaticReplacements.ValueBool(),
 	}
 
+	setOptionalString(spec, attrVersion, m.Version)
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -123,9 +129,11 @@ func (m *foundationdbModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.ResourcesPreset = types.StringValue(specString(app.Spec, specResourcesPreset))
 	m.ImageType = types.StringValue(specString(app.Spec, "imageType"))
 	m.AutomaticReplacements = types.BoolValue(specBool(app.Spec, "automaticReplacements"))
+	m.Version = specStringOrNull(app.Spec, attrVersion)
 
 	m.Storage = flattenFdbStorage(app.Spec["storage"])
 

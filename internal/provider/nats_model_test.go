@@ -25,6 +25,8 @@ func fullNatsModel() natsModel {
 		Users: types.MapValueMust(usersType, map[string]attr.Value{
 			"app": types.ObjectValueMust(passwordUserObjectType(), map[string]attr.Value{"password": types.StringValue("pw")}),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 

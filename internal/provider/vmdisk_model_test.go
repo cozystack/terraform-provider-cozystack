@@ -26,6 +26,8 @@ func fullVMDiskModel() vmdiskModel {
 		Optical:      types.BoolValue(false),
 		Storage:      types.StringValue("5Gi"),
 		StorageClass: types.StringValue("replicated"),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 

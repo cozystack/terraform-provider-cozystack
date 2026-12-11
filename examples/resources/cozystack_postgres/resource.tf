@@ -25,3 +25,12 @@ resource "cozystack_postgres" "app" {
   # they are only readable from the apply after the one that created the cluster.
   wait_for_ready = true
 }
+
+# Asks for a SchedulingClass of its own in place of the tenant's; see
+# allowed_scheduling_classes on cozystack_tenant.
+resource "cozystack_postgres" "placed" {
+  name      = "placed"
+  namespace = "tenant-team-e"
+
+  scheduling_class = "fast-nodes"
+}

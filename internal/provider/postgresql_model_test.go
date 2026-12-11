@@ -31,6 +31,8 @@ func fullPostgresqlModel() postgresqlModel {
 			}),
 		}),
 		Databases: types.MapNull(types.ObjectType{AttrTypes: pgDatabaseObjectType()}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -63,7 +65,10 @@ func TestPostgresqlExpandUserKeysMatchUserSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, nestedSpec(t, got.Spec, "users", "app"), postgresql.User{})
+	assertSpecCoverage(t, nestedSpec(t, got.Spec, "users", "app"), postgresql.User{},
+		"bypassRls",
+		"createRole",
+	)
 }
 
 func TestPostgresqlFlatten_RoundTrip(t *testing.T) {
@@ -120,5 +125,10 @@ func TestPostgresqlExpandKeysMatchConfigSpec(t *testing.T) {
 	assertSpecCoverage(t, got.Spec, postgresql.ConfigSpec{}, "postgresql", "quorum", "bootstrap", "autoscaling",
 		"backup.destinationPath", "backup.enabled", "backup.endpointCA", "backup.endpointURL",
 		"backup.retentionPolicy", "backup.s3AccessKey", "backup.s3CredentialsSecret",
-		"backup.s3SecretKey", "backup.schedule")
+		"backup.s3SecretKey", "backup.schedule",
+		"allowCollationChange",
+		"audit",
+		"flavor",
+		"tls.required",
+	)
 }

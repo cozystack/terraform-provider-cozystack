@@ -33,6 +33,8 @@ type postgresqlModel struct {
 	ChartVersion    types.String `tfsdk:"chart_version"`
 	UID             types.String `tfsdk:"uid"`
 	Endpoints       types.Object `tfsdk:"endpoints"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 func pgConnectionObjectType() map[string]attr.Type {
@@ -198,6 +200,8 @@ func (m *postgresqlModel) expand(ctx context.Context) (*client.Application, diag
 	setOptionalTLS(spec, m.TLS)
 	setOptionalBackup(spec, m.Backup)
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -260,6 +264,7 @@ func (m *postgresqlModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Replicas = types.Int64Value(specInt64(app.Spec, attrReplicas))
 	m.ResourcesPreset = types.StringValue(specString(app.Spec, specResourcesPreset))
 	m.Size = types.StringValue(specString(app.Spec, attrSize))

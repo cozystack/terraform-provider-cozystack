@@ -23,6 +23,8 @@ type bucketModel struct {
 	ChartVersion types.String `tfsdk:"chart_version"`
 	UID          types.String `tfsdk:"uid"`
 	Credentials  types.Map    `tfsdk:"credentials"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 func bucketCredentialsObjectType() map[string]attr.Type {
@@ -141,6 +143,8 @@ func (m *bucketModel) expand(ctx context.Context) (*client.Application, diag.Dia
 		"users":       users,
 	}
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -155,6 +159,7 @@ func (m *bucketModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Locking = types.BoolValue(specBool(app.Spec, "locking"))
 	m.StoragePool = types.StringValue(specString(app.Spec, "storagePool"))
 

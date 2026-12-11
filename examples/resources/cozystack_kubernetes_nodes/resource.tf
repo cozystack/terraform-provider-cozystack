@@ -25,4 +25,11 @@ resource "cozystack_kubernetes_nodes" "gpu" {
   kubelet = {
     kube_reserved_memory = "1Gi"
   }
+
+  # Worker OS images pulled from a self-hosted image factory. The Talos release
+  # and schematic stay unset, so they keep following the platform.
+  talos = {
+    image_factory_url    = "https://factory.example.test"
+    installer_repository = "registry.example.test/installer"
+  }
 }

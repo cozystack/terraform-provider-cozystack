@@ -36,6 +36,7 @@ data "cozystack_nats" "bus" {
 - `replicas` (Number) Number of replicas.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage_class` (String) StorageClass used to store the data.
 - `tls` (Attributes) TLS configuration. (see [below for nested schema](#nestedatt--tls))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).

@@ -2,19 +2,32 @@
 
 ## Unreleased
 
-Tracks the Cozystack API at main commit `11499c30e`, ahead of the first v1.7 tag: it is the first commit carrying the shared-central tracing field, and it already contains cozystack/cozystack#3936.
+Tracks the Cozystack API at v1.8.0 (`apps.cozystack.io`), jumping straight from the 1.6 line; the 1.7 line is skipped.
 
-The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model them yet.
+The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, so a value set on one of those fields outside Terraform, such as an OpenBao `seal` or a Kubernetes `network`, is dropped by the next apply that changes the object.
 
 ### Features
 
+- `scheduling_class` on `bucket`, `clickhouse`, `foundationdb`, `harbor`, `kafka`, `kubernetes`, `mariadb`, `mongodb`, `nats`, `openbao`, `opensearch`, `postgres`, `qdrant`, `rabbitmq`, `redis`, `tcpbalancer`, `vmdisk`, `vminstance`, and `vpn` (resources and data sources): written to the application's `schedulingClass`, a SchedulingClass for its pods in place of the tenant's. It has no provider-side default; while unset, the key stays out of the spec. Cozystack decides which class the pods actually get and may reject or override the value.
+- `cozystack_tenant`: new `allowed_scheduling_classes` attribute, also on the data source: written to the tenant's `allowedSchedulingClasses`, the SchedulingClasses its applications may select. While unset, the key stays out of the spec. Cozystack decides which list actually applies.
 - `cozystack_tenant`: new `tracing_central` attribute (default `false`), also on the data source. It sends the tenant's traces to the shared VictoriaTraces store in `tenant-root` instead of a per-tenant backend, and needs `monitoring = true` on the tenant and `tenant-root` hosting the store.
+- `cozystack_kafka`: new `users` attribute, also on the data source: the SCRAM-SHA-512 users the external listener accepts, keyed by user name. Leaving it unset keeps the users the instance already has, including ones added outside Terraform; `users = {}` removes them all.
+- `cozystack_redis`: new `tls` block (`enabled`, `auth_clients`), also on the data source. When the block is unset, the provider writes back the values in state.
+- `cozystack_foundationdb`: new `version` attribute (`v7.4`, `v7.3`), also on the data source, with no provider-side default. When it is unset, the server default `v7.3` applies on create, and an update writes back the version in state. The FoundationDB operator refuses to move a cluster to an older minor version.
+
+### Fixes
+
+- `cozystack_tenant`: `gateway` defaults to `false` and is always written, and the data source reports `false` rather than null for a tenant that never set it. Cozystack v1.8.0 made the field a plain boolean with that default and returns it on every read, so the provider's old handling of an unset attribute, leaving the key out and keeping null in state, failed the apply with an inconsistent result. A tenant that never set the attribute plans no change after the upgrade.
 
 ### Breaking changes
 
 - `cozystack_httpcache` (resource and data source) is removed, following Cozystack, which dropped the HTTPCache application and its ResourceDefinition: a cluster on this API no longer serves the kind. Remove the resource from your configuration and run `terraform state rm` for each instance before upgrading the provider.
 - `cozystack_kubernetes`: `node_groups` and `node_health_check` are removed (resource and data source). Cozystack moved worker pools out of the Kubernetes application into KubernetesNodes, and its upgrade migrates every existing node group, the default `md0` included, into a KubernetesNodes object named `<cluster>-<pool>`. Drop both attributes from the configuration and bring each migrated pool under management with `terraform import cozystack_kubernetes_nodes.<name> <namespace>/<cluster>-<pool>`.
+- `cozystack_kubernetes`: `talos` and `images` are removed (resource and data source), following Cozystack, which dropped `images` from the Kubernetes application in v1.7.0 and `talos` in v1.8.0. Worker nodes take their Talos release, schematic, image factory, and installer repository from their own KubernetesNodes pool, so the cluster's `talos` block had no effect; the helper images always come from the tags the chart ships, because a tenant-chosen image would run in the management cluster with access the apps API never grants. Drop both blocks from the configuration and set any Talos override in the `talos` block of each `cozystack_kubernetes_nodes` pool instead. Existing state upgrades without a manual step.
+- `cozystack_kubernetes_nodes`: `images` is removed (resource and data source), following Cozystack v1.7.0. Its only field, `kubectl`, picked the image of Jobs that run in the management cluster with the pool's Talos and cluster CA secrets, so the chart now always uses its bundled kubectl image. Drop the block from the configuration. Existing state upgrades without a manual step.
 - `cozystack_kafka`: `zookeeper` is removed (resource and data source). Cozystack runs Kafka in KRaft mode and migrates existing ZooKeeper clusters on upgrade, so the block has nothing left to configure. Drop it from the configuration.
+- `cozystack_redis`: a new instance with `external = true` needs `tls = { enabled = true }`; since v1.7.0 Cozystack refuses to create it otherwise. The redis operator rejects turning `tls.enabled` on or off for an existing instance, so moving an instance to TLS takes a new one.
+- `cozystack_kafka`: with `external = true`, clients must authenticate. Since v1.8.0 Cozystack's external listener accepts only clients that log in with SCRAM-SHA-512 as one of the instance's `users`, where it used to accept anonymous ones. Declare each external client in `users` and give it the credentials from its `kafka-<name>.<user>` Secret.
 - `cozystack_postgres` and `cozystack_mariadb`: `users[].password` is removed (resources and data sources). Cozystack always generates user passwords now and ignores a password in the spec, so a configured one never took effect and state showed a password that was not the live one. Read the live password from the `postgres-<name>-credentials` or `mariadb-<name>-credentials` Secret. On a release upgraded from an older Cozystack, the password set before the removal stays in that Secret until it is rotated.
 - `rabbitmq`: the default `resources_preset` moves from `t1.nano` to `s1.nano`. The attribute is optional-with-default, so the old value sits in existing state: after upgrading the provider, a `cozystack_rabbitmq` that never set it explicitly plans `t1.nano` → `s1.nano`, which updates the cluster and rolls its pods. Set `resources_preset = "t1.nano"` explicitly to keep the previous sizing.
 

@@ -24,6 +24,8 @@ type openbaoModel struct {
 	Ready           types.Bool   `tfsdk:"ready"`
 	ChartVersion    types.String `tfsdk:"chart_version"`
 	UID             types.String `tfsdk:"uid"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 // openbaoResourceModel is the resource model: the shared attributes plus the
@@ -66,6 +68,8 @@ func (m *openbaoModel) expand(ctx context.Context) (*client.Application, diag.Di
 		attrResources:       resources,
 	}
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -80,6 +84,7 @@ func (m *openbaoModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Replicas = types.Int64Value(specInt64(app.Spec, attrReplicas))
 	m.Size = types.StringValue(specString(app.Spec, attrSize))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))

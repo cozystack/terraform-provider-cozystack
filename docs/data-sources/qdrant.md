@@ -40,6 +40,7 @@ output "vectors_ready" {
 - `replicas` (Number) Number of Qdrant replicas.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `size` (String) Persistent volume size.
 - `storage_class` (String) StorageClass used to store the data.
 - `tls` (Attributes) TLS configuration. (see [below for nested schema](#nestedatt--tls))

@@ -144,6 +144,23 @@ func bucketCredentialsResourceAttribute() schema.MapNestedAttribute {
 	}
 }
 
+func bucketUsersResourceAttribute() schema.MapNestedAttribute {
+	return schema.MapNestedAttribute{
+		Optional:            true,
+		MarkdownDescription: "Bucket users keyed by user name.",
+		NestedObject: schema.NestedAttributeObject{
+			Attributes: map[string]schema.Attribute{
+				"readonly": schema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					Default:             booldefault.StaticBool(false),
+					MarkdownDescription: "Whether the user has read-only access.",
+				},
+			},
+		},
+	}
+}
+
 // bucketSchema returns the cozystack_bucket resource schema.
 func bucketSchema() schema.Schema {
 	attributes := map[string]schema.Attribute{
@@ -174,21 +191,9 @@ func bucketSchema() schema.Schema {
 			Default:             stringdefault.StaticString(""),
 			MarkdownDescription: "Selects a specific BucketClass by storage pool name.",
 		},
-		"users": schema.MapNestedAttribute{
-			Optional:            true,
-			MarkdownDescription: "Bucket users keyed by user name.",
-			NestedObject: schema.NestedAttributeObject{
-				Attributes: map[string]schema.Attribute{
-					"readonly": schema.BoolAttribute{
-						Optional:            true,
-						Computed:            true,
-						Default:             booldefault.StaticBool(false),
-						MarkdownDescription: "Whether the user has read-only access.",
-					},
-				},
-			},
-		},
-		"credentials": bucketCredentialsResourceAttribute(),
+		attrSchedulingClass: appSchedulingClassAttribute(),
+		"users":             bucketUsersResourceAttribute(),
+		"credentials":       bucketCredentialsResourceAttribute(),
 		attrReady: schema.BoolAttribute{
 			Computed:            true,
 			MarkdownDescription: "Whether the bucket's `Ready` condition is true.",

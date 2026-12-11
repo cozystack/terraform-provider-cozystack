@@ -34,9 +34,11 @@ data "cozystack_kafka" "events" {
 - `id` (String) Synthetic identifier `namespace/name`.
 - `kafka` (Attributes) Kafka broker configuration. (see [below for nested schema](#nestedatt--kafka))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `tls` (Attributes) TLS configuration for the external listener. (see [below for nested schema](#nestedatt--tls))
 - `topics` (Attributes List) Provisioned topics. (see [below for nested schema](#nestedatt--topics))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
+- `users` (Attributes Map) SCRAM-SHA-512 users of the external listener, keyed by user name. Each user's password is in the `kafka-<name>.<user>` Secret. (see [below for nested schema](#nestedatt--users))
 
 <a id="nestedatt--kafka"></a>
 ### Nested Schema for `kafka`
@@ -75,3 +77,7 @@ Read-Only:
 - `name` (String) Topic name.
 - `partitions` (Number) Number of partitions.
 - `replicas` (Number) Number of replicas.
+
+
+<a id="nestedatt--users"></a>
+### Nested Schema for `users`

@@ -15,59 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// k8sTalosResourceAttribute returns the talos worker-image block. None of its
-// fields carries a provider-side default: upstream moves the Talos release and
-// the tested schematic with every Cozystack release, and a materialised default
-// would freeze the cluster on whatever was current when the provider shipped.
-// Leaving a field unset keeps the key out of the spec, so the platform's own
-// default applies; the data source is where the effective value is read.
-func k8sTalosResourceAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional: true,
-		MarkdownDescription: "Talos worker OS image coordinates. Every field follows the " +
-			"platform default while unset; set one only to pin it.",
-		Attributes: map[string]rschema.Attribute{
-			"image_factory_url": rschema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Base URL of the Talos Image Factory serving the worker OS disk image " +
-					"(no trailing slash). Point at a self-hosted factory or caching mirror for air-gapped or " +
-					"rate-limited environments. Follows the platform default (`https://factory.talos.dev`) while unset.",
-			},
-			"installer_repository": rschema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "OCI repository prefix for the Talos installer image, resolved as " +
-					"`<installer_repository>/<schematic_id>:<version>` (no trailing slash). Follows the platform " +
-					"default (`factory.talos.dev/installer`) while unset.",
-			},
-			"schematic_id": rschema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Talos image-factory schematic ID. Set it only to use a custom schematic " +
-					"(system extensions, kernel args); while unset the cluster follows the platform's tested " +
-					"schematic, which changes between Cozystack releases.",
-			},
-			attrVersion: rschema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Talos release used for the worker OS image and installer. Must satisfy the " +
-					"chart's Talos/Kubernetes support matrix against `version`. Follows the platform default " +
-					"while unset, which is the safe choice — the matrix moves with each Cozystack release.",
-			},
-		},
-	}
-}
-
-func k8sTalosDataSourceAttribute() dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: "Talos worker OS image coordinates.",
-		Attributes: map[string]dsschema.Attribute{
-			"image_factory_url":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos Image Factory base URL."},
-			"installer_repository": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos installer OCI repository prefix."},
-			"schematic_id":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos image-factory schematic ID."},
-			attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release used for workers."},
-		},
-	}
-}
-
 // k8sOIDCResourceAttribute returns the tenant kube-apiserver identity block.
 func k8sOIDCResourceAttribute() rschema.SingleNestedAttribute {
 	return rschema.SingleNestedAttribute{
@@ -256,45 +203,9 @@ func k8sControlPlaneDataSourceAttribute() dsschema.SingleNestedAttribute {
 	}
 }
 
-// k8sImagesResourceAttribute returns the image-override block. Empty means "use
-// the tag the chart ships", which moves with each release, so no field carries a
-// provider-side default.
-func k8sImagesResourceAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional: true,
-		MarkdownDescription: "Image overrides for air-gapped or rate-limited registries. Each unset field " +
-			"follows the tag pinned by the deployed chart.",
-		Attributes: map[string]rschema.Attribute{
-			"kubectl": rschema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "Image for the bootstrap-token Job that runs inside the tenant.",
-			},
-			"talos_csr_signer": rschema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "Image for the talos-csr-signer sidecar in the Kamaji control plane.",
-			},
-			"wait_for_kubeconfig": rschema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "Image for the wait-for-kubeconfig init container.",
-			},
-		},
-	}
-}
-
-func k8sImagesDataSourceAttribute() dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: "Image overrides for air-gapped or rate-limited registries.",
-		Attributes: map[string]dsschema.Attribute{
-			"kubectl":             dsschema.StringAttribute{Computed: true, MarkdownDescription: "Bootstrap-token Job image."},
-			"talos_csr_signer":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "talos-csr-signer sidecar image."},
-			"wait_for_kubeconfig": dsschema.StringAttribute{Computed: true, MarkdownDescription: "wait-for-kubeconfig init container image."},
-		},
-	}
-}
-
 func kubernetesSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Kubernetes cluster name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrStorageClass: rschema.StringAttribute{
@@ -321,12 +232,10 @@ func kubernetesSchema() rschema.Schema {
 		attrHost: rschema.StringAttribute{
 			Optional: true, Computed: true,
 			MarkdownDescription: "External hostname for the cluster. " +
-				"Defaults to `<cluster-name>.<tenant-host>`.",
+				"Defaults to `kubernetes-<cluster-name>.<tenant-host>`.",
 		},
-		attrTalos:        k8sTalosResourceAttribute(),
 		attrOIDC:         k8sOIDCResourceAttribute(),
 		attrControlPlane: k8sControlPlaneResourceAttribute(),
-		attrImages:       k8sImagesResourceAttribute(),
 		"kubeconfig": rschema.StringAttribute{
 			Computed:  true,
 			Sensitive: true,
@@ -342,7 +251,7 @@ func kubernetesSchema() rschema.Schema {
 		MarkdownDescription: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. " +
 			"The addons block and the control-plane component sizing use server defaults. Worker pools " +
 			"are separate `cozystack_kubernetes_nodes` resources.\n\n" +
-			"In the `talos`, `oidc`, `control_plane`, and `images` blocks this " +
+			"In the `oidc` and `control_plane` blocks this " +
 			"resource tracks only what the configuration sets. A field left unset stays out of every " +
 			"request and out of state, so the platform's own default applies and keeps moving with the " +
 			"platform instead of being pinned at apply time; a field that is set refreshes normally, so " +
@@ -357,15 +266,14 @@ func kubernetesSchema() rschema.Schema {
 
 func kubernetesDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Kubernetes cluster name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrStorageClass: dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
 		attrVersion:      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version."},
 		attrHost:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "External hostname for the cluster."},
-		attrTalos:        k8sTalosDataSourceAttribute(),
 		attrOIDC:         k8sOIDCDataSourceAttribute(),
 		attrControlPlane: k8sControlPlaneDataSourceAttribute(),
-		attrImages:       k8sImagesDataSourceAttribute(),
 		"kubeconfig": dsschema.StringAttribute{
 			Computed:            true,
 			Sensitive:           true,

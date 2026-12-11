@@ -22,13 +22,6 @@ resource "cozystack_kubernetes" "tuned" {
 
   version = "v1.35"
 
-  # Worker OS images pulled from a self-hosted image factory. The Talos release
-  # and schematic stay unset, so they keep following the platform.
-  talos = {
-    image_factory_url    = "https://factory.example.test"
-    installer_repository = "registry.example.test/installer"
-  }
-
   # Platform identity, plus the bindings created inside the tenant cluster.
   oidc = {
     mode = "System"
@@ -76,11 +69,5 @@ resource "cozystack_kubernetes" "byo_identity" {
         }),
       ]
     }
-  }
-
-  # Mirrored images, for an air-gapped or rate-limited registry.
-  images = {
-    kubectl          = "registry.example.test/kubectl:v1.35.0"
-    talos_csr_signer = "registry.example.test/talos-csr-signer:v0.3.0"
   }
 }

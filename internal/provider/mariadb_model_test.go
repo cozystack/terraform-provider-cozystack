@@ -29,6 +29,8 @@ func fullMariadbModel() mariadbModel {
 			}),
 		}),
 		Databases: types.MapNull(types.ObjectType{AttrTypes: rolesEntryObjectType()}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 

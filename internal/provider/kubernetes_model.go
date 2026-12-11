@@ -12,13 +12,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-// Blocks whose Terraform attribute name and spec key are the same word, so one
-// constant serves the schema, expand, and flatten alike.
-const (
-	attrTalos  = "talos"
-	attrOIDC   = "oidc"
-	attrImages = "images"
-)
+// The oidc block's Terraform attribute name and spec key are the same word, so
+// one constant serves the schema, expand, and flatten alike.
+const attrOIDC = "oidc"
 
 // Attribute name of the block whose spec key is the camelCase form.
 const attrControlPlane = "control_plane"
@@ -34,15 +30,14 @@ const (
 
 // kubernetesModel maps the cozystack_kubernetes schema to Go types. The addons
 // block and the control-plane component sizing are not managed (they use server
-// defaults). Worker pools are not part of this Kind: they are
-// cozystack_kubernetes_nodes resources.
+// defaults). Worker pools, and with them the Talos image settings, are not part
+// of this Kind: they are cozystack_kubernetes_nodes resources.
 //
-// Blocks whose upstream defaults roll with each Cozystack release (talos,
-// images) are modelled without provider-side defaults: an unset block is left
-// out of the emitted spec so the aggregated apiserver keeps supplying its own
-// current value. This model reports what the server returns, which is what a
-// data source wants; the managed resource narrows that to the configured fields
-// in its own flatten.
+// The nested blocks are modelled without provider-side defaults: an unset block
+// is left out of the emitted spec so the aggregated apiserver keeps supplying
+// its own current value. This model reports what the server returns, which is
+// what a data source wants; the managed resource narrows that to the configured
+// fields in its own flatten.
 type kubernetesModel struct {
 	ID           types.String `tfsdk:"id"`
 	Name         types.String `tfsdk:"name"`
@@ -51,15 +46,15 @@ type kubernetesModel struct {
 	Version      types.String `tfsdk:"version"`
 	Host         types.String `tfsdk:"host"`
 
-	Talos        types.Object `tfsdk:"talos"`
 	OIDC         types.Object `tfsdk:"oidc"`
 	ControlPlane types.Object `tfsdk:"control_plane"`
-	Images       types.Object `tfsdk:"images"`
 
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
 	UID          types.String `tfsdk:"uid"`
 	Kubeconfig   types.String `tfsdk:"kubeconfig"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 type kubernetesResourceModel struct {
@@ -78,13 +73,12 @@ func (m *kubernetesResourceModel) waitConfig() (types.Bool, types.String) {
 //
 // The aggregated apiserver materialises this Kind's schema defaults on every
 // read, so the plain model flatten — the one the data source wants — reports the
-// whole talos, oidc, controlPlane and images surface whether or
-// not anybody configured it. Letting that into a managed resource's state makes
-// Terraform's own rules work against the practitioner: the value becomes the
-// prior state, the prior state becomes the plan wherever the configuration is
-// silent, and the next update writes the platform's defaults into the release as
-// though they had been chosen — freezing the cluster on the Talos release and
-// schematic that happened to be current that day.
+// whole oidc and controlPlane surface whether or not anybody configured it.
+// Letting that into a managed resource's state makes Terraform's own rules work
+// against the practitioner: the value becomes the prior state, the prior state
+// becomes the plan wherever the configuration is silent, and the next update
+// writes the platform's defaults into the release as though they had been
+// chosen — freezing the cluster on whatever the platform defaulted that day.
 //
 // Trimming the blocks back to their configured shape keeps an unwritten field
 // out of the request for the life of the resource. A field that was configured
@@ -103,10 +97,8 @@ func (m *kubernetesResourceModel) flatten(app *client.Application) diag.Diagnost
 		configured types.Object
 		target     *types.Object
 	}{
-		{configured: m.Talos, target: &m.Talos},
 		{configured: m.OIDC, target: &m.OIDC},
 		{configured: m.ControlPlane, target: &m.ControlPlane},
-		{configured: m.Images, target: &m.Images},
 	}
 
 	diags := m.kubernetesModel.flatten(app)
@@ -235,6 +227,8 @@ func (m *kubernetesModel) expand(ctx context.Context) (*client.Application, diag
 		return nil, diags
 	}
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -248,11 +242,10 @@ func (m *kubernetesModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
 	m.Version = types.StringValue(specString(app.Spec, attrVersion))
 	m.Host = types.StringValue(specString(app.Spec, attrHost))
-
-	m.Talos = flattenTalos(app.Spec[attrTalos])
 
 	oidc, oidcDiags := flattenOIDC(app.Spec[attrOIDC])
 	diags.Append(oidcDiags...)
@@ -263,7 +256,6 @@ func (m *kubernetesModel) flatten(app *client.Application) diag.Diagnostics {
 	diags.Append(cpDiags...)
 
 	m.ControlPlane = controlPlane
-	m.Images = flattenImages(app.Spec[attrImages])
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
@@ -314,10 +306,8 @@ func (m *kubernetesModel) expandBlocks(ctx context.Context, spec map[string]any)
 		value  types.Object
 		expand func(context.Context, types.Object) (map[string]any, diag.Diagnostics)
 	}{
-		{key: attrTalos, value: m.Talos, expand: expandTalos},
 		{key: attrOIDC, value: m.OIDC, expand: expandOIDC},
 		{key: specControlPlane, value: m.ControlPlane, expand: expandControlPlane},
-		{key: attrImages, value: m.Images, expand: expandImages},
 	}
 
 	for _, block := range blocks {
@@ -330,69 +320,6 @@ func (m *kubernetesModel) expandBlocks(ctx context.Context, spec map[string]any)
 	}
 
 	return diags
-}
-
-func k8sTalosObjectType() map[string]attr.Type {
-	return map[string]attr.Type{
-		"image_factory_url":    types.StringType,
-		"installer_repository": types.StringType,
-		"schematic_id":         types.StringType,
-		attrVersion:            types.StringType,
-	}
-}
-
-type k8sTalosData struct {
-	ImageFactoryURL     types.String `tfsdk:"image_factory_url"`
-	InstallerRepository types.String `tfsdk:"installer_repository"`
-	SchematicID         types.String `tfsdk:"schematic_id"`
-	Version             types.String `tfsdk:"version"`
-}
-
-// expandTalos renders the talos block into a spec submap, or nil when the block
-// is unset. Each field is emitted only when set: the upstream defaults name a
-// specific Talos release and image-factory schematic, both of which move with
-// every Cozystack release, so writing the provider's idea of them would pin the
-// cluster to a stale image.
-func expandTalos(ctx context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	if obj.IsNull() || obj.IsUnknown() {
-		return nil, diags
-	}
-
-	var data k8sTalosData
-
-	diags.Append(obj.As(ctx, &data, basetypes.ObjectAsOptions{})...)
-
-	if diags.HasError() {
-		return nil, diags
-	}
-
-	out := map[string]any{}
-
-	setOptionalString(out, "imageFactoryURL", data.ImageFactoryURL)
-	setOptionalString(out, "installerRepository", data.InstallerRepository)
-	setOptionalString(out, "schematicID", data.SchematicID)
-	setOptionalString(out, attrVersion, data.Version)
-
-	return out, diags
-}
-
-// flattenTalos builds the talos block from a spec submap. An absent key
-// flattens to null; the aggregated apiserver materialises the block's schema
-// defaults on read, so a managed cluster normally reports every field.
-func flattenTalos(raw any) types.Object {
-	talos, ok := raw.(map[string]any)
-	if !ok {
-		return types.ObjectNull(k8sTalosObjectType())
-	}
-
-	return types.ObjectValueMust(k8sTalosObjectType(), map[string]attr.Value{
-		"image_factory_url":    specStringOrNull(talos, "imageFactoryURL"),
-		"installer_repository": specStringOrNull(talos, "installerRepository"),
-		"schematic_id":         specStringOrNull(talos, "schematicID"),
-		attrVersion:            specStringOrNull(talos, attrVersion),
-	})
 }
 
 func k8sOIDCObjectType() map[string]attr.Type {
@@ -587,62 +514,6 @@ func flattenOIDCCustomConfig(raw any) (types.Object, diag.Diagnostics) {
 	diags.Append(valueDiags...)
 
 	return value, diags
-}
-
-func k8sImagesObjectType() map[string]attr.Type {
-	return map[string]attr.Type{
-		"kubectl":             types.StringType,
-		"talos_csr_signer":    types.StringType,
-		"wait_for_kubeconfig": types.StringType,
-	}
-}
-
-type k8sImagesData struct {
-	Kubectl           types.String `tfsdk:"kubectl"`
-	TalosCsrSigner    types.String `tfsdk:"talos_csr_signer"`
-	WaitForKubeconfig types.String `tfsdk:"wait_for_kubeconfig"`
-}
-
-// expandImages renders the images block into a spec submap, or nil when the
-// block is unset. The overrides carry no provider-side default: upstream ships
-// a pinned tag per release and an empty value selects it, so pinning one here
-// would hold a cluster on an image the chart has already moved past.
-func expandImages(ctx context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	if obj.IsNull() || obj.IsUnknown() {
-		return nil, diags
-	}
-
-	var data k8sImagesData
-
-	diags.Append(obj.As(ctx, &data, basetypes.ObjectAsOptions{})...)
-
-	if diags.HasError() {
-		return nil, diags
-	}
-
-	out := map[string]any{}
-
-	setOptionalString(out, "kubectl", data.Kubectl)
-	setOptionalString(out, "talosCsrSigner", data.TalosCsrSigner)
-	setOptionalString(out, "waitForKubeconfig", data.WaitForKubeconfig)
-
-	return out, diags
-}
-
-// flattenImages builds the images block from a spec submap.
-func flattenImages(raw any) types.Object {
-	images, ok := raw.(map[string]any)
-	if !ok {
-		return types.ObjectNull(k8sImagesObjectType())
-	}
-
-	return types.ObjectValueMust(k8sImagesObjectType(), map[string]attr.Value{
-		"kubectl":             specStringOrNull(images, "kubectl"),
-		"talos_csr_signer":    specStringOrNull(images, "talosCsrSigner"),
-		"wait_for_kubeconfig": specStringOrNull(images, "waitForKubeconfig"),
-	})
 }
 
 func k8sControlPlaneObjectType() map[string]attr.Type {

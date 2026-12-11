@@ -5,6 +5,9 @@ resource "cozystack_kafka" "events" {
   external = true
   tls      = { enabled = true }
 
+  # Each user's password lands in the kafka-events.<user> Secret.
+  users = { app = {}, analytics = {} }
+
   kafka = { replicas = 3, size = "10Gi" }
 
   topics = [

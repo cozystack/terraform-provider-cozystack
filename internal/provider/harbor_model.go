@@ -20,6 +20,8 @@ type harborModel struct {
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
 	UID          types.String `tfsdk:"uid"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 type harborResourceModel struct {
@@ -50,6 +52,8 @@ func (m *harborModel) expand(_ context.Context) (*client.Application, diag.Diagn
 		spec[attrHost] = host
 	}
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -63,6 +67,7 @@ func (m *harborModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Host = types.StringValue(specString(app.Spec, attrHost))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
 	m.Ready = types.BoolValue(app.Status.Ready)

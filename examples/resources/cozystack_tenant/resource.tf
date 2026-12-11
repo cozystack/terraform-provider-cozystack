@@ -42,3 +42,12 @@ resource "cozystack_tenant" "team_d" {
   monitoring      = true
   tracing_central = true
 }
+
+# SchedulingClasses this tenant's applications may select through their own
+# scheduling_class.
+resource "cozystack_tenant" "team_e" {
+  name      = "team-e"
+  namespace = "tenant-root"
+
+  allowed_scheduling_classes = ["fast-nodes"]
+}

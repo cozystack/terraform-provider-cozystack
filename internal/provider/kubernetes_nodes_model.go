@@ -13,7 +13,7 @@ import (
 
 // kubernetesNodesModel maps the cozystack_kubernetes_nodes schema to Go types.
 // A pool is a worker node group of a cozystack_kubernetes cluster: its sizing
-// fields, plus the kubelet, Talos image, and image-override blocks.
+// fields, plus the kubelet and Talos image blocks.
 type kubernetesNodesModel struct {
 	ID                 types.String `tfsdk:"id"`
 	Name               types.String `tfsdk:"name"`
@@ -32,7 +32,6 @@ type kubernetesNodesModel struct {
 	NodeStartupTimeout types.String `tfsdk:"node_startup_timeout"`
 	Version            types.String `tfsdk:"version"`
 	Talos              types.Object `tfsdk:"talos"`
-	Images             types.Object `tfsdk:"images"`
 	Ready              types.Bool   `tfsdk:"ready"`
 	ChartVersion       types.String `tfsdk:"chart_version"`
 	UID                types.String `tfsdk:"uid"`
@@ -52,11 +51,10 @@ func (m *kubernetesNodesResourceModel) waitConfig() (types.Bool, types.String) {
 // flatten keeps the chart-owned fields out of the resource's state.
 //
 // The aggregated API resolves the chart's defaults into the spec on every read,
-// so the server answers with a populated `talos`, `kubelet`, and `images` even
-// for a pool that set none of them. Storing what it returns would make the next
-// update write those values back as explicit spec keys, freezing the pool on the
-// Talos release and images that were current the day it was created — while the
-// parent cluster, which does not model them at all, keeps following the chart.
+// so the server answers with a populated `talos` and `kubelet` even for a pool
+// that set neither. Storing what it returns would make the next update write
+// those values back as explicit spec keys, freezing the pool on the Talos
+// release that was current the day it was created.
 // A field the configuration left unset therefore stays null here.
 //
 // A data source has the opposite job, reporting the values the server resolved,
@@ -65,7 +63,7 @@ func (m *kubernetesNodesResourceModel) waitConfig() (types.Bool, types.String) {
 //
 // The read that follows terraform import is the exception. It is the one call
 // that must capture what the pool already has — masking there would hide an
-// existing Talos or image override from the plan and let the next update, which
+// existing Talos override from the plan and let the next update, which
 // replaces the spec whole, delete it. That read is identifiable: ImportState
 // writes only the identity, so id is still null, while create leaves it unknown
 // and every later call has it known.
@@ -73,7 +71,7 @@ func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Dia
 	imported := m.ID.IsNull()
 
 	roles, gpus := m.Roles, m.Gpus
-	kubelet, talos, images := m.Kubelet, m.Talos, m.Images
+	kubelet, talos := m.Kubelet, m.Talos
 
 	diags := m.kubernetesNodesModel.flatten(app)
 
@@ -86,7 +84,6 @@ func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Dia
 
 	m.Kubelet = keepConfiguredFields(kubelet, m.Kubelet, k8sNodesKubeletObjectType(), &diags)
 	m.Talos = keepConfiguredFields(talos, m.Talos, k8sNodesTalosObjectType(), &diags)
-	m.Images = keepConfiguredFields(images, m.Images, k8sNodesImagesObjectType(), &diags)
 
 	return diags
 }
@@ -176,14 +173,6 @@ type k8sNodesTalosData struct {
 	InstallerRepository types.String `tfsdk:"installer_repository"`
 }
 
-func k8sNodesImagesObjectType() map[string]attr.Type {
-	return map[string]attr.Type{"kubectl": types.StringType}
-}
-
-type k8sNodesImagesData struct {
-	Kubectl types.String `tfsdk:"kubectl"`
-}
-
 func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
@@ -195,9 +184,6 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 
 	talos, talosDiags := expandK8sNodesTalos(ctx, m.Talos)
 	diags.Append(talosDiags...)
-
-	images, imageDiags := expandK8sNodesImages(ctx, m.Images)
-	diags.Append(imageDiags...)
 
 	diags.Append(m.validateConfig()...)
 
@@ -214,7 +200,6 @@ func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application,
 		"nodeStartupTimeout": m.NodeStartupTimeout.ValueString(),
 		attrVersion:          m.Version.ValueString(),
 		"talos":              talos,
-		"images":             images,
 	}
 
 	diags.Append(setOptionalStringList(ctx, spec, "roles", m.Roles)...)
@@ -330,30 +315,6 @@ func expandK8sNodesTalos(ctx context.Context, obj types.Object) (map[string]any,
 	return out, diags
 }
 
-// expandK8sNodesImages renders the images block into a spec submap, leaving an
-// unset override out so the chart's pinned image tag applies.
-func expandK8sNodesImages(ctx context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	out := map[string]any{}
-
-	if obj.IsNull() || obj.IsUnknown() {
-		return out, diags
-	}
-
-	var data k8sNodesImagesData
-
-	diags.Append(obj.As(ctx, &data, basetypes.ObjectAsOptions{})...)
-
-	if diags.HasError() {
-		return out, diags
-	}
-
-	setOptionalString(out, "kubectl", data.Kubectl)
-
-	return out, diags
-}
-
 func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics {
 	var diags diag.Diagnostics
 
@@ -392,7 +353,7 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 	return diags
 }
 
-// flattenBlocks reads the kubelet, talos, and images sub-objects. Each field is
+// flattenBlocks reads the kubelet and talos sub-objects. Each field is
 // read back presence-preserving: a key the server never stored flattens to null,
 // while a key stored empty keeps its empty value, so an operator who cleared a
 // field does not see it reappear as drift on the next plan.
@@ -426,14 +387,6 @@ func (m *kubernetesNodesModel) flattenBlocks(spec map[string]any) diag.Diagnosti
 	diags.Append(talosDiags...)
 
 	m.Talos = talos
-
-	images, imageDiags := flattenSpecObject(spec["images"], k8sNodesImagesObjectType(),
-		func(fields map[string]any) map[string]attr.Value {
-			return map[string]attr.Value{"kubectl": specStringOrNull(fields, "kubectl")}
-		})
-	diags.Append(imageDiags...)
-
-	m.Images = images
 
 	return diags
 }

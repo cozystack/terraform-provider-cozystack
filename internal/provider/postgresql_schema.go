@@ -55,6 +55,7 @@ func pgDatabasesResourceAttribute() rschema.MapNestedAttribute {
 
 func postgresSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Postgres instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrReplicas: rschema.Int64Attribute{
@@ -115,6 +116,7 @@ func postgresSchema() rschema.Schema {
 
 func postgresDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Postgres instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	rolesDS := dsschema.SingleNestedAttribute{
 		Computed:            true,

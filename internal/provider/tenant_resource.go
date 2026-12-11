@@ -5,6 +5,7 @@ import (
 	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -14,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -177,23 +179,27 @@ func tenantSpecAttributes() map[string]schema.Attribute {
 			"other's traces. Requires `monitoring = true` on this tenant and `tenant-root` hosting the " +
 			"store; without them the tenant's monitoring fails to render."),
 		attrIngress: boolToggle("Deploy a dedicated ingress controller for the tenant."),
-		"gateway": schema.BoolAttribute{
-			Optional: true,
-			MarkdownDescription: "Give the tenant a Gateway API Gateway of its own, with its own Service, " +
-				"load-balancer address and certificate, backed by the Cilium Gateway API controller. " +
-				"Without it the tenant publishes through the nearest ancestor that owns one — routing is " +
-				"not skipped, only ownership — which is why a tenant whose `host` is an apex the ancestor's " +
-				"certificate does not cover has to ask for `true`. In the pinned release `false` and leaving " +
-				"the attribute out resolve to the same thing; the attribute is still omitted from the spec " +
-				"when unset, because the chart distinguishes the states by the key's presence and rejects a " +
-				"null.",
-		},
+		"gateway": boolToggle("Give the tenant a Gateway API Gateway of its own, with its own Service, " +
+			"load-balancer address and certificate, backed by the Cilium Gateway API controller. With " +
+			"`false` the tenant publishes through the nearest ancestor that owns one — routing is not " +
+			"skipped, only ownership — which is why a tenant whose `host` is an apex the ancestor's " +
+			"certificate does not cover has to ask for `true`."),
 		attrSeaweedfs: boolToggle("Deploy a dedicated SeaweedFS instance for the tenant."),
 		"scheduling_class": schema.StringAttribute{
-			Optional:            true,
-			Computed:            true,
-			Default:             stringdefault.StaticString(""),
-			MarkdownDescription: "Name of a SchedulingClass CR applied to the tenant's workloads.",
+			Optional: true,
+			Computed: true,
+			Default:  stringdefault.StaticString(""),
+			MarkdownDescription: "Name of a SchedulingClass CR for the tenant's workloads. Cozystack decides which " +
+				"class actually applies and may override this value.",
+		},
+		"allowed_scheduling_classes": schema.ListAttribute{
+			Optional:    true,
+			ElementType: types.StringType,
+			Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
+			MarkdownDescription: "SchedulingClasses written to the tenant's `allowedSchedulingClasses`, for its " +
+				"applications to select through their own `scheduling_class`. While unset, the key is left out of " +
+				"the spec and the server's empty default reads back as null; an empty list is refused. Cozystack " +
+				"decides which list actually applies and may override this value.",
 		},
 		"resource_quotas": schema.MapAttribute{
 			Optional:            true,

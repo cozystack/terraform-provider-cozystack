@@ -22,6 +22,8 @@ func fullTCPBalancerModel() tcpbalancerModel {
 		Whitelist: types.ListValueMust(types.StringType, []attr.Value{
 			types.StringValue("192.0.2.0/24"),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 

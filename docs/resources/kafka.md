@@ -20,6 +20,9 @@ resource "cozystack_kafka" "events" {
   external = true
   tls      = { enabled = true }
 
+  # Each user's password lands in the kafka-events.<user> Secret.
+  users = { app = {}, analytics = {} }
+
   kafka = { replicas = 3, size = "10Gi" }
 
   topics = [
@@ -39,10 +42,12 @@ resource "cozystack_kafka" "events" {
 
 ### Optional
 
-- `external` (Boolean) Enable external access from outside the cluster.
+- `external` (Boolean) Enable external access from outside the cluster. The external listener on port 9094 accepts only the SCRAM-SHA-512 users declared in `users`.
 - `kafka` (Attributes) Kafka broker configuration. (see [below for nested schema](#nestedatt--kafka))
+- `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `tls` (Attributes) TLS configuration for the external listener on port 9094. The internal listener on 9093 is always TLS, and Strimzi manages the cluster PKI itself. Omit the block to follow `external`; disabling TLS while `external` is true publishes Kafka in plaintext on a public address. (see [below for nested schema](#nestedatt--tls))
 - `topics` (Attributes List) Topics to provision. (see [below for nested schema](#nestedatt--topics))
+- `users` (Attributes Map) SCRAM-SHA-512 users of the external listener, keyed by user name, each with an empty object as its value (`users = { app = {} }`). A user name may contain only lowercase letters, digits and `-`, and must start and end with a letter or a digit. Each user logs in as `kafka-<name>.<user>`, where `<name>` is this instance's name; the Strimzi User Operator generates its password into the Secret of that name (keys `password` and `sasl.jaas.config`), and it cannot be set here. Every user can read and write every topic. Leaving the attribute unset keeps the users the instance already has; set `users = {}` to remove them all. (see [below for nested schema](#nestedatt--users))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -90,6 +95,10 @@ Required:
 - `name` (String) Topic name.
 - `partitions` (Number) Number of partitions.
 - `replicas` (Number) Number of replicas.
+
+
+<a id="nestedatt--users"></a>
+### Nested Schema for `users`
 
 ## Import
 

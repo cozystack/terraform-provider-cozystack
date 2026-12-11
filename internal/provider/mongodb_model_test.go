@@ -28,6 +28,8 @@ func fullMongodbModel() mongodbModel {
 			"app": types.ObjectValueMust(passwordUserObjectType(), map[string]attr.Value{"password": types.StringValue("pw")}),
 		}),
 		Databases: types.MapNull(types.ObjectType{AttrTypes: rolesEntryObjectType()}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 

@@ -33,6 +33,7 @@ data "cozystack_vmdisk" "ubuntu" {
 - `id` (String) Synthetic identifier `namespace/name`.
 - `optical` (Boolean) Whether the disk is optical.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `source` (Attributes) Source image used to create the disk. (see [below for nested schema](#nestedatt--source))
 - `storage` (String) Disk size.
 - `storage_class` (String) StorageClass used to store the data.

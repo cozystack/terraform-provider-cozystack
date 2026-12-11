@@ -73,6 +73,7 @@ resource "cozystack_vminstance" "vm" {
 - `networks` (Attributes List) Networks to attach the VM to. (see [below for nested schema](#nestedatt--networks))
 - `resources` (Attributes) Explicit CPU, memory, and socket configuration. (see [below for nested schema](#nestedatt--resources))
 - `run_strategy` (String) Requested running state of the VM instance. `wait_for_ready` waits for an address under the strategies that start a guest themselves (`Always`, `RerunOnFailure`, `Once`); a guest that exits before its address is read keeps the wait going until `wait_timeout`.
+- `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `ssh_keys` (List of String) SSH public keys for authentication.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.

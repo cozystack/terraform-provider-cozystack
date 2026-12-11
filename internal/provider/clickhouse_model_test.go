@@ -37,6 +37,8 @@ func fullClickhouseModel() clickhouseModel {
 				"readonly": types.BoolValue(true),
 			}),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -265,5 +267,6 @@ func TestClickhouseExpandKeysMatchConfigSpec(t *testing.T) {
 	assertSpecCoverage(t, got.Spec, clickhouse.ConfigSpec{}, "clickhouseKeeper",
 		"backup.cleanupStrategy", "backup.enabled", "backup.endpoint", "backup.endpointCA",
 		"backup.resticPassword", "backup.s3AccessKey", "backup.s3Bucket", "backup.s3CredentialsSecret",
-		"backup.s3PathOverride", "backup.s3Region", "backup.s3SecretKey", "backup.schedule")
+		"backup.s3PathOverride", "backup.s3Region", "backup.s3SecretKey", "backup.schedule",
+	)
 }

@@ -36,6 +36,7 @@ func clickhouseUsersResourceAttribute() rschema.MapNestedAttribute {
 
 func clickhouseSchema() rschema.Schema {
 	attributes := identityResourceAttributes("ClickHouse instance name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrReplicas: rschema.Int64Attribute{
@@ -102,6 +103,7 @@ func clickhouseSchema() rschema.Schema {
 
 func clickhouseDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("ClickHouse instance name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas per shard."},

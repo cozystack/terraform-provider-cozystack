@@ -119,6 +119,8 @@ func TestBucketExpandKeysMatchConfigSpec(t *testing.T) {
 		Name:      types.StringValue("assets"),
 		Namespace: types.StringValue("tenant-root"),
 		Users:     types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 
 	got, diags := model.expand(context.Background())
@@ -126,5 +128,9 @@ func TestBucketExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, bucket.ConfigSpec{})
+	assertSpecCoverage(t, got.Spec, bucket.ConfigSpec{},
+		"lockingDefaultRetention",
+		"publicRead",
+		"ui",
+	)
 }

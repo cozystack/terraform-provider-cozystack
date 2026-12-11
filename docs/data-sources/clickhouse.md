@@ -38,6 +38,7 @@ data "cozystack_clickhouse" "analytics" {
 - `replicas` (Number) Number of replicas per shard.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `shards` (Number) Number of shards.
 - `size` (String) Persistent volume size for data.
 - `storage_class` (String) StorageClass used to store the data.

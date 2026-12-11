@@ -13,6 +13,7 @@ import (
 
 func vpnSchema() rschema.Schema {
 	attributes := identityResourceAttributes("VPN name (`metadata.name`). Immutable.")
+	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
 		attrReplicas: rschema.Int64Attribute{
@@ -71,6 +72,7 @@ func vpnSchema() rschema.Schema {
 
 func vpnDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("VPN name.")
+	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},

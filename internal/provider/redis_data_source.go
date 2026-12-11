@@ -47,6 +47,7 @@ func (d *redisDataSource) Schema(
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Read an existing Cozystack Redis instance by name and namespace.",
 		Attributes: map[string]schema.Attribute{
+			attrSchedulingClass: appSchedulingClassDataSourceAttribute(),
 			attrID:              schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
 			attrName:            schema.StringAttribute{Required: true, MarkdownDescription: "Redis instance name."},
 			attrNamespace:       schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
@@ -63,6 +64,20 @@ func (d *redisDataSource) Schema(
 				Attributes: map[string]schema.Attribute{
 					attrCPU:    schema.StringAttribute{Computed: true, MarkdownDescription: "CPU available to each replica."},
 					attrMemory: schema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each replica."},
+				},
+			},
+			specTLS: schema.SingleNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "TLS settings in the spec.",
+				Attributes: map[string]schema.Attribute{
+					attrEnabled: schema.BoolAttribute{
+						Computed:            true,
+						MarkdownDescription: "Value of `tls.enabled` in the spec; null when absent.",
+					},
+					attrAuthClients: schema.StringAttribute{
+						Computed:            true,
+						MarkdownDescription: "Value of `tls.authClients` in the spec; null when absent.",
+					},
 				},
 			},
 			attrReady:        schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the instance's `Ready` condition is true."},

@@ -1,17 +1,22 @@
 package provider
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 // assertSpecCoverage compares emitted paths with the pinned API's json tags.
-// Structs and pointers to structs are checked recursively. Maps and slices are
-// leaves: their dynamic keys and elements need separate, explicit guards.
-// An omission covers exactly that dotted path and its descendants, not siblings.
+// Structs and pointers to structs are checked recursively, except a type that
+// decodes its own JSON, such as runtime.RawExtension, which holds free-form JSON.
+// Such types, maps and slices are leaves: their dynamic keys and elements need
+// separate, explicit guards. An omission must name a ConfigSpec path, and it
+// covers exactly that path and its descendants, not siblings.
 func assertSpecCoverage(t *testing.T, emitted map[string]any, spec any, omit ...string) {
 	t.Helper()
 
@@ -39,6 +44,12 @@ func specCoverageErrors(emitted map[string]any, spec any, omit ...string) []stri
 		})
 		if !keys[tag] && !omitted {
 			errors = append(errors, fmt.Sprintf("ConfigSpec has %q but expand does not emit it", tag))
+		}
+	}
+
+	for _, path := range omit {
+		if !tags[path] {
+			errors = append(errors, fmt.Sprintf("omission %q matches no ConfigSpec json tag", path))
 		}
 	}
 
@@ -101,7 +112,7 @@ func emittedSpecJSONTags(emitted map[string]any, typ reflect.Type) map[string]bo
 		if fieldType.Kind() == reflect.Pointer {
 			fieldType = fieldType.Elem()
 		}
-		if fieldType.Kind() != reflect.Struct {
+		if fieldType.Kind() != reflect.Struct || reflect.PointerTo(fieldType).Implements(reflect.TypeFor[json.Unmarshaler]()) {
 			continue
 		}
 
@@ -206,6 +217,14 @@ func TestSpecCoverageNestedPaths(t *testing.T) {
 			want: []string{`expand emits "bootstrap.removed", which is not a ConfigSpec json tag`},
 		},
 		{
+			name: "omission matching no field is reported",
+			emitted: map[string]any{
+				"bootstrap": map[string]any{"serverName": "old", "newServerName": "new"},
+			},
+			omit: []string{"bootstrap.removed", "bootstrapExtra"},
+			want: []string{`omission "bootstrap.removed" matches no ConfigSpec json tag`},
+		},
+		{
 			name: "nil block does not cover its fields",
 			emitted: map[string]any{
 				"bootstrap": nil,
@@ -246,4 +265,39 @@ func TestSpecCoverageMapAndSliceBoundaries(t *testing.T) {
 		"items": []any{map[string]any{"custom": true}},
 	}
 	assertSpecCoverage(t, emitted, spec{})
+}
+
+// A RawExtension holds free-form JSON whose keys are not ConfigSpec fields.
+func TestSpecCoverageFreeFormJSONIsALeaf(t *testing.T) {
+	t.Parallel()
+
+	type spec struct {
+		Mirrors runtime.RawExtension  `json:"mirrors"`
+		Config  *runtime.RawExtension `json:"config,omitempty"`
+	}
+
+	if got, want := configSpecJSONTags(spec{}), map[string]bool{"mirrors": true, "config": true}; !reflect.DeepEqual(got, want) {
+		t.Errorf("configSpecJSONTags() = %v, want %v", got, want)
+	}
+
+	emitted := map[string]any{
+		"mirrors": map[string]any{"ghcr.io": map[string]any{"endpoints": []any{"https://mirror.example.test"}}},
+		"config":  map[string]any{"log.retention.hours": 168},
+	}
+	assertSpecCoverage(t, emitted, spec{})
+}
+
+// A struct without fields, unlike free-form JSON, accepts no keys at all.
+func TestSpecCoverageEmptyStructIsChecked(t *testing.T) {
+	t.Parallel()
+
+	type spec struct {
+		Upload *struct{} `json:"upload,omitempty"`
+	}
+
+	emitted := map[string]any{"upload": map[string]any{"removed": true}}
+	want := []string{`expand emits "upload.removed", which is not a ConfigSpec json tag`}
+	if got := specCoverageErrors(emitted, spec{}); !slices.Equal(got, want) {
+		t.Errorf("coverage errors = %v, want %v", got, want)
+	}
 }

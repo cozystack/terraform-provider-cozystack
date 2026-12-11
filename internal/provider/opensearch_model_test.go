@@ -30,6 +30,8 @@ func fullOpensearchModel() opensearchModel {
 				"roles":    types.ListValueMust(types.StringType, []attr.Value{types.StringValue("admin")}),
 			}),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -85,7 +87,7 @@ func TestOpensearchFlatten_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestOpensearchExpandKeysMatchConfigSpec checks modelled fields while images,
+// TestOpensearchExpandKeysMatchConfigSpec checks modelled fields while
 // nodeRoles, dashboards, and TLS remain outside the provider's surface.
 func TestOpensearchExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
@@ -97,5 +99,5 @@ func TestOpensearchExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, opensearch.ConfigSpec{}, "images", "nodeRoles", "dashboards", "tls")
+	assertSpecCoverage(t, got.Spec, opensearch.ConfigSpec{}, "nodeRoles", "dashboards", "tls")
 }

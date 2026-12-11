@@ -24,6 +24,8 @@ func fullQdrantModel() qdrantModel {
 			"cpu":    types.StringValue("1"),
 			"memory": types.StringValue("2Gi"),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 

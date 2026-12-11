@@ -29,6 +29,8 @@ func fullVPNModel() vpnModel {
 		ExternalIPs: types.ListValueMust(types.StringType, []attr.Value{
 			types.StringValue("203.0.113.7"),
 		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 

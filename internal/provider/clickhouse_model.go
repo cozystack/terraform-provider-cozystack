@@ -31,6 +31,8 @@ type clickhouseModel struct {
 	Ready           types.Bool   `tfsdk:"ready"`
 	ChartVersion    types.String `tfsdk:"chart_version"`
 	UID             types.String `tfsdk:"uid"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 type clickhouseResourceModel struct {
@@ -128,6 +130,8 @@ func (m *clickhouseModel) expand(ctx context.Context) (*client.Application, diag
 	setOptionalString(spec, attrVersion, m.Version)
 	setOptionalBackup(spec, m.Backup)
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -141,6 +145,7 @@ func (m *clickhouseModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Replicas = types.Int64Value(specInt64(app.Spec, attrReplicas))
 	m.Shards = types.Int64Value(specInt64(app.Spec, "shards"))
 	m.ResourcesPreset = types.StringValue(specString(app.Spec, specResourcesPreset))

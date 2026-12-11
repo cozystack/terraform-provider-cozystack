@@ -24,6 +24,8 @@ type natsModel struct {
 	Ready           types.Bool   `tfsdk:"ready"`
 	ChartVersion    types.String `tfsdk:"chart_version"`
 	UID             types.String `tfsdk:"uid"`
+
+	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
 type natsResourceModel struct {
@@ -65,6 +67,8 @@ func (m *natsModel) expand(ctx context.Context) (*client.Application, diag.Diagn
 
 	setOptionalTLS(spec, m.TLS)
 
+	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+
 	return &client.Application{
 		Name:      m.Name.ValueString(),
 		Namespace: m.Namespace.ValueString(),
@@ -78,6 +82,7 @@ func (m *natsModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Replicas = types.Int64Value(specInt64(app.Spec, attrReplicas))
 	m.ResourcesPreset = types.StringValue(specString(app.Spec, specResourcesPreset))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))

@@ -144,10 +144,9 @@ func TestAccTenantResource(t *testing.T) {
 					resource.TestCheckResourceAttr("cozystack_tenant.test", "monitoring", "false"),
 					resource.TestCheckResourceAttr("cozystack_tenant.test", "id", "tenant-root/tfacc"),
 					resource.TestCheckResourceAttrSet("cozystack_tenant.test", "status_namespace"),
-					// gateway is unset here, so the platform decides and the key
-					// must stay out of both the request and the state. A value
-					// showing up would mean the three-state encoding collapsed.
-					resource.TestCheckNoResourceAttr("cozystack_tenant.test", "gateway"),
+					// gateway is unset here, so the schema default applies and has
+					// to match what the server reads back.
+					resource.TestCheckResourceAttr("cozystack_tenant.test", "gateway", "false"),
 				),
 			},
 			{
@@ -1003,7 +1002,6 @@ func TestAccKubernetesResource(t *testing.T) {
 					// managed resource deliberately does not absorb them: storing
 					// them would put them in the plan, and the next update would
 					// write them into the release as explicit values.
-					resource.TestCheckNoResourceAttr("cozystack_kubernetes.test", "talos.version"),
 					resource.TestCheckNoResourceAttr("cozystack_kubernetes.test", "oidc.mode"),
 				),
 			},
@@ -1015,8 +1013,7 @@ func TestAccKubernetesResource(t *testing.T) {
 				Config: kubernetesAccConfig("tfacck8s-updated.example.test"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "host", "tfacck8s-updated.example.test"),
-					checkSpecOmits(client.KubernetesResource(), "tenant-root", "tfacck8s",
-						"talos", "oidc", "images", "controlPlane"),
+					checkSpecOmits(client.KubernetesResource(), "tenant-root", "tfacck8s", "oidc", "controlPlane"),
 				),
 			},
 			{

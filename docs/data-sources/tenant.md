@@ -22,7 +22,7 @@ output "root_tenant_namespace" {
   value = data.cozystack_tenant.root.status_namespace
 }
 
-# Null while the tenant leaves the decision to the platform.
+# False unless the tenant owns a Gateway of its own.
 output "root_tenant_gateway" {
   value = data.cozystack_tenant.root.gateway
 }
@@ -38,15 +38,16 @@ output "root_tenant_gateway" {
 
 ### Read-Only
 
+- `allowed_scheduling_classes` (List of String) The tenant's `allowedSchedulingClasses`; null when it is empty. Cozystack decides which list actually applies.
 - `etcd` (Boolean) Whether a dedicated etcd cluster is deployed.
-- `gateway` (Boolean) Whether the tenant has a Gateway of its own; null when it never asked.
+- `gateway` (Boolean) Whether the tenant has a Gateway of its own.
 - `host` (String) Hostname used to access tenant services.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ingress` (Boolean) Whether a dedicated ingress controller is deployed.
 - `monitoring` (Boolean) Whether a dedicated monitoring stack is deployed.
 - `ready` (Boolean) Whether the tenant's `Ready` condition is true.
 - `resource_quotas` (Map of String) Resource quotas for the tenant, as quantity strings.
-- `scheduling_class` (String) Name of the applied SchedulingClass CR.
+- `scheduling_class` (String) The tenant's `schedulingClass`. Cozystack decides which class actually applies.
 - `seaweedfs` (Boolean) Whether a dedicated SeaweedFS instance is deployed.
 - `status_namespace` (String) Namespace created for the tenant.
 - `tracing_central` (Boolean) Whether the tenant's traces go to the shared store in `tenant-root`.

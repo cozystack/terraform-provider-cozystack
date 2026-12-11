@@ -41,8 +41,10 @@ output "cache_ready" {
 - `replicas` (Number) Number of Redis replicas.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `size` (String) Persistent volume size.
 - `storage_class` (String) StorageClass used to store the data.
+- `tls` (Attributes) TLS settings in the spec. (see [below for nested schema](#nestedatt--tls))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Redis major version.
 
@@ -53,3 +55,12 @@ Read-Only:
 
 - `cpu` (String) CPU available to each replica.
 - `memory` (String) Memory available to each replica.
+
+
+<a id="nestedatt--tls"></a>
+### Nested Schema for `tls`
+
+Read-Only:
+
+- `auth_clients` (String) Value of `tls.authClients` in the spec; null when absent.
+- `enabled` (Boolean) Value of `tls.enabled` in the spec; null when absent.

@@ -12,15 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-func fullTalosObject() types.Object {
-	return types.ObjectValueMust(k8sTalosObjectType(), map[string]attr.Value{
-		"image_factory_url":    types.StringValue("https://factory.example.test"),
-		"installer_repository": types.StringValue("registry.example.test/installer"),
-		"schematic_id":         types.StringValue("ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515"),
-		"version":              types.StringValue("v1.13.6"),
-	})
-}
-
 // fullOIDCObject sets every OIDC key so the coverage guards see the whole
 // surface. An inline config and a secretRef are mutually exclusive in practice;
 // the schema validators reject that pairing, expand does not police it.
@@ -71,14 +62,10 @@ func fullKubernetesModel() kubernetesModel {
 		StorageClass: types.StringValue("replicated"),
 		Version:      types.StringValue("v1.35"),
 		Host:         types.StringValue("cluster.example.com"),
-		Talos:        fullTalosObject(),
 		OIDC:         fullOIDCObject(),
 		ControlPlane: fullControlPlaneObject(),
-		Images: types.ObjectValueMust(k8sImagesObjectType(), map[string]attr.Value{
-			"kubectl":             types.StringValue("registry.example.test/kubectl:v1.35.0"),
-			"talos_csr_signer":    types.StringValue("registry.example.test/talos-csr-signer:v0.1.0"),
-			"wait_for_kubeconfig": types.StringValue("registry.example.test/busybox:1.37"),
-		}),
+
+		SchedulingClass: types.StringValue("gpu-west"),
 	}
 }
 
@@ -113,91 +100,6 @@ func TestKubernetesExpand_OmitsEmptyHost(t *testing.T) {
 
 	if _, ok := got.Spec[attrHost]; ok {
 		t.Errorf("host key present for empty host, want omitted")
-	}
-}
-
-// The talos block carries the worker OS image coordinates. Its upstream
-// defaults roll with every Cozystack release, so an unset block must leave the
-// key out of the spec entirely and let the server supply the current value.
-func TestKubernetesExpand_TalosOmittedWhenUnset(t *testing.T) {
-	t.Parallel()
-
-	model := fullKubernetesModel()
-	model.Talos = types.ObjectNull(k8sTalosObjectType())
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if _, ok := got.Spec["talos"]; ok {
-		t.Errorf("talos key present for an unset block, want omitted")
-	}
-}
-
-func TestKubernetesExpand_TalosEmitsOnlySetFields(t *testing.T) {
-	t.Parallel()
-
-	model := fullKubernetesModel()
-	model.Talos = types.ObjectValueMust(k8sTalosObjectType(), map[string]attr.Value{
-		"image_factory_url":    types.StringNull(),
-		"installer_repository": types.StringNull(),
-		"schematic_id":         types.StringNull(),
-		"version":              types.StringValue("v1.13.7"),
-	})
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	talos, ok := got.Spec["talos"].(map[string]any)
-	if !ok {
-		t.Fatalf("talos = %#v, want a spec submap", got.Spec["talos"])
-	}
-
-	if len(talos) != 1 || talos["version"] != "v1.13.7" {
-		t.Errorf("talos = %v, want only version=v1.13.7", talos)
-	}
-}
-
-func TestKubernetesFlatten_Talos(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name  string
-		spec  map[string]any
-		null  bool
-		field string
-		want  string
-	}{
-		{name: "absent block flattens to null", spec: map[string]any{}, null: true},
-		{
-			name:  "server-defaulted block round-trips",
-			spec:  map[string]any{"talos": map[string]any{"version": "v1.13.6"}},
-			field: "version",
-			want:  "v1.13.6",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := flattenTalos(tt.spec["talos"])
-			if got.IsNull() != tt.null {
-				t.Fatalf("talos null = %v, want %v", got.IsNull(), tt.null)
-			}
-
-			if tt.null {
-				return
-			}
-
-			value, _ := got.Attributes()[tt.field].(types.String)
-			if value.ValueString() != tt.want {
-				t.Errorf("talos.%s = %q, want %q", tt.field, value.ValueString(), tt.want)
-			}
-		})
 	}
 }
 
@@ -415,62 +317,6 @@ func TestKubernetesFlatten_ControlPlane(t *testing.T) {
 	}
 }
 
-// The image overrides exist for air-gapped and rate-limited registries. Empty
-// means "use the chart's pinned tag", so an unset attribute must not be written
-// as an empty string either — the key simply stays out.
-func TestKubernetesExpand_Images(t *testing.T) {
-	t.Parallel()
-
-	model := fullKubernetesModel()
-	model.Images = types.ObjectNull(k8sImagesObjectType())
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if _, ok := got.Spec["images"]; ok {
-		t.Fatalf("images key present for an unset block, want omitted")
-	}
-
-	model = fullKubernetesModel()
-	model.Images = types.ObjectValueMust(k8sImagesObjectType(), map[string]attr.Value{
-		"kubectl":             types.StringValue("registry.example.test/kubectl:v1.35.0"),
-		"talos_csr_signer":    types.StringNull(),
-		"wait_for_kubeconfig": types.StringNull(),
-	})
-
-	got, diags = model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	images := nestedSpec(t, got.Spec, "images")
-	if len(images) != 1 || images["kubectl"] != "registry.example.test/kubectl:v1.35.0" {
-		t.Errorf("images = %v, want only the kubectl override", images)
-	}
-}
-
-func TestKubernetesFlatten_Images(t *testing.T) {
-	t.Parallel()
-
-	if got := flattenImages(nil); !got.IsNull() {
-		t.Errorf("images = %v for an absent key, want null", got)
-	}
-
-	got := flattenImages(map[string]any{"kubectl": "", "talosCsrSigner": "registry.example.test/signer:v1"})
-
-	kubectl, _ := got.Attributes()["kubectl"].(types.String)
-	if kubectl.IsNull() || kubectl.ValueString() != "" {
-		t.Errorf("kubectl = %v, want the server's empty string", kubectl)
-	}
-
-	waitFor, _ := got.Attributes()["wait_for_kubeconfig"].(types.String)
-	if !waitFor.IsNull() {
-		t.Errorf("wait_for_kubeconfig = %v for an absent key, want null", waitFor)
-	}
-}
-
 func TestKubernetesFlatten_RoundTrip(t *testing.T) {
 	t.Parallel()
 
@@ -497,8 +343,8 @@ func TestKubernetesFlatten_RoundTrip(t *testing.T) {
 }
 
 // TestKubernetesExpandKeysMatchConfigSpec leaves addons and control-plane sizing
-// server-managed. substrate, proxmox, talos.registryMirrors, controlPlane.kubelet,
-// and controlPlane.apiServer.admissionControllers remain unmodelled.
+// server-managed. substrate, proxmox, controlPlane.kubelet, and
+// controlPlane.apiServer.admissionControllers remain unmodelled.
 func TestKubernetesExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -510,10 +356,13 @@ func TestKubernetesExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, kubernetes.ConfigSpec{}, "addons", "substrate", "proxmox",
-		"talos.registryMirrors", "controlPlane.controllerManager", "controlPlane.konnectivity",
+		"controlPlane.controllerManager", "controlPlane.konnectivity",
 		"controlPlane.replicas", "controlPlane.scheduler", "controlPlane.kubelet",
 		"controlPlane.apiServer.resources", "controlPlane.apiServer.resourcesPreset",
-		"controlPlane.apiServer.admissionControllers")
+		"controlPlane.apiServer.admissionControllers",
+		"etcd",
+		"network",
+	)
 }
 
 func TestKubernetesResourceFlatten_KeepsUnconfiguredBlocksOut(t *testing.T) {
@@ -527,14 +376,7 @@ func TestKubernetesResourceFlatten_KeepsUnconfiguredBlocksOut(t *testing.T) {
 			"version":      "v1.35",
 			// The whole surface the server materialises for a cluster whose
 			// configuration pinned none of it.
-			"talos": map[string]any{
-				"imageFactoryURL":     "https://factory.talos.dev",
-				"installerRepository": "factory.talos.dev/installer",
-				"schematicID":         "ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515",
-				"version":             "v1.13.6",
-			},
 			"oidc":         map[string]any{"mode": "None", "users": []any{}},
-			"images":       map[string]any{"kubectl": "", "talosCsrSigner": "", "waitForKubeconfig": ""},
 			"controlPlane": map[string]any{"apiServer": map[string]any{"extraArgs": []any{}}},
 		},
 	}
@@ -546,10 +388,8 @@ func TestKubernetesResourceFlatten_KeepsUnconfiguredBlocksOut(t *testing.T) {
 	}
 
 	for name, value := range map[string]types.Object{
-		"talos":         resourceModel.Talos,
 		"oidc":          resourceModel.OIDC,
 		"control_plane": resourceModel.ControlPlane,
-		"images":        resourceModel.Images,
 	} {
 		if !value.IsNull() {
 			t.Errorf("%s = %v after a read of an unconfigured cluster, want null", name, value)
@@ -564,9 +404,9 @@ func TestKubernetesResourceFlatten_KeepsUnconfiguredBlocksOut(t *testing.T) {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	talos, _ := dataSourceModel.Talos.Attributes()[attrVersion].(types.String)
-	if talos.ValueString() != "v1.13.6" {
-		t.Errorf("data source talos.version = %q, want the platform's v1.13.6", talos.ValueString())
+	mode, _ := dataSourceModel.OIDC.Attributes()["mode"].(types.String)
+	if mode.ValueString() != "None" {
+		t.Errorf("data source oidc.mode = %q, want the platform's None", mode.ValueString())
 	}
 }
 
@@ -576,11 +416,10 @@ func TestKubernetesResourceFlatten_RefreshesConfiguredFieldsOnly(t *testing.T) {
 	t.Parallel()
 
 	resourceModel := kubernetesResourceModel{kubernetesModel: kubernetesModel{
-		Talos: types.ObjectValueMust(k8sTalosObjectType(), map[string]attr.Value{
-			"image_factory_url":    types.StringNull(),
-			"installer_repository": types.StringNull(),
-			"schematic_id":         types.StringNull(),
-			attrVersion:            types.StringValue("v1.13.6"),
+		OIDC: types.ObjectValueMust(k8sOIDCObjectType(), map[string]attr.Value{
+			"mode":          types.StringValue("System"),
+			"users":         types.ListNull(types.ObjectType{AttrTypes: k8sOIDCUserObjectType()}),
+			"custom_config": types.ObjectNull(k8sOIDCCustomConfigObjectType()),
 		}),
 	}}
 
@@ -588,10 +427,9 @@ func TestKubernetesResourceFlatten_RefreshesConfiguredFieldsOnly(t *testing.T) {
 		Name:      "cluster",
 		Namespace: "tenant-root",
 		Spec: map[string]any{
-			"talos": map[string]any{
-				"imageFactoryURL": "https://factory.talos.dev",
-				"schematicID":     "ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515",
-				"version":         "v1.13.9",
+			"oidc": map[string]any{
+				"mode":  "None",
+				"users": []any{map[string]any{"email": "operator@example.test", "role": "admin"}},
 			},
 		},
 	}
@@ -600,14 +438,14 @@ func TestKubernetesResourceFlatten_RefreshesConfiguredFieldsOnly(t *testing.T) {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	version, _ := resourceModel.Talos.Attributes()[attrVersion].(types.String)
-	if version.ValueString() != "v1.13.9" {
-		t.Errorf("talos.version = %q, want the server's v1.13.9 so the drift is planned away", version.ValueString())
+	mode, _ := resourceModel.OIDC.Attributes()["mode"].(types.String)
+	if mode.ValueString() != "None" {
+		t.Errorf("oidc.mode = %q, want the server's None so the drift is planned away", mode.ValueString())
 	}
 
-	schematic, _ := resourceModel.Talos.Attributes()["schematic_id"].(types.String)
-	if !schematic.IsNull() {
-		t.Errorf("talos.schematic_id = %v, want null — the configuration never named it", schematic)
+	users, _ := resourceModel.OIDC.Attributes()["users"].(types.List)
+	if !users.IsNull() {
+		t.Errorf("oidc.users = %v, want null — the configuration never named it", users)
 	}
 }
 
@@ -718,10 +556,8 @@ func TestKubernetesExpandFlatten_RoundTripsEveryBlock(t *testing.T) {
 	}
 
 	blocks := map[string][2]attr.Value{
-		"talos":         {want.Talos, got.Talos},
 		"oidc":          {want.OIDC, got.OIDC},
 		"control_plane": {want.ControlPlane, got.ControlPlane},
-		"images":        {want.Images, got.Images},
 	}
 
 	for name, pair := range blocks {

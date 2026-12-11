@@ -18,12 +18,8 @@ data "cozystack_kubernetes" "cluster" {
   namespace = "tenant-root"
 }
 
-# The platform materialises its own defaults on read, so the effective Talos
-# release is reported even for a cluster that never pinned one.
-output "cluster_talos_version" {
-  value = data.cozystack_kubernetes.cluster.talos.version
-}
-
+# The platform materialises its own defaults on read, so the effective OIDC
+# mode is reported even for a cluster that never set one.
 output "cluster_oidc_mode" {
   value = data.cozystack_kubernetes.cluster.oidc.mode
 }
@@ -43,12 +39,11 @@ output "cluster_oidc_mode" {
 - `control_plane` (Attributes) Tenant control-plane configuration. (see [below for nested schema](#nestedatt--control_plane))
 - `host` (String) External hostname for the cluster.
 - `id` (String) Synthetic identifier `namespace/name`.
-- `images` (Attributes) Image overrides for air-gapped or rate-limited registries. (see [below for nested schema](#nestedatt--images))
 - `kubeconfig` (String, Sensitive) Admin kubeconfig for the cluster.
 - `oidc` (Attributes) OIDC authentication and per-user RBAC for the tenant kube-apiserver. (see [below for nested schema](#nestedatt--oidc))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage_class` (String) StorageClass used to store the data.
-- `talos` (Attributes) Talos worker OS image coordinates. (see [below for nested schema](#nestedatt--talos))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Kubernetes version.
 
@@ -68,16 +63,6 @@ Read-Only:
 - `extra_volume_mounts` (List of String) Extra kube-apiserver volume mounts, as JSON documents.
 - `extra_volumes` (List of String) Extra control-plane volumes, as JSON documents.
 
-
-
-<a id="nestedatt--images"></a>
-### Nested Schema for `images`
-
-Read-Only:
-
-- `kubectl` (String) Bootstrap-token Job image.
-- `talos_csr_signer` (String) talos-csr-signer sidecar image.
-- `wait_for_kubeconfig` (String) wait-for-kubeconfig init container image.
 
 
 <a id="nestedatt--oidc"></a>
@@ -113,15 +98,3 @@ Read-Only:
 
 - `email` (String) Email claim matched for this binding.
 - `role` (String) Bound role.
-
-
-
-<a id="nestedatt--talos"></a>
-### Nested Schema for `talos`
-
-Read-Only:
-
-- `image_factory_url` (String) Talos Image Factory base URL.
-- `installer_repository` (String) Talos installer OCI repository prefix.
-- `schematic_id` (String) Talos image-factory schematic ID.
-- `version` (String) Talos release used for workers.
