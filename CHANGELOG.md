@@ -19,6 +19,10 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 
 - `cozystack_tenant`: `gateway` defaults to `false` and is always written, and the data source reports `false` rather than null for a tenant that never set it. Cozystack v1.8.0 made the field a plain boolean with that default and returns it on every read, so the provider's old handling of an unset attribute, leaving the key out and keeping null in state, failed the apply with an inconsistent result. A tenant that never set the attribute plans no change after the upgrade.
 
+### Fixes
+
+- `wait_for_ready` retries temporary API and connection failures within the existing timeout. Permanent read failures and cancellation no longer report a misleading timeout; the created or updated object is still kept in state.
+
 ### Breaking changes
 
 - `cozystack_httpcache` (resource and data source) is removed, following Cozystack, which dropped the HTTPCache application and its ResourceDefinition: a cluster on this API no longer serves the kind. Remove the resource from your configuration and run `terraform state rm` for each instance before upgrading the provider.
