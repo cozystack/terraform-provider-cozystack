@@ -1,0 +1,370 @@
+package provider
+
+import (
+	"context"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+)
+
+func modelRaw(ctx context.Context, t *testing.T, schema rschema.Schema, model any) tftypes.Value {
+	t.Helper()
+
+	state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
+	if diags := state.Set(ctx, model); diags.HasError() {
+		t.Fatalf("state.Set: %v", diags)
+	}
+
+	return state.Raw
+}
+
+// proposedNewState builds the proposed new state the way Terraform core does
+// before it asks the provider for a plan: the configuration, with every
+// computed attribute the configuration leaves null taken from prior state.
+func proposedNewState(ctx context.Context, t *testing.T, schema rschema.Schema, prior, config tftypes.Value) tftypes.Value {
+	t.Helper()
+
+	proposed, err := tftypes.Transform(config, func(path *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
+		if !value.IsNull() || !computedAt(ctx, schema, path) {
+			return value, nil
+		}
+
+		if stored, ok := valueAt(prior, path); ok {
+			return stored, nil
+		}
+
+		return value, nil
+	})
+	if err != nil {
+		t.Fatalf("proposed new state: %v", err)
+	}
+
+	return proposed
+}
+
+func computedAt(ctx context.Context, schema rschema.Schema, path *tftypes.AttributePath) bool {
+	attribute, err := schema.AttributeAtTerraformPath(ctx, path)
+
+	return err == nil && attribute.IsComputed()
+}
+
+func valueAt(root tftypes.Value, path *tftypes.AttributePath) (tftypes.Value, bool) {
+	found, _, err := tftypes.WalkAttributePath(root, path)
+	if err != nil {
+		return tftypes.Value{}, false
+	}
+
+	value, ok := found.(tftypes.Value)
+
+	return value, ok
+}
+
+// planUpdate plans an update through the provider's protocol server, the path
+// a real plan takes: schema defaults, unknown-marking of computed attributes and
+// every plan modifier run as they do under Terraform.
+func planUpdate(t *testing.T, typeName string, schema rschema.Schema, prior, config any) tfsdk.Plan {
+	t.Helper()
+
+	ctx := context.Background()
+	objectType := schema.Type().TerraformType(ctx)
+
+	priorRaw := modelRaw(ctx, t, schema, prior)
+	configRaw := modelRaw(ctx, t, schema, config)
+
+	proposedRaw := proposedNewState(ctx, t, schema, priorRaw, configRaw)
+
+	dynamic := func(value tftypes.Value) *tfprotov6.DynamicValue {
+		encoded, encodeErr := tfprotov6.NewDynamicValue(objectType, value)
+		if encodeErr != nil {
+			t.Fatalf("encode %s: %v", typeName, encodeErr)
+		}
+
+		return &encoded
+	}
+
+	server, err := providerserver.NewProtocol6WithError(New("test")())()
+	if err != nil {
+		t.Fatalf("provider server: %v", err)
+	}
+
+	resp, err := server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
+		TypeName:         typeName,
+		PriorState:       dynamic(priorRaw),
+		ProposedNewState: dynamic(proposedRaw),
+		Config:           dynamic(configRaw),
+	})
+	if err != nil {
+		t.Fatalf("plan %s: %v", typeName, err)
+	}
+
+	for _, diagnostic := range resp.Diagnostics {
+		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+			t.Fatalf("plan %s: %s: %s", typeName, diagnostic.Summary, diagnostic.Detail)
+		}
+	}
+
+	planned, err := resp.PlannedState.Unmarshal(objectType)
+	if err != nil {
+		t.Fatalf("decode planned %s: %v", typeName, err)
+	}
+
+	return tfsdk.Plan{Schema: schema, Raw: planned}
+}
+
+// Harbor's host has no schema default, so a host the configuration leaves out
+// is planned unknown unless state carries it into the plan. An empty host is
+// the documented way back to the server's default and must still win.
+func TestHarborHostKeptWhenUnconfigured(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		configHost types.String
+		want       any
+	}{
+		{name: "unset host keeps the stored one", configHost: types.StringNull(), want: "registry.example.com"},
+		{name: "empty host writes none", configHost: types.StringValue(""), want: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+
+			prior := &harborResourceModel{
+				harborModel:  fullHarborModel(),
+				WaitForReady: types.BoolValue(false),
+				WaitTimeout:  types.StringValue("10m"),
+			}
+			prior.ID = types.StringValue("tenant-root/registry")
+			prior.Ready = types.BoolValue(true)
+			prior.ChartVersion = types.StringValue("1.0.0")
+			prior.UID = types.StringValue("uid-1")
+
+			config := *prior
+			config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+			config.Ready = types.BoolNull()
+			config.Host = tt.configHost
+			config.WaitTimeout = types.StringValue("20m")
+
+			plan := planUpdate(t, "cozystack_harbor", harborSchema(), prior, &config)
+
+			var planned harborResourceModel
+			if diags := plan.Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			app, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand: %v", diags)
+			}
+
+			if got := app.Spec[attrHost]; got != tt.want {
+				t.Errorf("spec.host = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func tenantSecretSchema() rschema.Schema {
+	var resp resource.SchemaResponse
+
+	NewTenantSecretResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
+
+	return resp.Schema
+}
+
+// A Secret's type cannot change after creation, so an update that sends an
+// empty type for a non-Opaque Secret is rejected by the API server.
+func TestTenantSecretTypeKeptWhenUnconfigured(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	data := func(value string) types.Map {
+		return types.MapValueMust(types.StringType, map[string]attr.Value{"config": types.StringValue(value)})
+	}
+
+	prior := &tenantSecretResourceModel{
+		tenantSecretModel: tenantSecretModel{
+			ID:        types.StringValue("tenant-root/pull"),
+			Name:      types.StringValue("pull"),
+			Namespace: types.StringValue("tenant-root"),
+			Type:      types.StringValue("kubernetes.io/dockerconfigjson"),
+			Data:      data("old"),
+			UID:       types.StringValue("uid-1"),
+		},
+		DataWo:        types.MapNull(types.StringType),
+		DataWoVersion: types.StringNull(),
+	}
+
+	config := *prior
+	config.ID = types.StringNull()
+	config.UID = types.StringNull()
+	config.Type = types.StringNull()
+	config.Data = data("new")
+
+	plan := planUpdate(t, "cozystack_tenant_secret", tenantSecretSchema(), prior, &config)
+
+	var planned tenantSecretResourceModel
+	if diags := plan.Get(ctx, &planned); diags.HasError() {
+		t.Fatalf("plan.Get: %v", diags)
+	}
+
+	if got := planned.toSecretObject(nil).Type; got != "kubernetes.io/dockerconfigjson" {
+		t.Errorf("type = %q, want kubernetes.io/dockerconfigjson", got)
+	}
+}
+
+// A spec left out of the configuration would otherwise be sent as an empty
+// object, wiping the stored spec or failing the update on a required field.
+func TestRawSpecKeptWhenUnconfigured(t *testing.T) {
+	t.Parallel()
+
+	const stored = `{"sourceRef":{"kind":"OCIRepository","name":"repo"}}`
+
+	t.Run("cluster-scoped", func(t *testing.T) {
+		t.Parallel()
+
+		ctx := context.Background()
+
+		prior := &rawSpecResourceModel{
+			rawSpecModel: rawSpecModel{
+				ID:           types.StringValue("source"),
+				Name:         types.StringValue("source"),
+				Spec:         jsontypes.NewNormalizedValue(stored),
+				Ready:        types.BoolValue(true),
+				UID:          types.StringValue("uid-1"),
+				ChartVersion: types.StringValue("1.0.0"),
+			},
+			WaitForReady: types.BoolValue(false),
+			WaitTimeout:  types.StringValue("10m"),
+		}
+
+		config := *prior
+		config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+		config.Ready = types.BoolNull()
+		config.Spec = jsontypes.NewNormalizedNull()
+		config.WaitTimeout = types.StringValue("20m")
+
+		plan := planUpdate(t, "cozystack_package_source", packageSourceSchema(), prior, &config)
+
+		var planned rawSpecResourceModel
+		if diags := plan.Get(ctx, &planned); diags.HasError() {
+			t.Fatalf("plan.Get: %v", diags)
+		}
+
+		app, diags := planned.expand(ctx)
+		if diags.HasError() {
+			t.Fatalf("expand: %v", diags)
+		}
+
+		if _, ok := app.Spec["sourceRef"]; !ok {
+			t.Errorf("spec = %v, want the stored spec", app.Spec)
+		}
+	})
+
+	t.Run("namespaced", func(t *testing.T) {
+		t.Parallel()
+
+		ctx := context.Background()
+
+		prior := &rawSpecNsResourceModel{
+			rawSpecNsModel: rawSpecNsModel{
+				ID:           types.StringValue("tenant-root/backup"),
+				Name:         types.StringValue("backup"),
+				Namespace:    types.StringValue("tenant-root"),
+				Spec:         jsontypes.NewNormalizedValue(stored),
+				Ready:        types.BoolValue(true),
+				UID:          types.StringValue("uid-1"),
+				ChartVersion: types.StringValue("1.0.0"),
+			},
+			WaitForReady: types.BoolValue(false),
+			WaitTimeout:  types.StringValue("10m"),
+		}
+
+		config := *prior
+		config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+		config.Ready = types.BoolNull()
+		config.Spec = jsontypes.NewNormalizedNull()
+		config.WaitTimeout = types.StringValue("20m")
+
+		plan := planUpdate(t, "cozystack_backup", backupSchema(), prior, &config)
+
+		var planned rawSpecNsResourceModel
+		if diags := plan.Get(ctx, &planned); diags.HasError() {
+			t.Fatalf("plan.Get: %v", diags)
+		}
+
+		app, diags := planned.expand(ctx)
+		if diags.HasError() {
+			t.Fatalf("expand: %v", diags)
+		}
+
+		if _, ok := app.Spec["sourceRef"]; !ok {
+			t.Errorf("spec = %v, want the stored spec", app.Spec)
+		}
+	})
+}
+
+// With the stored spec kept when the attribute is unset, an explicit empty
+// object is the remaining way to empty a spec in place, so it has to read back
+// as planned.
+func TestRawSpecExplicitEmptySpecReadsBackAsPlanned(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	prior := &rawSpecResourceModel{
+		rawSpecModel: rawSpecModel{
+			ID:           types.StringValue("placement"),
+			Name:         types.StringValue("placement"),
+			Spec:         jsontypes.NewNormalizedValue(`{"nodeSelector":{"zone":"a"}}`),
+			Ready:        types.BoolValue(true),
+			UID:          types.StringValue("uid-1"),
+			ChartVersion: types.StringValue("1.0.0"),
+		},
+		WaitForReady: types.BoolValue(false),
+		WaitTimeout:  types.StringValue("10m"),
+	}
+
+	config := *prior
+	config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+	config.Ready = types.BoolNull()
+	config.Spec = jsontypes.NewNormalizedValue(`{}`)
+
+	plan := planUpdate(t, "cozystack_scheduling_class", schedulingClassSchema(), prior, &config)
+
+	var planned rawSpecResourceModel
+	if diags := plan.Get(ctx, &planned); diags.HasError() {
+		t.Fatalf("plan.Get: %v", diags)
+	}
+
+	app, diags := planned.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand: %v", diags)
+	}
+
+	if len(app.Spec) != 0 {
+		t.Errorf("spec = %v, want it emptied", app.Spec)
+	}
+
+	var readBack rawSpecModel
+	if diags := readBack.flatten(app); diags.HasError() {
+		t.Fatalf("flatten: %v", diags)
+	}
+
+	equal, diags := planned.Spec.StringSemanticEquals(ctx, readBack.Spec)
+	if diags.HasError() || !equal {
+		t.Errorf("spec read back as %v, planned %v", readBack.Spec, planned.Spec)
+	}
+}
