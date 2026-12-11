@@ -462,7 +462,7 @@ func TestOpensearchTLSIssuerValidator(t *testing.T) {
 }
 
 // The block carries no default: removing it from the configuration plans its
-// removal at once and leaves the key out, so the instance follows external.
+// removal at once and leaves the key out.
 func TestOpensearchTLSRemovalPlanned(t *testing.T) {
 	t.Parallel()
 

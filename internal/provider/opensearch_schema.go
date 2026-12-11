@@ -74,8 +74,8 @@ func opensearchSchema() rschema.Schema {
 		"users": opensearchUsersResourceAttribute(),
 		specTLS: rschema.SingleNestedAttribute{
 			Optional: true,
-			MarkdownDescription: "HTTP TLS settings, written to the spec's `tls`. Leave the block out to follow " +
-				"`external`.",
+			MarkdownDescription: "HTTP TLS settings, written to the spec's `tls`. Leaving the block out keeps " +
+				"`tls` out of every request.",
 			Attributes: map[string]rschema.Attribute{
 				attrIssuer: rschema.StringAttribute{
 					Required:   true,
@@ -104,7 +104,7 @@ func opensearchDataSourceSchema() dsschema.Schema {
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		specTLS: dsschema.SingleNestedAttribute{
 			Computed:            true,
-			MarkdownDescription: "HTTP TLS settings. Null when the instance follows `external`.",
+			MarkdownDescription: "HTTP TLS settings. Null when the spec sets no issuer.",
 			Attributes: map[string]dsschema.Attribute{
 				attrIssuer: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Who issues the HTTP server certificate."},
 			},
