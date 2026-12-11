@@ -304,7 +304,7 @@ func flattenVMResources(raw any) types.Object {
 }
 
 func vmResourceField(resources map[string]any, key string) attr.Value {
-	value, ok := resources[key].(string)
+	value, ok := quantityString(resources[key])
 	if !ok || value == "" {
 		return types.StringNull()
 	}

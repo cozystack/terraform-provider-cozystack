@@ -39,6 +39,10 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `wait_timeout` must now be a positive duration when `wait_for_ready = true`, and a zero, negative, or malformed value fails the plan. A zero or negative value used to pass, and the readiness wait then timed out immediately and failed the apply; a malformed one failed only at apply time. Without `wait_for_ready` the value is unused and still accepted.
 - Destroy no longer reports success while the object is still being torn down: it waits until the object is gone, for up to 10 minutes. A replacement that keeps the name (a changed `storage_class`, or `-replace`) used to fail its create with `AlreadyExists`: the old object had already left state, the new one was not created, and only a second apply recovered.
 
+### Fixes
+
+- Quantities stored as JSON numbers now read back. Cozystack accepts the `resources` `cpu` and `memory`, the volume sizes (`size`, `log_storage_size`, `disk_size`, the VM disk `storage`) and the VM `sockets` as an integer as well as a string, but the provider read only strings: an object written outside Terraform with `cpu: 4` read back with the attribute empty, so an import missed the value and the next apply planned to rewrite it. Tenant `resource_quotas` already read numbers, but one stored with a decimal point or an exponent could read back in exponent form (`1e+09`); it now reads as plain digits.
+
 ## v1.6.3
 
 Tracks the Cozystack API at v1.6.3 (`apps.cozystack.io`).

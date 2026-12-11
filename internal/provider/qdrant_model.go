@@ -73,7 +73,7 @@ func (m *qdrantModel) flatten(app *client.Application) diag.Diagnostics {
 	m.Namespace = types.StringValue(app.Namespace)
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Replicas = types.Int64Value(specInt64(app.Spec, attrReplicas))
-	m.Size = types.StringValue(specString(app.Spec, attrSize))
+	m.Size = types.StringValue(specQuantity(app.Spec, attrSize))
 	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
 	m.External = types.BoolValue(specBool(app.Spec, attrExternal))
 	m.TLS = flattenTLS(app.Spec[specTLS])
