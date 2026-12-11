@@ -7,7 +7,9 @@ import (
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -59,11 +61,31 @@ func opensearchSchema() rschema.Schema {
 		},
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
-			Default:             stringdefault.StaticString("v2"),
-			Validators:          []validator.String{stringvalidator.OneOf("v3", "v2", "v1")},
-			MarkdownDescription: "OpenSearch major version (`v3`, `v2`, `v1`).",
+			// No provider-side default: the server default is not the newest
+			// release in the enum, so a default would plan a downgrade for any
+			// upgraded instance whose configuration drops the attribute.
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			Validators:    []validator.String{stringvalidator.OneOf("v3", "v2", "v1")},
+			MarkdownDescription: "OpenSearch major version (`v3`, `v2`, `v1`), written to `version`. While unset on " +
+				"create, the key is left out of the spec and the value the server applies is read back; once the " +
+				"instance exists, an unset attribute keeps the version in state. Only raise it: OpenSearch nodes " +
+				"cannot be downgraded.",
 		},
 		"users": opensearchUsersResourceAttribute(),
+		specTLS: rschema.SingleNestedAttribute{
+			Optional: true,
+			MarkdownDescription: "HTTP TLS settings, written to the spec's `tls`. Leave the block out to follow " +
+				"`external`.",
+			Attributes: map[string]rschema.Attribute{
+				attrIssuer: rschema.StringAttribute{
+					Required:   true,
+					Validators: []validator.String{stringvalidator.OneOf("operator", "cert-manager")},
+					MarkdownDescription: "Written to `tls.issuer`: `operator` for the CA the opster operator manages, " +
+						"or `cert-manager` for a CA of the release's own, which also covers the external hostname. " +
+						"The chart refuses `cert-manager` on `version = \"v1\"`.",
+				},
+			},
+		},
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -80,6 +102,13 @@ func opensearchDataSourceSchema() dsschema.Schema {
 	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
+		specTLS: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "HTTP TLS settings. Null when the instance follows `external`.",
+			Attributes: map[string]dsschema.Attribute{
+				attrIssuer: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Who issues the HTTP server certificate."},
+			},
+		},
 		attrReplicas:             dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
 		attrResources:            resourcesDataSourceAttribute(),
 		attrResourcesPreset:      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
