@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -29,6 +30,14 @@ type mariadbModel struct {
 	UID             types.String `tfsdk:"uid"`
 
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
+
+	TLS types.Object `tfsdk:"tls"`
+}
+
+const attrIssuer = "issuer"
+
+func mariadbTLSObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrIssuer: types.StringType, attrRequired: types.BoolType}
 }
 
 type mariadbResourceModel struct {
@@ -40,6 +49,30 @@ type mariadbResourceModel struct {
 
 func (m *mariadbResourceModel) waitConfig() (types.Bool, types.String) {
 	return m.WaitForReady, m.WaitTimeout
+}
+
+// flatten keeps tls.required out of a new instance's state when the plan left
+// it null. The apiserver fills a new object's spec from the installation's
+// application defaults before storing it, completing a tls block the request
+// sends, and Terraform rejects an apply whose result differs from a planned
+// value. Only create leaves id unknown; the next refresh reads the stored flag,
+// and the plan shows it as the removal that the next update would make.
+func (m *mariadbResourceModel) flatten(app *client.Application) diag.Diagnostics {
+	created, planned := m.ID.IsUnknown(), m.TLS
+
+	diags := m.mariadbModel.flatten(app)
+
+	if !created || planned.IsNull() || planned.IsUnknown() || m.TLS.IsNull() {
+		return diags
+	}
+
+	if required, _ := planned.Attributes()[attrRequired].(types.Bool); required.IsNull() {
+		fields := maps.Clone(m.TLS.Attributes())
+		fields[attrRequired] = required
+		m.TLS = types.ObjectValueMust(mariadbTLSObjectType(), fields)
+	}
+
+	return diags
 }
 
 func (m *mariadbModel) identity() (string, string) {
@@ -129,6 +162,7 @@ func (m *mariadbModel) expand(ctx context.Context) (*client.Application, diag.Di
 	}
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+	setMariadbTLS(spec, m.TLS)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -165,10 +199,50 @@ func (m *mariadbModel) flatten(app *client.Application) diag.Diagnostics {
 	diags.Append(dDiags...)
 
 	m.Databases = databases
+	m.TLS = flattenMariadbTLS(app.Spec[specTLS])
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
 
 	return diags
+}
+
+// setMariadbTLS writes the set fields of the tls block, leaving the key out
+// when none is set.
+func setMariadbTLS(spec map[string]any, value types.Object) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	tls := map[string]any{}
+
+	if issuer, ok := value.Attributes()[attrIssuer].(types.String); ok {
+		setOptionalString(tls, attrIssuer, issuer)
+	}
+
+	if required, ok := value.Attributes()[attrRequired].(types.Bool); ok && !required.IsNull() && !required.IsUnknown() {
+		tls[attrRequired] = required.ValueBool()
+	}
+
+	if len(tls) > 0 {
+		spec[specTLS] = tls
+	}
+}
+
+func flattenMariadbTLS(raw any) types.Object {
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return types.ObjectNull(mariadbTLSObjectType())
+	}
+
+	required := types.BoolNull()
+	if flag, ok := block[attrRequired].(bool); ok {
+		required = types.BoolValue(flag)
+	}
+
+	return types.ObjectValueMust(mariadbTLSObjectType(), map[string]attr.Value{
+		attrIssuer:   specStringOrNull(block, attrIssuer),
+		attrRequired: required,
+	})
 }
