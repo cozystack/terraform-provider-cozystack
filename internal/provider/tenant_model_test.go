@@ -30,6 +30,9 @@ func fullModel() tenantModel {
 			"cpu":    types.StringValue("4"),
 			"memory": types.StringValue("8Gi"),
 		}),
+		TLSOptions: types.MapValueMust(types.StringType, map[string]attr.Value{
+			"example.com/tls-groups": types.StringValue("group-a,group-b"),
+		}),
 	}
 }
 
@@ -139,6 +142,7 @@ func TestFlatten_RoundTrip(t *testing.T) {
 			"seaweedfs":       false,
 			"schedulingClass": "default",
 			"resourceQuotas":  map[string]any{"cpu": "4"},
+			"tlsOptions":      map[string]any{"example.com/tls-groups": "group-a"},
 		},
 		Status: client.ApplicationStatus{
 			Version: "1.4.2",
@@ -168,6 +172,9 @@ func TestFlatten_RoundTrip(t *testing.T) {
 	}
 	if !model.Gateway.ValueBool() {
 		t.Errorf("gateway = false, want true")
+	}
+	if got := model.TLSOptions.Elements()["example.com/tls-groups"]; got != types.StringValue("group-a") {
+		t.Errorf("tls_options = %v, want example.com/tls-groups = group-a", model.TLSOptions)
 	}
 	if !model.Ready.ValueBool() {
 		t.Errorf("ready = false, want true")
@@ -226,6 +233,10 @@ func TestExpandKeysMatchConfigSpec(t *testing.T) {
 	if diags.HasError() {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
+
+	// tlsOptions is newer than the pinned API module; drop this line when the pin
+	// moves to a release that has it.
+	delete(got.Spec, "tlsOptions")
 
 	// Added by the pinned API and not modelled yet.
 	assertSpecCoverage(t, got.Spec, tenant.ConfigSpec{}, "gatewayClass", "computeplane")
@@ -297,5 +308,40 @@ func TestFlatten_AllowedSchedulingClasses(t *testing.T) {
 				t.Errorf("allowed_scheduling_classes = %v, want %v", model.AllowedSchedulingClasses, tt.want)
 			}
 		})
+	}
+}
+
+func TestExpand_TLSOptions(t *testing.T) {
+	t.Parallel()
+
+	model := fullModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	opts, ok := got.Spec["tlsOptions"].(map[string]string)
+	if !ok || opts["example.com/tls-groups"] != "group-a,group-b" {
+		t.Errorf("spec.tlsOptions = %v, want example.com/tls-groups = group-a,group-b", got.Spec["tlsOptions"])
+	}
+
+	// An empty or null map leaves the key out, and a missing key reads back as empty.
+	for _, empty := range []types.Map{types.MapNull(types.StringType), types.MapValueMust(types.StringType, nil)} {
+		model.TLSOptions = empty
+
+		got, diags = model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("expand diagnostics: %v", diags)
+		}
+
+		if _, present := got.Spec["tlsOptions"]; present {
+			t.Errorf("spec.tlsOptions = %v for %v, want the key omitted", got.Spec["tlsOptions"], empty)
+		}
+
+		var back tenantModel
+		if d := back.flatten(got); d.HasError() || back.TLSOptions.IsNull() || len(back.TLSOptions.Elements()) != 0 {
+			t.Errorf("flatten without tlsOptions = %v (%v), want an empty map", back.TLSOptions, d)
+		}
 	}
 }

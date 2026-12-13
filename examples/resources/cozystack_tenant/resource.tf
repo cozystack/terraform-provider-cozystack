@@ -51,3 +51,18 @@ resource "cozystack_tenant" "team_e" {
 
   allowed_scheduling_classes = ["fast-nodes"]
 }
+
+# Listener TLS options for the tenant's own Gateway. The keys belong to the
+# GatewayClass implementation; see its documentation for what it accepts. They
+# replace the platform-wide gateway.tlsOptions for this tenant.
+resource "cozystack_tenant" "team_f" {
+  name      = "team-f"
+  namespace = "tenant-root"
+
+  host    = "team-f.example.com"
+  gateway = true
+
+  tls_options = {
+    "example.com/tls-groups" = "group-a,group-b"
+  }
+}

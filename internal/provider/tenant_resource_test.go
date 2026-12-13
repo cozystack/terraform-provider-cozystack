@@ -64,7 +64,7 @@ func TestTenantSchemaAttributes(t *testing.T) {
 	}
 
 	optionalComputed := []string{
-		"host", "etcd", "monitoring", "tracing_central", "ingress", "seaweedfs", "scheduling_class", "resource_quotas",
+		"host", "etcd", "monitoring", "tracing_central", "ingress", "seaweedfs", "scheduling_class", "resource_quotas", "tls_options",
 	}
 	for _, name := range optionalComputed {
 		attribute, ok := attributes[name]
@@ -184,6 +184,7 @@ func TestTenantResourceModelRoundTrip(t *testing.T) {
 				types.StringValue("gpu-west"),
 			}),
 			ResourceQuotas:  types.MapValueMust(types.StringType, map[string]attr.Value{}),
+			TLSOptions:      types.MapValueMust(types.StringType, map[string]attr.Value{}),
 			StatusNamespace: types.StringValue("tenant-dev"),
 			Ready:           types.BoolValue(true),
 			Version:         types.StringValue("1.4.2"),
