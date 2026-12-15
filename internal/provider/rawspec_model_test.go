@@ -56,3 +56,41 @@ func TestRawSpecFlatten_RoundTrip(t *testing.T) {
 		t.Errorf("uid = %q, want uid-9", model.UID.ValueString())
 	}
 }
+
+// An absent spec reads back as null, while a present one reads back as JSON
+// even when it is empty, so a configured empty spec matches what was planned.
+func TestRawSpecFlatten_EmptyAndAbsentSpec(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		spec map[string]any
+		want jsontypes.Normalized
+	}{
+		{name: "absent", spec: nil, want: jsontypes.NewNormalizedNull()},
+		{name: "empty", spec: map[string]any{}, want: jsontypes.NewNormalizedValue(`{}`)},
+		{name: "populated", spec: map[string]any{"apex": "example.org"}, want: jsontypes.NewNormalizedValue(`{"apex":"example.org"}`)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var cluster rawSpecModel
+			if diags := cluster.flatten(&client.Application{Name: "object", Spec: tt.spec}); diags.HasError() {
+				t.Fatalf("flatten: %v", diags)
+			}
+
+			var namespaced rawSpecNsModel
+			if diags := namespaced.flatten(&client.Application{Name: "object", Namespace: "tenant-root", Spec: tt.spec}); diags.HasError() {
+				t.Fatalf("flatten: %v", diags)
+			}
+
+			for kind, got := range map[string]jsontypes.Normalized{"cluster": cluster.Spec, "namespaced": namespaced.Spec} {
+				if !got.Equal(tt.want) {
+					t.Errorf("%s spec = %v, want %v", kind, got, tt.want)
+				}
+			}
+		})
+	}
+}

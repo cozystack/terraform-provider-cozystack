@@ -141,9 +141,12 @@ func (r *tenantSecretResource) Schema(_ context.Context, _ resource.SchemaReques
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"type": rschema.StringAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Secret type (defaults to `Opaque`).",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+				MarkdownDescription: "Secret type (defaults to `Opaque`). Removing the attribute from the " +
+					"configuration keeps the stored type on an in-place update; a replacement creates the new " +
+					"Secret with the default.",
 			},
 			"data": rschema.MapAttribute{
 				Optional:    true,
