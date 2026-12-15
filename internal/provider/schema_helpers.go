@@ -92,9 +92,9 @@ func tlsDataSourceAttribute(description string) dsschema.SingleNestedAttribute {
 // backupResourceAttribute returns the backup block. Only the system-bucket
 // opt-in is modelled; upstream superseded the per-release S3 fields with the
 // platform-managed default BackupClass, so they stay unmanaged and an omitted
-// block writes no backup key at all. The flag inside it is required, so a block
-// written without one is rejected at plan time rather than expanding to a spec
-// key that is not there.
+// block writes no backup key unless state holds an opt-in. The flag inside it
+// is required, so a block written without one is rejected at plan time rather
+// than expanding to a spec key that is not there.
 //
 // Unlike the tls block this one is also computed, because its upstream schema
 // defaults the flag itself: the aggregated apiserver materialises schema
@@ -108,6 +108,7 @@ func backupResourceAttribute(description string) rschema.SingleNestedAttribute {
 	return rschema.SingleNestedAttribute{
 		Optional:            true,
 		Computed:            true,
+		PlanModifiers:       []planmodifier.Object{keepBackupOptIn{}},
 		MarkdownDescription: description,
 		Attributes: map[string]rschema.Attribute{
 			attrUseSystemBucket: rschema.BoolAttribute{
@@ -117,6 +118,34 @@ func backupResourceAttribute(description string) rschema.SingleNestedAttribute {
 					"archiving once the first backup job runs, so trigger one right after enabling this.",
 			},
 		},
+	}
+}
+
+// keepBackupOptIn plans a stored system-bucket opt-in when the configuration
+// omits the backup block. The server reads the flag back as false on every
+// instance that never opted in, so a stored false is not carried over: it
+// would write the platform default into the spec and pin it there.
+type keepBackupOptIn struct{}
+
+func (keepBackupOptIn) Description(context.Context) string {
+	return "Keeps a stored system-bucket opt-in when the configuration omits the block."
+}
+
+func (m keepBackupOptIn) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (keepBackupOptIn) PlanModifyObject(
+	_ context.Context,
+	req planmodifier.ObjectRequest,
+	resp *planmodifier.ObjectResponse,
+) {
+	if !req.ConfigValue.IsNull() || !req.PlanValue.IsUnknown() {
+		return
+	}
+
+	if optedIn, ok := optionalBlockFlag(req.StateValue, attrUseSystemBucket); ok && optedIn {
+		resp.PlanValue = req.StateValue
 	}
 }
 

@@ -26,6 +26,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `tenant_secret`: an in-place update with `type` left out of the configuration keeps the stored type instead of sending an empty one, which failed the apply for any Secret that is not `Opaque`, because a Secret's type cannot change.
 - `application_definition`, `backup`, `backup_class`, `backup_job`, `package_source`, `scheduling_class` and `tenant_gateway`: an in-place update with `spec` left out of the configuration keeps the stored spec instead of sending an empty one, which wiped the spec of a PackageSource or SchedulingClass and failed the update of the others; `spec = jsonencode({})` now empties a PackageSource or SchedulingClass spec without an inconsistent-result error, and the data sources of these kinds read an empty spec as `{}` instead of null.
 - `users` passwords on `clickhouse`, `mongodb`, `nats`, `opensearch`, `rabbitmq` and `vpn`: an in-place update with a password left out of the configuration keeps the stored password instead of dropping it from the spec and recording an empty one in state.
+- `clickhouse` and `postgres`: an in-place update with the `backup` block left out of the configuration keeps a stored system-bucket opt-in instead of dropping it from the spec, which returned the instance to the default `useSystemBucket: false`. A replacement is planned as a create with no prior state, so a stored opt-in is not written into the new object: an opt-in that has to survive a replacement must be set in the configuration.
 
 ### Breaking changes
 
