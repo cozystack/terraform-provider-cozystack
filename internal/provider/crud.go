@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	k8swait "k8s.io/apimachinery/pkg/util/wait"
 )
 
 // defaultWaitTimeout bounds how long Create/Update block on readiness.
@@ -272,9 +274,67 @@ func deleteResource[M any, PM planModelPtr[M]](
 
 	namespace, name := pm.identity()
 
+	deleteAndWait(ctx, api, res, namespace, name, diags)
+}
+
+// deleteAndWait returns once the object is gone rather than once the API
+// accepts the request: the object can outlive the request, and until it is gone
+// a replacement that reuses its name is rejected with AlreadyExists.
+func deleteAndWait(
+	ctx context.Context,
+	api *client.Client,
+	res client.Resource,
+	namespace, name string,
+	diags *diag.Diagnostics,
+) {
 	err := api.Delete(ctx, res, namespace, name)
 	if err != nil {
 		diags.AddError("Unable to delete "+res.Kind, err.Error())
+
+		return
+	}
+
+	err = waitForDeletion(ctx, api, res, namespace, name, deleteWaitTimeout, deletePollInterval)
+	if err != nil {
+		summary := "Unable to wait for " + res.Kind + " to be deleted"
+		if errors.Is(err, context.DeadlineExceeded) {
+			summary = "Timed out waiting for " + res.Kind + " to be deleted"
+		}
+
+		diags.AddError(summary, err.Error()+". It stays in Terraform state.")
+	}
+}
+
+// deleteWaitTimeout bounds how long Delete waits for the object to disappear.
+const deleteWaitTimeout = 10 * time.Minute
+
+const deletePollInterval = 2 * time.Second
+
+// waitForDeletion polls until a read reports the object missing. An object that
+// is still terminating counts as present.
+func waitForDeletion(
+	ctx context.Context,
+	api *client.Client,
+	res client.Resource,
+	namespace, name string,
+	timeout, interval time.Duration,
+) error {
+	err := k8swait.PollUntilContextTimeout(ctx, interval, timeout, true, func(ctx context.Context) (bool, error) {
+		_, err := api.Get(ctx, res, namespace, name)
+		if client.IsNotFound(err) {
+			return true, nil
+		}
+
+		return false, err //nolint:wrapcheck // wrapped below with the object identity
+	})
+
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("%s %s/%s still exists %s after the delete request: %w", res.Kind, namespace, name, timeout, err)
+	default:
+		return fmt.Errorf("waiting for %s %s/%s to be deleted: %w", res.Kind, namespace, name, err)
 	}
 }
 
