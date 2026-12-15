@@ -326,7 +326,7 @@ func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics
 	m.MinReplicas = types.Int64Value(specInt64(app.Spec, "minReplicas"))
 	m.MaxReplicas = types.Int64Value(specInt64(app.Spec, "maxReplicas"))
 	m.InstanceType = types.StringValue(specString(app.Spec, "instanceType"))
-	m.DiskSize = types.StringValue(specString(app.Spec, "diskSize"))
+	m.DiskSize = types.StringValue(specQuantity(app.Spec, "diskSize"))
 	m.Roles = specStringListOrNull(app.Spec["roles"])
 	m.MaxUnhealthy = types.StringValue(specString(app.Spec, "maxUnhealthy"))
 	m.NodeStartupTimeout = types.StringValue(specString(app.Spec, "nodeStartupTimeout"))

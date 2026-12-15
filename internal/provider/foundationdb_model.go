@@ -161,7 +161,7 @@ func flattenFdbStorage(raw any) types.Object {
 	}
 
 	return types.ObjectValueMust(fdbStorageObjectType(), map[string]attr.Value{
-		"size":          types.StringValue(specString(storage, "size")),
+		"size":          types.StringValue(specQuantity(storage, "size")),
 		"storage_class": types.StringValue(specString(storage, specStorageClass)),
 	})
 }
