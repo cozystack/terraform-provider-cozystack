@@ -5,6 +5,7 @@ import (
 	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -228,23 +229,32 @@ func redisSpecAttributes() map[string]schema.Attribute {
 // block default on every read, and an unset block keeps the state value because
 // the RedisFailover schema rejects turning tls.enabled on or off for an
 // existing instance.
+//
+// Its attributes are computed too: for an optional block whose prior value
+// sets a non-computed attribute, Terraform core proposes the configuration's
+// null instead of the prior block, and a plan that leaves the block out would
+// then never converge. A set block still needs enabled.
 func redisTLSResourceAttribute() schema.SingleNestedAttribute {
 	return schema.SingleNestedAttribute{
 		Optional: true, Computed: true,
 		PlanModifiers: []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+		Validators:    []validator.Object{objectvalidator.AlsoRequires(path.MatchRelative().AtName(attrEnabled))},
 		MarkdownDescription: "TLS settings, written to the spec's `tls`. When the block is unset, the provider " +
 			"writes back the values in state, and leaves `tls` out of the spec when state has none.",
 		Attributes: map[string]schema.Attribute{
 			attrEnabled: schema.BoolAttribute{
-				Required: true,
-				MarkdownDescription: "Written to `tls.enabled`. Cozystack refuses to create an instance with " +
-					"`external = true` unless this is `true`. The redis operator rejects turning it on or off " +
-					"for an existing instance.",
+				Optional: true, Computed: true,
+				MarkdownDescription: "Written to `tls.enabled`; required when `tls` is set. Cozystack refuses to " +
+					"create an instance with `external = true` unless this is `true`. The redis operator rejects " +
+					"turning it on or off for an existing instance.",
 			},
 			attrAuthClients: schema.StringAttribute{
-				Optional:            true,
-				Validators:          []validator.String{stringvalidator.OneOf("no", "optional", "yes")},
-				MarkdownDescription: "Written to `tls.authClients` (`no`, `optional` or `yes`); left out when unset.",
+				Optional: true, Computed: true,
+				Validators: []validator.String{stringvalidator.OneOf("no", "optional", "yes")},
+				MarkdownDescription: "Written to `tls.authClients` (`no`, `optional` or `yes`); left out of every " +
+					"request while a set block leaves it out. Removing a configured value from a set block, or setting " +
+					"one outside Terraform while the block leaves it out, plans no change: the spec keeps it until an " +
+					"update made for another reason leaves it out.",
 			},
 		},
 	}
