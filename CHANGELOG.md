@@ -15,6 +15,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_redis`: new `tls` block (`enabled`, `auth_clients`), also on the data source. When the block is unset, the provider writes back the values in state.
 - `cozystack_foundationdb`: new `version` attribute (`v7.4`, `v7.3`), also on the data source, with no provider-side default. When it is unset, the server default `v7.3` applies on create, and an update writes back the version in state. The FoundationDB operator refuses to move a cluster to an older minor version.
 - `cozystack_kubernetes_nodes`: new `max_node_provision_time`, `ready_unknown_timeout`, and `ready_false_timeout` attributes, also on the data source, written to `maxNodeProvisionTime`, `readyUnknownTimeout`, and `readyFalseTimeout`. Unset, the keys are left out of the spec. Removing a configured value plans no change; the key leaves the spec on the pool's next update for another reason.
+- `cozystack_kubernetes_nodes`: new `log_serial_console` attribute, also on the data source, written to `logSerialConsole`. Unset, the key is left out of the spec. Removing a configured value plans no change; the key leaves the spec on the pool's next update for another reason.
 
 ### Fixes
 

@@ -157,10 +157,16 @@ func k8sNodesHealthAttributes() map[string]rschema.Attribute {
 	}
 }
 
-// k8sNodesLifecycleAttributes returns the version, kubelet, and Talos
-// attributes.
+// k8sNodesLifecycleAttributes returns the version, kubelet, Talos, and serial
+// console attributes.
 func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
+		"log_serial_console": rschema.BoolAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "Whether to stream each worker VM's guest serial console into a " +
+				"`guest-console-log` container readable with `kubectl logs`, written to `logSerialConsole`. " +
+				"Chart default: `false`.",
+		},
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
 			Default:    stringdefault.StaticString("v1.35"),
@@ -245,6 +251,7 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `maxNodeProvisionTime`."},
 		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyUnknownTimeout`."},
 		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyFalseTimeout`."},
+		"log_serial_console":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `logSerialConsole`."},
 		attrVersion:               dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,

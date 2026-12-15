@@ -36,6 +36,7 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `id` (String) Synthetic identifier `namespace/name`.
 - `instance_type` (String) Instance type.
 - `kubelet` (Attributes) Kubelet resource reservations. (see [below for nested schema](#nestedatt--kubelet))
+- `log_serial_console` (Boolean) The spec's `logSerialConsole`.
 - `max_node_provision_time` (String) The spec's `maxNodeProvisionTime`.
 - `max_replicas` (Number) Maximum number of nodes.
 - `max_unhealthy` (String) Unhealthy-node budget before remediation pauses.
