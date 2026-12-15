@@ -88,7 +88,7 @@ resource "cozystack_backup_plan" "app_nightly" {
 
 - `allow_collation_change` (Boolean) Written to `allowCollationChange`. On a cluster created on a Debian bullseye image, `true` lets the next upgrade move it to the new image without a clean locale check; until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates, so set it in a maintenance window. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 - `audit` (Attributes) pgaudit settings, written to the spec's `audit`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out. (see [below for nested schema](#nestedatt--audit))
-- `backup` (Attributes) Backup configuration. Backups come from a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`; `enabled` is the switch for the legacy chart-managed backups, which `use_system_bucket = true` keeps off. The per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged. A flag left out of the configuration, by omitting the block or `enabled` inside it, is not written, except that a flag stored as `true` keeps being written; set it to `false` to turn it off. A replacement is planned as a create with no prior state, so a stored `true` is not written into the new object: a flag that has to survive a replacement must be set in the configuration. Other backup fields set outside Terraform are not carried over by an apply, except the S3 fields a restore reads (`destinationPath`, `endpointURL`, `s3AccessKey`, `s3SecretKey`, `s3CredentialsSecret`, `endpointCA`), which an apply keeps wherever the server holds them. An update that writes `use_system_bucket = true` fails while the spec on the server holds `bootstrap.enabled = true`, as it does during a restore. (see [below for nested schema](#nestedatt--backup))
+- `backup` (Attributes) Backup configuration. Backups come from a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`; `enabled` is the switch for the legacy chart-managed backups, which `use_system_bucket = true` keeps off. The per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged. A flag left out of the configuration, by omitting the block or a flag inside it, is not written, except that a flag stored as `true` keeps being written; set it to `false` to turn it off. A replacement is planned as a create with no prior state, so a stored `true` is not written into the new object: a flag that has to survive a replacement must be set in the configuration. Other backup fields set outside Terraform are not carried over by an apply, except the S3 fields a restore reads (`destinationPath`, `endpointURL`, `s3AccessKey`, `s3SecretKey`, `s3CredentialsSecret`, `endpointCA`), which an apply keeps wherever the server holds them. An update that writes `use_system_bucket = true` fails while the spec on the server holds `bootstrap.enabled = true`, as it does during a restore. (see [below for nested schema](#nestedatt--backup))
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
 - `external` (Boolean) Enable external access from outside the cluster.
 - `flavor` (String) Image flavor written to `flavor`: `postgresql`, or `postgis` for the PostGIS image. While unset on create, the key is left out of the request and the value the server applies is read back; an in-place update with the attribute unset writes back the value in state, so removing it from the configuration keeps the stored flavor. A configured value that differs from the flavor stored in state replaces the instance.
@@ -124,13 +124,10 @@ Optional:
 <a id="nestedatt--backup"></a>
 ### Nested Schema for `backup`
 
-Required:
-
-- `use_system_bucket` (Boolean) Value of `backup.useSystemBucket`: take bucket coordinates and credentials from the platform-managed system bucket instead of per-release S3 settings.
-
 Optional:
 
 - `enabled` (Boolean) Value of `backup.enabled`, the chart's own backup switch.
+- `use_system_bucket` (Boolean) Value of `backup.useSystemBucket`: take bucket coordinates and credentials from the platform-managed system bucket instead of per-release S3 settings.
 
 
 <a id="nestedatt--databases"></a>

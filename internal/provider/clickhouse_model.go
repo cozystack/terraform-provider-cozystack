@@ -55,8 +55,8 @@ var _ configValidator = (*clickhouseResourceModel)(nil)
 
 // validateConfig rejects backup.enabled without the system bucket, which needs
 // the per-release S3 settings: the model leaves them out, so an update drops
-// them. A null or unknown block or enabled flag reads as false; an unknown
-// use_system_bucket skips the check.
+// them. A null or unknown block or enabled flag, and a null use_system_bucket,
+// read as false; an unknown use_system_bucket skips the check.
 func (m *clickhouseModel) validateConfig() diag.Diagnostics {
 	var diags diag.Diagnostics
 

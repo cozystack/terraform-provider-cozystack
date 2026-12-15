@@ -41,7 +41,7 @@ const clickhouseBackupDescription = "Backup configuration. Backups to the platfo
 	"such as the platform `cozy-default`. The per-release S3 settings are deprecated upstream in favour of the " +
 	"platform-managed backup class and are deliberately left unmanaged, so a configuration that sets `enabled = true` " +
 	"without `use_system_bucket = true`, which would back up with them, fails the plan. A flag left out of the configuration, by " +
-	"omitting the block or `enabled` inside it, is not written, except that a flag stored as `true` keeps being " +
+	"omitting the block or a flag inside it, is not written, except that a flag stored as `true` keeps being " +
 	"written; set it to `false` to turn it off. A replacement is planned as a create with no prior state, so a " +
 	"stored `true` is not written into the new object: a flag that has to survive a replacement must be set in " +
 	"the configuration. Like every unmanaged part of the spec, the other backup fields set outside Terraform are " +
