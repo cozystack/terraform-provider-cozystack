@@ -2,6 +2,7 @@ package provider
 
 import (
 	"maps"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -124,6 +125,32 @@ func k8sNodesResourcesAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
+// k8sNodesQuantity is the Kubernetes quantity pattern the chart's schema
+// validates the pod CPU fields against.
+var k8sNodesQuantity = regexp.MustCompile(`^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))` +
+	`(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`)
+
+// k8sNodesPodCPUAttributes returns the CPU request and limit of each worker
+// VM's virt-launcher compute container.
+func k8sNodesPodCPUAttributes() map[string]rschema.Attribute {
+	quantity := []validator.String{stringvalidator.RegexMatches(k8sNodesQuantity, "must be a Kubernetes quantity, such as `2` or `1500m`")}
+
+	return map[string]rschema.Attribute{
+		"pod_cpu_limit": rschema.StringAttribute{
+			Optional:   true,
+			Validators: quantity,
+			MarkdownDescription: "CPU limit for each worker VM's virt-launcher `compute` container, written to " +
+				"`podCpuLimit`. Unset, the key is left out of the spec.",
+		},
+		"pod_cpu_request": rschema.StringAttribute{
+			Optional:   true,
+			Validators: quantity,
+			MarkdownDescription: "CPU request for each worker VM's virt-launcher `compute` container, written to " +
+				"`podCpuRequest`. Unset, the key is left out of the spec.",
+		},
+	}
+}
+
 // k8sNodesHealthAttributes returns the machine health check and autoscaler
 // registration attributes.
 func k8sNodesHealthAttributes() map[string]rschema.Attribute {
@@ -216,6 +243,7 @@ func kubernetesNodesSchema() rschema.Schema {
 	attributes := identityResourceAttributes(k8sNodesNameDescription)
 
 	maps.Copy(attributes, k8sNodesSizingAttributes())
+	maps.Copy(attributes, k8sNodesPodCPUAttributes())
 	maps.Copy(attributes, k8sNodesHealthAttributes())
 	maps.Copy(attributes, k8sNodesLifecycleAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
@@ -252,6 +280,8 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyUnknownTimeout`."},
 		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyFalseTimeout`."},
 		"log_serial_console":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `logSerialConsole`."},
+		"pod_cpu_limit":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuLimit`, null when unset."},
+		"pod_cpu_request":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuRequest`, null when unset."},
 		attrVersion:               dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,

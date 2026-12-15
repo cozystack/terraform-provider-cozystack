@@ -83,6 +83,8 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `max_unhealthy` (String) How many of the pool's nodes may be unhealthy before remediation pauses, as a percentage (`50%`) or a bare integer (`1`). Drop to `0%` once the pool is stable.
 - `min_replicas` (Number) Minimum number of nodes in the pool; the cluster-autoscaler floor.
 - `node_startup_timeout` (String) How long a machine may take to reach `Ready` before it counts as unhealthy, written to `nodeStartupTimeout`. A duration such as `20m` or `1h30m`. Chart default: `20m`.
+- `pod_cpu_limit` (String) CPU limit for each worker VM's virt-launcher `compute` container, written to `podCpuLimit`. Unset, the key is left out of the spec.
+- `pod_cpu_request` (String) CPU request for each worker VM's virt-launcher `compute` container, written to `podCpuRequest`. Unset, the key is left out of the spec.
 - `ready_false_timeout` (String) How long a worker node may report `Ready=False` before its machine counts as unhealthy, written to `readyFalseTimeout`. A duration such as `30m` or `1h30m`. Chart default: `10m`.
 - `ready_unknown_timeout` (String) How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy, written to `readyUnknownTimeout`. A duration such as `30m` or `1h30m`. Chart default: `5m`.
 - `resources` (Attributes) Explicit CPU and memory per node, replacing `instance_type` sizing. Set both fields or neither — setting only one is rejected when the pool renders. (see [below for nested schema](#nestedatt--resources))

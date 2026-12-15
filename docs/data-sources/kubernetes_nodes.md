@@ -42,6 +42,8 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `max_unhealthy` (String) Unhealthy-node budget before remediation pauses.
 - `min_replicas` (Number) Minimum number of nodes.
 - `node_startup_timeout` (String) The spec's `nodeStartupTimeout`.
+- `pod_cpu_limit` (String) The spec's `podCpuLimit`, null when unset.
+- `pod_cpu_request` (String) The spec's `podCpuRequest`, null when unset.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `ready_false_timeout` (String) The spec's `readyFalseTimeout`.
 - `ready_unknown_timeout` (String) The spec's `readyUnknownTimeout`.
