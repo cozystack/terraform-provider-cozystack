@@ -83,6 +83,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `max_unavailable` (Number) How many workers a rollout may remove before their replacements are up, written to `maxUnavailable`. Unset, the key is left out of the spec.
 - `max_unhealthy` (String) How many of the pool's nodes may be unhealthy before remediation pauses, as a percentage (`50%`) or a bare integer (`1`). Drop to `0%` once the pool is stable.
 - `min_replicas` (Number) Minimum number of nodes in the pool; the cluster-autoscaler floor.
+- `network` (Attributes) Cozyplane VPC of the pool's worker VMs, written to `network`. A pool of a cluster in a VPC has to set it, naming that VPC. (see [below for nested schema](#nestedatt--network))
 - `node_startup_timeout` (String) How long a machine may take to reach `Ready` before it counts as unhealthy, written to `nodeStartupTimeout`. A duration such as `20m` or `1h30m`. Chart default: `20m`.
 - `pod_cpu_limit` (String) CPU limit for each worker VM's virt-launcher `compute` container, written to `podCpuLimit`. Unset, the key is left out of the spec.
 - `pod_cpu_request` (String) CPU request for each worker VM's virt-launcher `compute` container, written to `podCpuRequest`. Unset, the key is left out of the spec.
@@ -90,6 +91,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `ready_unknown_timeout` (String) How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy, written to `readyUnknownTimeout`. A duration such as `30m` or `1h30m`. Chart default: `5m`.
 - `resources` (Attributes) Explicit CPU and memory per node, replacing `instance_type` sizing. Set both fields or neither — setting only one is rejected when the pool renders. (see [below for nested schema](#nestedatt--resources))
 - `roles` (List of String) Node roles. Each role `r` labels the pool's nodes `node-role.kubernetes.io/<r>`; use `["ingress-nginx"]` for a pool hosting the tenant ingress controller.
+- `route_table` (String) Name of a cozyplane RouteTable in the VPC's namespace for the pool's worker VMs, written to `routeTable`. A named table requires `network`. Chart default: empty.
 - `storage_class` (String) StorageClass for the worker node system disks. Worker VMs live-migrate, so the class must serve ReadWriteMany volumes — prefer a replicated, DRBD-backed class. Changing a configured value replaces the pool: an existing volume is never migrated to another class.
 - `talos` (Attributes) Talos worker image configuration for this pool. Every field is left out of the spec unless set. (see [below for nested schema](#nestedatt--talos))
 - `version` (String) Kubernetes major.minor version the pool joins. Must match the parent cluster's version and satisfy the Talos/Kubernetes support matrix against `talos.version`.
@@ -122,6 +124,14 @@ Optional:
 - `kube_reserved_memory` (String) Memory reserved for kubelet and the container runtime.
 - `system_reserved_cpu` (String) CPU reserved for the host OS.
 - `system_reserved_memory` (String) Memory reserved for the host OS.
+
+
+<a id="nestedatt--network"></a>
+### Nested Schema for `network`
+
+Required:
+
+- `name` (String) Name of the VirtualPrivateCloud in the pool's namespace, without the `virtualprivatecloud-` prefix, written to `network.name`.
 
 
 <a id="nestedatt--resources"></a>

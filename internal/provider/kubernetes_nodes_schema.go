@@ -153,6 +153,42 @@ func k8sNodesPodCPUAttributes() map[string]rschema.Attribute {
 	}
 }
 
+// k8sNodesNetworkAttributes returns the network and route_table attributes.
+func k8sNodesNetworkAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"network": rschema.SingleNestedAttribute{
+			Optional: true,
+			MarkdownDescription: "Cozyplane VPC of the pool's worker VMs, written to `network`. A pool of a cluster " +
+				"in a VPC has to set it, naming that VPC.",
+			Attributes: map[string]rschema.Attribute{
+				attrName: rschema.StringAttribute{
+					Required: true,
+					Validators: []validator.String{
+						stringvalidator.LengthAtMost(63),
+						stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`),
+							"must be lowercase letters, digits, and `-`, starting and ending with a letter or digit"),
+					},
+					MarkdownDescription: "Name of the VirtualPrivateCloud in the pool's namespace, without the " +
+						"`virtualprivatecloud-` prefix, written to `network.name`.",
+				},
+			},
+		},
+		"route_table": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			Validators: []validator.String{
+				stringvalidator.LengthAtMost(253),
+				stringvalidator.RegexMatches(
+					regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`),
+					"must be empty or a DNS subdomain, such as `workers`"),
+				stringvalidator.Any(stringvalidator.AlsoRequires(path.MatchRoot("network").AtName(attrName)),
+					stringvalidator.OneOf("")),
+			},
+			MarkdownDescription: "Name of a cozyplane RouteTable in the VPC's namespace for the pool's worker VMs, " +
+				"written to `routeTable`. A named table requires `network`. Chart default: empty.",
+		},
+	}
+}
+
 // k8sNodesHealthAttributes returns the machine health check and autoscaler
 // registration attributes.
 func k8sNodesHealthAttributes() map[string]rschema.Attribute {
@@ -252,6 +288,7 @@ func kubernetesNodesSchema() rschema.Schema {
 
 	maps.Copy(attributes, k8sNodesSizingAttributes())
 	maps.Copy(attributes, k8sNodesPodCPUAttributes())
+	maps.Copy(attributes, k8sNodesNetworkAttributes())
 	maps.Copy(attributes, k8sNodesHealthAttributes())
 	maps.Copy(attributes, k8sNodesLifecycleAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
@@ -287,11 +324,19 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `maxNodeProvisionTime`."},
 		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyUnknownTimeout`."},
 		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyFalseTimeout`."},
-		"log_serial_console":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `logSerialConsole`."},
-		"pod_cpu_limit":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuLimit`, null when unset."},
-		"pod_cpu_request":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuRequest`, null when unset."},
-		"max_unavailable":         dsschema.Int64Attribute{Computed: true, MarkdownDescription: "The spec's `maxUnavailable`, null when unset."},
-		attrVersion:               dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
+		"network": dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "The spec's `network`, null when unset.",
+			Attributes: map[string]dsschema.Attribute{
+				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
+		"route_table":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `routeTable`."},
+		"max_unavailable":    dsschema.Int64Attribute{Computed: true, MarkdownDescription: "The spec's `maxUnavailable`, null when unset."},
+		"pod_cpu_limit":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuLimit`, null when unset."},
+		"pod_cpu_request":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuRequest`, null when unset."},
+		"log_serial_console": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `logSerialConsole`."},
+		attrVersion:          dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "Kubelet resource reservations.",

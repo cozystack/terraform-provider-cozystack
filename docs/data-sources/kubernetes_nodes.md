@@ -42,6 +42,7 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `max_unavailable` (Number) The spec's `maxUnavailable`, null when unset.
 - `max_unhealthy` (String) Unhealthy-node budget before remediation pauses.
 - `min_replicas` (Number) Minimum number of nodes.
+- `network` (Attributes) The spec's `network`, null when unset. (see [below for nested schema](#nestedatt--network))
 - `node_startup_timeout` (String) The spec's `nodeStartupTimeout`.
 - `pod_cpu_limit` (String) The spec's `podCpuLimit`, null when unset.
 - `pod_cpu_request` (String) The spec's `podCpuRequest`, null when unset.
@@ -50,6 +51,7 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `ready_unknown_timeout` (String) The spec's `readyUnknownTimeout`.
 - `resources` (Attributes) Explicit CPU and memory per node, when set. (see [below for nested schema](#nestedatt--resources))
 - `roles` (List of String) Node roles.
+- `route_table` (String) The spec's `routeTable`.
 - `storage_class` (String) StorageClass for the worker node system disks.
 - `talos` (Attributes) Talos worker image configuration. (see [below for nested schema](#nestedatt--talos))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
@@ -74,6 +76,14 @@ Read-Only:
 - `kube_reserved_memory` (String) Memory reserved for kubelet and the container runtime.
 - `system_reserved_cpu` (String) CPU reserved for the host OS.
 - `system_reserved_memory` (String) Memory reserved for the host OS.
+
+
+<a id="nestedatt--network"></a>
+### Nested Schema for `network`
+
+Read-Only:
+
+- `name` (String) VirtualPrivateCloud name.
 
 
 <a id="nestedatt--resources"></a>
