@@ -288,6 +288,9 @@ func TestClickhouseValidateConfig_BackupEnabledNeedsSystemBucket(t *testing.T) {
 		{name: "enabled unset", backup: backupValue(types.BoolValue(false), types.BoolNull())},
 		{name: "enabled unknown", backup: backupValue(types.BoolValue(false), types.BoolUnknown())},
 		{name: "system bucket unknown", backup: backupValue(types.BoolUnknown(), types.BoolValue(true))},
+		{name: "enabled with system bucket unset", backup: backupValue(types.BoolNull(), types.BoolValue(true)), wantErr: true},
+		{name: "system bucket unset", backup: backupValue(types.BoolNull(), types.BoolValue(false))},
+		{name: "both flags unset", backup: backupValue(types.BoolNull(), types.BoolNull())},
 		{name: "block unset", backup: types.ObjectNull(backupObjectType())},
 		{name: "block unknown", backup: types.ObjectUnknown(backupObjectType())},
 	}

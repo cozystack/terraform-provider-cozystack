@@ -5,10 +5,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -83,13 +85,12 @@ func TestStorageClassKeepsUnconfiguredInstance(t *testing.T) {
 	}
 }
 
-// namedAttributes collects every resource's attributes called name, keyed by
-// resource type name and then by dotted attribute path.
-func namedAttributes(t *testing.T, name string) map[string]map[string]schema.Attribute {
+// resourceSchemas returns every resource's schema, keyed by resource type name.
+func resourceSchemas(t *testing.T) map[string]schema.Schema {
 	t.Helper()
 
 	ctx := context.Background()
-	out := map[string]map[string]schema.Attribute{}
+	out := map[string]schema.Schema{}
 
 	for _, factory := range New("test")().Resources(ctx) {
 		res := factory()
@@ -106,15 +107,174 @@ func namedAttributes(t *testing.T, name string) map[string]map[string]schema.Att
 			t.Fatalf("%s schema diagnostics: %v", metadata.TypeName, schemaResp.Diagnostics)
 		}
 
+		out[metadata.TypeName] = schemaResp.Schema
+	}
+
+	return out
+}
+
+// namedAttributes collects every resource's attributes called name, keyed by
+// resource type name and then by dotted attribute path.
+func namedAttributes(t *testing.T, name string) map[string]map[string]schema.Attribute {
+	t.Helper()
+
+	out := map[string]map[string]schema.Attribute{}
+
+	for typeName, resourceSchema := range resourceSchemas(t) {
 		found := map[string]schema.Attribute{}
-		collectNamedAttributes(schemaResp.Schema.Attributes, name, "", found)
+		collectNamedAttributes(resourceSchema.Attributes, name, "", found)
 
 		if len(found) > 0 {
-			out[metadata.TypeName] = found
+			out[typeName] = found
 		}
 	}
 
 	return out
+}
+
+// optionalComputedNested lists every optional computed nested attribute of the
+// resource schemas as type.dotted.path, sorted.
+var optionalComputedNested = []string{
+	"cozystack_clickhouse.backup",
+	"cozystack_foundationdb.storage",
+	"cozystack_kafka.kafka",
+	"cozystack_kafka.kafka.resources",
+	"cozystack_kafka.users",
+	"cozystack_postgres.backup",
+	"cozystack_redis.tls",
+}
+
+// For an optional computed nested attribute that the configuration leaves null,
+// Terraform core proposes the configuration's null instead of the prior value
+// whenever the prior holds a value for a non-computed attribute inside it
+// (optionalValueNotComputable in OpenTofu's internal/plans/objchange/objchange.go).
+// The framework then plans an update, and a plan that leaves such an attribute
+// out never converges. An attribute with a default is exempt: the framework
+// plans the default over the proposal whenever the configuration is null.
+func TestOptionalComputedNestedAttributesHoldOnlyComputed(t *testing.T) {
+	t.Parallel()
+
+	var walked []string
+
+	for typeName, resourceSchema := range resourceSchemas(t) {
+		found, violations := optionalComputedNestedViolations(resourceSchema.Attributes, typeName+".")
+		walked = append(walked, found...)
+
+		for _, violation := range violations {
+			t.Errorf("optional computed without a default, holding a non-computed attribute: %s", violation)
+		}
+	}
+
+	slices.Sort(walked)
+
+	if !slices.Equal(walked, optionalComputedNested) {
+		t.Errorf("optional computed nested attributes = %v, want %v", walked, optionalComputedNested)
+	}
+}
+
+func TestOptionalComputedNestedViolations(t *testing.T) {
+	t.Parallel()
+
+	plain := schema.StringAttribute{Optional: true}
+	computed := schema.StringAttribute{Optional: true, Computed: true}
+	object := func(attributes map[string]schema.Attribute) schema.NestedAttributeObject {
+		return schema.NestedAttributeObject{Attributes: attributes}
+	}
+
+	attributes := map[string]schema.Attribute{
+		"single": schema.SingleNestedAttribute{Optional: true, Computed: true, Attributes: map[string]schema.Attribute{
+			"inner": schema.SingleNestedAttribute{Optional: true, Computed: true, Attributes: map[string]schema.Attribute{"leaf": plain}},
+		}},
+		"list": schema.ListNestedAttribute{Optional: true, Computed: true, NestedObject: object(map[string]schema.Attribute{"leaf": plain})},
+		"map":  schema.MapNestedAttribute{Optional: true, Computed: true, NestedObject: object(map[string]schema.Attribute{"leaf": computed})},
+		"set":  schema.SetNestedAttribute{Optional: true, Computed: true, NestedObject: object(map[string]schema.Attribute{"leaf": plain})},
+		"defaulted": schema.SingleNestedAttribute{
+			Optional: true, Computed: true,
+			Default:    objectdefault.StaticValue(types.ObjectNull(map[string]attr.Type{"leaf": types.StringType})),
+			Attributes: map[string]schema.Attribute{"leaf": plain},
+		},
+		"optional": schema.SingleNestedAttribute{Optional: true, Attributes: map[string]schema.Attribute{
+			"nested": schema.ListNestedAttribute{Optional: true, Computed: true, NestedObject: object(map[string]schema.Attribute{"leaf": plain})},
+		}},
+	}
+
+	walked, violations := optionalComputedNestedViolations(attributes, "")
+	slices.Sort(walked)
+	slices.Sort(violations)
+
+	wantWalked := []string{"defaulted", "list", "map", "optional.nested", "set", "single", "single.inner"}
+	if !slices.Equal(walked, wantWalked) {
+		t.Errorf("walked = %v, want %v", walked, wantWalked)
+	}
+
+	wantViolations := []string{
+		"list: list.leaf",
+		"optional.nested: optional.nested.leaf",
+		"set: set.leaf",
+		"single.inner: single.inner.leaf",
+		"single: single.inner.leaf",
+	}
+	if !slices.Equal(violations, wantViolations) {
+		t.Errorf("violations = %v, want %v", violations, wantViolations)
+	}
+}
+
+// optionalComputedNestedViolations returns the dotted paths of the optional
+// computed nested attributes at any depth of attributes and, as "attribute:
+// path", every non-computed attribute below one of them that has no default.
+func optionalComputedNestedViolations(attributes map[string]schema.Attribute, prefix string) ([]string, []string) {
+	var walked, violations []string
+
+	for name, attribute := range attributes {
+		children := nestedObjectAttributes(attribute)
+		if children == nil {
+			continue
+		}
+
+		path := prefix + name
+
+		if attribute.IsOptional() && attribute.IsComputed() {
+			walked = append(walked, path)
+
+			if !hasDefault(attribute) {
+				for _, child := range nonComputedAttributes(children, path+".") {
+					violations = append(violations, path+": "+child)
+				}
+			}
+		}
+
+		innerWalked, innerViolations := optionalComputedNestedViolations(children, path+".")
+		walked = append(walked, innerWalked...)
+		violations = append(violations, innerViolations...)
+	}
+
+	return walked, violations
+}
+
+// nonComputedAttributes returns the dotted paths of the non-computed attributes
+// at any depth below attributes.
+func nonComputedAttributes(attributes map[string]schema.Attribute, prefix string) []string {
+	var found []string
+
+	for name, attribute := range attributes {
+		if !attribute.IsComputed() {
+			found = append(found, prefix+name)
+		}
+
+		if children := nestedObjectAttributes(attribute); children != nil {
+			found = append(found, nonComputedAttributes(children, prefix+name+".")...)
+		}
+	}
+
+	return found
+}
+
+// hasDefault reports whether a single nested attribute carries a default. Any
+// other nested attribute counts as having none, which can only add violations.
+func hasDefault(attribute schema.Attribute) bool {
+	single, ok := attribute.(schema.SingleNestedAttribute)
+
+	return ok && single.Default != nil
 }
 
 // collectNamedAttributes gathers every attribute called name in a schema,

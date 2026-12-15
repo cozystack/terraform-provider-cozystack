@@ -86,13 +86,10 @@ Optional:
 <a id="nestedatt--tls"></a>
 ### Nested Schema for `tls`
 
-Required:
-
-- `enabled` (Boolean) Written to `tls.enabled`. Cozystack refuses to create an instance with `external = true` unless this is `true`. The redis operator rejects turning it on or off for an existing instance.
-
 Optional:
 
-- `auth_clients` (String) Written to `tls.authClients` (`no`, `optional` or `yes`); left out when unset.
+- `auth_clients` (String) Written to `tls.authClients` (`no`, `optional` or `yes`); left out when unset. Removing a configured value from a set block, or setting one outside Terraform while the block leaves it out, plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `enabled` (Boolean) Written to `tls.enabled`; required when `tls` is set. Cozystack refuses to create an instance with `external = true` unless this is `true`. The redis operator rejects turning it on or off for an existing instance.
 
 ## Import
 

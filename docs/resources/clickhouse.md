@@ -58,7 +58,7 @@ resource "cozystack_backup_plan" "analytics_nightly" {
 
 ### Optional
 
-- `backup` (Attributes) Backup configuration. Backups to the platform-managed bucket need `enabled = true` and `use_system_bucket = true` here, plus a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. The per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged, so a configuration that sets `enabled = true` without `use_system_bucket = true`, which would back up with them, fails the plan. A flag left out of the configuration, by omitting the block or `enabled` inside it, is not written, except that a flag stored as `true` keeps being written; set it to `false` to turn it off. A replacement is planned as a create with no prior state, so a stored `true` is not written into the new object: a flag that has to survive a replacement must be set in the configuration. Like every unmanaged part of the spec, the other backup fields set outside Terraform are not carried over by an apply. (see [below for nested schema](#nestedatt--backup))
+- `backup` (Attributes) Backup configuration. Backups to the platform-managed bucket need `enabled = true` and `use_system_bucket = true` here, plus a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. The per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged, so a configuration that sets `enabled = true` without `use_system_bucket = true`, which would back up with them, fails the plan. A flag left out of the configuration, by omitting the block or a flag inside it, is not written, except that a flag stored as `true` keeps being written; set it to `false` to turn it off. A replacement is planned as a create with no prior state, so a stored `true` is not written into the new object: a flag that has to survive a replacement must be set in the configuration. Like every unmanaged part of the spec, the other backup fields set outside Terraform are not carried over by an apply. (see [below for nested schema](#nestedatt--backup))
 - `log_storage_size` (String) Persistent volume size for logs (quantity, e.g. `2Gi`).
 - `log_ttl` (Number) Log retention in days.
 - `replicas` (Number) Number of ClickHouse replicas per shard.
@@ -83,13 +83,10 @@ resource "cozystack_backup_plan" "analytics_nightly" {
 <a id="nestedatt--backup"></a>
 ### Nested Schema for `backup`
 
-Required:
-
-- `use_system_bucket` (Boolean) Value of `backup.useSystemBucket`: take bucket coordinates and credentials from the platform-managed system bucket instead of per-release S3 settings.
-
 Optional:
 
 - `enabled` (Boolean) Value of `backup.enabled`, the chart's own backup switch.
+- `use_system_bucket` (Boolean) Value of `backup.useSystemBucket`: take bucket coordinates and credentials from the platform-managed system bucket instead of per-release S3 settings.
 
 
 <a id="nestedatt--resources"></a>
