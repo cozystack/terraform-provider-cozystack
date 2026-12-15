@@ -16,7 +16,7 @@ A Cozystack backup Plan: a schedule that backs up a tenant application using a B
 resource "cozystack_backup_plan" "daily" {
   name              = "daily"
   namespace         = "tenant-root"
-  backup_class_name = "s3-daily"
+  backup_class_name = "cozy-default"
 
   application_ref = {
     api_group = "apps.cozystack.io"
