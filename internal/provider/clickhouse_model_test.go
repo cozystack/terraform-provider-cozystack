@@ -30,7 +30,7 @@ func fullClickhouseModel() clickhouseModel {
 		LogStorageSize:  types.StringValue("2Gi"),
 		LogTTL:          types.Int64Value(15),
 		Version:         types.StringValue("v24.9"),
-		Backup:          backupBlock(true),
+		Backup:          backupBlock(true, true),
 		Users: types.MapValueMust(usersType, map[string]attr.Value{
 			"reader": types.ObjectValueMust(clickhouseUserObjectType(), map[string]attr.Value{
 				"password": types.StringValue("pw"),
@@ -252,8 +252,8 @@ func TestClickhouseVersionValidator(t *testing.T) {
 }
 
 // TestClickhouseExpandKeysMatchConfigSpec checks the managed backup.useSystemBucket
-// while omitting legacy or unmodelled backup fields individually, so new backup
-// fields remain detectable.
+// and backup.enabled while omitting legacy or unmodelled backup fields
+// individually, so new backup fields remain detectable.
 func TestClickhouseExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -265,8 +265,43 @@ func TestClickhouseExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertSpecCoverage(t, got.Spec, clickhouse.ConfigSpec{}, "clickhouseKeeper",
-		"backup.cleanupStrategy", "backup.enabled", "backup.endpoint", "backup.endpointCA",
+		"backup.cleanupStrategy", "backup.endpoint", "backup.endpointCA",
 		"backup.resticPassword", "backup.s3AccessKey", "backup.s3Bucket", "backup.s3CredentialsSecret",
 		"backup.s3PathOverride", "backup.s3Region", "backup.s3SecretKey", "backup.schedule",
 	)
+}
+
+// A flag another resource supplies is still unknown while the plan is built,
+// so the check waits for both flags to be known.
+func TestClickhouseValidateConfig_BackupEnabledNeedsSystemBucket(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		backup  types.Object
+		wantErr bool
+	}{
+		{name: "enabled without system bucket", backup: backupBlock(false, true), wantErr: true},
+		{name: "enabled with system bucket", backup: backupBlock(true, true)},
+		{name: "system bucket only", backup: backupBlock(true, false)},
+		{name: "neither flag", backup: backupBlock(false, false)},
+		{name: "enabled unset", backup: backupValue(types.BoolValue(false), types.BoolNull())},
+		{name: "enabled unknown", backup: backupValue(types.BoolValue(false), types.BoolUnknown())},
+		{name: "system bucket unknown", backup: backupValue(types.BoolUnknown(), types.BoolValue(true))},
+		{name: "block unset", backup: types.ObjectNull(backupObjectType())},
+		{name: "block unknown", backup: types.ObjectUnknown(backupObjectType())},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			model := fullClickhouseModel()
+			model.Backup = tt.backup
+
+			if got := model.validateConfig().HasError(); got != tt.wantErr {
+				t.Errorf("validateConfig error = %v, want %v", got, tt.wantErr)
+			}
+		})
+	}
 }

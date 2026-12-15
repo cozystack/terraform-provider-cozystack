@@ -7,6 +7,6 @@ resource "cozystack_backup_job" "db_now" {
     applicationRef = { apiGroup = "apps.cozystack.io", kind = "Postgres", name = "db" }
     # backupClassName is immutable server-side: changing it after creation is
     # rejected by the API. Replace the resource to point at a different class.
-    backupClassName = "s3-daily"
+    backupClassName = "cozy-default"
   })
 }

@@ -6,13 +6,14 @@ import (
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // clickhouseModel maps the cozystack_clickhouse schema to Go types. The
 // clickhouseKeeper block is not managed, and of the backup block only the
-// system-bucket opt-in is: every other backup field is deprecated or legacy
-// upstream, superseded by the platform-managed default BackupClass.
+// enabled and system-bucket flags are, and upstream deprecated its per-release
+// S3 fields in favour of the platform-managed default BackupClass.
 type clickhouseModel struct {
 	ID              types.String `tfsdk:"id"`
 	Name            types.String `tfsdk:"name"`
@@ -48,6 +49,33 @@ func (m *clickhouseResourceModel) waitConfig() (types.Bool, types.String) {
 
 func (m *clickhouseModel) identity() (string, string) {
 	return m.Namespace.ValueString(), m.Name.ValueString()
+}
+
+var _ configValidator = (*clickhouseResourceModel)(nil)
+
+// validateConfig rejects backup.enabled without the system bucket, which needs
+// the per-release S3 settings: the model leaves them out, so an update drops
+// them. A null or unknown block or enabled flag reads as false; an unknown
+// use_system_bucket skips the check.
+func (m *clickhouseModel) validateConfig() diag.Diagnostics {
+	var diags diag.Diagnostics
+
+	enabled, _ := m.Backup.Attributes()[attrEnabled].(types.Bool)
+	systemBucket, _ := m.Backup.Attributes()[attrUseSystemBucket].(types.Bool)
+
+	if systemBucket.IsUnknown() || !enabled.ValueBool() || systemBucket.ValueBool() {
+		return diags
+	}
+
+	diags.AddAttributeError(
+		path.Root(specBackup).AtName(attrEnabled),
+		"Unsupported ClickHouse backup configuration",
+		"backup.enabled = true needs backup.use_system_bucket = true: without the system bucket the chart "+
+			"reads the per-release S3 settings, which this provider does not manage, and backs up with "+
+			"placeholder values. Set use_system_bucket = true, or enabled = false.",
+	)
+
+	return diags
 }
 
 func clickhouseUserObjectType() map[string]attr.Type {

@@ -2,15 +2,20 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 // kernelModuleObjectType stands in for a nested-object spec entry whose empty
@@ -399,11 +404,16 @@ func tlsBlock(enabled bool) types.Object {
 	return types.ObjectValueMust(tlsObjectType(), map[string]attr.Value{attrEnabled: types.BoolValue(enabled)})
 }
 
-// backupBlock builds a backup block with an explicit use_system_bucket flag.
-func backupBlock(useSystemBucket bool) types.Object {
+// backupBlock builds a backup block with both flags set.
+func backupBlock(useSystemBucket, enabled bool) types.Object {
+	return backupValue(types.BoolValue(useSystemBucket), types.BoolValue(enabled))
+}
+
+// backupValue builds a backup block whose flags may be null or unknown.
+func backupValue(useSystemBucket, enabled types.Bool) types.Object {
 	return types.ObjectValueMust(
 		backupObjectType(),
-		map[string]attr.Value{attrUseSystemBucket: types.BoolValue(useSystemBucket)},
+		map[string]attr.Value{attrUseSystemBucket: useSystemBucket, attrEnabled: enabled},
 	)
 }
 
@@ -635,12 +645,8 @@ func TestBackupBlock_UnsetOmitsKey(t *testing.T) {
 				t.Errorf("null backup emits the %q key, want it omitted", specBackup)
 			}
 
-			blockWithoutFlag := types.ObjectValueMust(
-				backupObjectType(),
-				map[string]attr.Value{attrUseSystemBucket: types.BoolNull()},
-			)
-			if _, ok := kind.expand(t, blockWithoutFlag)[specBackup]; ok {
-				t.Errorf("backup without use_system_bucket emits the %q key, want it omitted", specBackup)
+			if _, ok := kind.expand(t, backupValue(types.BoolNull(), types.BoolNull()))[specBackup]; ok {
+				t.Errorf("backup without a flag emits the %q key, want it omitted", specBackup)
 			}
 		})
 	}
@@ -653,23 +659,29 @@ func TestBackupBlock_RoundTrip(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			block, ok := kind.expand(t, backupBlock(true))[specBackup].(map[string]any)
+			block, ok := kind.expand(t, backupBlock(true, true))[specBackup].(map[string]any)
 			if !ok {
 				t.Fatalf("backup block did not emit a %q object", specBackup)
 			}
 
-			if block[specUseSystemBucket] != true {
-				t.Errorf("backup.useSystemBucket = %v, want true", block[specUseSystemBucket])
+			if block[specUseSystemBucket] != true || block[attrEnabled] != true {
+				t.Errorf("backup = %v, want useSystemBucket and enabled true", block)
+			}
+
+			if got := kind.expand(t, backupValue(types.BoolValue(true), types.BoolUnknown()))[specBackup]; !reflect.DeepEqual(
+				got, map[string]any{specUseSystemBucket: true},
+			) {
+				t.Errorf("backup with enabled unknown = %v, want only useSystemBucket", got)
 			}
 
 			if got := kind.flatten(t, map[string]any{specBackup: map[string]any{}}); !got.IsNull() {
-				t.Errorf("backup without useSystemBucket flattens to %v, want null", got)
+				t.Errorf("backup without a flag flattens to %v, want null", got)
 			}
 
 			// The shape an untouched instance actually reads back as: the
 			// aggregated apiserver materialises the upstream schema defaults,
-			// so the flag is present and false even though nobody set it. Only
-			// the modelled leaf may reach state.
+			// so both flags are present and false even though nobody set them.
+			// Only the modelled leaves may reach state.
 			served := kind.flatten(t, map[string]any{specBackup: map[string]any{
 				"enabled":           false,
 				specUseSystemBucket: false,
@@ -679,27 +691,75 @@ func TestBackupBlock_RoundTrip(t *testing.T) {
 				t.Fatalf("server-defaulted backup flattens to null, want an object")
 			}
 
-			if len(served.Attributes()) != 1 {
-				t.Errorf("backup block carries %v, want only the system-bucket flag", served.Attributes())
+			if !served.Equal(backupBlock(false, false)) {
+				t.Errorf("server-defaulted backup flattens to %v, want both flags false", served)
 			}
 
-			got := kind.flatten(t, map[string]any{specBackup: block})
-
-			flag, _ := got.Attributes()[attrUseSystemBucket].(types.Bool)
-			if flag.IsNull() || !flag.ValueBool() {
-				t.Errorf("backup.use_system_bucket = %v, want true", flag)
+			if got := kind.flatten(t, map[string]any{specBackup: block}); !got.Equal(backupBlock(true, true)) {
+				t.Errorf("backup flattens to %v, want both flags true", got)
 			}
 		})
 	}
 }
 
+// The data sources bind the same models to their own schemas, where a flag the
+// resource block models but the data-source block lacks fails at runtime.
+func TestBackupBlock_DataSourceSchemas(t *testing.T) {
+	t.Parallel()
+
+	roundTrip := func(t *testing.T, schema dsschema.Schema, in, out any) {
+		t.Helper()
+
+		ctx := context.Background()
+		state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
+
+		if diags := state.Set(ctx, in); diags.HasError() {
+			t.Fatalf("state.Set: %v", diags)
+		}
+
+		if diags := state.Get(ctx, out); diags.HasError() {
+			t.Fatalf("state.Get: %v", diags)
+		}
+	}
+
+	t.Run("clickhouse", func(t *testing.T) {
+		t.Parallel()
+
+		in := fullClickhouseModel()
+
+		var out clickhouseModel
+
+		roundTrip(t, clickhouseDataSourceSchema(), &in, &out)
+
+		if !out.Backup.Equal(backupBlock(true, true)) {
+			t.Errorf("backup = %v, want both flags true", out.Backup)
+		}
+	})
+
+	t.Run("postgresql", func(t *testing.T) {
+		t.Parallel()
+
+		in := fullPostgresqlModel()
+		in.Endpoints = types.ObjectNull(pgConnectionObjectType())
+
+		var out postgresqlModel
+
+		roundTrip(t, postgresDataSourceSchema(), &in, &out)
+
+		if !out.Backup.Equal(backupBlock(true, true)) {
+			t.Errorf("backup = %v, want both flags true", out.Backup)
+		}
+	})
+}
+
 // TestBackupBlockIsComputed pins the backup block as computed. The aggregated
 // apiserver materialises the upstream schema defaults on every read, and the
-// upstream backup schema defaults the system-bucket flag itself, so an instance
-// that never asked for backups still reads back as `backup: {useSystemBucket:
+// upstream backup schema defaults both flags, so an instance that never asked
+// for backups still reads back as `backup: {useSystemBucket: false, enabled:
 // false}`. An optional-only block has nowhere to put that value when the
 // practitioner omits the block, and every apply then fails with an
-// inconsistent-result error.
+// inconsistent-result error. The same default makes enabled computed, while the
+// configuration must still be able to set it.
 func TestBackupBlockIsComputed(t *testing.T) {
 	t.Parallel()
 
@@ -734,6 +794,11 @@ func TestBackupBlockIsComputed(t *testing.T) {
 
 		if !backup.IsComputed() {
 			t.Errorf("%s: backup block is not computed", metadata.TypeName)
+		}
+
+		nested, _ := backup.(rschema.SingleNestedAttribute)
+		if enabled := nested.Attributes[attrEnabled]; enabled == nil || !enabled.IsOptional() || !enabled.IsComputed() {
+			t.Errorf("%s: backup.enabled is not optional and computed", metadata.TypeName)
 		}
 	}
 

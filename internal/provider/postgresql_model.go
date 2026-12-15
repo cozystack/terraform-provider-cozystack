@@ -11,9 +11,9 @@ import (
 
 // postgresqlModel maps the cozystack_postgres schema to Go types. An update
 // drops every spec field the model leaves out, except the restore state
-// client.PostgresResource preserves. Of the backup block only the system-bucket
-// opt-in is modelled, and upstream deprecated its per-release S3 fields in
-// favour of the platform-managed default BackupClass.
+// client.PostgresResource preserves. Of the backup block only the enabled and
+// system-bucket flags are modelled, and upstream deprecated its per-release S3
+// fields in favour of the platform-managed default BackupClass.
 type postgresqlModel struct {
 	ID              types.String `tfsdk:"id"`
 	Name            types.String `tfsdk:"name"`
