@@ -53,7 +53,7 @@ resource "cozystack_mariadb" "app" {
 - `users` (Attributes Map) MariaDB users keyed by user name. The platform generates every user's password and keeps it in the `mariadb-<name>-credentials` Secret; it cannot be set here. (see [below for nested schema](#nestedatt--users))
 - `version` (String) MariaDB version (`v11.8`, `v11.4`, `v10.11`, `v10.6`).
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
-- `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
+- `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
 ### Read-Only
 

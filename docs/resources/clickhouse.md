@@ -53,7 +53,7 @@ resource "cozystack_clickhouse" "analytics" {
 - `users` (Attributes Map) ClickHouse users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) ClickHouse major.minor version (`v25.8`, `v25.3`, `v24.9`), applied to both the server and Keeper images. Follows the platform default (`v24.9`) on create while unset; removing the attribute later keeps the running version. Only increase it: a downgrade is unsafe, because an older server cannot read data written by a newer one and Keeper snapshots are not backward compatible.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
-- `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
+- `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
 ### Read-Only
 

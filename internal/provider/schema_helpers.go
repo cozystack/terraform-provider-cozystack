@@ -1,8 +1,11 @@
 package provider
 
 import (
+	"context"
+
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -363,9 +366,37 @@ func waitBehaviorAttributes() map[string]rschema.Attribute {
 			Optional: true,
 			Computed: true,
 			Default:  stringdefault.StaticString("10m"),
-			MarkdownDescription: "Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). " +
+			MarkdownDescription: "Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). " +
 				"Readiness and outputs share this budget; outputs that never appear leave a warning and their " +
 				"attributes stay null until the next refresh.",
+			Validators: []validator.String{waitTimeoutValidator{}},
 		},
+	}
+}
+
+// waitTimeoutValidator applies the apply-time wait_timeout rules at plan time,
+// under the same condition: only when wait_for_ready asks for the wait.
+type waitTimeoutValidator struct{}
+
+func (waitTimeoutValidator) Description(context.Context) string {
+	return "must be a positive Go duration when wait_for_ready is true"
+}
+
+func (v waitTimeoutValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (waitTimeoutValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	var wait types.Bool
+
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, req.Path.ParentPath().AtName("wait_for_ready"), &wait)...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	_, diags := waitDuration(wait.ValueBool(), req.ConfigValue)
+	for _, d := range diags {
+		resp.Diagnostics.Append(diag.WithPath(req.Path, d))
 	}
 }

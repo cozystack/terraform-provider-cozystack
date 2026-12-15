@@ -65,7 +65,7 @@ resource "cozystack_redis" "public" {
 - `tls` (Attributes) TLS settings, written to the spec's `tls`. When the block is unset, the provider writes back the values in state, and leaves `tls` out of the spec when state has none. (see [below for nested schema](#nestedatt--tls))
 - `version` (String) Redis major version to deploy (`v7` or `v8`).
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
-- `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
+- `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
 ### Read-Only
 

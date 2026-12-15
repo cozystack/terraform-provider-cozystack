@@ -382,6 +382,12 @@ func parseWaitTimeout(value types.String) (time.Duration, diag.Diagnostics) {
 		return 0, diags
 	}
 
+	if duration <= 0 {
+		diags.AddError("Invalid wait_timeout", fmt.Sprintf("%q is not a positive duration.", raw))
+
+		return 0, diags
+	}
+
 	return duration, diags
 }
 
