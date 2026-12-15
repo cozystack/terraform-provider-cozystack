@@ -21,6 +21,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes_nodes`: new `network` block and `route_table` attribute, also on the data source, written to `network` and `routeTable`. The plan refuses a named `route_table` without `network`. Unset, neither key is sent. Removing a configured `route_table` plans no change; the key leaves the spec on the pool's next update for another reason.
 - `cozystack_kubernetes_nodes`: new `kernel_modules` attribute, also on the data source: the kernel modules listed for every worker to load, each a `name` with optional `parameters`. Unset, the key is left out of the spec, and the chart lists the NVIDIA modules on a pool whose `gpus` names an `nvidia.com/` resource; `[]` lists none, even there. A change to the resulting module list rolls the pool's workers.
 - `cozystack_kubernetes_nodes`: new `os_image` block, also on the data source, written to the spec's `osImage`: `builtin` to `osImage.builtin` and `factory` to `osImage.factory`, each with its own `schematic_id` and `version`, and `factory` with its own `image_factory_url`. The two exclude each other, and a source set empty, `builtin = {}` included, is still written.
+- `cozystack_kubernetes_nodes`: the `talos` block gains `image_factory_ca`, `sysctls`, and `registry_mirrors` (a JSON object), also on the data source, written to `talos.imageFactoryCA`, `talos.sysctls`, and `talos.registryMirrors`. Like the other `talos` fields, each is left out of the spec unless set.
 
 ### Fixes
 

@@ -97,7 +97,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `roles` (List of String) Node roles. Each role `r` labels the pool's nodes `node-role.kubernetes.io/<r>`; use `["ingress-nginx"]` for a pool hosting the tenant ingress controller.
 - `route_table` (String) Name of a cozyplane RouteTable in the VPC's namespace for the pool's worker VMs, written to `routeTable`. A named table requires `network`. Chart default: empty.
 - `storage_class` (String) StorageClass for the worker node system disks. Worker VMs live-migrate, so the class must serve ReadWriteMany volumes — prefer a replicated, DRBD-backed class. Changing a configured value replaces the pool: an existing volume is never migrated to another class.
-- `talos` (Attributes) Talos worker image configuration for this pool. Every field is left out of the spec unless set. (see [below for nested schema](#nestedatt--talos))
+- `talos` (Attributes) Talos worker configuration for this pool. Every field is left out of the spec unless set. (see [below for nested schema](#nestedatt--talos))
 - `version` (String) Kubernetes major.minor version the pool joins. Must match the parent cluster's version and satisfy the Talos/Kubernetes support matrix against `talos.version`, and against the release `os_image` pins when it pins one.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
@@ -192,9 +192,12 @@ Optional:
 
 Optional:
 
+- `image_factory_ca` (String) Complete PEM certificate block(s), written to `talos.imageFactoryCA`.
 - `image_factory_url` (String) Base URL of the Talos Image Factory, written to `talos.imageFactoryURL`. No trailing slash.
 - `installer_repository` (String) OCI repository prefix for the Talos installer image, written to `talos.installerRepository` and resolved as `<installer_repository>/<schematic>:<release>` for the schematic and release the pool resolves, an `os_image` override included. No trailing slash.
+- `registry_mirrors` (String) Talos `machine.registries.mirrors` for the workers, as a JSON object keyed by registry host, written to `talos.registryMirrors`, such as `jsonencode({ "ghcr.io" = { endpoints = ["https://mirror.example.com"] } })`.
 - `schematic_id` (String) Talos image-factory schematic ID, written to `talos.schematicID`.
+- `sysctls` (Map of String) Sysctl overrides, written to `talos.sysctls` and rendered into Talos `machine.sysctls` on this pool's workers, such as `{ "user.max_user_namespaces" = "11255" }`. Adding, changing, or removing an override rolls the pool's workers.
 - `version` (String) Talos release, written to `talos.version`.
 
 ## Import

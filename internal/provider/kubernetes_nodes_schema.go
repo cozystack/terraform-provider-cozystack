@@ -5,8 +5,10 @@ import (
 	"math"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -329,20 +331,41 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 				"system_reserved_memory": k8sNodesChartField("Memory reserved for the host OS."),
 			},
 		},
-		"talos": rschema.SingleNestedAttribute{
-			Optional: true,
-			MarkdownDescription: "Talos worker image configuration for this pool. Every field is left out of " +
-				"the spec unless set.",
-			Attributes: map[string]rschema.Attribute{
-				attrVersion: k8sNodesChartField("Talos release, written to `talos.version`."),
-				"schematic_id": k8sNodesChartField("Talos image-factory schematic ID, written to " +
-					"`talos.schematicID`."),
-				"image_factory_url": k8sNodesChartField("Base URL of the Talos Image Factory, written to " +
-					"`talos.imageFactoryURL`. No trailing slash."),
-				"installer_repository": k8sNodesChartField("OCI repository prefix for the Talos installer image, " +
-					"written to `talos.installerRepository` and resolved as `<installer_repository>/<schematic>:<release>` " +
-					"for the schematic and release the pool resolves, an `os_image` override included. No trailing " +
-					"slash."),
+		"talos": k8sNodesTalosAttribute(),
+	}
+}
+
+func k8sNodesTalosAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true,
+		MarkdownDescription: "Talos worker configuration for this pool. Every field is left out of " +
+			"the spec unless set.",
+		Attributes: map[string]rschema.Attribute{
+			attrVersion: k8sNodesChartField("Talos release, written to `talos.version`."),
+			"schematic_id": k8sNodesChartField("Talos image-factory schematic ID, written to " +
+				"`talos.schematicID`."),
+			"image_factory_url": k8sNodesChartField("Base URL of the Talos Image Factory, written to " +
+				"`talos.imageFactoryURL`. No trailing slash."),
+			"installer_repository": k8sNodesChartField("OCI repository prefix for the Talos installer image, " +
+				"written to `talos.installerRepository` and resolved as `<installer_repository>/<schematic>:<release>` " +
+				"for the schematic and release the pool resolves, an `os_image` override included. No trailing " +
+				"slash."),
+			"image_factory_ca": k8sNodesChartField("Complete PEM certificate block(s), written to " +
+				"`talos.imageFactoryCA`."),
+			"sysctls": rschema.MapAttribute{
+				Optional:    true,
+				ElementType: types.StringType,
+				Validators:  []validator.Map{mapvalidator.NoNullValues()},
+				MarkdownDescription: "Sysctl overrides, written to `talos.sysctls` and rendered into Talos " +
+					"`machine.sysctls` on this pool's workers, such as `{ \"user.max_user_namespaces\" = \"11255\" }`. Adding, changing, or " +
+					"removing an override rolls the pool's workers.",
+			},
+			"registry_mirrors": rschema.StringAttribute{
+				Optional:   true,
+				CustomType: jsontypes.NormalizedType{},
+				MarkdownDescription: "Talos `machine.registries.mirrors` for the workers, as a JSON object keyed " +
+					"by registry host, written to `talos.registryMirrors`, such as " +
+					"`jsonencode({ \"ghcr.io\" = { endpoints = [\"https://mirror.example.com\"] } })`.",
 			},
 		},
 	}
@@ -409,12 +432,15 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 		},
 		"talos": dsschema.SingleNestedAttribute{
 			Computed:            true,
-			MarkdownDescription: "Talos worker image configuration.",
+			MarkdownDescription: "Talos worker configuration for this pool.",
 			Attributes: map[string]dsschema.Attribute{
 				attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release."},
 				"schematic_id":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos image-factory schematic ID."},
 				"image_factory_url":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos Image Factory base URL."},
 				"installer_repository": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos installer image repository."},
+				"image_factory_ca":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "PEM CA bundle."},
+				"sysctls":              dsschema.MapAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Sysctl overrides on the workers."},
+				"registry_mirrors":     dsschema.StringAttribute{Computed: true, CustomType: jsontypes.NormalizedType{}, MarkdownDescription: "Registry mirrors as a JSON object."},
 			},
 		},
 	}

@@ -2,9 +2,11 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -336,14 +338,20 @@ func k8sNodesTalosObjectType() map[string]attr.Type {
 		"schematic_id":         types.StringType,
 		"image_factory_url":    types.StringType,
 		"installer_repository": types.StringType,
+		"image_factory_ca":     types.StringType,
+		"sysctls":              types.MapType{ElemType: types.StringType},
+		"registry_mirrors":     jsontypes.NormalizedType{},
 	}
 }
 
 type k8sNodesTalosData struct {
-	Version             types.String `tfsdk:"version"`
-	SchematicID         types.String `tfsdk:"schematic_id"`
-	ImageFactoryURL     types.String `tfsdk:"image_factory_url"`
-	InstallerRepository types.String `tfsdk:"installer_repository"`
+	Version             types.String         `tfsdk:"version"`
+	SchematicID         types.String         `tfsdk:"schematic_id"`
+	ImageFactoryURL     types.String         `tfsdk:"image_factory_url"`
+	InstallerRepository types.String         `tfsdk:"installer_repository"`
+	ImageFactoryCA      types.String         `tfsdk:"image_factory_ca"`
+	Sysctls             types.Map            `tfsdk:"sysctls"`
+	RegistryMirrors     jsontypes.Normalized `tfsdk:"registry_mirrors"`
 }
 
 func (m *kubernetesNodesModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
@@ -438,29 +446,32 @@ var _ configValidator = (*kubernetesNodesResourceModel)(nil)
 // name by stripping the parent cluster from the release name and calls fail when
 // the prefix is missing, which lands as a HelmRelease that can never install.
 //
-// It runs while the plan is built, which is what makes it useful: name and
-// cluster both force replacement, so a mistyped rename plans as destroy plus
-// create, and a check that waited for Create would fire with the old pool
-// already torn down. Values that are still unknown at plan time are left to the
-// apply-time call in expand.
+// It also refuses a talos.registry_mirrors that is not a JSON object.
+//
+// It runs while the plan is built, which is what makes it useful: by default a
+// replacement destroys the pool before Create runs, so a check that waited for
+// Create would fire with the old pool already torn down. Values that are still
+// unknown at plan time are left to the apply-time call in expand.
 func (m *kubernetesNodesModel) validateConfig() diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	if m.Name.IsUnknown() || m.Cluster.IsUnknown() {
-		return diags
+	if !m.Name.IsUnknown() && !m.Cluster.IsUnknown() {
+		name, cluster := m.Name.ValueString(), m.Cluster.ValueString()
+
+		prefix := cluster + "-"
+		if cluster != "" && (!strings.HasPrefix(name, prefix) || len(name) <= len(prefix)) {
+			diags.AddError(
+				"Invalid KubernetesNodes name",
+				"name must be \""+cluster+"-<pool>\" so the pool attaches to cluster \""+cluster+"\", got \""+name+"\".",
+			)
+		}
 	}
 
-	name, cluster := m.Name.ValueString(), m.Cluster.ValueString()
-
-	prefix := cluster + "-"
-	if cluster == "" || (strings.HasPrefix(name, prefix) && len(name) > len(prefix)) {
-		return diags
+	if mirrors, ok := m.Talos.Attributes()["registry_mirrors"].(jsontypes.Normalized); ok &&
+		!mirrors.IsNull() && !mirrors.IsUnknown() {
+		_, mirrorDiags := decodeK8sNodesRegistryMirrors(mirrors)
+		diags.Append(mirrorDiags...)
 	}
-
-	diags.AddError(
-		"Invalid KubernetesNodes name",
-		"name must be \""+cluster+"-<pool>\" so the pool attaches to cluster \""+cluster+"\", got \""+name+"\".",
-	)
 
 	return diags
 }
@@ -519,8 +530,42 @@ func expandK8sNodesTalos(ctx context.Context, obj types.Object) (map[string]any,
 	setOptionalString(out, "schematicID", data.SchematicID)
 	setOptionalString(out, "imageFactoryURL", data.ImageFactoryURL)
 	setOptionalString(out, "installerRepository", data.InstallerRepository)
+	setOptionalString(out, "imageFactoryCA", data.ImageFactoryCA)
+
+	if !data.Sysctls.IsNull() && !data.Sysctls.IsUnknown() {
+		sysctls := make(map[string]any, len(data.Sysctls.Elements()))
+		for name, value := range data.Sysctls.Elements() {
+			text, _ := value.(types.String)
+			sysctls[name] = text.ValueString()
+		}
+
+		out["sysctls"] = sysctls
+	}
+
+	if !data.RegistryMirrors.IsNull() && !data.RegistryMirrors.IsUnknown() {
+		mirrors, mirrorDiags := decodeK8sNodesRegistryMirrors(data.RegistryMirrors)
+		diags.Append(mirrorDiags...)
+
+		if mirrorDiags.HasError() {
+			return out, diags
+		}
+
+		out["registryMirrors"] = mirrors
+	}
 
 	return out, diags
+}
+
+func decodeK8sNodesRegistryMirrors(value jsontypes.Normalized) (map[string]any, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	var mirrors map[string]any
+	if err := json.Unmarshal([]byte(value.ValueString()), &mirrors); err != nil || mirrors == nil {
+		diags.AddError("Invalid talos.registry_mirrors",
+			"registry_mirrors must be a JSON object mapping a registry host to its mirror settings.")
+	}
+
+	return mirrors, diags
 }
 
 func (m *kubernetesNodesModel) flatten(app *client.Application) diag.Diagnostics {
@@ -634,6 +679,9 @@ func (m *kubernetesNodesModel) flattenBlocks(spec map[string]any) diag.Diagnosti
 				"schematic_id":         specStringOrNull(fields, "schematicID"),
 				"image_factory_url":    specStringOrNull(fields, "imageFactoryURL"),
 				"installer_repository": specStringOrNull(fields, "installerRepository"),
+				"image_factory_ca":     specStringOrNull(fields, "imageFactoryCA"),
+				"sysctls":              specStringMapOrNull(fields["sysctls"]),
+				"registry_mirrors":     specJSONOrNull(fields["registryMirrors"], &diags),
 			}
 		})
 	diags.Append(talosDiags...)
@@ -651,6 +699,37 @@ func specQuantityOrNull(spec map[string]any, key string) types.String {
 	}
 
 	return types.StringValue(quantityToString(spec[key]))
+}
+
+// specStringMapOrNull reads a string map, keeping a present empty map empty.
+func specStringMapOrNull(raw any) types.Map {
+	entries, ok := raw.(map[string]any)
+	if !ok {
+		return types.MapNull(types.StringType)
+	}
+
+	elements := make(map[string]attr.Value, len(entries))
+	for name, value := range entries {
+		text, _ := value.(string)
+		elements[name] = types.StringValue(text)
+	}
+
+	return types.MapValueMust(types.StringType, elements)
+}
+
+func specJSONOrNull(raw any, diags *diag.Diagnostics) jsontypes.Normalized {
+	if raw == nil {
+		return jsontypes.NewNormalizedNull()
+	}
+
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		diags.AddError("Unable to encode a spec document", err.Error())
+
+		return jsontypes.NewNormalizedNull()
+	}
+
+	return jsontypes.NewNormalizedValue(string(encoded))
 }
 
 // flattenSpecObject builds a single nested object from a spec submap,

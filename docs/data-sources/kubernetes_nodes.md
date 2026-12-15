@@ -59,7 +59,7 @@ output "gpu_pool_node_startup_timeout" {
 - `roles` (List of String) Node roles.
 - `route_table` (String) The spec's `routeTable`.
 - `storage_class` (String) StorageClass for the worker node system disks.
-- `talos` (Attributes) Talos worker image configuration. (see [below for nested schema](#nestedatt--talos))
+- `talos` (Attributes) Talos worker configuration for this pool. (see [below for nested schema](#nestedatt--talos))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Kubernetes version the pool joins.
 
@@ -143,7 +143,10 @@ Read-Only:
 
 Read-Only:
 
+- `image_factory_ca` (String) PEM CA bundle.
 - `image_factory_url` (String) Talos Image Factory base URL.
 - `installer_repository` (String) Talos installer image repository.
+- `registry_mirrors` (String) Registry mirrors as a JSON object.
 - `schematic_id` (String) Talos image-factory schematic ID.
+- `sysctls` (Map of String) Sysctl overrides on the workers.
 - `version` (String) Talos release.
