@@ -27,6 +27,12 @@ const (
 	specTracingCentral = "tracingCentral"
 )
 
+// tls_options maps to the tlsOptions spec key.
+const (
+	attrTLSOptions = "tls_options"
+	specTLSOptions = "tlsOptions"
+)
+
 // tenantModel maps the common cozystack_tenant attributes to Go types. The spec
 // attributes mirror the json tags of the pinned tenant.ConfigSpec one-to-one.
 // The resource embeds this model and adds its own behaviour attributes.
@@ -46,6 +52,7 @@ type tenantModel struct {
 	AllowedSchedulingClasses types.List `tfsdk:"allowed_scheduling_classes"`
 
 	ResourceQuotas  types.Map    `tfsdk:"resource_quotas"`
+	TLSOptions      types.Map    `tfsdk:"tls_options"`
 	StatusNamespace types.String `tfsdk:"status_namespace"`
 	Ready           types.Bool   `tfsdk:"ready"`
 	Version         types.String `tfsdk:"version"`
@@ -64,6 +71,9 @@ func (m *tenantModel) expand(ctx context.Context) (*client.Application, diag.Dia
 	quotas, qDiags := expandQuotas(ctx, m.ResourceQuotas)
 	diags.Append(qDiags...)
 
+	tlsOptions, tDiags := expandStringMap(ctx, m.TLSOptions)
+	diags.Append(tDiags...)
+
 	spec := map[string]any{
 		attrHost:           m.Host.ValueString(),
 		attrEtcd:           m.Etcd.ValueBool(),
@@ -80,6 +90,13 @@ func (m *tenantModel) expand(ctx context.Context) (*client.Application, diag.Dia
 
 	if diags.HasError() {
 		return nil, diags
+	}
+
+	// tlsOptions is emitted only when non-empty, so a cluster that predates the
+	// field is not sent a key it does not know. An update replaces the spec, so
+	// dropping the attribute clears the options.
+	if len(tlsOptions) > 0 {
+		spec[specTLSOptions] = tlsOptions
 	}
 
 	return &client.Application{
@@ -114,12 +131,47 @@ func (m *tenantModel) flatten(tenant *client.Application) diag.Diagnostics {
 
 	m.ResourceQuotas = quotas
 
+	tlsOptions, tDiags := flattenStringMap(tenant.Spec[specTLSOptions])
+	diags.Append(tDiags...)
+
+	m.TLSOptions = tlsOptions
+
 	m.StatusNamespace = types.StringValue(rawStatusString(tenant.Status.Raw, "namespace"))
 	m.Ready = types.BoolValue(tenant.Status.Ready)
 	m.Version = types.StringValue(tenant.Status.Version)
 	m.UID = types.StringValue(tenant.UID)
 
 	return diags
+}
+
+// expandStringMap converts a string map into a spec submap; a null or unknown
+// map yields an empty one.
+func expandStringMap(ctx context.Context, value types.Map) (map[string]string, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	out := map[string]string{}
+
+	if value.IsNull() || value.IsUnknown() {
+		return out, diags
+	}
+
+	diags.Append(value.ElementsAs(ctx, &out, false)...)
+
+	return out, diags
+}
+
+// flattenStringMap converts a spec string submap into a Terraform map; a
+// missing key yields an empty map.
+func flattenStringMap(raw any) (types.Map, diag.Diagnostics) {
+	elements := map[string]attr.Value{}
+
+	if values, ok := raw.(map[string]any); ok {
+		for key, value := range values {
+			elements[key] = types.StringValue(fmt.Sprintf("%v", value))
+		}
+	}
+
+	return types.MapValue(types.StringType, elements)
 }
 
 // expandQuotas converts the resource_quotas map into a spec submap. A null or

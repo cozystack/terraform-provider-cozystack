@@ -208,6 +208,18 @@ func tenantSpecAttributes() map[string]schema.Attribute {
 			Default:             mapdefault.StaticValue(types.MapValueMust(types.StringType, map[string]attr.Value{})),
 			MarkdownDescription: "Resource quotas for the tenant, as quantity strings (for example `{cpu = \"4\"}`).",
 		},
+		attrTLSOptions: schema.MapAttribute{
+			Optional:    true,
+			Computed:    true,
+			ElementType: types.StringType,
+			Default:     mapdefault.StaticValue(types.MapValueMust(types.StringType, map[string]attr.Value{})),
+			MarkdownDescription: "Listener TLS options for the tenant's own Gateway, copied into `tls.options` of its " +
+				"TLS-terminate listeners. Keys must be Gateway API annotation keys (`domain/name`); keys and values " +
+				"belong to the GatewayClass implementation. At most 16 keys, each value up to 4096 characters. " +
+				"When set, replaces the platform's `gateway.tlsOptions` for this tenant, so it can also weaken " +
+				"them. Read only when the tenant owns a Gateway (`gateway = true`). Needs a Cozystack release " +
+				"that includes the field.",
+		},
 	}
 }
 

@@ -50,6 +50,7 @@ output "root_tenant_gateway" {
 - `scheduling_class` (String) The tenant's `schedulingClass`. Cozystack decides which class actually applies.
 - `seaweedfs` (Boolean) Whether a dedicated SeaweedFS instance is deployed.
 - `status_namespace` (String) Namespace created for the tenant.
+- `tls_options` (Map of String) Listener TLS options for the tenant's own Gateway.
 - `tracing_central` (Boolean) Whether the tenant's traces go to the shared store in `tenant-root`.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Deployed chart version.

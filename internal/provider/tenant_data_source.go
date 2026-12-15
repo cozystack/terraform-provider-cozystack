@@ -69,6 +69,11 @@ func (d *tenantDataSource) Schema(
 				ElementType:         types.StringType,
 				MarkdownDescription: "Resource quotas for the tenant, as quantity strings.",
 			},
+			attrTLSOptions: schema.MapAttribute{
+				Computed:            true,
+				ElementType:         types.StringType,
+				MarkdownDescription: "Listener TLS options for the tenant's own Gateway.",
+			},
 			"status_namespace": schema.StringAttribute{Computed: true, MarkdownDescription: "Namespace created for the tenant."},
 			attrReady:          schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the tenant's `Ready` condition is true."},
 			attrUID:            schema.StringAttribute{Computed: true, MarkdownDescription: "Server-assigned object UID (`metadata.uid`)."},
