@@ -36,11 +36,14 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `id` (String) Synthetic identifier `namespace/name`.
 - `instance_type` (String) Instance type.
 - `kubelet` (Attributes) Kubelet resource reservations. (see [below for nested schema](#nestedatt--kubelet))
+- `max_node_provision_time` (String) The spec's `maxNodeProvisionTime`.
 - `max_replicas` (Number) Maximum number of nodes.
 - `max_unhealthy` (String) Unhealthy-node budget before remediation pauses.
 - `min_replicas` (Number) Minimum number of nodes.
 - `node_startup_timeout` (String) The spec's `nodeStartupTimeout`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `ready_false_timeout` (String) The spec's `readyFalseTimeout`.
+- `ready_unknown_timeout` (String) The spec's `readyUnknownTimeout`.
 - `resources` (Attributes) Explicit CPU and memory per node, when set. (see [below for nested schema](#nestedatt--resources))
 - `roles` (List of String) Node roles.
 - `storage_class` (String) StorageClass for the worker node system disks.
