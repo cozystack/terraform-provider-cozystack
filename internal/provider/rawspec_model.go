@@ -61,7 +61,7 @@ func (m *rawSpecModel) flatten(app *client.Application) diag.Diagnostics {
 
 	m.ID = types.StringValue(app.Name)
 	m.Name = types.StringValue(app.Name)
-	m.Spec = flattenJSONMap(app.Spec)
+	m.Spec = flattenRawSpec(app.Spec)
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.UID = types.StringValue(app.UID)
 	m.ChartVersion = types.StringValue(app.Status.Version)
@@ -122,10 +122,20 @@ func (m *rawSpecNsModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
-	m.Spec = flattenJSONMap(app.Spec)
+	m.Spec = flattenRawSpec(app.Spec)
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.UID = types.StringValue(app.UID)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 
 	return diags
+}
+
+// flattenRawSpec reads an absent spec as null and a present one, even empty, as
+// JSON: an explicit empty spec has to read back as the {} it was planned as.
+func flattenRawSpec(spec map[string]any) jsontypes.Normalized {
+	if spec != nil && len(spec) == 0 {
+		return jsontypes.NewNormalizedValue("{}")
+	}
+
+	return flattenJSONMap(spec)
 }
