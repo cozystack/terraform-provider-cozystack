@@ -2,8 +2,10 @@ package provider
 
 import (
 	"maps"
+	"math"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -184,10 +186,16 @@ func k8sNodesHealthAttributes() map[string]rschema.Attribute {
 	}
 }
 
-// k8sNodesLifecycleAttributes returns the version, kubelet, Talos, and serial
-// console attributes.
+// k8sNodesLifecycleAttributes returns the version, rollout, kubelet, Talos, and
+// serial console attributes.
 func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
+		"max_unavailable": rschema.Int64Attribute{
+			Optional:   true,
+			Validators: []validator.Int64{int64validator.Between(0, math.MaxInt32)},
+			MarkdownDescription: "How many workers a rollout may remove before their replacements are up, written " +
+				"to `maxUnavailable`. Unset, the key is left out of the spec.",
+		},
 		"log_serial_console": rschema.BoolAttribute{
 			Optional: true, Computed: true,
 			MarkdownDescription: "Whether to stream each worker VM's guest serial console into a " +
@@ -282,6 +290,7 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 		"log_serial_console":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `logSerialConsole`."},
 		"pod_cpu_limit":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuLimit`, null when unset."},
 		"pod_cpu_request":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuRequest`, null when unset."},
+		"max_unavailable":         dsschema.Int64Attribute{Computed: true, MarkdownDescription: "The spec's `maxUnavailable`, null when unset."},
 		attrVersion:               dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,

@@ -80,6 +80,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `log_serial_console` (Boolean) Whether to stream each worker VM's guest serial console into a `guest-console-log` container readable with `kubectl logs`, written to `logSerialConsole`. Chart default: `false`.
 - `max_node_provision_time` (String) How long the cluster-autoscaler waits for a new worker to register as a node, written to `maxNodeProvisionTime`. A duration such as `30m` or `1h30m`. Chart default: `30m`.
 - `max_replicas` (Number) Maximum number of nodes in the pool; the cluster-autoscaler ceiling.
+- `max_unavailable` (Number) How many workers a rollout may remove before their replacements are up, written to `maxUnavailable`. Unset, the key is left out of the spec.
 - `max_unhealthy` (String) How many of the pool's nodes may be unhealthy before remediation pauses, as a percentage (`50%`) or a bare integer (`1`). Drop to `0%` once the pool is stable.
 - `min_replicas` (Number) Minimum number of nodes in the pool; the cluster-autoscaler floor.
 - `node_startup_timeout` (String) How long a machine may take to reach `Ready` before it counts as unhealthy, written to `nodeStartupTimeout`. A duration such as `20m` or `1h30m`. Chart default: `20m`.

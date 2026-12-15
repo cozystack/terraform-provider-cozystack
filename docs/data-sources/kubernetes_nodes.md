@@ -39,6 +39,7 @@ data "cozystack_kubernetes_nodes" "gpu" {
 - `log_serial_console` (Boolean) The spec's `logSerialConsole`.
 - `max_node_provision_time` (String) The spec's `maxNodeProvisionTime`.
 - `max_replicas` (Number) Maximum number of nodes.
+- `max_unavailable` (Number) The spec's `maxUnavailable`, null when unset.
 - `max_unhealthy` (String) Unhealthy-node budget before remediation pauses.
 - `min_replicas` (Number) Minimum number of nodes.
 - `node_startup_timeout` (String) The spec's `nodeStartupTimeout`.
