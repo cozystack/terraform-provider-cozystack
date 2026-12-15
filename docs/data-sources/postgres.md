@@ -29,7 +29,7 @@ data "cozystack_postgres" "app" {
 
 ### Read-Only
 
-- `backup` (Attributes) Backup configuration, limited to the system-bucket opt-in. (see [below for nested schema](#nestedatt--backup))
+- `backup` (Attributes) Backup configuration, limited to the modelled flags. (see [below for nested schema](#nestedatt--backup))
 - `chart_version` (String) Deployed chart version.
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
 - `endpoints` (Attributes) Connection endpoints. (see [below for nested schema](#nestedatt--endpoints))
@@ -52,7 +52,8 @@ data "cozystack_postgres" "app" {
 
 Read-Only:
 
-- `use_system_bucket` (Boolean) Whether the instance backs up to the platform-managed system bucket.
+- `enabled` (Boolean) Value of `backup.enabled`.
+- `use_system_bucket` (Boolean) Value of `backup.useSystemBucket`.
 
 
 <a id="nestedatt--databases"></a>
