@@ -901,21 +901,47 @@ func TestPlanWithoutChangesKeepsStoredBlock(t *testing.T) {
 		return state
 	}
 
+	redis := func(tls types.Object) any {
+		state := &redisResourceModel{
+			redisModel:   fullRedisModel(),
+			WaitForReady: types.BoolValue(false),
+			WaitTimeout:  types.StringValue("10m"),
+		}
+		state.ID, state.ChartVersion, state.UID = types.StringValue("tenant-root/cache"), types.StringValue("1.0.0"), types.StringValue("uid-1")
+		state.Ready = types.BoolValue(true)
+		state.TLS = tls
+
+		return state
+	}
+
 	tests := []struct {
 		name     string
 		typeName string
 		schema   rschema.Schema
 		state    any
 		block    string
+		// A configured block without the attribute it requires fails
+		// validation, which the plan path does not run.
+		removedOnly bool
 	}{
-		{"clickhouse backup defaults", "cozystack_clickhouse", clickhouseSchema(), clickhouse(backupBlock(false, false)), specBackup},
-		{"clickhouse backup opt-in", "cozystack_clickhouse", clickhouseSchema(), clickhouse(backupBlock(true, true)), specBackup},
-		{"postgres backup defaults", "cozystack_postgres", postgresSchema(), postgres(backupBlock(false, false)), specBackup},
-		{"postgres backup opt-in", "cozystack_postgres", postgresSchema(), postgres(backupBlock(true, true)), specBackup},
+		{"clickhouse backup defaults", "cozystack_clickhouse", clickhouseSchema(), clickhouse(backupBlock(false, false)), specBackup, false},
+		{"clickhouse backup opt-in", "cozystack_clickhouse", clickhouseSchema(), clickhouse(backupBlock(true, true)), specBackup, false},
+		{"postgres backup defaults", "cozystack_postgres", postgresSchema(), postgres(backupBlock(false, false)), specBackup, false},
+		{"postgres backup opt-in", "cozystack_postgres", postgresSchema(), postgres(backupBlock(true, true)), specBackup, false},
+		{"redis tls enabled", "cozystack_redis", redisSchema(), redis(redisTLS(types.BoolValue(true), types.StringNull())), specTLS, false},
+		{
+			"redis tls disabled with auth clients", "cozystack_redis", redisSchema(),
+			redis(redisTLS(types.BoolValue(false), types.StringValue("yes"))), specTLS, false,
+		},
+		{"redis tls empty", "cozystack_redis", redisSchema(), redis(redisTLS(types.BoolNull(), types.StringNull())), specTLS, true},
 	}
 
 	for _, tt := range tests {
 		for variant, removed := range map[string]string{"block removed": tt.block, "block present": ""} {
+			if tt.removedOnly && removed == "" {
+				continue
+			}
+
 			t.Run(tt.name+"/"+variant, func(t *testing.T) {
 				t.Parallel()
 
