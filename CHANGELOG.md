@@ -20,6 +20,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_kubernetes_nodes`: new `max_unavailable` attribute, also on the data source, written to `maxUnavailable`. Unset, the key is not sent.
 - `cozystack_kubernetes_nodes`: new `network` block and `route_table` attribute, also on the data source, written to `network` and `routeTable`. The plan refuses a named `route_table` without `network`. Unset, neither key is sent. Removing a configured `route_table` plans no change; the key leaves the spec on the pool's next update for another reason.
 - `cozystack_kubernetes_nodes`: new `kernel_modules` attribute, also on the data source: the kernel modules listed for every worker to load, each a `name` with optional `parameters`. Unset, the key is left out of the spec, and the chart lists the NVIDIA modules on a pool whose `gpus` names an `nvidia.com/` resource; `[]` lists none, even there. A change to the resulting module list rolls the pool's workers.
+- `cozystack_kubernetes_nodes`: new `os_image` block, also on the data source, written to the spec's `osImage`: `builtin` to `osImage.builtin` and `factory` to `osImage.factory`, each with its own `schematic_id` and `version`, and `factory` with its own `image_factory_url`. The two exclude each other, and a source set empty, `builtin = {}` included, is still written.
 
 ### Fixes
 
@@ -54,7 +55,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_package_source` and `cozystack_scheduling_class`: with `spec` removed from the configuration, an in-place update keeps the stored spec, where it used to empty it; a replacement still creates the new object with an empty spec. Set `spec = jsonencode({})` to empty it.
 - `cozystack_clickhouse` and `cozystack_postgres`: with `backup.enabled` left out of the configuration, an in-place update keeps a stored `enabled = true`, such as one set outside Terraform, where it used to drop it and the chart default `false` applied; a replacement still creates the new object without it. Set `enabled = false` to turn it off.
 - `cozystack_kubernetes_nodes`: `node_startup_timeout` no longer carries a provider-side `10m` default: unset, the key is left out of the spec. A pool created by an earlier provider version without the attribute holds `10m` in both its state and its spec, and the upgrade alone plans no change for it. The first apply that updates such a pool for any other reason plans `node_startup_timeout` as `"10m" -> (known after apply)` and leaves the key out of the spec. Set `node_startup_timeout = "10m"` to keep the old timeout. Removing a configured value now plans no change either, where it used to plan a return to `10m`: the key leaves the spec on the pool's next update for another reason.
-- `cozystack_kubernetes_nodes`: after upgrading, a pool whose spec already holds a value for `pod_cpu_limit`, `pod_cpu_request`, `max_unavailable`, `network` or `kernel_modules` plans its removal on the next plan; set the attribute in the configuration to keep it.
+- `cozystack_kubernetes_nodes`: after upgrading, a pool whose spec already holds a value for `pod_cpu_limit`, `pod_cpu_request`, `max_unavailable`, `network`, `kernel_modules` or `os_image` plans its removal on the next plan; set the attribute in the configuration to keep it.
 
 ## v1.6.3
 

@@ -88,6 +88,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `min_replicas` (Number) Minimum number of nodes in the pool; the cluster-autoscaler floor.
 - `network` (Attributes) Cozyplane VPC of the pool's worker VMs, written to `network`. A pool of a cluster in a VPC has to set it, naming that VPC. (see [below for nested schema](#nestedatt--network))
 - `node_startup_timeout` (String) How long a machine may take to reach `Ready` before it counts as unhealthy, written to `nodeStartupTimeout`. A duration such as `20m` or `1h30m`. Chart default: `20m`.
+- `os_image` (Attributes) Worker OS image source, written to `osImage`. Unset, the key is left out of the spec. `builtin` is written to `osImage.builtin` and `factory` to `osImage.factory`; the two exclude each other, and a source set empty, `builtin = {}` included, is still written. (see [below for nested schema](#nestedatt--os_image))
 - `pod_cpu_limit` (String) CPU limit for each worker VM's virt-launcher `compute` container, written to `podCpuLimit`. Unset, the key is left out of the spec.
 - `pod_cpu_request` (String) CPU request for each worker VM's virt-launcher `compute` container, written to `podCpuRequest`. Unset, the key is left out of the spec.
 - `ready_false_timeout` (String) How long a worker node may report `Ready=False` before its machine counts as unhealthy, written to `readyFalseTimeout`. A duration such as `30m` or `1h30m`. Chart default: `10m`.
@@ -97,7 +98,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `route_table` (String) Name of a cozyplane RouteTable in the VPC's namespace for the pool's worker VMs, written to `routeTable`. A named table requires `network`. Chart default: empty.
 - `storage_class` (String) StorageClass for the worker node system disks. Worker VMs live-migrate, so the class must serve ReadWriteMany volumes — prefer a replicated, DRBD-backed class. Changing a configured value replaces the pool: an existing volume is never migrated to another class.
 - `talos` (Attributes) Talos worker image configuration for this pool. Every field is left out of the spec unless set. (see [below for nested schema](#nestedatt--talos))
-- `version` (String) Kubernetes major.minor version the pool joins. Must match the parent cluster's version and satisfy the Talos/Kubernetes support matrix against `talos.version`.
+- `version` (String) Kubernetes major.minor version the pool joins. Must match the parent cluster's version and satisfy the Talos/Kubernetes support matrix against `talos.version`, and against the release `os_image` pins when it pins one.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -149,6 +150,34 @@ Required:
 - `name` (String) Name of the VirtualPrivateCloud in the pool's namespace, without the `virtualprivatecloud-` prefix, written to `network.name`.
 
 
+<a id="nestedatt--os_image"></a>
+### Nested Schema for `os_image`
+
+Optional:
+
+- `builtin` (Attributes) Golden-image source, written to `osImage.builtin`. (see [below for nested schema](#nestedatt--os_image--builtin))
+- `factory` (Attributes) Image-factory source, written to `osImage.factory`. (see [below for nested schema](#nestedatt--os_image--factory))
+
+<a id="nestedatt--os_image--builtin"></a>
+### Nested Schema for `os_image.builtin`
+
+Optional:
+
+- `schematic_id` (String) Talos schematic, written to `osImage.builtin.schematicID`. Unset, the key is left out of the spec; the chart default is the pool's Talos schematic.
+- `version` (String) Talos release, written to `osImage.builtin.version`. Unset, the key is left out of the spec; the chart default is the pool's Talos release.
+
+
+<a id="nestedatt--os_image--factory"></a>
+### Nested Schema for `os_image.factory`
+
+Optional:
+
+- `image_factory_url` (String) Image Factory base URL, written to `osImage.factory.imageFactoryURL`. Unset, the key is left out of the spec; the chart default is the pool's Talos image factory. No trailing slash.
+- `schematic_id` (String) Talos schematic, written to `osImage.factory.schematicID`. Unset, the key is left out of the spec; the chart default is the pool's Talos schematic.
+- `version` (String) Talos release, written to `osImage.factory.version`. Unset, the key is left out of the spec; the chart default is the pool's Talos release.
+
+
+
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
 
@@ -163,10 +192,10 @@ Optional:
 
 Optional:
 
-- `image_factory_url` (String) Base URL of the Talos Image Factory serving the worker OS disk image. Point it at a mirror or self-hosted factory for air-gapped installs. No trailing slash.
-- `installer_repository` (String) OCI repository prefix for the Talos installer image, resolved as `<installer_repository>/<schematic_id>:<version>`. No trailing slash.
-- `schematic_id` (String) Talos image-factory schematic ID. Set it for a custom schematic carrying system extensions or extra kernel arguments.
-- `version` (String) Talos release used for the worker OS image and installer.
+- `image_factory_url` (String) Base URL of the Talos Image Factory, written to `talos.imageFactoryURL`. No trailing slash.
+- `installer_repository` (String) OCI repository prefix for the Talos installer image, written to `talos.installerRepository` and resolved as `<installer_repository>/<schematic>:<release>` for the schematic and release the pool resolves, an `os_image` override included. No trailing slash.
+- `schematic_id` (String) Talos image-factory schematic ID, written to `talos.schematicID`.
+- `version` (String) Talos release, written to `talos.version`.
 
 ## Import
 

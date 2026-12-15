@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -190,8 +191,46 @@ func k8sNodesNetworkAttributes() map[string]rschema.Attribute {
 	}
 }
 
+func k8sNodesOSImageAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true,
+		MarkdownDescription: "Worker OS image source, written to `osImage`. Unset, the key is left out of the " +
+			"spec. `builtin` is written to `osImage.builtin` and `factory` to `osImage.factory`; the two exclude " +
+			"each other, and a source set empty, `builtin = {}` included, is still written.",
+		Attributes: map[string]rschema.Attribute{
+			"builtin": rschema.SingleNestedAttribute{
+				Optional: true,
+				Validators: []validator.Object{
+					objectvalidator.ConflictsWith(path.MatchRoot("os_image").AtName("factory")),
+				},
+				MarkdownDescription: "Golden-image source, written to `osImage.builtin`.",
+				Attributes: map[string]rschema.Attribute{
+					"schematic_id": k8sNodesChartField("Talos schematic, written to `osImage.builtin.schematicID`. " +
+						"Unset, the key is left out of the spec; the chart default is the pool's Talos schematic."),
+					attrVersion: k8sNodesChartField("Talos release, written to `osImage.builtin.version`. Unset, " +
+						"the key is left out of the spec; the chart default is the pool's Talos release."),
+				},
+			},
+			"factory": rschema.SingleNestedAttribute{
+				Optional:            true,
+				MarkdownDescription: "Image-factory source, written to `osImage.factory`.",
+				Attributes: map[string]rschema.Attribute{
+					"image_factory_url": k8sNodesChartField("Image Factory base URL, written to " +
+						"`osImage.factory.imageFactoryURL`. Unset, the key is left out of the spec; the chart " +
+						"default is the pool's Talos image factory. No trailing slash."),
+					"schematic_id": k8sNodesChartField("Talos schematic, written to `osImage.factory.schematicID`. " +
+						"Unset, the key is left out of the spec; the chart default is the pool's Talos schematic."),
+					attrVersion: k8sNodesChartField("Talos release, written to `osImage.factory.version`. Unset, " +
+						"the key is left out of the spec; the chart default is the pool's Talos release."),
+				},
+			},
+		},
+	}
+}
+
 func k8sNodesWorkerOSAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
+		"os_image": k8sNodesOSImageAttribute(),
 		"kernel_modules": rschema.ListNestedAttribute{
 			Optional: true,
 			MarkdownDescription: "Kernel modules listed for every worker to load, written to `kernelModules` and " +
@@ -274,7 +313,8 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 			Default:    stringdefault.StaticString("v1.35"),
 			Validators: []validator.String{stringvalidator.OneOf("v1.35", "v1.34", "v1.33", "v1.32", "v1.31")},
 			MarkdownDescription: "Kubernetes major.minor version the pool joins. Must match the parent cluster's " +
-				"version and satisfy the Talos/Kubernetes support matrix against `talos.version`.",
+				"version and satisfy the Talos/Kubernetes support matrix against `talos.version`, and against the " +
+				"release `os_image` pins when it pins one.",
 		},
 		"kubelet": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -294,13 +334,15 @@ func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 			MarkdownDescription: "Talos worker image configuration for this pool. Every field is left out of " +
 				"the spec unless set.",
 			Attributes: map[string]rschema.Attribute{
-				attrVersion: k8sNodesChartField("Talos release used for the worker OS image and installer."),
-				"schematic_id": k8sNodesChartField("Talos image-factory schematic ID. Set it for a custom " +
-					"schematic carrying system extensions or extra kernel arguments."),
-				"image_factory_url": k8sNodesChartField("Base URL of the Talos Image Factory serving the worker " +
-					"OS disk image. Point it at a mirror or self-hosted factory for air-gapped installs. No trailing slash."),
+				attrVersion: k8sNodesChartField("Talos release, written to `talos.version`."),
+				"schematic_id": k8sNodesChartField("Talos image-factory schematic ID, written to " +
+					"`talos.schematicID`."),
+				"image_factory_url": k8sNodesChartField("Base URL of the Talos Image Factory, written to " +
+					"`talos.imageFactoryURL`. No trailing slash."),
 				"installer_repository": k8sNodesChartField("OCI repository prefix for the Talos installer image, " +
-					"resolved as `<installer_repository>/<schematic_id>:<version>`. No trailing slash."),
+					"written to `talos.installerRepository` and resolved as `<installer_repository>/<schematic>:<release>` " +
+					"for the schematic and release the pool resolves, an `os_image` override included. No trailing " +
+					"slash."),
 			},
 		},
 	}
@@ -388,6 +430,29 @@ func k8sNodesPoolDataSourceAttributes() map[string]dsschema.Attribute {
 			MarkdownDescription: "The spec's `network`, null when unset.",
 			Attributes: map[string]dsschema.Attribute{
 				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
+		"os_image": dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Worker OS image source; null when unset.",
+			Attributes: map[string]dsschema.Attribute{
+				"builtin": dsschema.SingleNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "The spec's `osImage.builtin`, null when unset.",
+					Attributes: map[string]dsschema.Attribute{
+						"schematic_id": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos schematic."},
+						attrVersion:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release."},
+					},
+				},
+				"factory": dsschema.SingleNestedAttribute{
+					Computed:            true,
+					MarkdownDescription: "The spec's `osImage.factory`, null when unset.",
+					Attributes: map[string]dsschema.Attribute{
+						"image_factory_url": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image Factory base URL."},
+						"schematic_id":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos schematic."},
+						attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release."},
+					},
+				},
 			},
 		},
 		"kernel_modules": dsschema.ListNestedAttribute{

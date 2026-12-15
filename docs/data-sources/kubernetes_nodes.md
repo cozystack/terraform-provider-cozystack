@@ -49,6 +49,7 @@ output "gpu_pool_node_startup_timeout" {
 - `min_replicas` (Number) Minimum number of nodes.
 - `network` (Attributes) The spec's `network`, null when unset. (see [below for nested schema](#nestedatt--network))
 - `node_startup_timeout` (String) The spec's `nodeStartupTimeout`.
+- `os_image` (Attributes) Worker OS image source; null when unset. (see [below for nested schema](#nestedatt--os_image))
 - `pod_cpu_limit` (String) The spec's `podCpuLimit`, null when unset.
 - `pod_cpu_request` (String) The spec's `podCpuRequest`, null when unset.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
@@ -98,6 +99,34 @@ Read-Only:
 Read-Only:
 
 - `name` (String) VirtualPrivateCloud name.
+
+
+<a id="nestedatt--os_image"></a>
+### Nested Schema for `os_image`
+
+Read-Only:
+
+- `builtin` (Attributes) The spec's `osImage.builtin`, null when unset. (see [below for nested schema](#nestedatt--os_image--builtin))
+- `factory` (Attributes) The spec's `osImage.factory`, null when unset. (see [below for nested schema](#nestedatt--os_image--factory))
+
+<a id="nestedatt--os_image--builtin"></a>
+### Nested Schema for `os_image.builtin`
+
+Read-Only:
+
+- `schematic_id` (String) Talos schematic.
+- `version` (String) Talos release.
+
+
+<a id="nestedatt--os_image--factory"></a>
+### Nested Schema for `os_image.factory`
+
+Read-Only:
+
+- `image_factory_url` (String) Image Factory base URL.
+- `schematic_id` (String) Talos schematic.
+- `version` (String) Talos release.
+
 
 
 <a id="nestedatt--resources"></a>
