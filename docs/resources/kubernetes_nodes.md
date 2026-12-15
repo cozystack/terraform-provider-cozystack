@@ -78,6 +78,7 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `disk_size` (String) System disk size for each worker VM. Carries the Talos image, kubelet state, and the containerd image cache.
 - `gpus` (Attributes List) GPUs to attach to each node (the NVIDIA driver needs at least 4 GiB of memory). (see [below for nested schema](#nestedatt--gpus))
 - `instance_type` (String) Virtual machine instance type.
+- `kernel_modules` (Attributes List) Kernel modules listed for every worker to load, written to `kernelModules` and emitted as Talos `machine.kernel.modules`. Unset, the key is left out of the spec, and the chart lists `nvidia` (with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, `nvidia_drm`, and `nvidia_modeset` on a pool whose `gpus` names an `nvidia.com/` resource and none on any other pool. A list replaces that choice, so `[]` lists none even there. A change to the resulting module list rolls the pool's workers. (see [below for nested schema](#nestedatt--kernel_modules))
 - `kubelet` (Attributes) Kubelet resource reservations, written to `kubelet`. Every field is left out of the spec unless set. (see [below for nested schema](#nestedatt--kubelet))
 - `log_serial_console` (Boolean) Whether to stream each worker VM's guest serial console into a `guest-console-log` container readable with `kubectl logs`, written to `logSerialConsole`. Chart default: `false`.
 - `max_node_provision_time` (String) How long the cluster-autoscaler waits for a new worker to register as a node, written to `maxNodeProvisionTime`. A duration such as `30m` or `1h30m`. Chart default: `30m`.
@@ -113,6 +114,18 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 Required:
 
 - `name` (String) GPU resource name, such as `nvidia.com/AD102GL_L40S`.
+
+
+<a id="nestedatt--kernel_modules"></a>
+### Nested Schema for `kernel_modules`
+
+Required:
+
+- `name` (String) Module name as `modprobe` takes it, such as `nvidia_uvm`.
+
+Optional:
+
+- `parameters` (List of String) Module parameters, each a bare `key=value` string.
 
 
 <a id="nestedatt--kubelet"></a>

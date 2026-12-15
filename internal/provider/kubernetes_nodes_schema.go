@@ -6,6 +6,7 @@ import (
 	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -189,6 +190,33 @@ func k8sNodesNetworkAttributes() map[string]rschema.Attribute {
 	}
 }
 
+func k8sNodesWorkerOSAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"kernel_modules": rschema.ListNestedAttribute{
+			Optional: true,
+			MarkdownDescription: "Kernel modules listed for every worker to load, written to `kernelModules` and " +
+				"emitted as Talos `machine.kernel.modules`. Unset, the key is left out of the spec, and the chart lists `nvidia` " +
+				"(with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, `nvidia_drm`, and `nvidia_modeset` on a pool whose " +
+				"`gpus` names an `nvidia.com/` resource and none on any other pool. A list replaces that choice, so `[]` lists none even " +
+				"there. A change to the resulting module list rolls the pool's workers.",
+			NestedObject: rschema.NestedAttributeObject{
+				Attributes: map[string]rschema.Attribute{
+					attrName: rschema.StringAttribute{
+						Required:            true,
+						MarkdownDescription: "Module name as `modprobe` takes it, such as `nvidia_uvm`.",
+					},
+					"parameters": rschema.ListAttribute{
+						Optional:            true,
+						ElementType:         types.StringType,
+						Validators:          []validator.List{listvalidator.NoNullValues()},
+						MarkdownDescription: "Module parameters, each a bare `key=value` string.",
+					},
+				},
+			},
+		},
+	}
+}
+
 // k8sNodesHealthAttributes returns the machine health check and autoscaler
 // registration attributes.
 func k8sNodesHealthAttributes() map[string]rschema.Attribute {
@@ -292,6 +320,7 @@ func kubernetesNodesSchema() rschema.Schema {
 	maps.Copy(attributes, k8sNodesSizingAttributes())
 	maps.Copy(attributes, k8sNodesPodCPUAttributes())
 	maps.Copy(attributes, k8sNodesNetworkAttributes())
+	maps.Copy(attributes, k8sNodesWorkerOSAttributes())
 	maps.Copy(attributes, k8sNodesHealthAttributes())
 	maps.Copy(attributes, k8sNodesLifecycleAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
@@ -303,7 +332,6 @@ func kubernetesNodesSchema() rschema.Schema {
 	}
 }
 
-// k8sNodesDataSourceAttributes returns the computed pool attributes.
 func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 	return map[string]dsschema.Attribute{
 		"cluster":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Parent Kubernetes cluster the pool attaches to."},
@@ -321,25 +349,10 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 				attrMemory: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each node."},
 			},
 		},
-		"gpus":                    vmNameListDataSourceAttribute("GPUs attached to each node."),
-		"max_unhealthy":           dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
-		"node_startup_timeout":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `nodeStartupTimeout`."},
-		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `maxNodeProvisionTime`."},
-		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyUnknownTimeout`."},
-		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyFalseTimeout`."},
-		"network": dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "The spec's `network`, null when unset.",
-			Attributes: map[string]dsschema.Attribute{
-				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
-			},
-		},
-		"route_table":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `routeTable`."},
-		"max_unavailable":    dsschema.Int64Attribute{Computed: true, MarkdownDescription: "The spec's `maxUnavailable`, null when unset."},
-		"pod_cpu_limit":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuLimit`, null when unset."},
-		"pod_cpu_request":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuRequest`, null when unset."},
-		"log_serial_console": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `logSerialConsole`."},
-		attrVersion:          dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
+		"gpus":                 vmNameListDataSourceAttribute("GPUs attached to each node."),
+		"max_unhealthy":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
+		"node_startup_timeout": dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `nodeStartupTimeout`."},
+		attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
 		"kubelet": dsschema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "Kubelet resource reservations.",
@@ -365,10 +378,41 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 	}
 }
 
+func k8sNodesPoolDataSourceAttributes() map[string]dsschema.Attribute {
+	return map[string]dsschema.Attribute{
+		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `maxNodeProvisionTime`."},
+		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyUnknownTimeout`."},
+		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyFalseTimeout`."},
+		"network": dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "The spec's `network`, null when unset.",
+			Attributes: map[string]dsschema.Attribute{
+				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
+			},
+		},
+		"kernel_modules": dsschema.ListNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "Kernel modules listed for every worker to load; null when unset.",
+			NestedObject: dsschema.NestedAttributeObject{
+				Attributes: map[string]dsschema.Attribute{
+					attrName:     dsschema.StringAttribute{Computed: true, MarkdownDescription: "Module name."},
+					"parameters": dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Module parameters."},
+				},
+			},
+		},
+		"route_table":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `routeTable`."},
+		"max_unavailable":    dsschema.Int64Attribute{Computed: true, MarkdownDescription: "The spec's `maxUnavailable`, null when unset."},
+		"pod_cpu_limit":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuLimit`, null when unset."},
+		"pod_cpu_request":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuRequest`, null when unset."},
+		"log_serial_console": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `logSerialConsole`."},
+	}
+}
+
 func kubernetesNodesDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Node pool name (`<cluster>-<pool>`).")
 
 	maps.Copy(attributes, k8sNodesDataSourceAttributes())
+	maps.Copy(attributes, k8sNodesPoolDataSourceAttributes())
 	maps.Copy(attributes, statusDataSourceAttributes())
 
 	return dsschema.Schema{
