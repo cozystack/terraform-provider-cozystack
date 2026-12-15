@@ -201,6 +201,9 @@ func k8sNodesHealthAttributes() map[string]rschema.Attribute {
 		},
 		"node_startup_timeout": rschema.StringAttribute{
 			Optional: true, Computed: true,
+			Validators: []validator.String{stringvalidator.RegexMatches(
+				regexp.MustCompile(`^(0|(\d+(\.\d+)?(ns|us|µs|ms|s|m|h))+)$`),
+				"must be a duration such as `20m` or `1h30m`")},
 			MarkdownDescription: "How long a machine may take to reach `Ready` before it counts as unhealthy, " +
 				"written to `nodeStartupTimeout`. A duration such as `20m` or `1h30m`. Chart default: `20m`.",
 		},
