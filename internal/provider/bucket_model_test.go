@@ -222,7 +222,7 @@ func TestBucketFlatten_ServerDefaultedToggles(t *testing.T) {
 func TestBucketSchema_ServerDefaultedToggles(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{"ui", "public_read", "locking_default_retention"} {
+	for _, name := range []string{"ui", "locking_default_retention"} {
 		attribute, ok := bucketSchema().Attributes[name].(rschema.BoolAttribute)
 		if !ok {
 			t.Fatalf("%s is not a bool attribute", name)
@@ -391,5 +391,90 @@ func TestBucketLockingDefaultRetentionKeptOnUnrelatedUpdate(t *testing.T) {
 
 	if !response.PlanValue.IsUnknown() {
 		t.Errorf("planned lockingDefaultRetention with a null stored value = %v, want unknown", response.PlanValue)
+	}
+}
+
+// bucketPlanFixture returns a stored bucket and a configuration that sets every
+// optional attribute to its stored value.
+func bucketPlanFixture() (bucketResourceModel, bucketResourceModel) {
+	prior := bucketResourceModel{
+		bucketModel: bucketModel{
+			ID:          types.StringValue("tenant-root/assets"),
+			Name:        types.StringValue("assets"),
+			Namespace:   types.StringValue("tenant-root"),
+			Locking:     types.BoolValue(true),
+			StoragePool: types.StringValue(""),
+			UI:          types.BoolValue(true),
+			PublicRead:  types.BoolValue(true),
+			Users:       types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
+			Credentials: types.MapNull(types.ObjectType{AttrTypes: bucketCredentialsObjectType()}),
+
+			LockingDefaultRetention: types.BoolValue(true),
+
+			SchedulingClass: types.StringNull(),
+			Ready:           types.BoolValue(true),
+			ChartVersion:    types.StringValue("1.0.0"),
+			UID:             types.StringValue("uid-1"),
+		},
+		WaitForReady: types.BoolValue(false),
+		WaitTimeout:  types.StringValue("10m"),
+	}
+
+	config := prior
+	config.ID, config.ChartVersion, config.UID = types.StringNull(), types.StringNull(), types.StringNull()
+	config.Ready = types.BoolNull()
+
+	return prior, config
+}
+
+// Removing public_read = true from the configuration must plan false rather
+// than keep the stored true, which would leave the objects readable without
+// credentials. A configured true still plans and writes true.
+func TestBucketPublicReadUnsetPlansFalse(t *testing.T) {
+	t.Parallel()
+
+	stored, _ := bucketPlanFixture()
+
+	tests := []struct {
+		name       string
+		prior      any
+		configured types.Bool
+		want       bool
+	}{
+		{name: "removed from an existing bucket", prior: &stored, configured: types.BoolNull(), want: false},
+		{name: "unset on create", prior: nil, configured: types.BoolNull(), want: false},
+		{name: "kept on an existing bucket", prior: &stored, configured: types.BoolValue(true), want: true},
+		{name: "set on create", prior: nil, configured: types.BoolValue(true), want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+
+			_, config := bucketPlanFixture()
+			config.PublicRead = tt.configured
+
+			var planned bucketResourceModel
+
+			plan, _ := planUpdateReplacing(t, "cozystack_bucket", bucketSchema(), tt.prior, &config)
+			if diags := plan.Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			if !planned.PublicRead.Equal(types.BoolValue(tt.want)) {
+				t.Errorf("planned public_read = %v, want %v", planned.PublicRead, tt.want)
+			}
+
+			app, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			if got, ok := app.Spec["publicRead"]; !ok || got != tt.want {
+				t.Errorf("publicRead on the wire = %#v, want %v", app.Spec["publicRead"], tt.want)
+			}
+		})
 	}
 }

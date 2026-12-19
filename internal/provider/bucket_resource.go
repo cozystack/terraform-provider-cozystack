@@ -162,8 +162,6 @@ func bucketUsersResourceAttribute() schema.MapNestedAttribute {
 	}
 }
 
-// bucketToggleAttributes returns the server-defaulted toggles, which carry no
-// provider default.
 func bucketToggleAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"ui": schema.BoolAttribute{
@@ -175,9 +173,13 @@ func bucketToggleAttributes() map[string]schema.Attribute {
 		"public_read": schema.BoolAttribute{
 			Optional: true,
 			Computed: true,
+			// A provider default on purpose: following the stored value would keep
+			// the objects readable without credentials after public_read = true is
+			// removed.
+			Default: booldefault.StaticBool(false),
 			MarkdownDescription: "Whether to serve the bucket's objects to anyone without credentials, written to " +
 				"`publicRead`. The chart refuses to render `true` while `users` has an entry named `public-read`. " +
-				bucketToggleUnsetDescription,
+				"Defaults to `false`, so removing the attribute from the configuration plans `false`.",
 		},
 		"locking_default_retention": schema.BoolAttribute{
 			Optional: true,
