@@ -32,9 +32,9 @@ func harborSchema() rschema.Schema {
 		attrHost: rschema.StringAttribute{
 			Optional: true, Computed: true,
 			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Hostname for external access to Harbor. An empty value, or one left unset " +
-				"on create, writes no host, and the server uses `harbor-<name>.<tenant host>`. Removing the " +
-				"attribute from the configuration keeps the host stored in the spec on an in-place update.",
+			MarkdownDescription: "Hostname for external access to Harbor, written to `host`. An empty value, or " +
+				"one left unset on create, writes no host. Removing the attribute from the configuration keeps the " +
+				"host stored in the spec on an in-place update.",
 		},
 		attrStorageClass: storageClassAttribute(""),
 	})

@@ -35,7 +35,7 @@ resource "cozystack_harbor" "registry" {
 ### Optional
 
 - `core` (Attributes) Core API server settings, written to `core`. (see [below for nested schema](#nestedatt--core))
-- `host` (String) Hostname for external access to Harbor. An empty value, or one left unset on create, writes no host, and the server uses `harbor-<name>.<tenant host>`. Removing the attribute from the configuration keeps the host stored in the spec on an in-place update.
+- `host` (String) Hostname for external access to Harbor, written to `host`. An empty value, or one left unset on create, writes no host. Removing the attribute from the configuration keeps the host stored in the spec on an in-place update.
 - `management_whitelist` (List of String) IP addresses or CIDR ranges allowed to reach the Harbor web portal and API, written to `managementWhitelist`. An empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it. The chart refuses to render a non-empty list when the tenant publishes through Gateway API. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 - `nginx` (Attributes) Entry-point proxy settings, written to `nginx`. (see [below for nested schema](#nestedatt--nginx))
 - `portal` (Attributes) Web portal settings, written to `portal`. (see [below for nested schema](#nestedatt--portal))
