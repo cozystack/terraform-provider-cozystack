@@ -35,7 +35,7 @@ data "cozystack_postgres" "app" {
 - `chart_version` (String) Deployed chart version.
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
 - `endpoints` (Attributes) Connection endpoints. (see [below for nested schema](#nestedatt--endpoints))
-- `external` (Boolean) Whether external access is enabled.
+- `external` (Boolean) The spec's `external`.
 - `flavor` (String) Image flavor.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
@@ -121,4 +121,4 @@ Read-Only:
 
 - `bypass_rls` (Boolean) The user's `bypassRls`.
 - `create_role` (Boolean) The user's `createRole`.
-- `replication` (Boolean) Whether the user has replication privileges.
+- `replication` (Boolean) The user's `replication`.

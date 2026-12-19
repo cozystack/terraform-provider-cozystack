@@ -36,7 +36,7 @@ output "assets_ready" {
 - `chart_version` (String) Deployed chart version.
 - `credentials` (Attributes Map, Sensitive) S3 credentials per user. (see [below for nested schema](#nestedatt--credentials))
 - `id` (String) Synthetic identifier `namespace/name`.
-- `locking` (Boolean) Whether object lock is enabled.
+- `locking` (Boolean) The spec's `locking`.
 - `locking_default_retention` (Boolean) The bucket's `lockingDefaultRetention`, which with `locking` selects the `-lock` BucketClass over `-lock-noretention` when the bucket is created.
 - `public_read` (Boolean) The bucket's `publicRead`, which selects whether its objects are served without credentials.
 - `ready` (Boolean) Whether the bucket's `Ready` condition is true.
@@ -63,4 +63,4 @@ Read-Only:
 
 Read-Only:
 
-- `readonly` (Boolean) Whether the user has read-only access.
+- `readonly` (Boolean) The user's `readonly`.

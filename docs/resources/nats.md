@@ -3,12 +3,12 @@
 page_title: "cozystack_nats Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed NATS instance, deployed inside a tenant namespace. The jetstream and config blocks use server defaults.
+  A Cozystack managed NATS instance, deployed inside a tenant namespace. The jetstream and config blocks are not modelled and are left out of every request.
 ---
 
 # cozystack_nats (Resource)
 
-A Cozystack managed NATS instance, deployed inside a tenant namespace. The jetstream and config blocks use server defaults.
+A Cozystack managed NATS instance, deployed inside a tenant namespace. The jetstream and config blocks are not modelled and are left out of every request.
 
 ## Example Usage
 

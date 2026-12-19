@@ -3,12 +3,12 @@
 page_title: "cozystack_tcpbalancer Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed TCP balancer, deployed inside a tenant namespace. The httpAndHttps block uses server defaults.
+  A Cozystack managed TCP balancer, deployed inside a tenant namespace. The httpAndHttps block is not modelled and is left out of every request.
 ---
 
 # cozystack_tcpbalancer (Resource)
 
-A Cozystack managed TCP balancer, deployed inside a tenant namespace. The httpAndHttps block uses server defaults.
+A Cozystack managed TCP balancer, deployed inside a tenant namespace. The httpAndHttps block is not modelled and is left out of every request.
 
 ## Example Usage
 

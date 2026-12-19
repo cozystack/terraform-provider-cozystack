@@ -39,17 +39,17 @@ output "root_tenant_gateway" {
 ### Read-Only
 
 - `allowed_scheduling_classes` (List of String) The tenant's `allowedSchedulingClasses`; null when it is empty. Cozystack decides which list actually applies.
-- `etcd` (Boolean) Whether a dedicated etcd cluster is deployed.
-- `gateway` (Boolean) Whether the tenant has a Gateway of its own.
+- `etcd` (Boolean) The spec's `etcd`.
+- `gateway` (Boolean) The spec's `gateway`.
 - `host` (String) Hostname used to access tenant services.
 - `id` (String) Synthetic identifier `namespace/name`.
-- `ingress` (Boolean) Whether a dedicated ingress controller is deployed.
-- `monitoring` (Boolean) Whether a dedicated monitoring stack is deployed.
+- `ingress` (Boolean) The spec's `ingress`.
+- `monitoring` (Boolean) The spec's `monitoring`.
 - `ready` (Boolean) Whether the tenant's `Ready` condition is true.
 - `resource_quotas` (Map of String) Resource quotas for the tenant, as quantity strings.
 - `scheduling_class` (String) The tenant's `schedulingClass`. Cozystack decides which class actually applies.
-- `seaweedfs` (Boolean) Whether a dedicated SeaweedFS instance is deployed.
+- `seaweedfs` (Boolean) The spec's `seaweedfs`.
 - `status_namespace` (String) Namespace created for the tenant.
-- `tracing_central` (Boolean) Whether the tenant's traces go to the shared store in `tenant-root`.
+- `tracing_central` (Boolean) The spec's `tracingCentral`.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Deployed chart version.

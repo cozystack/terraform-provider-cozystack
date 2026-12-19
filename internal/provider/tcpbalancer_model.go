@@ -9,7 +9,7 @@ import (
 )
 
 // tcpbalancerModel maps the cozystack_tcpbalancer schema to Go types. The
-// httpAndHttps block is not managed (it uses server defaults).
+// httpAndHttps block is not managed.
 type tcpbalancerModel struct {
 	ID              types.String `tfsdk:"id"`
 	Name            types.String `tfsdk:"name"`

@@ -30,7 +30,7 @@ data "cozystack_vpn" "gateway" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
-- `external` (Boolean) Whether external access is enabled.
+- `external` (Boolean) The spec's `external`.
 - `external_ips` (List of String) External IPs for the service.
 - `host` (String) Host used in generated URLs.
 - `id` (String) Synthetic identifier `namespace/name`.

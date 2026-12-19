@@ -12,7 +12,7 @@ import (
 
 // foundationdbModel maps the cozystack_foundationdb schema to Go types. The
 // cluster, deprecated backup, monitoring, and securityContext blocks are not
-// managed (they use server defaults).
+// managed.
 type foundationdbModel struct {
 	ID                    types.String `tfsdk:"id"`
 	Name                  types.String `tfsdk:"name"`

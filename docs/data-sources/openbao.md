@@ -30,7 +30,7 @@ data "cozystack_openbao" "vault" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
-- `external` (Boolean) Whether external access is enabled.
+- `external` (Boolean) The spec's `external`.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `replicas` (Number) Number of replicas.
@@ -40,7 +40,7 @@ data "cozystack_openbao" "vault" {
 - `seal` (Attributes) Seal configuration (`seal`). (see [below for nested schema](#nestedatt--seal))
 - `size` (String) Persistent volume size.
 - `storage_class` (String) StorageClass used to store the data.
-- `ui` (Boolean) Whether the web UI is enabled.
+- `ui` (Boolean) The spec's `ui`.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 
 <a id="nestedatt--resources"></a>
@@ -57,7 +57,7 @@ Read-Only:
 
 Read-Only:
 
-- `allow_migration` (Boolean) Whether a seal migration is acknowledged.
+- `allow_migration` (Boolean) The spec's `seal.allowMigration`.
 - `key_id` (String) Identifier of the current key.
 - `previous_key_id` (String) Identifier of the previous key.
 - `previous_secret_name` (String) Secret holding the previous key.

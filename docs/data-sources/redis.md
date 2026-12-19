@@ -33,9 +33,9 @@ output "cache_ready" {
 
 ### Read-Only
 
-- `auth_enabled` (Boolean) Whether authentication is enabled.
+- `auth_enabled` (Boolean) The spec's `authEnabled`.
 - `chart_version` (String) Deployed chart version.
-- `external` (Boolean) Whether external access is enabled.
+- `external` (Boolean) The spec's `external`.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ready` (Boolean) Whether the instance's `Ready` condition is true.
 - `replicas` (Number) Number of Redis replicas.

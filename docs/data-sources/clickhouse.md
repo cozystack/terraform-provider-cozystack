@@ -70,4 +70,4 @@ Read-Only:
 Read-Only:
 
 - `password` (String, Sensitive) User password.
-- `readonly` (Boolean) Whether the user is read-only.
+- `readonly` (Boolean) The user's `readonly`.

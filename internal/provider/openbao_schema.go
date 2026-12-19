@@ -74,8 +74,8 @@ func openbaoDataSourceSchema() dsschema.Schema {
 		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
 		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
 		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
-		"ui":                dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the web UI is enabled."},
+		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
+		"ui":                dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `ui`."},
 		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
 		attrResources:       resourcesDataSourceAttribute(),
 		"seal": dsschema.SingleNestedAttribute{
@@ -86,7 +86,7 @@ func openbaoDataSourceSchema() dsschema.Schema {
 				"key_id":               dsschema.StringAttribute{Computed: true, MarkdownDescription: "Identifier of the current key."},
 				"previous_secret_name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Secret holding the previous key."},
 				"previous_key_id":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Identifier of the previous key."},
-				"allow_migration":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether a seal migration is acknowledged."},
+				"allow_migration":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `seal.allowMigration`."},
 			},
 		},
 	})

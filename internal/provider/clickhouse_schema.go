@@ -102,7 +102,7 @@ func clickhouseSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. " +
-			"The clickhouseKeeper block uses server defaults.",
+			"The clickhouseKeeper block is not modelled and is left out of every request.",
 		Attributes: attributes,
 	}
 }
@@ -128,7 +128,7 @@ func clickhouseDataSourceSchema() dsschema.Schema {
 			NestedObject: dsschema.NestedAttributeObject{
 				Attributes: map[string]dsschema.Attribute{
 					"password": dsschema.StringAttribute{Computed: true, Sensitive: true, MarkdownDescription: "User password."},
-					"readonly": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the user is read-only."},
+					"readonly": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `readonly`."},
 				},
 			},
 		},

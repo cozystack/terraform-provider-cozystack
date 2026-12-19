@@ -51,7 +51,7 @@ func (d *bucketDataSource) Schema(
 			attrID:              schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
 			attrName:            schema.StringAttribute{Required: true, MarkdownDescription: "Bucket name."},
 			attrNamespace:       schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
-			"locking":           schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether object lock is enabled."},
+			"locking":           schema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `locking`."},
 			"locking_default_retention": schema.BoolAttribute{
 				Computed:            true,
 				MarkdownDescription: "The bucket's `lockingDefaultRetention`, which with `locking` selects the `-lock` BucketClass over `-lock-noretention` when the bucket is created.",
@@ -64,7 +64,7 @@ func (d *bucketDataSource) Schema(
 				MarkdownDescription: "Bucket users keyed by user name.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"readonly": schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the user has read-only access."},
+						"readonly": schema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `readonly`."},
 					},
 				},
 			},

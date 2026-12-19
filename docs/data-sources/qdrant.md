@@ -34,7 +34,7 @@ output "vectors_ready" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
-- `external` (Boolean) Whether external access is enabled.
+- `external` (Boolean) The spec's `external`.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ready` (Boolean) Whether the instance's `Ready` condition is true.
 - `replicas` (Number) Number of Qdrant replicas.

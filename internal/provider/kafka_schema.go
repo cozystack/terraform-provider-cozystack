@@ -153,7 +153,7 @@ func kafkaDataSourceSchema() dsschema.Schema {
 	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrExternal: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
+		attrExternal: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
 		specTLS:      tlsDataSourceAttribute("TLS configuration for the external listener."),
 		"users": dsschema.MapNestedAttribute{
 			Computed: true,

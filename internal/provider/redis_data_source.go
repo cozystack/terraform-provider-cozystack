@@ -54,9 +54,9 @@ func (d *redisDataSource) Schema(
 			attrReplicas:        schema.Int64Attribute{Computed: true, MarkdownDescription: "Number of Redis replicas."},
 			attrSize:            schema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
 			attrStorageClass:    schema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-			attrExternal:        schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
+			attrExternal:        schema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
 			attrVersion:         schema.StringAttribute{Computed: true, MarkdownDescription: "Redis major version."},
-			attrAuthEnabled:     schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether authentication is enabled."},
+			attrAuthEnabled:     schema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `authEnabled`."},
 			attrResourcesPreset: schema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
 			attrResources: schema.SingleNestedAttribute{
 				Computed:            true,

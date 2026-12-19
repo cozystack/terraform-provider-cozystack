@@ -3,12 +3,12 @@
 page_title: "cozystack_clickhouse Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. The clickhouseKeeper block uses server defaults.
+  A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. The clickhouseKeeper block is not modelled and is left out of every request.
 ---
 
 # cozystack_clickhouse (Resource)
 
-A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. The clickhouseKeeper block uses server defaults.
+A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. The clickhouseKeeper block is not modelled and is left out of every request.
 
 ## Example Usage
 

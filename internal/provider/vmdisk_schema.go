@@ -102,7 +102,7 @@ func vmdiskDataSourceSchema() dsschema.Schema {
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
 		"source":         vmdiskSourceDataSourceAttribute(),
-		"optical":        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the disk is optical."},
+		"optical":        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `optical`."},
 		"storage":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Disk size."},
 		attrStorageClass: dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
 	})

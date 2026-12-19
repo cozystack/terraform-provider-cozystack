@@ -40,7 +40,7 @@ func mongodbSchema() rschema.Schema {
 		"sharding": rschema.BoolAttribute{
 			Optional: true, Computed: true,
 			Default:             booldefault.StaticBool(false),
-			MarkdownDescription: "Enable sharding (detailed shardingConfig uses server defaults).",
+			MarkdownDescription: "Enable sharding, written to `sharding`. The detailed shardingConfig is not modelled and is left out of every request.",
 		},
 		"users":     passwordUsersResourceAttribute("MongoDB users keyed by user name."),
 		"databases": rolesMapResourceAttribute("Databases keyed by name, each with admin/readonly user roles."),
@@ -65,9 +65,9 @@ func mongodbDataSourceSchema() dsschema.Schema {
 		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
 		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
 		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
+		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
 		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "MongoDB major version."},
-		"sharding":          dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether sharding is enabled."},
+		"sharding":          dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `sharding`."},
 		"users":             passwordUsersDataSourceAttribute("MongoDB users keyed by user name."),
 		"databases":         rolesMapDataSourceAttribute("Databases keyed by name."),
 	})

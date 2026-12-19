@@ -39,7 +39,7 @@ func tcpbalancerSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed TCP balancer, deployed inside a tenant namespace. " +
-			"The httpAndHttps block uses server defaults.",
+			"The httpAndHttps block is not modelled and is left out of every request.",
 		Attributes: attributes,
 	}
 }
@@ -52,8 +52,8 @@ func tcpbalancerDataSourceSchema() dsschema.Schema {
 		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of HAProxy replicas."},
 		attrResources:       resourcesDataSourceAttribute(),
 		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
-		"whitelist_http":    dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether HTTP whitelisting is enabled."},
+		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
+		"whitelist_http":    dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `whitelistHTTP`."},
 		"whitelist":         dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Allowed client networks."},
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())

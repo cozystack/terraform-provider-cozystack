@@ -107,7 +107,7 @@ func opensearchDataSourceSchema() dsschema.Schema {
 			Computed:            true,
 			MarkdownDescription: "HTTP TLS settings. Null when the spec sets no issuer.",
 			Attributes: map[string]dsschema.Attribute{
-				attrIssuer: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Who issues the HTTP server certificate."},
+				attrIssuer: dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `tls.issuer`."},
 			},
 		},
 		attrReplicas:             dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
@@ -115,7 +115,7 @@ func opensearchDataSourceSchema() dsschema.Schema {
 		attrResourcesPreset:      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
 		attrSize:                 dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
 		attrStorageClass:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:             dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
+		attrExternal:             dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
 		"topology_spread_policy": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Pod topology spread policy."},
 		attrVersion:              dsschema.StringAttribute{Computed: true, MarkdownDescription: "OpenSearch major version."},
 		"users": dsschema.MapNestedAttribute{

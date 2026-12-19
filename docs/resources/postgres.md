@@ -3,12 +3,12 @@
 page_title: "cozystack_postgres Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. Spec fields the resource does not model take server defaults, except the bootstrap block and the backup S3 fields a restore writes, which an apply keeps as the server holds them.
+  A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. Spec fields the resource does not model are left out of every request, except the bootstrap block and the backup S3 fields a restore writes, which an apply keeps as the server holds them.
 ---
 
 # cozystack_postgres (Resource)
 
-A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. Spec fields the resource does not model take server defaults, except the `bootstrap` block and the backup S3 fields a restore writes, which an apply keeps as the server holds them.
+A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. Spec fields the resource does not model are left out of every request, except the `bootstrap` block and the backup S3 fields a restore writes, which an apply keeps as the server holds them.
 
 ## Example Usage
 
@@ -172,7 +172,7 @@ Optional:
 
 - `bypass_rls` (Boolean) Written to `bypassRls`: whether the user has the BYPASSRLS role attribute. Left out of the user's entry when unset.
 - `create_role` (Boolean) Written to `createRole`; left out of the user's entry when unset. The chart refuses to render a release in which it is `true`.
-- `replication` (Boolean) Whether the user has replication privileges.
+- `replication` (Boolean) Written to `replication`: whether the user has replication privileges.
 
 
 <a id="nestedatt--endpoints"></a>
