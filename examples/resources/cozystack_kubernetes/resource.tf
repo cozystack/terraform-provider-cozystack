@@ -14,8 +14,19 @@ resource "cozystack_kubernetes" "cluster" {
 
 # Worker nodes are a separate resource: see cozystack_kubernetes_nodes.
 
-# Every block below is optional and follows the platform default while unset,
-# so pin only what you actually need to control.
+# A cluster inside a cozyplane VPC. Set network when the cluster is created:
+# changing it later replaces the cluster.
+resource "cozystack_kubernetes" "in_vpc" {
+  name      = "in-vpc"
+  namespace = "tenant-root"
+
+  network = {
+    name = "tenant-vpc"
+  }
+}
+
+# Every block below is optional and left out of the spec while unset, so pin
+# only what you actually need to control.
 resource "cozystack_kubernetes" "tuned" {
   name      = "tuned"
   namespace = "tenant-root"
@@ -30,6 +41,11 @@ resource "cozystack_kubernetes" "tuned" {
       { email = "alice@example.test", role = "admin" },
       { email = "bob@example.test", role = "view" },
     ]
+  }
+
+  # A single etcd member, with no failover.
+  etcd = {
+    replicas = 1
   }
 }
 

@@ -64,6 +64,12 @@ func fullKubernetesModel() kubernetesModel {
 		Host:         types.StringValue("cluster.example.com"),
 		OIDC:         fullOIDCObject(),
 		ControlPlane: fullControlPlaneObject(),
+		Network: types.ObjectValueMust(k8sNetworkObjectType(), map[string]attr.Value{
+			attrName: types.StringValue("vpc-a"),
+		}),
+		Etcd: types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{
+			attrReplicas: types.Int64Value(1),
+		}),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -342,9 +348,6 @@ func TestKubernetesFlatten_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestKubernetesExpandKeysMatchConfigSpec leaves addons and control-plane sizing
-// server-managed. substrate, proxmox, controlPlane.kubelet, and
-// controlPlane.apiServer.admissionControllers remain unmodelled.
 func TestKubernetesExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -360,12 +363,10 @@ func TestKubernetesExpandKeysMatchConfigSpec(t *testing.T) {
 		"controlPlane.replicas", "controlPlane.scheduler", "controlPlane.kubelet",
 		"controlPlane.apiServer.resources", "controlPlane.apiServer.resourcesPreset",
 		"controlPlane.apiServer.admissionControllers",
-		"etcd",
-		"network",
 	)
 }
 
-func TestKubernetesResourceFlatten_KeepsUnconfiguredBlocksOut(t *testing.T) {
+func TestKubernetesResourceFlatten_KeepsUnconfiguredOIDCAndControlPlaneOut(t *testing.T) {
 	t.Parallel()
 
 	app := &client.Application{
@@ -374,8 +375,8 @@ func TestKubernetesResourceFlatten_KeepsUnconfiguredBlocksOut(t *testing.T) {
 		Spec: map[string]any{
 			"storageClass": "replicated",
 			"version":      "v1.35",
-			// The whole surface the server materialises for a cluster whose
-			// configuration pinned none of it.
+			// The oidc and controlPlane surface the server materialises for a
+			// cluster whose configuration pinned none of it.
 			"oidc":         map[string]any{"mode": "None", "users": []any{}},
 			"controlPlane": map[string]any{"apiServer": map[string]any{"extraArgs": []any{}}},
 		},
@@ -508,28 +509,31 @@ func TestKubernetesResourceFlatten_TrimsNestedObjects(t *testing.T) {
 	}
 }
 
-// storage_class carries no provider-side default, so an unset attribute leaves
-// the key out and the platform supplies its own. Emitting a value the
-// practitioner never chose would rewrite a field whose PersistentVolumeClaims
-// can never follow it.
+// A null or unknown storage_class leaves the key out, so a create that does not
+// name it gets the platform's own class. A provider default would instead
+// rewrite the class of a cluster created on another one, whose
+// PersistentVolumeClaims can never follow it.
 func TestKubernetesExpand_StorageClassOmittedWhenUnset(t *testing.T) {
 	t.Parallel()
 
 	model := fullKubernetesModel()
-	model.StorageClass = types.StringNull()
 
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
+	for name, unset := range map[string]types.String{"null": types.StringNull(), "unknown": types.StringUnknown()} {
+		model.StorageClass = unset
 
-	if _, ok := got.Spec[specStorageClass]; ok {
-		t.Errorf("storageClass present for an unset attribute, want omitted")
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand diagnostics: %v", name, diags)
+		}
+
+		if _, ok := got.Spec[specStorageClass]; ok {
+			t.Errorf("%s: storageClass present for an unset attribute, want omitted", name)
+		}
 	}
 
 	model.StorageClass = types.StringValue("local")
 
-	got, diags = model.expand(context.Background())
+	got, diags := model.expand(context.Background())
 	if diags.HasError() {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
@@ -558,6 +562,8 @@ func TestKubernetesExpandFlatten_RoundTripsEveryBlock(t *testing.T) {
 	blocks := map[string][2]attr.Value{
 		"oidc":          {want.OIDC, got.OIDC},
 		"control_plane": {want.ControlPlane, got.ControlPlane},
+		"network":       {want.Network, got.Network},
+		"etcd":          {want.Etcd, got.Etcd},
 	}
 
 	for name, pair := range blocks {
@@ -603,5 +609,172 @@ func TestKeepConfiguredAttributes_NullsMatchTheAttributeType(t *testing.T) {
 
 	if !got.Equal(server) {
 		t.Errorf("trimmed object = %v, want every attribute null at its own type", got)
+	}
+}
+
+func TestKubernetesExpand_Network(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if name := nestedSpec(t, got.Spec, attrNetwork)[attrName]; name != "vpc-a" {
+		t.Errorf("network.name = %v, want vpc-a", name)
+	}
+
+	for name, unset := range map[string]types.Object{
+		"null block":    types.ObjectNull(k8sNetworkObjectType()),
+		"unknown block": types.ObjectUnknown(k8sNetworkObjectType()),
+	} {
+		model.Network = unset
+
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand diagnostics: %v", name, diags)
+		}
+
+		if _, ok := got.Spec[attrNetwork]; ok {
+			t.Errorf("%s: network key present, want omitted", name)
+		}
+	}
+}
+
+// The platform defaults network to an empty object, which is what a cluster on
+// the default network reads back. It must flatten to null like an absent block:
+// an empty object in state would be carried into every in-place update and
+// written as `name: ""`.
+func TestKubernetesFlatten_Network(t *testing.T) {
+	t.Parallel()
+
+	for name, raw := range map[string]any{
+		"absent":     nil,
+		"empty":      map[string]any{},
+		"empty name": map[string]any{attrName: ""},
+	} {
+		got, diags := flattenK8sNetwork(raw)
+		if diags.HasError() {
+			t.Fatalf("%s: flatten diagnostics: %v", name, diags)
+		}
+
+		if !got.IsNull() {
+			t.Errorf("%s: network = %v, want null", name, got)
+		}
+	}
+
+	got, diags := flattenK8sNetwork(map[string]any{attrName: "vpc-a"})
+	if diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	name, _ := got.Attributes()[attrName].(types.String)
+	if name.ValueString() != "vpc-a" {
+		t.Errorf("network.name = %v, want vpc-a", name)
+	}
+}
+
+// network is not trimmed to the configured shape: state keeps the VPC the
+// server reports, which an update that leaves the block unset writes back.
+func TestKubernetesResourceFlatten_KeepsUnconfiguredNetwork(t *testing.T) {
+	t.Parallel()
+
+	resourceModel := kubernetesResourceModel{kubernetesModel: kubernetesModel{
+		Network: types.ObjectNull(k8sNetworkObjectType()),
+	}}
+
+	app := &client.Application{
+		Name:      "cluster",
+		Namespace: "tenant-root",
+		Spec:      map[string]any{attrNetwork: map[string]any{attrName: "vpc-a"}},
+	}
+
+	if diags := resourceModel.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	name, _ := resourceModel.Network.Attributes()[attrName].(types.String)
+	if name.ValueString() != "vpc-a" {
+		t.Errorf("network = %v, want the server's vpc-a", resourceModel.Network)
+	}
+}
+
+func TestKubernetesExpand_Etcd(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesModel()
+
+	got, diags := model.expand(context.Background())
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if replicas := nestedSpec(t, got.Spec, attrEtcd)[attrReplicas]; replicas != int64(1) {
+		t.Errorf("etcd.replicas = %#v, want 1", replicas)
+	}
+
+	unset := map[string]types.Object{
+		"null block":       types.ObjectNull(k8sEtcdObjectType()),
+		"unknown block":    types.ObjectUnknown(k8sEtcdObjectType()),
+		"null replicas":    types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{attrReplicas: types.Int64Null()}),
+		"unknown replicas": types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{attrReplicas: types.Int64Unknown()}),
+	}
+
+	for name, etcd := range unset {
+		model.Etcd = etcd
+
+		got, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand diagnostics: %v", name, diags)
+		}
+
+		if _, ok := got.Spec[attrEtcd]; ok {
+			t.Errorf("%s: etcd key present, want omitted", name)
+		}
+	}
+}
+
+// etcd.replicas has a schema default the server returns on every read; the
+// resource keeps it in state instead of trimming it like the oidc block.
+func TestKubernetesFlatten_EtcdReadsBackServerDefault(t *testing.T) {
+	t.Parallel()
+
+	app := &client.Application{
+		Name:      "cluster",
+		Namespace: "tenant-root",
+		Spec:      map[string]any{attrEtcd: map[string]any{attrReplicas: float64(3)}},
+	}
+
+	resourceModel := kubernetesResourceModel{kubernetesModel: kubernetesModel{
+		Etcd: types.ObjectUnknown(k8sEtcdObjectType()),
+	}}
+
+	if diags := resourceModel.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	replicas, _ := resourceModel.Etcd.Attributes()[attrReplicas].(types.Int64)
+	if replicas.ValueInt64() != 3 {
+		t.Errorf("etcd = %v, want the server's 3 replicas", resourceModel.Etcd)
+	}
+
+	null, diags := flattenK8sEtcd(nil)
+	if diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !null.IsNull() {
+		t.Errorf("etcd = %v for an absent key, want null", null)
+	}
+
+	empty, diags := flattenK8sEtcd(map[string]any{})
+	if diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if replicas, _ := empty.Attributes()[attrReplicas].(types.Int64); !replicas.IsNull() {
+		t.Errorf("etcd.replicas = %v for a block without the key, want null", replicas)
 	}
 }

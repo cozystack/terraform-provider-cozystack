@@ -3,13 +3,13 @@
 page_title: "cozystack_kubernetes Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. The addons block and the control-plane component sizing use server defaults. Worker pools are separate cozystack_kubernetes_nodes resources.
+  A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate cozystack_kubernetes_nodes resources.
   In the oidc and control_plane blocks this resource tracks only what the configuration sets. A field left unset stays out of every request and out of state, so the platform's own default applies and keeps moving with the platform instead of being pinned at apply time; a field that is set refreshes normally, so drift against it is still planned away. Read the effective values — including the ones nobody configured — through the cozystack_kubernetes data source. The flip side is that the provider replaces the whole spec on every update: a value set out of band inside one of those blocks — by kubectl, or by an import that never made it into the configuration — is dropped on the next apply unless the configuration names it.
 ---
 
 # cozystack_kubernetes (Resource)
 
-A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. The addons block and the control-plane component sizing use server defaults. Worker pools are separate `cozystack_kubernetes_nodes` resources.
+A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.
 
 In the `oidc` and `control_plane` blocks this resource tracks only what the configuration sets. A field left unset stays out of every request and out of state, so the platform's own default applies and keeps moving with the platform instead of being pinned at apply time; a field that is set refreshes normally, so drift against it is still planned away. Read the effective values — including the ones nobody configured — through the `cozystack_kubernetes` data source. The flip side is that the provider replaces the whole spec on every update: a value set out of band inside one of those blocks — by `kubectl`, or by an import that never made it into the configuration — is dropped on the next apply unless the configuration names it.
 
@@ -32,8 +32,19 @@ resource "cozystack_kubernetes" "cluster" {
 
 # Worker nodes are a separate resource: see cozystack_kubernetes_nodes.
 
-# Every block below is optional and follows the platform default while unset,
-# so pin only what you actually need to control.
+# A cluster inside a cozyplane VPC. Set network when the cluster is created:
+# changing it later replaces the cluster.
+resource "cozystack_kubernetes" "in_vpc" {
+  name      = "in-vpc"
+  namespace = "tenant-root"
+
+  network = {
+    name = "tenant-vpc"
+  }
+}
+
+# Every block below is optional and left out of the spec while unset, so pin
+# only what you actually need to control.
 resource "cozystack_kubernetes" "tuned" {
   name      = "tuned"
   namespace = "tenant-root"
@@ -48,6 +59,11 @@ resource "cozystack_kubernetes" "tuned" {
       { email = "alice@example.test", role = "admin" },
       { email = "bob@example.test", role = "view" },
     ]
+  }
+
+  # A single etcd member, with no failover.
+  etcd = {
+    replicas = 1
   }
 }
 
@@ -101,11 +117,13 @@ resource "cozystack_kubernetes" "byo_identity" {
 
 ### Optional
 
-- `control_plane` (Attributes) Tenant control-plane configuration. Only the API-server passthrough is managed here; component sizing, the replica count, konnectivity and the scheduler follow the platform. They are not preserved across an apply either way — the provider replaces the whole spec on every update, so anything set out of band under `controlPlane` returns to its platform default whether or not this block is configured. (see [below for nested schema](#nestedatt--control_plane))
+- `control_plane` (Attributes) Tenant control-plane configuration. Only the API-server passthrough is managed here. (see [below for nested schema](#nestedatt--control_plane))
+- `etcd` (Attributes) Settings for the cluster's own etcd, written to `etcd`. A cluster that runs on its tenant's shared etcd ignores it. (see [below for nested schema](#nestedatt--etcd))
 - `host` (String) External hostname for the cluster. Defaults to `kubernetes-<cluster-name>.<tenant-host>`.
+- `network` (Attributes) Cozyplane VPC to run the cluster in, written to `network`. Unset on create, the key is left out. A configured value that differs from the stored one replaces the cluster, a value set on a cluster stored without a VPC included; the chart refuses to render a change to it on an existing cluster. Removing the block from the configuration keeps the stored value on an in-place update. (see [below for nested schema](#nestedatt--network))
 - `oidc` (Attributes) OIDC authentication and per-user RBAC for the tenant kube-apiserver. Follows the platform default (identity off, static admin kubeconfig only) while unset. (see [below for nested schema](#nestedatt--oidc))
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left out of the spec and the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `storage_class` (String) StorageClass used to store the data. Follows the platform default (`replicated`) while unset. Changing a configured value replaces the cluster: a PersistentVolumeClaim's class is fixed when it is created, so an in-place change would be recorded in state while every existing volume stayed on the old class.
+- `storage_class` (String) StorageClass used to store the data. Unset, the key is left out on create and the class the server applies is read back; every later in-place update writes that value back. Changing a configured value replaces the cluster: a PersistentVolumeClaim's class is fixed when it is created, so an in-place change would be recorded in state while every existing volume stayed on the old class.
 - `version` (String) Kubernetes major.minor version to deploy.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
@@ -134,6 +152,22 @@ Optional:
 - `extra_volume_mounts` (List of String) Extra volume mounts on the kube-apiserver container, each a core/v1 VolumeMount as JSON. Every `name` must reference a volume declared in `extra_volumes`; the chart-managed Talos secret volumes cannot be mounted.
 - `extra_volumes` (List of String) Extra volumes on the control-plane Deployment, each a core/v1 Volume as JSON (`jsonencode({ name = "…", configMap = { name = "…" } })`). The control-plane pod runs on the management cluster, so only `configMap` and `secret` sources are accepted, each volume needs a unique name and exactly one source, and the names `talos-ca` and `talos-tls-cert` are reserved by the chart — as is `authentication-config` whenever `oidc.mode` is not `None`.
 
+
+
+<a id="nestedatt--etcd"></a>
+### Nested Schema for `etcd`
+
+Optional:
+
+- `replicas` (Number) Number of etcd members, `1` or `3`. Unset, the key is left out of every request, an update included. The chart can refuse a change from `3` to `1`, depending on the StorageClass the etcd was created on.
+
+
+<a id="nestedatt--network"></a>
+### Nested Schema for `network`
+
+Optional:
+
+- `name` (String) Name of a VirtualPrivateCloud in the cluster's namespace, without the `virtualprivatecloud-` prefix. Required when `network` is set.
 
 
 <a id="nestedatt--oidc"></a>
