@@ -605,3 +605,112 @@ func TestKubernetesEtcdUnsetLeftOutOnUnrelatedUpdate(t *testing.T) {
 		})
 	}
 }
+
+func TestKubernetesHostEmptyConfigLeavesKeyOut(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	prior := &kubernetesResourceModel{
+		kubernetesModel: fullKubernetesModel(),
+		WaitForReady:    types.BoolValue(false),
+		WaitTimeout:     types.StringValue("10m"),
+	}
+	prior.ID = types.StringValue("tenant-root/cluster")
+	prior.Host = types.StringValue("api.example.com")
+
+	config := *prior
+	config.ID = types.StringNull()
+	config.Host = types.StringValue("")
+
+	var planned kubernetesResourceModel
+	if diags := planUpdate(t, "cozystack_kubernetes", kubernetesSchema(), prior, &config).Get(ctx, &planned); diags.HasError() {
+		t.Fatalf("plan.Get: %v", diags)
+	}
+
+	if !planned.Host.Equal(types.StringValue("")) {
+		t.Errorf("planned host = %v, want the configured empty string", planned.Host)
+	}
+
+	app, diags := planned.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand: %v", diags)
+	}
+
+	if got, ok := app.Spec[attrHost]; ok {
+		t.Errorf("host on the wire = %#v, want the key left out", got)
+	}
+}
+
+func TestKubernetesHostKeptOnUnrelatedUpdate(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	schema := kubernetesSchema()
+
+	attribute, ok := schema.Attributes[attrHost].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("host is not a string attribute")
+	}
+
+	tests := []struct {
+		name     string
+		stored   types.String
+		creating bool
+		wantHost any
+	}{
+		{name: "custom host is written back", stored: types.StringValue("api.example.com"), wantHost: "api.example.com"},
+		{name: "empty host stays out of the spec", stored: types.StringValue("")},
+		{name: "create leaves the key out", stored: types.StringNull(), creating: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			before := fullKubernetesModel()
+			before.Host = tt.stored
+
+			plan := before
+			plan.Version = types.StringValue("v1.34")
+			plan.Host = types.StringUnknown()
+
+			config := plan
+			config.Host = types.StringNull()
+
+			state := tfsdk.State{Schema: schema, Raw: kubernetesRaw(ctx, t, before)}
+			if tt.creating {
+				state = tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
+			}
+
+			request := planmodifier.StringRequest{
+				Path:           path.Root(attrHost),
+				PathExpression: path.Root(attrHost).Expression(),
+				State:          state,
+				StateValue:     before.Host,
+				Plan:           tfsdk.Plan{Schema: schema, Raw: kubernetesRaw(ctx, t, plan)},
+				PlanValue:      plan.Host,
+				Config:         kubernetesConfig(ctx, t, config),
+				ConfigValue:    config.Host,
+			}
+
+			response := &planmodifier.StringResponse{PlanValue: request.PlanValue}
+
+			for _, modifier := range attribute.PlanModifiers {
+				modifier.PlanModifyString(ctx, request, response)
+				request.PlanValue = response.PlanValue
+			}
+
+			plan.Host = response.PlanValue
+
+			app, diags := plan.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			if got := app.Spec[attrHost]; got != tt.wantHost {
+				t.Errorf("host on the wire = %#v, want %#v", got, tt.wantHost)
+			}
+		})
+	}
+}
