@@ -20,6 +20,20 @@ resource "cozystack_rabbitmq" "broker" {
   replicas = 3
   version  = "v4.2"
 
+  # Serves TLS and leaves every plaintext listener open.
+  tls = { enabled = true }
+
+  # Schedules the brokers only onto nodes labelled for messaging.
+  affinity = jsonencode({
+    nodeAffinity = {
+      requiredDuringSchedulingIgnoredDuringExecution = {
+        nodeSelectorTerms = [{
+          matchExpressions = [{ key = "example.com/role", operator = "In", values = ["messaging"] }]
+        }]
+      }
+    }
+  })
+
   users = {
     app = { password = "change-me" }
   }
@@ -39,6 +53,7 @@ resource "cozystack_rabbitmq" "broker" {
 
 ### Optional
 
+- `affinity` (String) Pod affinity for the RabbitMQ pods, a Kubernetes `Affinity` object as JSON (for example `jsonencode({ podAntiAffinity = { ... } })`), written to the spec's `affinity`; the API default is `{}`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 - `external` (Boolean) Enable external access from outside the cluster.
 - `replicas` (Number) Number of RabbitMQ replicas.
 - `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
@@ -46,6 +61,7 @@ resource "cozystack_rabbitmq" "broker" {
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
 - `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
+- `tls` (Attributes) TLS settings, written to the spec's `tls`. A flag left unset is left out of every request; neither follows `external`. (see [below for nested schema](#nestedatt--tls))
 - `users` (Attributes Map) RabbitMQ users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) RabbitMQ major version (`v4.2`, `v4.1`, `v4.0`, `v3.13`).
 - `vhosts` (Attributes Map) Virtual hosts keyed by name, each with admin/readonly user roles. (see [below for nested schema](#nestedatt--vhosts))
@@ -66,6 +82,15 @@ Optional:
 
 - `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
 - `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+
+
+<a id="nestedatt--tls"></a>
+### Nested Schema for `tls`
+
+Optional:
+
+- `disable_non_tls_listeners` (Boolean) Written to `tls.disableNonTLSListeners`. The chart refuses `true` unless `enabled` is `true`, and together with a non-empty `users` or `vhosts`. It also refuses to turn it on while topology objects that name the release, such as those created for removed `users` or `vhosts`, still exist, so remove those first and set this flag in a later apply.
+- `enabled` (Boolean) Written to `tls.enabled`. Turning it on moves the `port` key of the `rabbitmq-<name>-default-user` Secret from 5672 to 5671.
 
 
 <a id="nestedatt--users"></a>
