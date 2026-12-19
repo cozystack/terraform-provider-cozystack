@@ -19,6 +19,14 @@ resource "cozystack_openbao" "vault" {
 
   size = "10Gi"
   ui   = true
+
+  # vault-seal-key must already exist in the tenant namespace, with the key
+  # under its `key` entry.
+  seal = {
+    type        = "static"
+    secret_name = "vault-seal-key"
+    key_id      = "key-1"
+  }
 }
 ```
 
@@ -37,6 +45,7 @@ resource "cozystack_openbao" "vault" {
 - `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset applied when `resources` is omitted (e.g. `t1.small`).
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
+- `seal` (Attributes) Seal configuration, written to `seal`. (see [below for nested schema](#nestedatt--seal))
 - `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
 - `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
 - `ui` (Boolean) Enable the OpenBAO web UI.
@@ -57,6 +66,19 @@ Optional:
 
 - `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
 - `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+
+
+<a id="nestedatt--seal"></a>
+### Nested Schema for `seal`
+
+Optional:
+
+- `allow_migration` (Boolean) Acknowledgement of a seal migration, written to `seal.allowMigration`. Unset, the field is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `key_id` (String) Identifier of the current key, written to `seal.keyId`. Required when `type` is `static`. Unset on create, the field is left out of the request and the value the server applies is read back. An in-place update with it left out of the configuration keeps the stored value.
+- `previous_key_id` (String) Identifier of the previous key, written to `seal.previousKeyId`. Unset on create, the field is left out of the request and the value the server applies is read back. An in-place update with it left out of the configuration keeps the stored value. To remove it, set `""`.
+- `previous_secret_name` (String) Name of the Secret holding the previous key during a key rotation, written to `seal.previousSecretName`. Unset on create, the field is left out of the request and the value the server applies is read back. An in-place update with it left out of the configuration keeps the stored value. To remove it, set `""`.
+- `secret_name` (String) Name of an existing Secret in the tenant namespace whose `key` entry holds the current key, written to `seal.secretName`. Required when `type` is `static`. Unset on create, the field is left out of the request and the value the server applies is read back. An in-place update with it left out of the configuration keeps the stored value.
+- `type` (String) Seal type, written to `seal.type`: `shamir` or `static`. Unset on create, the field is left out of the request and the value the server applies is read back. An in-place update with it left out of the configuration keeps the stored value.
 
 ## Import
 

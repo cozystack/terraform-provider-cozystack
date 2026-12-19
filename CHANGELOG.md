@@ -4,7 +4,7 @@
 
 Tracks the Cozystack API at v1.8.0 (`apps.cozystack.io`), jumping straight from the 1.6 line; the 1.7 line is skipped.
 
-The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, keeping from the live object only the PostgreSQL restore state, so a value set on one of those fields outside Terraform, such as an OpenBao `seal`, is dropped by the next apply that changes the object.
+The pinned API also adds a `Valkey` kind and optional fields on several existing kinds; the provider does not model all of them yet. An update replaces the whole spec, keeping from the live object only the PostgreSQL restore state, so a value set outside Terraform on one of those fields is dropped by the next apply that changes the object.
 
 ### Features
 
@@ -32,6 +32,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_vminstance`: new `route_table` attribute, also on the data source, written to the VM's `routeTable`: the name of a cozyplane RouteTable. The plan refuses a named table unless `networks` has an entry, and the chart refuses to render one without the cozyplane networking variant. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 - `cozystack_harbor`: new `management_whitelist` attribute, also on the data source, written to `managementWhitelist`: the IP addresses or CIDR ranges allowed to reach the Harbor web portal and API. An empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it. The chart refuses to render a non-empty list when the tenant publishes through Gateway API. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 - `cozystack_harbor`: new `nginx`, `portal`, `core` and `registry` blocks, also on the data source, each holding a `replicas` count (1 to 2147483647) written to the block's `replicas`. The other settings of the `core` and `registry` blocks are not modelled. Unset, a count is left out of every request and the value the server applies is read back. Removing a configured count plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `cozystack_openbao`: new `seal` block, also on the data source, written to `seal`. Unset on create, a field is left out and the value the server applies is read back. On an in-place update, a seal field other than `allow_migration` that the configuration leaves out keeps its stored value; set the previous pair to `""` to remove it. For `allow_migration`, removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
 
 ### Fixes
 
