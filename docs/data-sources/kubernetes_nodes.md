@@ -39,6 +39,7 @@ output "gpu_pool_node_startup_timeout" {
 - `gpus` (Attributes List) GPUs attached to each node. (see [below for nested schema](#nestedatt--gpus))
 - `id` (String) Synthetic identifier `namespace/name`.
 - `instance_type` (String) Instance type.
+- `kernel_modules` (Attributes List) Kernel modules listed for every worker to load; null when unset. (see [below for nested schema](#nestedatt--kernel_modules))
 - `kubelet` (Attributes) Kubelet resource reservations. (see [below for nested schema](#nestedatt--kubelet))
 - `log_serial_console` (Boolean) The spec's `logSerialConsole`.
 - `max_node_provision_time` (String) The spec's `maxNodeProvisionTime`.
@@ -48,6 +49,7 @@ output "gpu_pool_node_startup_timeout" {
 - `min_replicas` (Number) Minimum number of nodes.
 - `network` (Attributes) The spec's `network`, null when unset. (see [below for nested schema](#nestedatt--network))
 - `node_startup_timeout` (String) The spec's `nodeStartupTimeout`.
+- `os_image` (Attributes) Worker OS image source; null when unset. (see [below for nested schema](#nestedatt--os_image))
 - `pod_cpu_limit` (String) The spec's `podCpuLimit`, null when unset.
 - `pod_cpu_request` (String) The spec's `podCpuRequest`, null when unset.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
@@ -57,7 +59,7 @@ output "gpu_pool_node_startup_timeout" {
 - `roles` (List of String) Node roles.
 - `route_table` (String) The spec's `routeTable`.
 - `storage_class` (String) StorageClass for the worker node system disks.
-- `talos` (Attributes) Talos worker image configuration. (see [below for nested schema](#nestedatt--talos))
+- `talos` (Attributes) Talos worker configuration for this pool. (see [below for nested schema](#nestedatt--talos))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Kubernetes version the pool joins.
 
@@ -67,6 +69,15 @@ output "gpu_pool_node_startup_timeout" {
 Read-Only:
 
 - `name` (String) Name.
+
+
+<a id="nestedatt--kernel_modules"></a>
+### Nested Schema for `kernel_modules`
+
+Read-Only:
+
+- `name` (String) Module name.
+- `parameters` (List of String) Module parameters.
 
 
 <a id="nestedatt--kubelet"></a>
@@ -90,6 +101,34 @@ Read-Only:
 - `name` (String) VirtualPrivateCloud name.
 
 
+<a id="nestedatt--os_image"></a>
+### Nested Schema for `os_image`
+
+Read-Only:
+
+- `builtin` (Attributes) The spec's `osImage.builtin`, null when unset. (see [below for nested schema](#nestedatt--os_image--builtin))
+- `factory` (Attributes) The spec's `osImage.factory`, null when unset. (see [below for nested schema](#nestedatt--os_image--factory))
+
+<a id="nestedatt--os_image--builtin"></a>
+### Nested Schema for `os_image.builtin`
+
+Read-Only:
+
+- `schematic_id` (String) Talos schematic.
+- `version` (String) Talos release.
+
+
+<a id="nestedatt--os_image--factory"></a>
+### Nested Schema for `os_image.factory`
+
+Read-Only:
+
+- `image_factory_url` (String) Image Factory base URL.
+- `schematic_id` (String) Talos schematic.
+- `version` (String) Talos release.
+
+
+
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
 
@@ -104,7 +143,10 @@ Read-Only:
 
 Read-Only:
 
+- `image_factory_ca` (String) PEM CA bundle.
 - `image_factory_url` (String) Talos Image Factory base URL.
 - `installer_repository` (String) Talos installer image repository.
+- `registry_mirrors` (String) Registry mirrors as a JSON object.
 - `schematic_id` (String) Talos image-factory schematic ID.
+- `sysctls` (Map of String) Sysctl overrides on the workers.
 - `version` (String) Talos release.
