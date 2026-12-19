@@ -96,7 +96,7 @@ resource "cozystack_backup_plan" "app_nightly" {
 - `resources_preset` (String) Sizing preset applied when `resources` is omitted.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
+- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
 - `tls` (Attributes) TLS settings, written to the spec's `tls`. A flag left unset, or the whole block, is left out of the request. (see [below for nested schema](#nestedatt--tls))
 - `users` (Attributes Map) PostgreSQL users keyed by user name. A password cannot be set here: Cozystack issues passwords through its credentials API (`core.cozystack.io`). (see [below for nested schema](#nestedatt--users))
 - `version` (String) PostgreSQL major version (`v18`…`v13`).

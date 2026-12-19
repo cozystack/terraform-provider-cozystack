@@ -46,7 +46,7 @@ resource "cozystack_opensearch" "search" {
 - `resources_preset` (String) Sizing preset applied when `resources` is omitted.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
+- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
 - `tls` (Attributes) HTTP TLS settings, written to the spec's `tls`. Leaving the block out keeps `tls` out of every request. (see [below for nested schema](#nestedatt--tls))
 - `topology_spread_policy` (String) Pod topology spread policy (`soft` or `hard`).
 - `users` (Attributes Map) OpenSearch users keyed by user name. (see [below for nested schema](#nestedatt--users))
