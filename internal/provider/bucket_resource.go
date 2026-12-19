@@ -187,13 +187,57 @@ func bucketToggleAttributes() map[string]schema.Attribute {
 			// Read only at creation, so there is no default left to follow once
 			// the bucket exists: the stored value is written back instead of
 			// letting an unrelated update put the spec on the default.
-			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			PlanModifiers: []planmodifier.Bool{
+				boolplanmodifier.UseNonNullStateForUnknown(),
+				lockingDefaultRetentionChangeWarning{},
+			},
 			MarkdownDescription: "With `locking = true`, whether to provision the bucket from the `-lock` BucketClass " +
 				"rather than from `-lock-noretention`, written to `lockingDefaultRetention`. The API documents it as " +
-				"read at creation only. Unset, the key is left out on create and the value the server applies is " +
-				"read back; while it stays unset, every later in-place update writes the value last read.",
+				"read at creation only, so a change on an existing bucket is written to the spec with a plan-time " +
+				"warning. Unset, the key is left out on create and the value the server applies is read back; while " +
+				"it stays unset, every later in-place update writes the value last read.",
 		},
 	}
+}
+
+// lockingDefaultRetentionChangeWarning warns when an in-place update changes
+// lockingDefaultRetention, which the API reads only when it creates a bucket.
+type lockingDefaultRetentionChangeWarning struct{}
+
+func (lockingDefaultRetentionChangeWarning) Description(context.Context) string {
+	return "Warns when an existing bucket's lockingDefaultRetention changes."
+}
+
+func (m lockingDefaultRetentionChangeWarning) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (lockingDefaultRetentionChangeWarning) PlanModifyBool(
+	ctx context.Context,
+	req planmodifier.BoolRequest,
+	resp *planmodifier.BoolResponse,
+) {
+	if req.StateValue.IsNull() || req.PlanValue.IsUnknown() || req.PlanValue.Equal(req.StateValue) {
+		return
+	}
+
+	// A new name or namespace replaces the bucket, and the replacement is
+	// created with the planned value.
+	for _, name := range []string{attrName, attrNamespace} {
+		var planned, stored types.String
+
+		resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root(name), &planned)...)
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root(name), &stored)...)
+
+		if !planned.Equal(stored) {
+			return
+		}
+	}
+
+	resp.Diagnostics.AddAttributeWarning(req.Path,
+		"lockingDefaultRetention is read only at bucket creation",
+		"The new value is written to the bucket's spec. The API reads lockingDefaultRetention only when it "+
+			"creates a bucket, so an in-place update does not change this bucket.")
 }
 
 // bucketSchema returns the cozystack_bucket resource schema.

@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
@@ -474,6 +475,149 @@ func TestBucketPublicReadUnsetPlansFalse(t *testing.T) {
 
 			if got, ok := app.Spec["publicRead"]; !ok || got != tt.want {
 				t.Errorf("publicRead on the wire = %#v, want %v", app.Spec["publicRead"], tt.want)
+			}
+		})
+	}
+}
+
+// The API reads lockingDefaultRetention only when it creates a bucket, so a
+// change on an existing bucket is planned with a warning instead of silently.
+func TestBucketLockingDefaultRetentionChangeWarns(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		create   bool
+		edit     func(prior, config *bucketResourceModel)
+		warnings int
+		planned  types.Bool
+		replace  string
+	}{
+		{
+			name:     "changed on an existing bucket",
+			edit:     func(_, config *bucketResourceModel) { config.LockingDefaultRetention = types.BoolValue(false) },
+			warnings: 1,
+			planned:  types.BoolValue(false),
+		},
+		{
+			name:    "unchanged",
+			edit:    func(_, _ *bucketResourceModel) {},
+			planned: types.BoolValue(true),
+		},
+		{
+			name: "left out of the configuration while another attribute changes",
+			edit: func(_, config *bucketResourceModel) {
+				config.UI = types.BoolValue(false)
+				config.LockingDefaultRetention = types.BoolNull()
+			},
+			planned: types.BoolValue(true),
+		},
+		{
+			name:    "planned unknown",
+			edit:    func(_, config *bucketResourceModel) { config.LockingDefaultRetention = types.BoolUnknown() },
+			planned: types.BoolUnknown(),
+		},
+		{
+			name: "nothing stored",
+			edit: func(prior, config *bucketResourceModel) {
+				prior.LockingDefaultRetention = types.BoolNull()
+				config.LockingDefaultRetention = types.BoolValue(false)
+			},
+			planned: types.BoolValue(false),
+		},
+		{
+			name:    "set on create",
+			create:  true,
+			edit:    func(_, config *bucketResourceModel) { config.LockingDefaultRetention = types.BoolValue(false) },
+			planned: types.BoolValue(false),
+		},
+		{
+			name: "changed together with a new name",
+			edit: func(_, config *bucketResourceModel) {
+				config.Name = types.StringValue("archive")
+				config.LockingDefaultRetention = types.BoolValue(false)
+			},
+			planned: types.BoolValue(false),
+			replace: attrName,
+		},
+		{
+			name: "changed together with a new namespace",
+			edit: func(_, config *bucketResourceModel) {
+				config.Namespace = types.StringValue("tenant-other")
+				config.LockingDefaultRetention = types.BoolValue(false)
+			},
+			planned: types.BoolValue(false),
+			replace: attrNamespace,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+			schema := bucketSchema()
+
+			prior, config := bucketPlanFixture()
+			tt.edit(&prior, &config)
+
+			var priorModel any = &prior
+			if tt.create {
+				priorModel = nil
+			}
+
+			resp := planResourceChange(t, "cozystack_bucket", schema, priorModel, &config)
+
+			var warnings []*tfprotov6.Diagnostic
+
+			for _, diagnostic := range resp.Diagnostics {
+				if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+					t.Fatalf("plan error: %s: %s", diagnostic.Summary, diagnostic.Detail)
+				}
+
+				if diagnostic.Severity == tfprotov6.DiagnosticSeverityWarning {
+					warnings = append(warnings, diagnostic)
+				}
+			}
+
+			if len(warnings) != tt.warnings {
+				t.Fatalf("got %d warnings %v, want %d", len(warnings), warnings, tt.warnings)
+			}
+
+			for _, warning := range warnings {
+				want := tftypes.NewAttributePath().WithAttributeName("locking_default_retention")
+				if !warning.Attribute.Equal(want) {
+					t.Errorf("warning attribute = %v, want %v", warning.Attribute, want)
+				}
+			}
+
+			raw, err := resp.PlannedState.Unmarshal(schema.Type().TerraformType(ctx))
+			if err != nil {
+				t.Fatalf("decode the planned state: %v", err)
+			}
+
+			var planned bucketResourceModel
+			if diags := (tfsdk.Plan{Schema: schema, Raw: raw}).Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			if !planned.LockingDefaultRetention.Equal(tt.planned) {
+				t.Errorf("planned locking_default_retention = %v, want %v", planned.LockingDefaultRetention, tt.planned)
+			}
+
+			var wantReplace []*tftypes.AttributePath
+			if tt.replace != "" {
+				wantReplace = append(wantReplace, tftypes.NewAttributePath().WithAttributeName(tt.replace))
+			}
+
+			if len(resp.RequiresReplace) != len(wantReplace) {
+				t.Fatalf("requires replace = %v, want %v", resp.RequiresReplace, wantReplace)
+			}
+
+			for i, replaced := range resp.RequiresReplace {
+				if !replaced.Equal(wantReplace[i]) {
+					t.Errorf("requires replace = %v, want %v", resp.RequiresReplace, wantReplace)
+				}
 			}
 		})
 	}
