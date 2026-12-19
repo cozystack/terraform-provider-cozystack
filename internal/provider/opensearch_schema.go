@@ -63,11 +63,30 @@ func opensearchSchema() rschema.Schema {
 		},
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
-			Default:             stringdefault.StaticString("v2"),
-			Validators:          []validator.String{stringvalidator.OneOf("v3", "v2", "v1")},
-			MarkdownDescription: "OpenSearch major version (`v3`, `v2`, `v1`).",
+			// No provider-side default: the server default is not the newest
+			// release in the enum, so a `v2` default would plan a downgrade for
+			// an instance at `v3` whose configuration drops the attribute.
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			Validators:    []validator.String{stringvalidator.OneOf("v3", "v2", "v1")},
+			MarkdownDescription: "OpenSearch major version (`v3`, `v2`, `v1`), written to `version`. While unset on " +
+				"create, the key is left out of the request and the value the server applies is read back; an " +
+				"in-place update with the attribute unset keeps the version in state.",
 		},
 		"users": opensearchUsersResourceAttribute(),
+		specTLS: rschema.SingleNestedAttribute{
+			Optional: true,
+			MarkdownDescription: "HTTP TLS settings, written to the spec's `tls`. Leaving the block out keeps " +
+				"`tls` out of every request.",
+			Attributes: map[string]rschema.Attribute{
+				attrIssuer: rschema.StringAttribute{
+					Required:   true,
+					Validators: []validator.String{stringvalidator.OneOf("operator", "cert-manager")},
+					MarkdownDescription: "Written to `tls.issuer`: `operator` for the CA the opster operator manages, " +
+						"or `cert-manager` for a CA of the release's own. " +
+						"The chart refuses `cert-manager` while the spec's `version` is `v1`.",
+				},
+			},
+		},
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -84,6 +103,13 @@ func opensearchDataSourceSchema() dsschema.Schema {
 	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
+		specTLS: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "HTTP TLS settings. Null when the spec sets no issuer.",
+			Attributes: map[string]dsschema.Attribute{
+				attrIssuer: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Who issues the HTTP server certificate."},
+			},
+		},
 		attrReplicas:             dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
 		attrResources:            resourcesDataSourceAttribute(),
 		attrResourcesPreset:      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
