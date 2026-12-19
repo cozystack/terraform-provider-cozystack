@@ -35,7 +35,7 @@ output "gpu_pool_node_startup_timeout" {
 
 - `chart_version` (String) Deployed chart version.
 - `cluster` (String) Parent Kubernetes cluster the pool attaches to.
-- `disk_size` (String) System disk size for each worker VM.
+- `disk_size` (String) The spec's `diskSize`.
 - `gpus` (Attributes List) GPUs attached to each node. (see [below for nested schema](#nestedatt--gpus))
 - `id` (String) Synthetic identifier `namespace/name`.
 - `instance_type` (String) Instance type.
@@ -58,7 +58,7 @@ output "gpu_pool_node_startup_timeout" {
 - `resources` (Attributes) Explicit CPU and memory per node, when set. (see [below for nested schema](#nestedatt--resources))
 - `roles` (List of String) Node roles.
 - `route_table` (String) The spec's `routeTable`.
-- `storage_class` (String) StorageClass for the worker node system disks.
+- `storage_class` (String) The spec's `storageClass`.
 - `talos` (Attributes) Talos worker configuration for this pool. (see [below for nested schema](#nestedatt--talos))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Kubernetes version the pool joins.

@@ -28,12 +28,9 @@ const k8sNodesNameDescription = "Node pool name (`metadata.name`). Must be `<clu
 
 const k8sNodesDescription = "A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to " +
 	"its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the " +
-	"pool itself must be named `<cluster>-<pool>`. A pool whose name collides with a node group the parent cluster " +
-	"still manages — the default `md0`, for instance — fails to render on an ownership conflict.\n\n" +
+	"pool itself must be named `<cluster>-<pool>`.\n\n" +
 	"Each `talos` and `kubelet` field is left out of the spec unless set, and an unset block stays out of " +
 	"state except after an import.\n\n" +
-	"A pool cannot report `Ready` until its workers join, which needs the parent control plane up first, so " +
-	"`wait_for_ready` on a pool created alongside its cluster will usually spend the whole `wait_timeout`.\n\n" +
 	"An attribute whose description ends with its `Chart default:` is computed: a pool that never sets it reads the " +
 	"value the server applies back into state. Removing such an attribute from the configuration plans no " +
 	"change. The spec keeps the removed value until the pool's next update for another reason, which plans the " +
@@ -60,11 +57,9 @@ func k8sNodesSizingAttributes() map[string]rschema.Attribute {
 		},
 		attrStorageClass: rschema.StringAttribute{
 			Optional: true, Computed: true,
-			Default:       stringdefault.StaticString("replicated"),
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
-			MarkdownDescription: "StorageClass for the worker node system disks. Worker VMs live-migrate, so the " +
-				"class must serve ReadWriteMany volumes — prefer a replicated, DRBD-backed class. Changing a " +
-				"configured value replaces the pool: an existing volume is never migrated to another class.",
+			Default:             stringdefault.StaticString("replicated"),
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
+			MarkdownDescription: "Written to `storageClass`. Changing a configured value replaces the pool.",
 		},
 		"min_replicas": rschema.Int64Attribute{
 			Optional: true, Computed: true,
@@ -83,9 +78,8 @@ func k8sNodesSizingAttributes() map[string]rschema.Attribute {
 		},
 		"disk_size": rschema.StringAttribute{
 			Optional: true, Computed: true,
-			Default: stringdefault.StaticString("20Gi"),
-			MarkdownDescription: "System disk size for each worker VM. Carries the Talos image, kubelet state, and " +
-				"the containerd image cache.",
+			Default:             stringdefault.StaticString("20Gi"),
+			MarkdownDescription: "Written to `diskSize`.",
 		},
 		"roles": rschema.ListAttribute{
 			Optional:    true,
@@ -265,8 +259,8 @@ func k8sNodesHealthAttributes() map[string]rschema.Attribute {
 		"max_unhealthy": rschema.StringAttribute{
 			Optional: true, Computed: true,
 			Default: stringdefault.StaticString("50%"),
-			MarkdownDescription: "How many of the pool's nodes may be unhealthy before remediation pauses, as a " +
-				"percentage (`50%`) or a bare integer (`1`). Drop to `0%` once the pool is stable.",
+			MarkdownDescription: "How many of the pool's nodes may be unhealthy before remediation pauses, written " +
+				"to `maxUnhealthy` as a percentage (`50%`) or a bare integer (`1`).",
 		},
 		"node_startup_timeout": rschema.StringAttribute{
 			Optional: true, Computed: true,
@@ -401,11 +395,11 @@ func kubernetesNodesSchema() rschema.Schema {
 func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 	return map[string]dsschema.Attribute{
 		"cluster":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Parent Kubernetes cluster the pool attaches to."},
-		attrStorageClass: dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass for the worker node system disks."},
+		attrStorageClass: dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `storageClass`."},
 		"min_replicas":   dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Minimum number of nodes."},
 		"max_replicas":   dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Maximum number of nodes."},
 		"instance_type":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "Instance type."},
-		"disk_size":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "System disk size for each worker VM."},
+		"disk_size":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `diskSize`."},
 		"roles":          dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Node roles."},
 		attrResources: dsschema.SingleNestedAttribute{
 			Computed:            true,

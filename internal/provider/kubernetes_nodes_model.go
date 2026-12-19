@@ -477,8 +477,8 @@ func (m *kubernetesNodesModel) validateConfig() diag.Diagnostics {
 	return diags
 }
 
-// expandK8sNodesKubelet renders the kubelet block into a spec submap. Unset
-// fields are left out so the chart keeps computing them from the instance type.
+// expandK8sNodesKubelet renders the kubelet block into a spec submap, leaving
+// unset fields out.
 func expandK8sNodesKubelet(ctx context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
