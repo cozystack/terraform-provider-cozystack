@@ -4,20 +4,23 @@ page_title: "cozystack_kubernetes_nodes Resource - cozystack"
 subcategory: ""
 description: |-
   A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: cluster names the cozystack_kubernetes object in the same namespace, and the pool itself must be named <cluster>-<pool>. A pool whose name collides with a node group the parent cluster still manages — the default md0, for instance — fails to render on an ownership conflict.
-  The talos and kubelet blocks are left to the chart unless set, and stay out of state when unset, so a pool keeps following the Talos release and schematic that ship with the installed Cozystack version.
+  Each talos and kubelet field is left out of the spec unless set, and an unset block stays out of state except after an import.
   A pool cannot report Ready until its workers join, which needs the parent control plane up first, so wait_for_ready on a pool created alongside its cluster will usually spend the whole wait_timeout.
-  Import captures the overrides an existing pool carries. Copy the imported talos, kubelet, roles, and gpus values into the configuration before the first apply: an update replaces the whole spec, so an override present on the object but absent from configuration is removed by that apply — the plan shows the removal, but only the configuration can prevent it.
+  An attribute whose description ends with its Chart default: is computed: a pool that never sets it reads the value the server applies back into state. Removing such an attribute from the configuration plans no change. The spec keeps the removed value until the pool's next update for another reason, which plans the attribute as (known after apply) and leaves the key out of the spec. Set the chart default explicitly to write it at once.
+  An import reads the pool back as the server holds it, so the first plan shows a removal for each value of a non-computed attribute the configuration leaves out. Copy into the configuration the values the pool should keep: an update replaces the whole spec, so the value of an attribute the configuration leaves out is removed by the first apply that updates the pool. The plan shows that change, for some attributes only as (known after apply), but only the configuration can prevent it.
 ---
 
 # cozystack_kubernetes_nodes (Resource)
 
 A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the pool itself must be named `<cluster>-<pool>`. A pool whose name collides with a node group the parent cluster still manages — the default `md0`, for instance — fails to render on an ownership conflict.
 
-The `talos` and `kubelet` blocks are left to the chart unless set, and stay out of state when unset, so a pool keeps following the Talos release and schematic that ship with the installed Cozystack version.
+Each `talos` and `kubelet` field is left out of the spec unless set, and an unset block stays out of state except after an import.
 
 A pool cannot report `Ready` until its workers join, which needs the parent control plane up first, so `wait_for_ready` on a pool created alongside its cluster will usually spend the whole `wait_timeout`.
 
-Import captures the overrides an existing pool carries. Copy the imported `talos`, `kubelet`, `roles`, and `gpus` values into the configuration before the first apply: an update replaces the whole spec, so an override present on the object but absent from configuration is removed by that apply — the plan shows the removal, but only the configuration can prevent it.
+An attribute whose description ends with its `Chart default:` is computed: a pool that never sets it reads the value the server applies back into state. Removing such an attribute from the configuration plans no change. The spec keeps the removed value until the pool's next update for another reason, which plans the attribute as `(known after apply)` and leaves the key out of the spec. Set the chart default explicitly to write it at once.
+
+An import reads the pool back as the server holds it, so the first plan shows a removal for each value of a non-computed attribute the configuration leaves out. Copy into the configuration the values the pool should keep: an update replaces the whole spec, so the value of an attribute the configuration leaves out is removed by the first apply that updates the pool. The plan shows that change, for some attributes only as `(known after apply)`, but only the configuration can prevent it.
 
 ## Example Usage
 
@@ -50,6 +53,8 @@ resource "cozystack_kubernetes_nodes" "gpu" {
     kube_reserved_memory = "1Gi"
   }
 
+  max_node_provision_time = "45m"
+
   # Worker OS images pulled from a self-hosted image factory. The Talos release
   # and schematic stay unset, so they keep following the platform.
   talos = {
@@ -73,15 +78,24 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 - `disk_size` (String) System disk size for each worker VM. Carries the Talos image, kubelet state, and the containerd image cache.
 - `gpus` (Attributes List) GPUs to attach to each node (the NVIDIA driver needs at least 4 GiB of memory). (see [below for nested schema](#nestedatt--gpus))
 - `instance_type` (String) Virtual machine instance type.
-- `kubelet` (Attributes) Kubelet resource reservations. The reserved CPU and memory fields are computed from the worker's size when left unset: `resources` when set, otherwise `instance_type`. (see [below for nested schema](#nestedatt--kubelet))
+- `kubelet` (Attributes) Kubelet resource reservations, written to `kubelet`. Every field is left out of the spec unless set. (see [below for nested schema](#nestedatt--kubelet))
+- `log_serial_console` (Boolean) Whether to stream each worker VM's guest serial console into a `guest-console-log` container readable with `kubectl logs`, written to `logSerialConsole`. Chart default: `false`.
+- `max_node_provision_time` (String) How long the cluster-autoscaler waits for a new worker to register as a node, written to `maxNodeProvisionTime`. A duration such as `30m` or `1h30m`. Chart default: `30m`.
 - `max_replicas` (Number) Maximum number of nodes in the pool; the cluster-autoscaler ceiling.
+- `max_unavailable` (Number) How many workers a rollout may remove before their replacements are up, written to `maxUnavailable`. Unset, the key is left out of the spec.
 - `max_unhealthy` (String) How many of the pool's nodes may be unhealthy before remediation pauses, as a percentage (`50%`) or a bare integer (`1`). Drop to `0%` once the pool is stable.
 - `min_replicas` (Number) Minimum number of nodes in the pool; the cluster-autoscaler floor.
-- `node_startup_timeout` (String) How long a machine may take to reach `Ready` before it is remediated (Go duration). Raise it for slow first boots.
+- `network` (Attributes) Cozyplane VPC of the pool's worker VMs, written to `network`. A pool of a cluster in a VPC has to set it, naming that VPC. (see [below for nested schema](#nestedatt--network))
+- `node_startup_timeout` (String) How long a machine may take to reach `Ready` before it counts as unhealthy, written to `nodeStartupTimeout`. A duration such as `20m` or `1h30m`. Chart default: `20m`.
+- `pod_cpu_limit` (String) CPU limit for each worker VM's virt-launcher `compute` container, written to `podCpuLimit`. Unset, the key is left out of the spec.
+- `pod_cpu_request` (String) CPU request for each worker VM's virt-launcher `compute` container, written to `podCpuRequest`. Unset, the key is left out of the spec.
+- `ready_false_timeout` (String) How long a worker node may report `Ready=False` before its machine counts as unhealthy, written to `readyFalseTimeout`. A duration such as `30m` or `1h30m`. Chart default: `10m`.
+- `ready_unknown_timeout` (String) How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy, written to `readyUnknownTimeout`. A duration such as `30m` or `1h30m`. Chart default: `5m`.
 - `resources` (Attributes) Explicit CPU and memory per node, replacing `instance_type` sizing. Set both fields or neither — setting only one is rejected when the pool renders. (see [below for nested schema](#nestedatt--resources))
 - `roles` (List of String) Node roles. Each role `r` labels the pool's nodes `node-role.kubernetes.io/<r>`; use `["ingress-nginx"]` for a pool hosting the tenant ingress controller.
+- `route_table` (String) Name of a cozyplane RouteTable in the VPC's namespace for the pool's worker VMs, written to `routeTable`. A named table requires `network`. Chart default: empty.
 - `storage_class` (String) StorageClass for the worker node system disks. Worker VMs live-migrate, so the class must serve ReadWriteMany volumes — prefer a replicated, DRBD-backed class. Changing a configured value replaces the pool: an existing volume is never migrated to another class.
-- `talos` (Attributes) Talos worker image configuration for this pool. Every field follows the chart when unset. (see [below for nested schema](#nestedatt--talos))
+- `talos` (Attributes) Talos worker image configuration for this pool. Every field is left out of the spec unless set. (see [below for nested schema](#nestedatt--talos))
 - `version` (String) Kubernetes major.minor version the pool joins. Must match the parent cluster's version and satisfy the Talos/Kubernetes support matrix against `talos.version`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
@@ -112,6 +126,14 @@ Optional:
 - `kube_reserved_memory` (String) Memory reserved for kubelet and the container runtime.
 - `system_reserved_cpu` (String) CPU reserved for the host OS.
 - `system_reserved_memory` (String) Memory reserved for the host OS.
+
+
+<a id="nestedatt--network"></a>
+### Nested Schema for `network`
+
+Required:
+
+- `name` (String) Name of the VirtualPrivateCloud in the pool's namespace, without the `virtualprivatecloud-` prefix, written to `network.name`.
 
 
 <a id="nestedatt--resources"></a>
