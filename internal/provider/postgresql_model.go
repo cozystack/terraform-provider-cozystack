@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -96,26 +95,10 @@ func (m *postgresqlResourceModel) flatten(app *client.Application) diag.Diagnost
 	diags := m.postgresqlModel.flatten(app)
 
 	if created && !m.TLS.IsNull() {
-		m.TLS = keepPlannedTLSNulls(planned, m.TLS)
+		m.TLS = keepPlannedTLSNulls(planned, m.TLS, pgTLSObjectType())
 	}
 
 	return diags
-}
-
-func keepPlannedTLSNulls(planned, resolved types.Object) types.Object {
-	if planned.IsNull() {
-		return planned
-	}
-
-	flags := maps.Clone(resolved.Attributes())
-
-	for name, value := range planned.Attributes() {
-		if value.IsNull() {
-			flags[name] = value
-		}
-	}
-
-	return types.ObjectValueMust(pgTLSObjectType(), flags)
 }
 
 func (m *postgresqlModel) identity() (string, string) {
