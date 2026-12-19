@@ -3,8 +3,11 @@ package provider
 import (
 	"maps"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func vpcSubnetsResourceAttribute() rschema.ListNestedAttribute {
@@ -14,7 +17,16 @@ func vpcSubnetsResourceAttribute() rschema.ListNestedAttribute {
 		NestedObject: rschema.NestedAttributeObject{
 			Attributes: map[string]rschema.Attribute{
 				"name": rschema.StringAttribute{Required: true, MarkdownDescription: "Subnet name."},
-				"cidr": rschema.StringAttribute{Optional: true, MarkdownDescription: "IP address range (CIDR)."},
+				"cidr": rschema.StringAttribute{
+					Optional:            true,
+					MarkdownDescription: "IP address range (CIDR). While unset, the key is left out of the subnet.",
+				},
+				"allow_subnets": rschema.ListAttribute{
+					Optional: true, ElementType: types.StringType,
+					Validators: []validator.List{listvalidator.NoNullValues()},
+					MarkdownDescription: "Source CIDRs written to the subnet's `allowSubnets`. While unset, the key is " +
+						"left out of the subnet.",
+				},
 			},
 		},
 	}
@@ -70,7 +82,11 @@ func vpcSubnetsDataSourceAttribute() dsschema.ListNestedAttribute {
 		NestedObject: dsschema.NestedAttributeObject{
 			Attributes: map[string]dsschema.Attribute{
 				"name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Subnet name."},
-				"cidr": dsschema.StringAttribute{Computed: true, MarkdownDescription: "IP address range (CIDR)."},
+				"cidr": dsschema.StringAttribute{Computed: true, MarkdownDescription: "IP address range (CIDR), null when unset."},
+				"allow_subnets": dsschema.ListAttribute{
+					Computed: true, ElementType: types.StringType,
+					MarkdownDescription: "Source CIDRs in the subnet's `allowSubnets`; null when unset.",
+				},
 			},
 		},
 	}
