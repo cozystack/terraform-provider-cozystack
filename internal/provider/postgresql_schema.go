@@ -1,14 +1,20 @@
 package provider
 
 import (
+	"context"
 	"maps"
+	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/boolvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -24,6 +30,16 @@ func pgUsersResourceAttribute() rschema.MapNestedAttribute {
 					Optional: true, Computed: true,
 					Default:             booldefault.StaticBool(false),
 					MarkdownDescription: "Whether the user has replication privileges.",
+				},
+				attrBypassRLS: rschema.BoolAttribute{
+					Optional: true,
+					MarkdownDescription: "Written to `bypassRls`: whether the user has the BYPASSRLS role attribute. " +
+						"Left out of the user's entry when unset.",
+				},
+				attrCreateRole: rschema.BoolAttribute{
+					Optional: true,
+					MarkdownDescription: "Written to `createRole`; left out of the user's entry when unset. The chart " +
+						"refuses to render a release in which it is `true`.",
 				},
 			},
 		},
@@ -66,6 +82,119 @@ const postgresBackupDescription = "Backup configuration. Backups come from a `co
 	"writes `use_system_bucket = true` fails while the spec on the server holds `bootstrap.enabled = true`, as it " +
 	"does during a restore."
 
+// pgServerAttributes returns the attributes for the server-defaulted spec keys,
+// which carry no provider-side default.
+func pgServerAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		attrFlavor: rschema.StringAttribute{
+			Optional: true, Computed: true,
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseNonNullStateForUnknown(),
+				stringplanmodifier.RequiresReplaceIf(pgFlavorChangeReplaces,
+					"A configured flavor that differs from the stored one replaces the instance.",
+					"A configured flavor that differs from the stored one replaces the instance."),
+			},
+			Validators: []validator.String{stringvalidator.OneOf("postgresql", "postgis")},
+			MarkdownDescription: "Image flavor written to `flavor`: `postgresql`, or `postgis` for the PostGIS image. " +
+				"While unset on create, the key is left out of the request and the value the server applies is " +
+				"read back; an in-place update with the attribute unset writes back the value in state, so removing " +
+				"it from the configuration keeps the stored flavor. A configured value that differs from the flavor " +
+				"stored in state replaces the instance.",
+		},
+		attrAllowCollationChange: rschema.BoolAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "Written to `allowCollationChange`. On a cluster created on a Debian bullseye image, " +
+				"`true` lets the next upgrade move it to the new image without a clean locale check; until the " +
+				"indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique " +
+				"indexes can accept duplicates, so set it in a maintenance window. " + pgUnsetDescription,
+		},
+		attrAudit: pgAuditResourceAttribute(),
+	}
+}
+
+func pgAuditResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true, Computed: true,
+		MarkdownDescription: "pgaudit settings, written to the spec's `audit`. " + pgUnsetDescription,
+		Attributes: map[string]rschema.Attribute{
+			attrEnabled: rschema.BoolAttribute{
+				Optional: true, Computed: true,
+				MarkdownDescription: "Written to `audit.enabled`, which enables PostgreSQL auditing.",
+			},
+			attrLog: rschema.StringAttribute{
+				Optional: true, Computed: true,
+				Validators: []validator.String{stringvalidator.RegexMatches(
+					regexp.MustCompile(`^(\s*-?(read|write|function|role|ddl|misc_set|misc|all|none)\s*`+
+						`(,\s*-?(read|write|function|role|ddl|misc_set|misc|all|none)\s*)*)?$`),
+					"must be a comma-separated list of pgaudit classes, each optionally prefixed with `-`")},
+				MarkdownDescription: "Written to `audit.log`: a comma-separated list of the pgaudit classes `read`, " +
+					"`write`, `function`, `role`, `ddl`, `misc`, `misc_set`, `all` and `none`, each optionally " +
+					"prefixed with `-`; the API default is `write, ddl, role`.",
+			},
+		},
+	}
+}
+
+// pgTLSResourceAttribute is not computed: a block without flags flattens to
+// null, so a configured block with neither flag is refused rather than planned
+// against a null read.
+func pgTLSResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional:            true,
+		MarkdownDescription: "TLS settings, written to the spec's `tls`. A flag left unset, or the whole block, is left out of the request.",
+		Attributes: map[string]rschema.Attribute{
+			attrEnabled: rschema.BoolAttribute{
+				Optional:   true,
+				Validators: []validator.Bool{boolvalidator.AtLeastOneOf(path.MatchRelative().AtParent().AtName(attrRequired))},
+				MarkdownDescription: "Written to `tls.enabled`: whether the external hostnames are added to the " +
+					"operator-managed server certificate.",
+			},
+			attrRequired: rschema.BoolAttribute{
+				Optional: true,
+				MarkdownDescription: "Written to `tls.required`: whether the server refuses remote sessions that " +
+					"are not encrypted.",
+			},
+		},
+	}
+}
+
+func pgTLSDataSourceAttribute() dsschema.SingleNestedAttribute {
+	return dsschema.SingleNestedAttribute{
+		Computed:            true,
+		MarkdownDescription: "TLS settings. Null when neither flag is set.",
+		Attributes: map[string]dsschema.Attribute{
+			attrEnabled: dsschema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Whether the external hostnames are added to the server certificate. Null when the spec does not set it.",
+			},
+			attrRequired: dsschema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "The spec's `tls.required`; null when the spec does not set it.",
+			},
+		},
+	}
+}
+
+func pgServerDataSourceAttributes() map[string]dsschema.Attribute {
+	return map[string]dsschema.Attribute{
+		attrFlavor: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image flavor."},
+		attrAllowCollationChange: dsschema.BoolAttribute{
+			Computed: true,
+			MarkdownDescription: "Whether a cluster created on a Debian bullseye image may move to the new image on " +
+				"the next upgrade without a clean locale check; until the indexes on affected text are rebuilt, " +
+				"replicas can return wrong results through `-ro` and unique indexes can accept duplicates.",
+		},
+		attrAudit: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "pgaudit settings.",
+			Attributes: map[string]dsschema.Attribute{
+				attrEnabled: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `audit.enabled`."},
+				attrLog:     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `audit.log`, a comma-separated list of pgaudit classes."},
+			},
+		},
+	}
+}
+
 func postgresSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Postgres instance name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
@@ -85,12 +214,8 @@ func postgresSchema() rschema.Schema {
 		},
 		attrStorageClass: storageClassAttribute(""),
 		attrExternal:     externalAttribute(),
-		specTLS: tlsResourceAttribute(
-			"TLS configuration. This only controls whether the external hostname is added to the " +
-				"operator-managed server certificate; CNPG keeps TLS on the wire either way, and turning " +
-				"PostgreSQL TLS off entirely is a server-parameter matter. Omit the block to follow `external`.",
-		),
-		specBackup: backupResourceAttribute(postgresBackupDescription),
+		specTLS:          pgTLSResourceAttribute(),
+		specBackup:       backupResourceAttribute(postgresBackupDescription),
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
 			Default:             stringdefault.StaticString("v18"),
@@ -110,6 +235,7 @@ func postgresSchema() rschema.Schema {
 			},
 		},
 	})
+	maps.Copy(attributes, pgServerAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
@@ -141,7 +267,7 @@ func postgresDataSourceSchema() dsschema.Schema {
 		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
 		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
 		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
-		specTLS:             tlsDataSourceAttribute("TLS configuration."),
+		specTLS:             pgTLSDataSourceAttribute(),
 		specBackup:          backupDataSourceAttribute("Backup configuration, limited to the modelled flags."),
 		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "PostgreSQL major version."},
 		"users": dsschema.MapNestedAttribute{
@@ -149,7 +275,9 @@ func postgresDataSourceSchema() dsschema.Schema {
 			MarkdownDescription: "PostgreSQL users keyed by user name.",
 			NestedObject: dsschema.NestedAttributeObject{
 				Attributes: map[string]dsschema.Attribute{
-					"replication": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the user has replication privileges."},
+					"replication":  dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the user has replication privileges."},
+					attrBypassRLS:  dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `bypassRls`."},
+					attrCreateRole: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `createRole`."},
 				},
 			},
 		},
@@ -173,10 +301,26 @@ func postgresDataSourceSchema() dsschema.Schema {
 			},
 		},
 	})
+	maps.Copy(attributes, pgServerDataSourceAttributes())
 	maps.Copy(attributes, statusDataSourceAttributes())
 
 	return dsschema.Schema{
 		MarkdownDescription: "Read an existing Cozystack PostgreSQL instance by name and namespace.",
 		Attributes:          attributes,
 	}
+}
+
+const pgUnsetDescription = "Unset, the key is left out of every request and the value the server applies is " +
+	"read back. Removing a configured value plans no change: the spec keeps it until an update made for another " +
+	"reason leaves it out."
+
+// pgFlavorChangeReplaces replaces the instance when a known planned flavor
+// differs from a stored one; RequiresReplaceIf calls it only on a difference. A
+// null stored flavor was never read: the server returns one on every read.
+func pgFlavorChangeReplaces(
+	_ context.Context,
+	req planmodifier.StringRequest,
+	resp *stringplanmodifier.RequiresReplaceIfFuncResponse,
+) {
+	resp.RequiresReplace = !req.StateValue.IsNull() && !req.PlanValue.IsUnknown()
 }
