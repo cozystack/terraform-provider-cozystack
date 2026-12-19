@@ -22,8 +22,8 @@ import (
 func pgUsersResourceAttribute() rschema.MapNestedAttribute {
 	return rschema.MapNestedAttribute{
 		Optional: true,
-		MarkdownDescription: "PostgreSQL users keyed by user name. The platform generates every user's password " +
-			"and keeps it in the `postgres-<name>-credentials` Secret; it cannot be set here.",
+		MarkdownDescription: "PostgreSQL users keyed by user name. A password cannot be set here: Cozystack " +
+			"issues passwords through its credentials API (`core.cozystack.io`).",
 		NestedObject: rschema.NestedAttributeObject{
 			Attributes: map[string]rschema.Attribute{
 				"replication": rschema.BoolAttribute{
