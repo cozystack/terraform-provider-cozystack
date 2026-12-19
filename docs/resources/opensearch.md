@@ -3,12 +3,12 @@
 page_title: "cozystack_opensearch Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. The nodeRoles and dashboards blocks use server defaults.
+  A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. The nodeRoles and dashboards blocks are not modelled and are left out of every request.
 ---
 
 # cozystack_opensearch (Resource)
 
-A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. The nodeRoles and dashboards blocks use server defaults.
+A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. The nodeRoles and dashboards blocks are not modelled and are left out of every request.
 
 ## Example Usage
 

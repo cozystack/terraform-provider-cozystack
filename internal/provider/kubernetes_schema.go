@@ -322,7 +322,7 @@ func kubernetesSchema() rschema.Schema {
 			"nobody configured — through the `cozystack_kubernetes` data source. The flip side is that " +
 			"the provider replaces the whole spec on every update: a value set out of band inside one of " +
 			"those blocks — by `kubectl`, or by an import that never made it into the configuration — is " +
-			"dropped on the next apply unless the configuration names it.",
+			"dropped by the next in-place update unless the configuration names it.",
 		Attributes: attributes,
 	}
 }
