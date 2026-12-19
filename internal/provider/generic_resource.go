@@ -73,8 +73,8 @@ func (r *appResource[M, PM]) Configure(
 // configValidator is an optional behaviour: a kind whose attributes constrain
 // each other in a way no per-attribute validator can express implements it. The
 // check runs while the plan is built, which is the only place it is useful for a
-// kind with immutable attributes — by the time Create runs, the replacement's
-// destroy has already happened.
+// kind with immutable attributes — by default, by the time Create runs, the
+// replacement's destroy has already happened.
 type configValidator interface {
 	validateConfig() diag.Diagnostics
 }
