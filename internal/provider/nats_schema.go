@@ -22,7 +22,7 @@ func natsSchema() rschema.Schema {
 		attrResourcesPreset: presetAttribute("t1.nano"),
 		attrStorageClass:    storageClassAttribute(""),
 		attrExternal:        externalAttribute(),
-		specTLS:             tlsResourceAttribute("TLS configuration. Omit the block to follow `external`."),
+		specTLS:             tlsResourceAttribute(tlsBlockDescription),
 		"users":             passwordUsersResourceAttribute("NATS users keyed by user name."),
 	})
 	maps.Copy(attributes, statusResourceAttributes())

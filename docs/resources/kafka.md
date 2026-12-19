@@ -45,7 +45,7 @@ resource "cozystack_kafka" "events" {
 - `external` (Boolean) Enable external access from outside the cluster. The external listener on port 9094 accepts only the SCRAM-SHA-512 users declared in `users`.
 - `kafka` (Attributes) Kafka broker configuration. (see [below for nested schema](#nestedatt--kafka))
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `tls` (Attributes) TLS configuration for the external listener on port 9094. The internal listener on 9093 is always TLS, and Strimzi manages the cluster PKI itself. Omit the block to follow `external`; disabling TLS while `external` is true publishes Kafka in plaintext on a public address. (see [below for nested schema](#nestedatt--tls))
+- `tls` (Attributes) TLS settings for the external listener on port 9094, written to the spec's `tls`. The internal listener on 9093 is always TLS, and Strimzi manages the cluster PKI itself. Leaving the block out keeps `tls` out of every request. Disabling TLS while `external` is true serves the external listener in plaintext. (see [below for nested schema](#nestedatt--tls))
 - `topics` (Attributes List) Topics to provision. (see [below for nested schema](#nestedatt--topics))
 - `users` (Attributes Map) SCRAM-SHA-512 users of the external listener, keyed by user name, each with an empty object as its value (`users = { app = {} }`). A user name may contain only lowercase letters, digits and `-`, and must start and end with a letter or a digit. Each user logs in as `kafka-<name>.<user>`, where `<name>` is this instance's name; the Strimzi User Operator generates its password into the Secret of that name (keys `password` and `sasl.jaas.config`), and it cannot be set here. Every user can read and write every topic. Leaving the attribute unset keeps the users the instance already has; set `users = {}` to remove them all. (see [below for nested schema](#nestedatt--users))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
@@ -84,7 +84,7 @@ Optional:
 
 Required:
 
-- `enabled` (Boolean) Whether TLS is enabled. Leave the whole block out to inherit `external`; set it to pin TLS on or off regardless of external access.
+- `enabled` (Boolean) Written to `tls.enabled`: whether TLS is enabled.
 
 
 <a id="nestedatt--topics"></a>

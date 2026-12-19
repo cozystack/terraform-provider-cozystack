@@ -58,23 +58,25 @@ func storageClassAttribute(def string) rschema.StringAttribute {
 }
 
 // tlsResourceAttribute returns the optional tls block. It is deliberately not
-// computed and carries no default: leaving it out keeps the spec key absent,
-// which is what makes the chart fall back to inheriting `external`. The flag
-// inside it is required, so a block written without one is rejected at plan
-// time rather than expanding to a spec key that is not there.
+// computed and carries no default: leaving it out keeps the spec key out of
+// every request. The flag inside it is required, so a block written without one
+// is rejected at plan time rather than expanding to a spec key that is not
+// there.
 func tlsResourceAttribute(description string) rschema.SingleNestedAttribute {
 	return rschema.SingleNestedAttribute{
 		Optional:            true,
 		MarkdownDescription: description,
 		Attributes: map[string]rschema.Attribute{
 			attrEnabled: rschema.BoolAttribute{
-				Required: true,
-				MarkdownDescription: "Whether TLS is enabled. Leave the whole block out to inherit `external`; " +
-					"set it to pin TLS on or off regardless of external access.",
+				Required:            true,
+				MarkdownDescription: "Written to `tls.enabled`: whether TLS is enabled.",
 			},
 		},
 	}
 }
+
+const tlsBlockDescription = "TLS settings, written to the spec's `tls`. Leaving the block out keeps `tls` out " +
+	"of every request."
 
 // tlsDataSourceAttribute returns the computed tls block.
 func tlsDataSourceAttribute(description string) dsschema.SingleNestedAttribute {
@@ -100,9 +102,7 @@ func tlsDataSourceAttribute(description string) dsschema.SingleNestedAttribute {
 // every read, so an instance that never asked for backups still reads back as
 // `backup: {useSystemBucket: false, enabled: false}`. Without Computed that
 // value has nowhere to go when the practitioner omits the block, and every
-// update ends in an inconsistent-result error. The tls block escapes this
-// because its flag is a pointer with no default, so an untouched instance reads
-// back as an empty block.
+// update ends in an inconsistent-result error.
 //
 // Both flags are computed as well. For an optional block whose prior value
 // sets a non-computed attribute, Terraform core proposes the configuration's
