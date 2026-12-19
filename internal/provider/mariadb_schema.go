@@ -11,6 +11,33 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
+// mariadbTLSResourceAttribute is computed because every read returns the block:
+// the server fills in the issuer default when the spec leaves it unset.
+func mariadbTLSResourceAttribute() rschema.SingleNestedAttribute {
+	return rschema.SingleNestedAttribute{
+		Optional: true, Computed: true,
+		MarkdownDescription: "TLS settings, written to the spec's `tls`. A field left unset is left out of every " +
+			"request. Removing the whole block plans no change: the spec keeps it until an update made for another " +
+			"reason leaves `tls` out.",
+		Attributes: map[string]rschema.Attribute{
+			attrIssuer: rschema.StringAttribute{
+				Optional: true, Computed: true,
+				Validators: []validator.String{stringvalidator.OneOf("operator", "cert-manager")},
+				MarkdownDescription: "Written to `tls.issuer`: `operator` for the CA mariadb-operator manages, or " +
+					"`cert-manager` for a CA of the instance's own; with `external = true`, it also covers the external " +
+					"hostname. The API default is `operator`. Unset, the key is left out of every request and the value " +
+					"the server applies is read back. " + mariadbRemovalDescription,
+			},
+			attrRequired: rschema.BoolAttribute{
+				Optional: true, Computed: true,
+				MarkdownDescription: "Written to `tls.required`, which sets MariaDB's `require_secure_transport`; turn " +
+					"it on once every remote client connects over TLS. Unset, the key is left out of every request " +
+					"and the spec's value is read back, null when the spec does not set it. " + mariadbRemovalDescription,
+			},
+		},
+	}
+}
+
 func mariadbSchema() rschema.Schema {
 	attributes := identityResourceAttributes("MariaDB instance name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
@@ -51,6 +78,7 @@ func mariadbSchema() rschema.Schema {
 			},
 		},
 		"databases": rolesMapResourceAttribute("Databases keyed by name, each with admin/readonly user roles."),
+		specTLS:     mariadbTLSResourceAttribute(),
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -84,6 +112,14 @@ func mariadbDataSourceSchema() dsschema.Schema {
 			},
 		},
 		"databases": rolesMapDataSourceAttribute("Databases keyed by name."),
+		specTLS: dsschema.SingleNestedAttribute{
+			Computed:            true,
+			MarkdownDescription: "TLS settings.",
+			Attributes: map[string]dsschema.Attribute{
+				attrIssuer:   dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `tls.issuer`."},
+				attrRequired: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `tls.required`; null when the spec does not set it."},
+			},
+		},
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
@@ -92,3 +128,6 @@ func mariadbDataSourceSchema() dsschema.Schema {
 		Attributes:          attributes,
 	}
 }
+
+const mariadbRemovalDescription = "Removing a configured value plans no change: the spec keeps it until an " +
+	"update made for another reason leaves it out."

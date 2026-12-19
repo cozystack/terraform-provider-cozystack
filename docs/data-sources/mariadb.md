@@ -40,6 +40,7 @@ data "cozystack_mariadb" "app" {
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `size` (String) Persistent volume size.
 - `storage_class` (String) StorageClass used to store the data.
+- `tls` (Attributes) TLS settings. (see [below for nested schema](#nestedatt--tls))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) MariaDB users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) MariaDB version.
@@ -68,6 +69,15 @@ Read-Only:
 
 - `cpu` (String) CPU available to each replica.
 - `memory` (String) Memory available to each replica.
+
+
+<a id="nestedatt--tls"></a>
+### Nested Schema for `tls`
+
+Read-Only:
+
+- `issuer` (String) The spec's `tls.issuer`.
+- `required` (Boolean) The spec's `tls.required`; null when the spec does not set it.
 
 
 <a id="nestedatt--users"></a>

@@ -29,6 +29,14 @@ type mariadbModel struct {
 	UID             types.String `tfsdk:"uid"`
 
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
+
+	TLS types.Object `tfsdk:"tls"`
+}
+
+const attrIssuer = "issuer"
+
+func mariadbTLSObjectType() map[string]attr.Type {
+	return map[string]attr.Type{attrIssuer: types.StringType, attrRequired: types.BoolType}
 }
 
 type mariadbResourceModel struct {
@@ -129,6 +137,7 @@ func (m *mariadbModel) expand(ctx context.Context) (*client.Application, diag.Di
 	}
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
+	setMariadbTLS(spec, m.TLS)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -165,10 +174,50 @@ func (m *mariadbModel) flatten(app *client.Application) diag.Diagnostics {
 	diags.Append(dDiags...)
 
 	m.Databases = databases
+	m.TLS = flattenMariadbTLS(app.Spec[specTLS])
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
 
 	return diags
+}
+
+// setMariadbTLS writes the set fields of the tls block, leaving the key out
+// when none is set.
+func setMariadbTLS(spec map[string]any, value types.Object) {
+	if value.IsNull() || value.IsUnknown() {
+		return
+	}
+
+	tls := map[string]any{}
+
+	if issuer, ok := value.Attributes()[attrIssuer].(types.String); ok {
+		setOptionalString(tls, attrIssuer, issuer)
+	}
+
+	if required, ok := value.Attributes()[attrRequired].(types.Bool); ok && !required.IsNull() && !required.IsUnknown() {
+		tls[attrRequired] = required.ValueBool()
+	}
+
+	if len(tls) > 0 {
+		spec[specTLS] = tls
+	}
+}
+
+func flattenMariadbTLS(raw any) types.Object {
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return types.ObjectNull(mariadbTLSObjectType())
+	}
+
+	required := types.BoolNull()
+	if flag, ok := block[attrRequired].(bool); ok {
+		required = types.BoolValue(flag)
+	}
+
+	return types.ObjectValueMust(mariadbTLSObjectType(), map[string]attr.Value{
+		attrIssuer:   specStringOrNull(block, attrIssuer),
+		attrRequired: required,
+	})
 }
