@@ -1,11 +1,15 @@
 package provider
 
 import (
+	"context"
 	"maps"
+	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
@@ -82,6 +86,13 @@ func vminstanceComputeAttributes() map[string]rschema.Attribute {
 				Attributes: map[string]rschema.Attribute{
 					"name": rschema.StringAttribute{Required: true, MarkdownDescription: "Disk name (references a `cozystack_vmdisk`)."},
 					"bus":  rschema.StringAttribute{Optional: true, MarkdownDescription: "Disk bus type (e.g. `sata`, `virtio`)."},
+					"boot_order": rschema.Int64Attribute{
+						Optional:   true,
+						Validators: []validator.Int64{int64validator.AtLeast(1)},
+						MarkdownDescription: "Boot priority of the disk, `1` tried first, written to `bootOrder`. Unset, " +
+							"the key is not sent and the chart uses the disk's position in `disks`, the first disk " +
+							"getting `1`. The chart refuses to render two disks with the same effective boot order.",
+					},
 				},
 			},
 		},
@@ -119,6 +130,36 @@ func vminstanceComputeAttributes() map[string]rschema.Attribute {
 	}
 }
 
+// vminstanceNetworkAttributes returns the guest network settings that carry a
+// server default and no provider default.
+func vminstanceNetworkAttributes() map[string]rschema.Attribute {
+	return map[string]rschema.Attribute{
+		"netplan_dhcp": rschema.BoolAttribute{
+			Optional: true, Computed: true,
+			MarkdownDescription: "Whether to supply cloud-init network-data that requests DHCP on every `en*` and " +
+				"`eth*` interface, written to `netplanDhcp`; leave it off for a guest not rendered by netplan. On a " +
+				"VM with neither `cloud_init` nor `ssh_keys`, `true` adds a cloud-init disk. Unset, the key is left " +
+				"out of every request and the value the server applies is read back. Removing a configured value " +
+				"plans no change: the spec keeps it until an update made for another reason leaves it out.",
+		},
+		"route_table": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			Validators: []validator.String{
+				stringvalidator.LengthAtMost(253),
+				stringvalidator.RegexMatches(
+					regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`),
+					"must be empty or a DNS subdomain, such as `workers`"),
+				routeTableNeedsNetwork{},
+			},
+			MarkdownDescription: "Name of a cozyplane RouteTable in the VM's namespace, written to `routeTable`. The " +
+				"plan refuses a named table unless `networks` has an entry, and the chart refuses to render one " +
+				"without the cozyplane networking variant. Unset, the key is left out of every request and the value the " +
+				"server applies is read back. Removing a configured value plans no change: the spec keeps it " +
+				"until an update made for another reason leaves it out.",
+		},
+	}
+}
+
 func vminstanceOutputAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
 		"ip_address": rschema.StringAttribute{
@@ -141,6 +182,7 @@ func vminstanceSchema() rschema.Schema {
 
 	maps.Copy(attributes, vminstanceAccessAttributes())
 	maps.Copy(attributes, vminstanceComputeAttributes())
+	maps.Copy(attributes, vminstanceNetworkAttributes())
 	maps.Copy(attributes, vminstanceOutputAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
@@ -183,6 +225,10 @@ func vminstanceDataSourceSchema() dsschema.Schema {
 				Attributes: map[string]dsschema.Attribute{
 					"name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Disk name."},
 					"bus":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "Disk bus type."},
+					"boot_order": dsschema.Int64Attribute{
+						Computed:            true,
+						MarkdownDescription: "The disk's `bootOrder`, null when the spec does not set it.",
+					},
 				},
 			},
 		},
@@ -201,6 +247,8 @@ func vminstanceDataSourceSchema() dsschema.Schema {
 		"ssh_keys":        dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "SSH public keys."},
 		"cloud_init":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Cloud-init user data."},
 		"cloud_init_seed": dsschema.StringAttribute{Computed: true, MarkdownDescription: "SMBIOS UUID seed."},
+		"route_table":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The VM's `routeTable`."},
+		"netplan_dhcp":    dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The VM's `netplanDhcp`, which selects the DHCP network-data."},
 		"ip_address":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Primary IP address of the running guest."},
 		"ip_addresses":    dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "All guest IP addresses."},
 	})
@@ -209,5 +257,36 @@ func vminstanceDataSourceSchema() dsschema.Schema {
 	return dsschema.Schema{
 		MarkdownDescription: "Read an existing Cozystack VM instance by name and namespace.",
 		Attributes:          attributes,
+	}
+}
+
+// routeTableNeedsNetwork refuses a named route table unless networks has an
+// entry; an unknown value on either side is left to apply time.
+type routeTableNeedsNetwork struct{}
+
+func (routeTableNeedsNetwork) Description(context.Context) string {
+	return "a named table requires an entry in `networks`"
+}
+
+func (v routeTableNeedsNetwork) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (routeTableNeedsNetwork) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() || req.ConfigValue.ValueString() == "" {
+		return
+	}
+
+	var networks types.List
+
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("networks"), &networks)...)
+
+	if resp.Diagnostics.HasError() || networks.IsUnknown() {
+		return
+	}
+
+	if len(networks.Elements()) == 0 {
+		resp.Diagnostics.AddAttributeError(req.Path, "Missing networks",
+			"A named route_table requires an entry in networks.")
 	}
 }
