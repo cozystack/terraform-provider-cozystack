@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1335,34 +1336,71 @@ func TestKubernetesNodesFlatten_ReadsIntegerPodCPUQuantities(t *testing.T) {
 	}
 }
 
-func TestKubernetesNodesResourceFlatten_CreateMatchesThePlan(t *testing.T) {
+// The installation's application defaults can fill any key a create leaves
+// out, so every value the plan held, a null included, is what the new pool's
+// state stores.
+func TestKubernetesNodesCreateMatchesThePlan(t *testing.T) {
 	t.Parallel()
 
-	planned := unsetKubernetesNodesModel()
-	planned.ID = types.StringUnknown()
-	planned.Ready = types.BoolUnknown()
-	planned.ChartVersion = types.StringUnknown()
-	planned.UID = types.StringUnknown()
+	ctx := context.Background()
 
-	app := serverResolvedApplication()
-	maps.Copy(app.Spec, storedOptionalFields())
+	defaults := serverResolvedApplication().Spec
+	maps.Copy(defaults, storedOptionalFields())
 
-	model := kubernetesNodesResourceModel{kubernetesNodesModel: planned}
+	api := installationDefaultsClient(client.KubernetesNodesResource(), defaults)
 
-	if diags := model.flatten(app); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
+	configured := kubernetesNodesResourceModel{
+		kubernetesNodesModel: unsetKubernetesNodesModel(),
+		WaitForReady:         types.BoolValue(false),
+		WaitTimeout:          types.StringValue("10m"),
+	}
+	configured.NodeStartupTimeout = types.StringNull()
+	configured.MaxNodeProvisionTime = types.StringNull()
+	configured.ReadyUnknownTimeout = types.StringNull()
+	configured.ReadyFalseTimeout = types.StringNull()
+	configured.LogSerialConsole = types.BoolNull()
+	configured.RouteTable = types.StringNull()
+
+	newResource := newAppResource[kubernetesNodesResourceModel, *kubernetesNodesResourceModel](
+		client.KubernetesNodesResource(), "kubernetes_nodes", kubernetesNodesSchema)
+
+	_, plan := plannedCreate(ctx, t, "cozystack_kubernetes_nodes", kubernetesNodesSchema(), &configured)
+	_, state := createThrough(ctx, t, "cozystack_kubernetes_nodes", newResource, api, &configured)
+
+	var planned, stored kubernetesNodesResourceModel
+
+	if diags := plan.Get(ctx, &planned); diags.HasError() {
+		t.Fatalf("plan.Get: %v", diags)
 	}
 
-	want, got := reflect.ValueOf(planned), reflect.ValueOf(model.kubernetesNodesModel)
+	if diags := state.Get(ctx, &stored); diags.HasError() {
+		t.Fatalf("state.Get: %v", diags)
+	}
+
+	want, got := reflect.ValueOf(planned.kubernetesNodesModel), reflect.ValueOf(stored.kubernetesNodesModel)
+
+	var nulls []string
 
 	for i := range want.NumField() {
 		plannedValue, _ := want.Field(i).Interface().(attr.Value)
-		appliedValue, _ := got.Field(i).Interface().(attr.Value)
+		storedValue, _ := got.Field(i).Interface().(attr.Value)
 
-		if !plannedValue.IsUnknown() && !plannedValue.Equal(appliedValue) {
-			t.Errorf("%s = %v after create, want the planned %v",
-				want.Type().Field(i).Tag.Get("tfsdk"), appliedValue, plannedValue)
+		if plannedValue.IsNull() {
+			nulls = append(nulls, want.Type().Field(i).Tag.Get("tfsdk"))
 		}
+
+		if !plannedValue.IsUnknown() && !plannedValue.Equal(storedValue) {
+			t.Errorf("%s = %v after create, want the planned %v",
+				want.Type().Field(i).Tag.Get("tfsdk"), storedValue, plannedValue)
+		}
+	}
+
+	wantNulls := []string{
+		"roles", "resources", "gpus", "kubelet", "pod_cpu_limit", "pod_cpu_request", "max_unavailable", "network",
+		"kernel_modules", "os_image", "talos",
+	}
+	if !slices.Equal(nulls, wantNulls) {
+		t.Errorf("planned nulls = %q, want %q", nulls, wantNulls)
 	}
 }
 
