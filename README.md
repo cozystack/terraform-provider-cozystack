@@ -4,7 +4,7 @@ A Terraform / OpenTofu provider for [Cozystack](https://cozystack.io). It manage
 
 ## Supported resources
 
-Every kind is served by the same aggregated API, so the provider is built to grow one kind at a time. Adding a kind is a typed model, a schema, and a one-line resource descriptor — the create/read/update/delete/import/wait logic is shared.
+The provider is built to grow one kind at a time. A kind is a model, a schema, and a resource descriptor; the create/read/update/delete/import/wait logic of the app kinds is shared.
 
 | Kind | Resource | Data source |
 | --- | --- | --- |
@@ -30,8 +30,6 @@ Every kind is served by the same aggregated API, so the provider is built to gro
 | Virtual machine instance | [`cozystack_vminstance`](docs/resources/vminstance.md) | [`cozystack_vminstance`](docs/data-sources/vminstance.md) |
 | Managed Kubernetes | [`cozystack_kubernetes`](docs/resources/kubernetes.md) | [`cozystack_kubernetes`](docs/data-sources/kubernetes.md) |
 | Managed Kubernetes worker node pool | [`cozystack_kubernetes_nodes`](docs/resources/kubernetes_nodes.md) | [`cozystack_kubernetes_nodes`](docs/data-sources/kubernetes_nodes.md) |
-
-Every kind served by the aggregated `apps.cozystack.io` API is now covered.
 
 ## Platform resources (`cozystack.io` group)
 
