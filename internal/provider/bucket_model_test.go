@@ -7,7 +7,13 @@ import (
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/bucket"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func bucketUsersValue(t *testing.T, users map[string]bool) types.Map {
@@ -116,9 +122,13 @@ func TestBucketExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
 	model := bucketModel{
-		Name:      types.StringValue("assets"),
-		Namespace: types.StringValue("tenant-root"),
-		Users:     types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
+		Name:       types.StringValue("assets"),
+		Namespace:  types.StringValue("tenant-root"),
+		Users:      types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
+		UI:         types.BoolValue(false),
+		PublicRead: types.BoolValue(true),
+
+		LockingDefaultRetention: types.BoolValue(false),
 
 		SchedulingClass: types.StringValue("gpu-west"),
 	}
@@ -128,9 +138,258 @@ func TestBucketExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	assertSpecCoverage(t, got.Spec, bucket.ConfigSpec{},
-		"lockingDefaultRetention",
-		"publicRead",
-		"ui",
-	)
+	assertSpecCoverage(t, got.Spec, bucket.ConfigSpec{})
+}
+
+func TestBucketExpand_ServerDefaultedTogglesOnlyWhenSet(t *testing.T) {
+	t.Parallel()
+
+	toggles := map[string]func(*bucketModel) *types.Bool{
+		"ui":         func(m *bucketModel) *types.Bool { return &m.UI },
+		"publicRead": func(m *bucketModel) *types.Bool { return &m.PublicRead },
+		"lockingDefaultRetention": func(m *bucketModel) *types.Bool {
+			return &m.LockingDefaultRetention
+		},
+	}
+
+	for key, field := range toggles {
+		for name, value := range map[string]types.Bool{"null": types.BoolNull(), "unknown": types.BoolUnknown()} {
+			model := bucketModel{Users: types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()})}
+			*field(&model) = value
+
+			got, diags := model.expand(context.Background())
+			if diags.HasError() {
+				t.Fatalf("%s %s: expand diagnostics: %v", key, name, diags)
+			}
+
+			if _, ok := got.Spec[key]; ok {
+				t.Errorf("%s present for a %s attribute, want omitted", key, name)
+			}
+		}
+
+		for _, configured := range []bool{false, true} {
+			model := bucketModel{Users: types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()})}
+			*field(&model) = types.BoolValue(configured)
+
+			got, diags := model.expand(context.Background())
+			if diags.HasError() {
+				t.Fatalf("%s %v: expand diagnostics: %v", key, configured, diags)
+			}
+
+			if value, ok := got.Spec[key]; !ok || value != configured {
+				t.Errorf("%s = %#v for a configured %v, want %v", key, got.Spec[key], configured, configured)
+			}
+		}
+	}
+}
+
+func TestBucketFlatten_ServerDefaultedToggles(t *testing.T) {
+	t.Parallel()
+
+	toggles := map[string]func(*bucketModel) types.Bool{
+		"ui":         func(m *bucketModel) types.Bool { return m.UI },
+		"publicRead": func(m *bucketModel) types.Bool { return m.PublicRead },
+		"lockingDefaultRetention": func(m *bucketModel) types.Bool {
+			return m.LockingDefaultRetention
+		},
+	}
+
+	for key, field := range toggles {
+		var absent bucketModel
+
+		if diags := absent.flatten(&client.Application{Spec: map[string]any{}}); diags.HasError() {
+			t.Fatalf("%s: flatten diagnostics: %v", key, diags)
+		}
+
+		if !field(&absent).IsNull() {
+			t.Errorf("%s = %v for an absent key, want null", key, field(&absent))
+		}
+
+		for _, want := range []bool{true, false} {
+			var model bucketModel
+
+			if diags := model.flatten(&client.Application{Spec: map[string]any{key: want}}); diags.HasError() {
+				t.Fatalf("%s: flatten diagnostics: %v", key, diags)
+			}
+
+			if got := field(&model); !got.Equal(types.BoolValue(want)) {
+				t.Errorf("%s = %v, want %v", key, got, want)
+			}
+		}
+	}
+}
+
+func TestBucketSchema_ServerDefaultedToggles(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"ui", "public_read", "locking_default_retention"} {
+		attribute, ok := bucketSchema().Attributes[name].(rschema.BoolAttribute)
+		if !ok {
+			t.Fatalf("%s is not a bool attribute", name)
+		}
+
+		if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
+			t.Errorf("%s optional=%v computed=%v default=%v, want optional and computed with no default",
+				name, attribute.Optional, attribute.Computed, attribute.Default)
+		}
+	}
+}
+
+func TestBucketModelFitsBothSchemas(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	var dataSource datasource.SchemaResponse
+
+	(&bucketDataSource{}).Schema(ctx, datasource.SchemaRequest{}, &dataSource)
+
+	model := bucketModel{
+		Name:      types.StringValue("assets"),
+		Namespace: types.StringValue("tenant-root"),
+		Users:     types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
+		Credentials: types.MapNull(types.ObjectType{
+			AttrTypes: bucketCredentialsObjectType(),
+		}),
+		UI:         types.BoolValue(false),
+		PublicRead: types.BoolValue(true),
+
+		LockingDefaultRetention: types.BoolValue(false),
+	}
+
+	dataSourceState := tfsdk.State{
+		Schema: dataSource.Schema,
+		Raw:    tftypes.NewValue(dataSource.Schema.Type().TerraformType(ctx), nil),
+	}
+
+	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {
+		t.Fatalf("data source state.Set: %v", diags)
+	}
+
+	resourceModel := bucketResourceModel{bucketModel: model}
+	resourceState := tfsdk.State{
+		Schema: bucketSchema(),
+		Raw:    tftypes.NewValue(bucketSchema().Type().TerraformType(ctx), nil),
+	}
+
+	if diags := resourceState.Set(ctx, &resourceModel); diags.HasError() {
+		t.Fatalf("resource state.Set: %v", diags)
+	}
+}
+
+func bucketRaw(ctx context.Context, t *testing.T, model bucketModel) tftypes.Value {
+	t.Helper()
+
+	schema := bucketSchema()
+	state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
+
+	resourceModel := bucketResourceModel{
+		bucketModel:  model,
+		WaitForReady: types.BoolValue(false),
+		WaitTimeout:  types.StringValue("10m"),
+	}
+
+	if diags := state.Set(ctx, &resourceModel); diags.HasError() {
+		t.Fatalf("state.Set: %v", diags)
+	}
+
+	return state.Raw
+}
+
+func TestBucketLockingDefaultRetentionKeptOnUnrelatedUpdate(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	schema := bucketSchema()
+
+	attribute, ok := schema.Attributes["locking_default_retention"].(rschema.BoolAttribute)
+	if !ok {
+		t.Fatalf("locking_default_retention is not a bool attribute")
+	}
+
+	before := bucketModel{
+		Name:        types.StringValue("archive"),
+		Namespace:   types.StringValue("tenant-root"),
+		Locking:     types.BoolValue(true),
+		StoragePool: types.StringValue(""),
+		Users:       types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
+		Credentials: types.MapNull(types.ObjectType{AttrTypes: bucketCredentialsObjectType()}),
+		UI:          types.BoolValue(true),
+		PublicRead:  types.BoolValue(false),
+
+		LockingDefaultRetention: types.BoolValue(false),
+	}
+
+	plan := before
+	plan.UI = types.BoolValue(false)
+	plan.LockingDefaultRetention = types.BoolUnknown()
+
+	config := plan
+	config.LockingDefaultRetention = types.BoolNull()
+
+	request := planmodifier.BoolRequest{
+		Path:        path.Root("locking_default_retention"),
+		State:       tfsdk.State{Schema: schema, Raw: bucketRaw(ctx, t, before)},
+		StateValue:  before.LockingDefaultRetention,
+		Plan:        tfsdk.Plan{Schema: schema, Raw: bucketRaw(ctx, t, plan)},
+		PlanValue:   plan.LockingDefaultRetention,
+		Config:      tfsdk.Config{Schema: schema, Raw: bucketRaw(ctx, t, config)},
+		ConfigValue: config.LockingDefaultRetention,
+	}
+
+	response := &planmodifier.BoolResponse{PlanValue: request.PlanValue}
+
+	for _, modifier := range attribute.PlanModifiers {
+		modifier.PlanModifyBool(ctx, request, response)
+		request.PlanValue = response.PlanValue
+	}
+
+	plan.LockingDefaultRetention = response.PlanValue
+
+	app, diags := plan.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if got, ok := app.Spec["lockingDefaultRetention"]; !ok || got != false {
+		t.Errorf("lockingDefaultRetention on the wire = %#v, want the stored false", app.Spec["lockingDefaultRetention"])
+	}
+
+	request.State = tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
+	request.StateValue = types.BoolNull()
+	request.PlanValue = types.BoolUnknown()
+	response = &planmodifier.BoolResponse{PlanValue: request.PlanValue}
+
+	for _, modifier := range attribute.PlanModifiers {
+		modifier.PlanModifyBool(ctx, request, response)
+		request.PlanValue = response.PlanValue
+	}
+
+	plan.LockingDefaultRetention = response.PlanValue
+
+	app, diags = plan.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if got, ok := app.Spec["lockingDefaultRetention"]; ok {
+		t.Errorf("lockingDefaultRetention on a create = %#v, want omitted", got)
+	}
+
+	unread := before
+	unread.LockingDefaultRetention = types.BoolNull()
+
+	request.State = tfsdk.State{Schema: schema, Raw: bucketRaw(ctx, t, unread)}
+	request.StateValue = unread.LockingDefaultRetention
+	request.PlanValue = types.BoolUnknown()
+	response = &planmodifier.BoolResponse{PlanValue: request.PlanValue}
+
+	for _, modifier := range attribute.PlanModifiers {
+		modifier.PlanModifyBool(ctx, request, response)
+		request.PlanValue = response.PlanValue
+	}
+
+	if !response.PlanValue.IsUnknown() {
+		t.Errorf("planned lockingDefaultRetention with a null stored value = %v, want unknown", response.PlanValue)
+	}
 }
