@@ -102,7 +102,7 @@ func tlsDataSourceAttribute(description string) dsschema.SingleNestedAttribute {
 // every read, so an instance that never asked for backups still reads back as
 // `backup: {useSystemBucket: false, enabled: false}`. Without Computed that
 // value has nowhere to go when the practitioner omits the block, and every
-// apply ends in an inconsistent-result error. The tls block escapes this
+// update ends in an inconsistent-result error. The tls block escapes this
 // because its flag is a pointer with no default, so an untouched instance reads
 // back as an empty block.
 func backupResourceAttribute(description string) rschema.SingleNestedAttribute {
@@ -225,9 +225,9 @@ func appSchedulingClassAttribute() rschema.StringAttribute {
 		Optional:   true,
 		Validators: []validator.String{stringvalidator.LengthBetween(1, 63)},
 		MarkdownDescription: "SchedulingClass (`cozystack_scheduling_class`) written to the application's " +
-			"`schedulingClass`, for its pods to use in place of the tenant's class. While unset, the key is left " +
-			"out of the spec and the server's empty default reads back as null. Cozystack decides which class " +
-			"the pods actually get and may reject or override this value.",
+			"`schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out " +
+			"of every request; without an installation default for it, the server's empty default reads back as " +
+			"null. Cozystack decides which class the pods actually get and may reject or override this value.",
 	}
 }
 
