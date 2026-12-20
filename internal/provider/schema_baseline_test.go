@@ -9,6 +9,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
 var updateBaseline = flag.Bool("update-baseline", false, "rewrite testdata/schema-baseline.json from the registered schemas")
@@ -20,6 +24,8 @@ type baselineAttribute struct {
 	Mode      string `json:"mode"`
 	Sensitive bool   `json:"sensitive,omitempty"`
 	WriteOnly bool   `json:"writeOnly,omitempty"`
+
+	RequiredInConfig bool `json:"requiredInConfig,omitempty"`
 }
 
 func schemaShapes(t *testing.T) map[string]map[string]baselineAttribute {
@@ -60,6 +66,7 @@ func attributeShapes(attributes reflect.Value, prefix string) map[string]baselin
 
 		out[path] = baselineAttribute{
 			Type: attributeType(value), Mode: mode, Sensitive: attribute.IsSensitive(), WriteOnly: attribute.IsWriteOnly(),
+			RequiredInConfig: hasRequiredInConfig(value),
 		}
 
 		if children := value.FieldByName("Attributes"); children.IsValid() {
@@ -73,6 +80,23 @@ func attributeShapes(attributes reflect.Value, prefix string) map[string]baselin
 
 	return out
 }
+
+func hasRequiredInConfig(attribute reflect.Value) bool {
+	validators := attribute.FieldByName("Validators")
+	if !validators.IsValid() {
+		return false
+	}
+
+	for i := range validators.Len() {
+		if _, ok := validators.Index(i).Interface().(requiredInConfigValidator); ok {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (a baselineAttribute) mustBeSet() bool { return a.Mode == "required" || a.RequiredInConfig }
 
 func baselineViolations(baseline, current map[string]map[string]baselineAttribute) []string {
 	var out []string
@@ -93,7 +117,7 @@ func baselineViolations(baseline, current map[string]map[string]baselineAttribut
 				out = append(out, schema+" "+path+": removed")
 			case now.Type != was.Type:
 				out = append(out, schema+" "+path+": type "+was.Type+" became "+now.Type)
-			case now.Mode == "required" && was.Mode != "required":
+			case now.mustBeSet() && !was.mustBeSet():
 				out = append(out, schema+" "+path+": became required")
 			case now.Mode == "computed" && was.Mode != "computed":
 				out = append(out, schema+" "+path+": no longer configurable")
@@ -109,7 +133,19 @@ func baselineViolations(baseline, current map[string]map[string]baselineAttribut
 				out = append(out, schema+" "+path+": became write-only")
 			}
 		}
+
+		for _, path := range slices.Sorted(maps.Keys(attributes)) {
+			_, existed := baseline[schema][path]
+			parent := path[:max(0, strings.LastIndex(path, "."))]
+			_, parentExisted := baseline[schema][parent]
+
+			if !existed && attributes[path].mustBeSet() && (parent == "" || parentExisted) {
+				out = append(out, schema+" "+path+": added as required")
+			}
+		}
 	}
+
+	slices.Sort(out)
 
 	return out
 }
@@ -161,48 +197,102 @@ func TestBaselineViolations(t *testing.T) {
 	writeOnly := baselineAttribute{Type: "StringAttribute", Mode: "optional", WriteOnly: true}
 	baseline := map[string]map[string]baselineAttribute{
 		"resource a": {
-			"kept":      shape("StringAttribute", "optional", false),
-			"removed":   shape("StringAttribute", "optional", false),
-			"retyped":   shape("StringAttribute", "optional", false),
-			"required":  shape("StringAttribute", "optional", false),
-			"readonly":  shape("StringAttribute", "optional+computed", false),
-			"computed":  shape("StringAttribute", "optional+computed", false),
-			"sensitive": shape("StringAttribute", "optional", true),
-			"secret":    writeOnly,
-			"hidden":    shape("StringAttribute", "optional", false),
-			"vanishing": shape("StringAttribute", "optional", false),
+			"kept":       shape("StringAttribute", "optional", false),
+			"removed":    shape("StringAttribute", "optional", false),
+			"retyped":    shape("StringAttribute", "optional", false),
+			"required":   shape("StringAttribute", "optional", false),
+			"readonly":   shape("StringAttribute", "optional+computed", false),
+			"computed":   shape("StringAttribute", "optional+computed", false),
+			"sensitive":  shape("StringAttribute", "optional", true),
+			"secret":     writeOnly,
+			"hidden":     shape("StringAttribute", "optional", false),
+			"vanishing":  shape("StringAttribute", "optional", false),
+			"block":      shape("SingleNestedAttribute", "optional+computed", false),
+			"block.gate": shape("StringAttribute", "optional+computed", false),
 		},
 		"resource gone": {"x": shape("StringAttribute", "optional", false)},
 	}
+	inConfig := baselineAttribute{Type: "StringAttribute", Mode: "optional+computed", RequiredInConfig: true}
 	current := map[string]map[string]baselineAttribute{
 		"resource a": {
-			"kept":      shape("StringAttribute", "optional+computed", false),
-			"added":     shape("StringAttribute", "optional", false),
-			"retyped":   shape("Int64Attribute", "optional", false),
-			"required":  shape("StringAttribute", "required", false),
-			"readonly":  shape("StringAttribute", "computed", false),
-			"computed":  shape("StringAttribute", "optional", false),
-			"sensitive": shape("StringAttribute", "optional", false),
-			"secret":    shape("StringAttribute", "optional", false),
-			"hidden":    shape("StringAttribute", "optional", true),
-			"vanishing": writeOnly,
+			"kept":           shape("StringAttribute", "optional+computed", false),
+			"added":          shape("StringAttribute", "optional", false),
+			"retyped":        shape("Int64Attribute", "optional", false),
+			"required":       shape("StringAttribute", "required", false),
+			"readonly":       shape("StringAttribute", "computed", false),
+			"computed":       shape("StringAttribute", "optional", false),
+			"sensitive":      shape("StringAttribute", "optional", false),
+			"secret":         shape("StringAttribute", "optional", false),
+			"hidden":         shape("StringAttribute", "optional", true),
+			"vanishing":      writeOnly,
+			"block":          shape("SingleNestedAttribute", "optional+computed", false),
+			"block.gate":     inConfig,
+			"block.new":      inConfig,
+			"block.must":     shape("StringAttribute", "required", false),
+			"block.opt":      shape("StringAttribute", "optional", false),
+			"block.mid":      shape("SingleNestedAttribute", "optional", false),
+			"block.mid.deep": shape("StringAttribute", "required", false),
+			"must":           shape("StringAttribute", "required", false),
+			"fresh":          shape("SingleNestedAttribute", "optional", false),
+			"fresh.must":     shape("StringAttribute", "required", false),
+			"fresh.new":      inConfig,
+			"strict":         shape("SingleNestedAttribute", "required", false),
+			"strict.must":    shape("StringAttribute", "required", false),
 		},
+		"resource new": {"must": shape("StringAttribute", "required", false)},
 	}
 
 	want := []string{
+		"resource a block.gate: became required",
+		"resource a block.must: added as required",
+		"resource a block.new: added as required",
 		"resource a computed: no longer computed",
 		"resource a hidden: became sensitive",
+		"resource a must: added as required",
 		"resource a readonly: no longer configurable",
 		"resource a removed: removed",
 		"resource a required: became required",
 		"resource a retyped: type StringAttribute became Int64Attribute",
 		"resource a secret: no longer write-only",
 		"resource a sensitive: no longer sensitive",
+		"resource a strict: added as required",
 		"resource a vanishing: became write-only",
 		"resource gone: removed",
 	}
 
 	if got := baselineViolations(baseline, current); !slices.Equal(got, want) {
 		t.Errorf("violations = %q, want %q", got, want)
+	}
+}
+
+func TestAttributeShapesRecordRequiredInConfig(t *testing.T) {
+	t.Parallel()
+
+	attributes := map[string]rschema.Attribute{
+		"block": rschema.SingleNestedAttribute{
+			Optional: true, Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"gate":  rschema.StringAttribute{Optional: true, Computed: true, Validators: []validator.String{requiredInConfig()}},
+				"other": rschema.StringAttribute{Optional: true, Computed: true, Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
+			},
+		},
+		"items": rschema.ListNestedAttribute{
+			Optional: true, Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"key": rschema.Int64Attribute{Optional: true, Computed: true, Validators: []validator.Int64{requiredInConfig()}},
+			}},
+		},
+	}
+
+	want := map[string]baselineAttribute{
+		"block":       {Type: "SingleNestedAttribute", Mode: "optional+computed"},
+		"block.gate":  {Type: "StringAttribute", Mode: "optional+computed", RequiredInConfig: true},
+		"block.other": {Type: "StringAttribute", Mode: "optional+computed"},
+		"items":       {Type: "ListNestedAttribute", Mode: "optional+computed"},
+		"items.key":   {Type: "Int64Attribute", Mode: "optional+computed", RequiredInConfig: true},
+	}
+
+	if got := attributeShapes(reflect.ValueOf(attributes), ""); !maps.Equal(got, want) {
+		t.Errorf("shapes = %v, want %v", got, want)
 	}
 }
