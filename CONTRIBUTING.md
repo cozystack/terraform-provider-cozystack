@@ -64,6 +64,7 @@ Most kinds are wired through the generic `appResource` / `newClusterResource` fa
 3. Add a typed model only when the spec benefits from it; otherwise use the raw-JSON spec passthrough.
 4. Add a unit test, including the reflection spec-coverage guard and `assertManagedKeys` where a typed model is used.
 5. Add `examples/resources/` and `examples/data-sources/` entries, then run `make docs`.
+6. For an application Kind, add its ApplicationDefinition under `tools/schemagen/definitions/`, an override file under `tools/schemagen/overrides/` and its type to `generatedTypeNames`, then run `go run ./tools/schemagen`. A Kind without an ApplicationDefinition goes into `notFromApplicationDefinitions` instead.
 
 ## Commit Message Format
 

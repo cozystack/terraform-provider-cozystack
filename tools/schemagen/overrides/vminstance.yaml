@@ -1,0 +1,40 @@
+kind: VMInstance
+type: vminstance
+definition: vm-instance.yaml
+skip: ["firmware", "subnets"]
+resource:
+  description: "A Cozystack virtual machine instance, deployed inside a tenant namespace. The deprecated subnets list is not managed (use networks instead), and an update that changes `networks` drops it."
+  replace: ["cloudInit", "cloudInitSeed", "cpuModel", "disks", "external", "externalAllowICMP", "externalMethod", "externalPorts", "gpus", "instanceProfile", "instanceType", "networks", "resources", "routeTable", "runStrategy", "schedulingClass", "sshKeys"]
+  extra: ["chart_version", "id", "ip_address", "ip_addresses", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    netplanDhcp: "Whether to supply cloud-init network-data that requests DHCP on every `en*` and `eth*` interface, written to `netplanDhcp`; leave it off for a guest not rendered by netplan. On a VM with neither `cloud_init` nor `ssh_keys`, `true` adds a cloud-init disk. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
+dataSource:
+  description: "Read an existing Cozystack VM instance by name and namespace."
+  extra: ["chart_version", "id", "ip_address", "ip_addresses", "name", "namespace", "ready", "uid"]
+  descriptions:
+    cloudInit: "Cloud-init user data."
+    cloudInitSeed: "SMBIOS UUID seed."
+    cpuModel: "CPU model."
+    disks: "Attached disks."
+    disks.bootOrder: "The disk's `bootOrder`, null when the spec does not set it."
+    disks.bus: "Disk bus type."
+    disks.name: "Disk name."
+    external: "The spec's `external`."
+    externalAllowICMP: "The spec's `externalAllowICMP`."
+    externalMethod: "Traffic pass-through method."
+    externalPorts: "Forwarded ports."
+    gpus: "Attached GPUs."
+    gpus.name: "Name."
+    instanceProfile: "Preferences profile."
+    instanceType: "Instance type."
+    netplanDhcp: "The VM's `netplanDhcp`, which selects the DHCP network-data."
+    networks: "Attached networks."
+    networks.name: "Name."
+    resources: "Explicit CPU, memory, and socket configuration."
+    resources.cpu: "CPU cores."
+    resources.memory: "Memory."
+    resources.sockets: "CPU sockets."
+    routeTable: "The VM's `routeTable`."
+    runStrategy: "Requested running state."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    sshKeys: "SSH public keys."

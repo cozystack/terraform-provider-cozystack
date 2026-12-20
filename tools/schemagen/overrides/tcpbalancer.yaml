@@ -1,0 +1,21 @@
+kind: TCPBalancer
+type: tcpbalancer
+definition: tcp-balancer.yaml
+skip: ["httpAndHttps"]
+resource:
+  description: "A Cozystack managed TCP balancer, deployed inside a tenant namespace. The httpAndHttps block is not modelled."
+  replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "whitelist", "whitelistHTTP"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack TCP balancer by name and namespace."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    external: "The spec's `external`."
+    replicas: "Number of HAProxy replicas."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    whitelist: "Allowed client networks."
+    whitelistHTTP: "The spec's `whitelistHTTP`."

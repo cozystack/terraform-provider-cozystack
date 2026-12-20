@@ -1,0 +1,23 @@
+kind: VMDisk
+type: vmdisk
+definition: vm-disk.yaml
+skip: ["bindImmediately", "source.upload"]
+resource:
+  description: "A Cozystack VM disk, deployed inside a tenant namespace. The interactive upload source is not managed."
+  replace: ["optical", "schedulingClass", "source", "storage", "storageClass"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack VM disk by name and namespace."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    optical: "The spec's `optical`."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    source: "Source image used to create the disk."
+    source.disk: "Cloned vm-disk source."
+    source.disk.name: "Image or disk name."
+    source.http: "HTTP download source."
+    source.http.url: "Image download URL."
+    source.image: "Named image source."
+    source.image.name: "Image or disk name."
+    storage: "Disk size."
+    storageClass: "StorageClass used to store the data."

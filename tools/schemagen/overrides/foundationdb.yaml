@@ -1,0 +1,24 @@
+kind: FoundationDB
+type: foundationdb
+definition: foundationdb.yaml
+skip: ["backup", "cluster", "monitoring", "securityContext"]
+resource:
+  description: "A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled. An update that changes `version` drops a stored `cluster.version`."
+  replace: ["automaticReplacements", "customParameters", "imageType", "resources", "resourcesPreset", "schedulingClass", "storage", "version"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack FoundationDB cluster by name and namespace."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    automaticReplacements: "The spec's `automaticReplacements`."
+    customParameters: "Custom parameters."
+    imageType: "Container image deployment type."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    storage: "Persistent storage configuration."
+    storage.size: "Size of persistent volumes."
+    storage.storageClass: "StorageClass used to store the data."
+    version: "FoundationDB major.minor version in the spec."

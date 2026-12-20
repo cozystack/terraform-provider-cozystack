@@ -1,0 +1,23 @@
+kind: NATS
+type: nats
+definition: nats.yaml
+skip: ["config", "jetstream"]
+resource:
+  description: "A Cozystack managed NATS instance, deployed inside a tenant namespace. The jetstream and config blocks are not modelled."
+  replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "storageClass", "tls", "users"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack NATS instance by name and namespace."
+  replace: ["users"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    external: "The spec's `external`."
+    replicas: "Number of replicas."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    storageClass: "StorageClass used to store the data."
+    tls: "TLS configuration."
+    tls.enabled: "Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`."

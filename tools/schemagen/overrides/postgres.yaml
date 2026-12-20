@@ -1,0 +1,44 @@
+kind: Postgres
+type: postgres
+definition: postgres.yaml
+skip: ["autoscaling", "backup.destinationPath", "backup.endpointCA", "backup.endpointURL", "backup.retentionPolicy", "backup.s3AccessKey", "backup.s3CredentialsSecret", "backup.s3SecretKey", "backup.schedule", "bootstrap", "postgresql", "quorum"]
+resource:
+  description: "A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace."
+  replace: ["audit", "backup", "databases", "external", "flavor", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "users", "version"]
+  extra: ["chart_version", "endpoints", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    allowCollationChange: "Written to `allowCollationChange`. On a cluster created on a Debian bullseye image, `true` lets the next upgrade move it to the new image without a clean locale check; until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates, so set it in a maintenance window. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
+dataSource:
+  description: "Read an existing Cozystack PostgreSQL instance by name and namespace."
+  extra: ["chart_version", "endpoints", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    allowCollationChange: "Whether a cluster created on a Debian bullseye image may move to the new image on the next upgrade without a clean locale check; until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates."
+    audit: "pgaudit settings."
+    audit.enabled: "The spec's `audit.enabled`."
+    audit.log: "The spec's `audit.log`, a comma-separated list of pgaudit classes."
+    backup: "Backup configuration, limited to the modelled flags."
+    backup.enabled: "Value of `backup.enabled`."
+    backup.useSystemBucket: "Value of `backup.useSystemBucket`."
+    databases: "Databases keyed by name."
+    databases.extensions: "Enabled extensions."
+    databases.roles: "User roles for this database."
+    databases.roles.admin: "Admin users."
+    databases.roles.readonly: "Read-only users."
+    external: "The spec's `external`."
+    flavor: "Image flavor."
+    replicas: "Number of replicas."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    size: "Persistent volume size."
+    storageClass: "StorageClass used to store the data."
+    tls: "TLS settings. Null when neither flag is set."
+    tls.enabled: "Whether the external hostnames are added to the server certificate. Null when the spec does not set it."
+    tls.required: "The spec's `tls.required`; null when the spec does not set it."
+    users: "PostgreSQL users keyed by user name."
+    users.bypassRls: "The user's `bypassRls`."
+    users.createRole: "The user's `createRole`."
+    users.replication: "The user's `replication`."
+    version: "PostgreSQL major version."

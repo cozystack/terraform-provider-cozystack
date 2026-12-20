@@ -1,0 +1,28 @@
+kind: OpenBAO
+type: openbao
+definition: openbao.yaml
+resource:
+  description: "A Cozystack managed OpenBAO (Vault-compatible) instance, deployed inside a tenant namespace."
+  replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "seal", "size", "storageClass", "ui"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack OpenBAO instance by name and namespace."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    external: "The spec's `external`."
+    replicas: "Number of replicas."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    seal: "Seal configuration (`seal`)."
+    seal.allowMigration: "The spec's `seal.allowMigration`."
+    seal.keyId: "Identifier of the current key."
+    seal.previousKeyId: "Identifier of the previous key."
+    seal.previousSecretName: "Secret holding the previous key."
+    seal.secretName: "Secret holding the current key."
+    seal.type: "Seal type."
+    size: "Persistent volume size."
+    storageClass: "StorageClass used to store the data."
+    ui: "The spec's `ui`."

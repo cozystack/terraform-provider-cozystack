@@ -1,0 +1,31 @@
+kind: MariaDB
+type: mariadb
+definition: mariadb.yaml
+skip: ["backup"]
+resource:
+  description: "A Cozystack managed MariaDB instance, deployed inside a tenant namespace. The deprecated inline backup block is not managed; use the BackupClass / Plan flow instead."
+  replace: ["databases", "external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "users", "version"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack MariaDB instance by name and namespace."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    databases: "Databases keyed by name."
+    databases.roles: "User roles for this entry."
+    databases.roles.admin: "Users with admin privileges."
+    databases.roles.readonly: "Users with read-only privileges."
+    external: "The spec's `external`."
+    replicas: "Number of replicas."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    size: "Persistent volume size."
+    storageClass: "StorageClass used to store the data."
+    tls: "TLS settings."
+    tls.issuer: "The spec's `tls.issuer`."
+    tls.required: "The spec's `tls.required`; null when the spec does not set it."
+    users: "MariaDB users keyed by user name."
+    users.maxUserConnections: "Maximum connections."
+    version: "MariaDB version."

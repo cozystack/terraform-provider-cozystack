@@ -125,15 +125,10 @@ func k8sNodesResourcesAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
-// k8sNodesQuantity is the Kubernetes quantity pattern the chart's schema
-// validates the pod CPU fields against.
-var k8sNodesQuantity = regexp.MustCompile(`^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))` +
-	`(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`)
-
 // k8sNodesPodCPUAttributes returns the CPU request and limit of each worker
 // VM's virt-launcher compute container.
 func k8sNodesPodCPUAttributes() map[string]rschema.Attribute {
-	quantity := []validator.String{stringvalidator.RegexMatches(k8sNodesQuantity, "must be a Kubernetes quantity, such as `2` or `1500m`")}
+	quantity := []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity, such as `2` or `1500m`")}
 
 	return map[string]rschema.Attribute{
 		"pod_cpu_limit": rschema.StringAttribute{

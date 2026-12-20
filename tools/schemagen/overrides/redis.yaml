@@ -1,0 +1,26 @@
+kind: Redis
+type: redis
+definition: redis.yaml
+skip: ["affinity", "maxmemory", "maxmemoryPolicy", "minReplicasMaxLag", "minReplicasToWrite", "sentinel", "snapshots"]
+resource:
+  description: "A Cozystack managed Redis instance, deployed inside a tenant namespace."
+  replace: ["authEnabled", "external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "version"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack Redis instance by name and namespace."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    authEnabled: "The spec's `authEnabled`."
+    external: "The spec's `external`."
+    replicas: "Number of Redis replicas."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    size: "Persistent volume size."
+    storageClass: "StorageClass used to store the data."
+    tls: "TLS settings in the spec."
+    tls.authClients: "Value of `tls.authClients` in the spec; null when absent."
+    tls.enabled: "Value of `tls.enabled` in the spec; null when absent."
+    version: "Redis major version."

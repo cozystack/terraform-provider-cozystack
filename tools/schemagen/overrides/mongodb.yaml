@@ -1,0 +1,28 @@
+kind: MongoDB
+type: mongodb
+definition: mongodb.yaml
+skip: ["backup", "bootstrap", "shardingConfig"]
+resource:
+  description: "A Cozystack managed MongoDB instance, deployed inside a tenant namespace. The deprecated backup block, the bootstrap restore block, and detailed shardingConfig are not managed."
+  replace: ["databases", "external", "replicas", "resources", "resourcesPreset", "schedulingClass", "sharding", "size", "storageClass", "users", "version"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack MongoDB instance by name and namespace."
+  replace: ["users"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    databases: "Databases keyed by name."
+    databases.roles: "User roles for this entry."
+    databases.roles.admin: "Users with admin privileges."
+    databases.roles.readonly: "Users with read-only privileges."
+    external: "The spec's `external`."
+    replicas: "Number of replicas."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    sharding: "The spec's `sharding`."
+    size: "Persistent volume size."
+    storageClass: "StorageClass used to store the data."
+    version: "MongoDB major version."

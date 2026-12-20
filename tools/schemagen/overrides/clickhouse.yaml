@@ -1,0 +1,28 @@
+kind: ClickHouse
+type: clickhouse
+definition: clickhouse.yaml
+skip: ["backup.cleanupStrategy", "backup.endpoint", "backup.endpointCA", "backup.resticPassword", "backup.s3AccessKey", "backup.s3Bucket", "backup.s3CredentialsSecret", "backup.s3PathOverride", "backup.s3Region", "backup.s3SecretKey", "backup.schedule", "clickhouseKeeper"]
+resource:
+  description: "A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. The clickhouseKeeper block is not modelled."
+  replace: ["backup", "logStorageSize", "logTTL", "replicas", "resources", "resourcesPreset", "schedulingClass", "shards", "size", "storageClass", "users", "version"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack ClickHouse instance by name and namespace."
+  replace: ["users"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    backup: "Backup configuration, limited to the modelled flags."
+    backup.enabled: "Value of `backup.enabled`."
+    backup.useSystemBucket: "Value of `backup.useSystemBucket`."
+    logStorageSize: "Persistent volume size for logs."
+    logTTL: "Log retention in days."
+    replicas: "Number of replicas per shard."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    shards: "Number of shards."
+    size: "Persistent volume size for data."
+    storageClass: "StorageClass used to store the data."
+    version: "ClickHouse major.minor version."
