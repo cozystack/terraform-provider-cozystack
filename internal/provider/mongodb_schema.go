@@ -48,33 +48,13 @@ func mongodbSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed MongoDB instance, deployed inside a tenant namespace. " +
-			"The deprecated backup block, the bootstrap restore block, and detailed shardingConfig are not managed.",
-		Attributes: attributes,
-	}
+	return genMongodbSchema(attributes)
 }
 
 func mongodbDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("MongoDB instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
-
-	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
-		attrResources:       resourcesDataSourceAttribute(),
-		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
-		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "MongoDB major version."},
-		"sharding":          dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `sharding`."},
-		"users":             passwordUsersDataSourceAttribute("MongoDB users keyed by user name."),
-		"databases":         rolesMapDataSourceAttribute("Databases keyed by name."),
-	})
+	attributes["users"] = passwordUsersDataSourceAttribute("MongoDB users keyed by user name.")
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack MongoDB instance by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genMongodbDataSourceSchema(attributes)
 }
