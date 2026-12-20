@@ -78,20 +78,6 @@ func tlsResourceAttribute(description string) rschema.SingleNestedAttribute {
 const tlsBlockDescription = "TLS settings, written to the spec's `tls`. Leaving the block out keeps `tls` out " +
 	"of every request."
 
-// tlsDataSourceAttribute returns the computed tls block.
-func tlsDataSourceAttribute(description string) dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: description,
-		Attributes: map[string]dsschema.Attribute{
-			attrEnabled: dsschema.BoolAttribute{
-				Computed:            true,
-				MarkdownDescription: "Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`.",
-			},
-		},
-	}
-}
-
 // backupResourceAttribute returns the backup block. Only the enabled and
 // system-bucket flags are modelled; upstream superseded the per-release S3
 // fields with the platform-managed default BackupClass, so they stay unmanaged
