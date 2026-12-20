@@ -214,6 +214,7 @@ func TestOverridesRequireTheirIdentity(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct{ body, message string }{
+		"missing kind":       {"type: widget\ndefinition: widget.yaml\n", "kind, type and definition are required"},
 		"missing type":       {"kind: Widget\ndefinition: widget.yaml\n", "kind, type and definition are required"},
 		"missing definition": {"kind: Widget\ntype: widget\n", "kind, type and definition are required"},
 		"wrong kind":         {"kind: Gadget\ntype: widget\ndefinition: widget.yaml\n", "is Kind Widget, not Gadget"},
@@ -379,10 +380,17 @@ func TestGeneratedCodeImportsWhatItUses(t *testing.T) {
         "name":{"type":"string","pattern":"^n$"},
         "fixed":{"type":"string","x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
         "tags":{"type":"array","items":{"type":"string"}},
-        "free":{"type":"object","x-kubernetes-preserve-unknown-fields":true}
+        "free":{"type":"object","x-kubernetes-preserve-unknown-fields":true},
+        "count":{"type":"integer","minimum":1,"x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+        "ratio":{"type":"number","maximum":2,"x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+        "on":{"type":"boolean","x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+        "labels":{"type":"object","additionalProperties":{"type":"string","pattern":"^v$"},"x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+        "hosts":{"type":"array","minItems":1,"items":{"type":"string"},"x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+        "block":{"type":"object","properties":{"x":{"type":"string"}},"x-kubernetes-validations":[{"rule":"self == oldSelf"}]}
       }}`
 
-	definitions, overridesDir := writeFixture(t, schema, fixtureIdentity)
+	definitions, overridesDir := writeFixture(t, schema,
+		fixtureIdentity+"attributes:\n  block: {validators: [\"objectvalidator.IsRequired()\"]}\n")
 
 	files, err := generate(definitions, overridesDir, "fixture")
 	if err != nil {
@@ -403,9 +411,20 @@ func TestGeneratedCodeImportsWhatItUses(t *testing.T) {
 
 	want := []string{
 		"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes",
+		"github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+		"github.com/hashicorp/terraform-plugin-framework-validators/int64validator",
+		"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator",
+		"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator",
+		"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator",
 		"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
 		"github.com/hashicorp/terraform-plugin-framework/datasource/schema",
 		"github.com/hashicorp/terraform-plugin-framework/resource/schema",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/float64planmodifier",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier",
 		"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier",
 		"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier",
 		"github.com/hashicorp/terraform-plugin-framework/schema/validator",

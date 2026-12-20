@@ -25,6 +25,7 @@ func TestSnake(t *testing.T) {
 		"accessKeyIDKey":     "access_key_id_key",
 		"volumeSizeLimitMB":  "volume_size_limit_mb",
 		"deviceIDx":          "device_i_dx",
+		"externalIPsAllowed": "external_ips_allowed",
 	}
 
 	for key, want := range tests {
@@ -70,7 +71,10 @@ func TestBuildAttributesAppliesTheMappingRules(t *testing.T) {
 		"size":{"anyOf":[{"type":"integer"},{"type":"string"}],"x-kubernetes-int-or-string":true,"pattern":"^q$"},
 		"affinity":{"type":"object","x-kubernetes-preserve-unknown-fields":true},
 		"labels":{"type":"object","additionalProperties":{"type":"string"}},
-		"users":{"type":"array","default":[],"items":{"type":"object","required":["email"],"properties":{"email":{"type":"string"},"nick":{"type":"string"}}}},
+		"users":{"type":"array","default":[],"items":{"type":"object","required":["email","role"],"properties":{"email":{"type":"string"},"nick":{"type":"string"},"role":{"type":"string","default":"r"}}}},
+		"ratios":{"type":"array","items":{"type":"number"}},
+		"flags":{"type":"object","additionalProperties":{"type":"boolean"}},
+		"empty":{"type":"object","properties":{}},
 		"plain":{"type":"object","properties":{"x":{"type":"string"}}},
 		"quantity":{"x-kubernetes-int-or-string":true}
 	}}`))
@@ -101,6 +105,10 @@ func TestBuildAttributesAppliesTheMappingRules(t *testing.T) {
 		{path: "users", name: "users", kind: kindList, optional: true, computed: true},
 		{path: "users.email", name: "email", kind: kindString, optional: true, computed: true, validators: []string{"requiredInConfig()"}},
 		{path: "users.nick", name: "nick", kind: kindString, optional: true, computed: true},
+		{path: "users.role", name: "role", kind: kindString, optional: true, computed: true},
+		{path: "ratios", name: "ratios", kind: kindList, elem: kindNumber, optional: true},
+		{path: "flags", name: "flags", kind: kindMap, elem: kindBool, optional: true},
+		{path: "empty", name: "empty", kind: kindJSON, optional: true},
 		{path: "plain", name: "plain", kind: kindObject, optional: true},
 		{path: "plain.x", name: "x", kind: kindString, optional: true},
 		{path: "quantity", name: "quantity", kind: kindString, optional: true},
@@ -273,6 +281,13 @@ func TestBuildAttributesRejectsUnmappedConstructs(t *testing.T) {
 	tests := map[string]struct{ schema, message string }{
 		"unknown keyword": {
 			`{"type":"object","properties":{"a":{"type":"string","oneOf":[]}}}`, "unsupported schema keywords oneOf",
+		},
+		"unknown keywords": {
+			`{"type":"object","properties":{"a":{"type":"string","oneOf":[],"allOf":[],"not":{}}}}`, "unsupported schema keywords allOf, not, oneOf",
+		},
+		"enum on an array": {
+			`{"type":"object","properties":{"a":{"type":"array","enum":[["x"]],"items":{"type":"string"}}}}`,
+			"a: enum on a list attribute has no mapping",
 		},
 		"anyOf beyond quantity": {
 			`{"type":"object","properties":{"a":{"type":"string","anyOf":[{"type":"string"},{"type":"boolean"}]}}}`,
@@ -640,6 +655,38 @@ func TestGoName(t *testing.T) {
 	for suffix, want := range map[string]string{"redis": "Redis", "kubernetes_nodes": "KubernetesNodes", "vpc": "Vpc"} {
 		if got := goName(suffix); got != want {
 			t.Errorf("goName(%q) = %q, want %q", suffix, got, want)
+		}
+	}
+}
+
+func TestPropertyRulesOtherThanImmutabilityAreRecorded(t *testing.T) {
+	t.Parallel()
+
+	attrs := indexAttributes(mustBuild(t, `{"type":"object","properties":{
+		"floor":{"type":"integer","x-kubernetes-validations":[{"rule":"self >= oldSelf"}]},
+		"tls":{"type":"object","properties":{"key":{"type":"string","x-kubernetes-validations":[{"rule":"self != ''"}]}}}
+	}}`))
+
+	tests := map[string][]string{"floor": {"self >= oldSelf"}, "tls": nil, "tls.key": {"self != ''"}}
+
+	for path, want := range tests {
+		if got := attrs[path]; !slices.Equal(got.CrossFieldRules, want) || len(got.PlanModifiers) != 0 {
+			t.Errorf("%s: rules = %v, plan modifiers = %v, want rules %v and no plan modifiers", path, got.CrossFieldRules, got.PlanModifiers, want)
+		}
+	}
+}
+
+func TestElementTypes(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]string{
+		kindString: "types.StringType", kindInt64: "types.Int64Type", kindBool: "types.BoolType",
+		kindNumber: "types.Float64Type", kindJSON: "jsontypes.NormalizedType{}",
+	}
+
+	for kind, want := range tests {
+		if got := elemType(kind); got != want {
+			t.Errorf("elemType(%s) = %s, want %s", kind, got, want)
 		}
 	}
 }

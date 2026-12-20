@@ -171,7 +171,8 @@ func TestRequiredInConfigFailsOnlyInAConfiguredObject(t *testing.T) {
 		var got []*tftypes.AttributePath
 
 		for _, d := range resp.Diagnostics {
-			if d.Severity != tfprotov6.DiagnosticSeverityError || d.Summary != "Missing required attribute" {
+			if d.Severity != tfprotov6.DiagnosticSeverityError || d.Summary != "Missing required attribute" ||
+				d.Detail != "must be set when the enclosing object is configured" {
 				t.Errorf("%s: unexpected diagnostic %s: %s", tt.name, d.Summary, d.Detail)
 
 				continue
