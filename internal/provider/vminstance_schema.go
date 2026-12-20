@@ -130,18 +130,8 @@ func vminstanceComputeAttributes() map[string]rschema.Attribute {
 	}
 }
 
-// vminstanceNetworkAttributes returns the guest network settings that carry a
-// server default and no provider default.
 func vminstanceNetworkAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
-		"netplan_dhcp": rschema.BoolAttribute{
-			Optional: true, Computed: true,
-			MarkdownDescription: "Whether to supply cloud-init network-data that requests DHCP on every `en*` and " +
-				"`eth*` interface, written to `netplanDhcp`; leave it off for a guest not rendered by netplan. On a " +
-				"VM with neither `cloud_init` nor `ssh_keys`, `true` adds a cloud-init disk. Unset, the key is left " +
-				"out of every request and the value the server applies is read back. Removing a configured value " +
-				"plans no change: the spec keeps it until an update made for another reason leaves it out.",
-		},
 		"route_table": rschema.StringAttribute{
 			Optional: true, Computed: true,
 			Validators: []validator.String{
@@ -187,12 +177,7 @@ func vminstanceSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack virtual machine instance, deployed inside a tenant namespace. " +
-			"The deprecated subnets list is not managed (use networks instead), and an update that changes " +
-			"`networks` drops it.",
-		Attributes: attributes,
-	}
+	return genVminstanceSchema(attributes)
 }
 
 func vmNameListDataSourceAttribute(desc string) dsschema.ListNestedAttribute {
@@ -209,56 +194,14 @@ func vmNameListDataSourceAttribute(desc string) dsschema.ListNestedAttribute {
 
 func vminstanceDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("VMInstance instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrExternal:          dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		"external_method":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "Traffic pass-through method."},
-		"external_ports":      dsschema.ListAttribute{Computed: true, ElementType: types.Int64Type, MarkdownDescription: "Forwarded ports."},
-		"external_allow_icmp": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `externalAllowICMP`."},
-		"run_strategy":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Requested running state."},
-		"instance_type":       dsschema.StringAttribute{Computed: true, MarkdownDescription: "Instance type."},
-		"instance_profile":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Preferences profile."},
-		"disks": dsschema.ListNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Attached disks.",
-			NestedObject: dsschema.NestedAttributeObject{
-				Attributes: map[string]dsschema.Attribute{
-					"name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Disk name."},
-					"bus":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "Disk bus type."},
-					"boot_order": dsschema.Int64Attribute{
-						Computed:            true,
-						MarkdownDescription: "The disk's `bootOrder`, null when the spec does not set it.",
-					},
-				},
-			},
-		},
-		"networks":  vmNameListDataSourceAttribute("Attached networks."),
-		"gpus":      vmNameListDataSourceAttribute("Attached GPUs."),
-		"cpu_model": dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU model."},
-		attrResources: dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Explicit CPU, memory, and socket configuration.",
-			Attributes: map[string]dsschema.Attribute{
-				attrCPU:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU cores."},
-				attrMemory: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory."},
-				"sockets":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU sockets."},
-			},
-		},
-		"ssh_keys":        dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "SSH public keys."},
-		"cloud_init":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Cloud-init user data."},
-		"cloud_init_seed": dsschema.StringAttribute{Computed: true, MarkdownDescription: "SMBIOS UUID seed."},
-		"route_table":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The VM's `routeTable`."},
-		"netplan_dhcp":    dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The VM's `netplanDhcp`, which selects the DHCP network-data."},
-		"ip_address":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Primary IP address of the running guest."},
-		"ip_addresses":    dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "All guest IP addresses."},
+		"ip_address":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "Primary IP address of the running guest."},
+		"ip_addresses": dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "All guest IP addresses."},
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack VM instance by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genVminstanceDataSourceSchema(attributes)
 }
 
 // routeTableNeedsNetwork refuses a named route table unless networks has an
