@@ -180,18 +180,6 @@ func vminstanceSchema() rschema.Schema {
 	return genVminstanceSchema(attributes)
 }
 
-func vmNameListDataSourceAttribute(desc string) dsschema.ListNestedAttribute {
-	return dsschema.ListNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: desc,
-		NestedObject: dsschema.NestedAttributeObject{
-			Attributes: map[string]dsschema.Attribute{
-				"name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Name."},
-			},
-		},
-	}
-}
-
 func vminstanceDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("VMInstance instance name.")
 
