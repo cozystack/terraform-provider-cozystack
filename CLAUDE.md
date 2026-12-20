@@ -26,4 +26,4 @@ The provider talks to the Cozystack aggregated Kubernetes API (`apps.cozystack.i
 
 ## Releases
 
-Releases are cut **manually and locally** with GoReleaser (`goreleaser release --clean`) and signed with the maintainer GPG key (`9C173EB1B531AA1F`, forced via the trailing `!` in `.goreleaser.yaml`). There is intentionally no release CI workflow; only `ci.yaml` (test/lint/markdown/CodeQL) runs in GitHub Actions.
+Releases are cut **manually and locally** with GoReleaser (`goreleaser release --clean`) and signed with the maintainer GPG key (`9C173EB1B531AA1F`, forced via the trailing `!` in `.goreleaser.yaml`). There is intentionally no release CI workflow; only `ci.yaml` (test/lint/govulncheck/markdown/CodeQL) runs in GitHub Actions.
