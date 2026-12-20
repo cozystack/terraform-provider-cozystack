@@ -369,6 +369,18 @@ func TestBuildAttributesRejectsUnmappedConstructs(t *testing.T) {
 			`{"type":"object","properties":{"a":{"type":"integer","maximum":-0.5}}}`,
 			"a: a fractional bound on an integer has no mapping",
 		},
+		"properties beside additionalProperties": {
+			`{"type":"object","properties":{"a":{"type":"object","properties":{"b":{"type":"string"}},"additionalProperties":{"type":"string"}}}}`,
+			"a: properties beside additionalProperties has no mapping",
+		},
+		"list element default": {
+			`{"type":"object","properties":{"a":{"type":"array","items":{"type":"string","default":"x"}}}}`,
+			"a: a default on a collection element has no mapping",
+		},
+		"map value default": {
+			`{"type":"object","properties":{"a":{"type":"object","additionalProperties":{"type":"object","default":{},"properties":{"b":{"type":"string"}}}}}}`,
+			"a: a default on a collection element has no mapping",
+		},
 		"fractional integer enum": {
 			`{"type":"object","properties":{"a":{"type":"integer","enum":[1,1.5]}}}`,
 			"a: an enum value that is not an integer on an integer has no mapping",
@@ -434,17 +446,30 @@ func TestBuildAttributesRejectsUnmappedConstructs(t *testing.T) {
 func TestBuildRootRejectsRootConstraints(t *testing.T) {
 	t.Parallel()
 
-	for name, schema := range map[string]string{
-		"CEL rule":       `{"type":"object","x-kubernetes-validations":[{"rule":"has(self.a)"}],"properties":{"a":{"type":"string"}}}`,
-		"pattern":        `{"type":"object","pattern":"^x$","properties":{"a":{"type":"string"}}}`,
-		"default":        `{"type":"object","default":{},"properties":{"a":{"type":"string"}}}`,
-		"preserve":       `{"type":"object","x-kubernetes-preserve-unknown-fields":true}`,
-		"anyOf":          `{"type":"object","anyOf":[{"type":"object"}],"properties":{"a":{"type":"string"}}}`,
-		"undeclared key": `{"type":"object","required":["b"],"properties":{"a":{"type":"string"}}}`,
+	const (
+		valueKeywords = "root: a default, preserve-unknown-fields, CEL rule, anyOf or constraint on the root has no mapping"
+		notAnObject   = "root: a type other than object, or additionalProperties, on the root has no mapping"
+	)
+
+	for name, tt := range map[string]struct{ schema, message string }{
+		"CEL rule": {`{"type":"object","x-kubernetes-validations":[{"rule":"has(self.a)"}],"properties":{"a":{"type":"string"}}}`, valueKeywords},
+		"pattern":  {`{"type":"object","pattern":"^x$","properties":{"a":{"type":"string"}}}`, valueKeywords},
+		"default":  {`{"type":"object","default":{},"properties":{"a":{"type":"string"}}}`, valueKeywords},
+		"preserve": {`{"type":"object","x-kubernetes-preserve-unknown-fields":true}`, valueKeywords},
+		"anyOf": {
+			`{"type":"object","anyOf":[{"type":"object"}],"properties":{"a":{"type":"string"}}}`,
+			"root: anyOf or x-kubernetes-int-or-string other than a bare int-or-string; " +
+				"a default, preserve-unknown-fields, CEL rule, anyOf or constraint on the root has no mapping",
+		},
+		"undeclared key":     {`{"type":"object","required":["b"],"properties":{"a":{"type":"string"}}}`, "root: required b that is not a property has no mapping"},
+		"string root":        {`{"type":"string"}`, notAnObject},
+		"array root":         {`{"type":"array","items":{"type":"string"}}`, notAnObject},
+		"map root":           {`{"type":"object","additionalProperties":{"type":"string"}}`, notAnObject},
+		"int-or-string root": {`{"x-kubernetes-int-or-string":true}`, notAnObject},
 	} {
-		_, err := buildRoot(mustSchema(t, schema))
-		if err == nil || !strings.HasPrefix(err.Error(), "root: ") || !strings.HasSuffix(err.Error(), " has no mapping") {
-			t.Errorf("%s: error = %v", name, err)
+		_, err := buildRoot(mustSchema(t, tt.schema))
+		if err == nil || err.Error() != tt.message {
+			t.Errorf("%s: error = %v, want %q", name, err, tt.message)
 		}
 	}
 
