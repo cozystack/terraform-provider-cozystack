@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/bucket"
@@ -589,6 +590,10 @@ func TestBucketLockingDefaultRetentionChangeWarns(t *testing.T) {
 				if !warning.Attribute.Equal(want) {
 					t.Errorf("warning attribute = %v, want %v", warning.Attribute, want)
 				}
+
+				if !strings.Contains(warning.Summary, "bucket creation") {
+					t.Errorf("warning summary = %q, want it to name bucket creation", warning.Summary)
+				}
 			}
 
 			raw, err := resp.PlannedState.Unmarshal(schema.Type().TerraformType(ctx))
@@ -617,6 +622,166 @@ func TestBucketLockingDefaultRetentionChangeWarns(t *testing.T) {
 			for i, replaced := range resp.RequiresReplace {
 				if !replaced.Equal(wantReplace[i]) {
 					t.Errorf("requires replace = %v, want %v", resp.RequiresReplace, wantReplace)
+				}
+			}
+		})
+	}
+}
+
+// The claim class is built from locking and storage_pool, and a bound claim is
+// not reprovisioned, so a change on an existing bucket warns like
+// locking_default_retention does and never replaces the bucket.
+func TestBucketClaimClassChangeWarns(t *testing.T) {
+	t.Parallel()
+
+	attributes := []struct {
+		attribute string
+		change    func(config *bucketResourceModel)
+		unknown   func(config *bucketResourceModel)
+	}{
+		{
+			"locking",
+			func(config *bucketResourceModel) { config.Locking = types.BoolValue(false) },
+			func(config *bucketResourceModel) { config.Locking = types.BoolUnknown() },
+		},
+		{
+			"storage_pool",
+			func(config *bucketResourceModel) { config.StoragePool = types.StringValue("fast") },
+			func(config *bucketResourceModel) { config.StoragePool = types.StringUnknown() },
+		},
+	}
+
+	cases := []struct {
+		name     string
+		create   bool
+		rename   bool
+		changed  bool
+		unknown  bool
+		warnings int
+	}{
+		{name: "changed on an existing bucket", changed: true, warnings: 1},
+		{name: "unchanged", changed: false},
+		{name: "planned unknown", unknown: true},
+		{name: "set on create", create: true, changed: true},
+		{name: "changed together with a new name", rename: true, changed: true},
+	}
+
+	for _, attr := range attributes {
+		for _, tc := range cases {
+			t.Run(attr.attribute+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				prior, config := bucketPlanFixture()
+				if tc.changed {
+					attr.change(&config)
+				}
+
+				if tc.unknown {
+					attr.unknown(&config)
+				}
+
+				if tc.rename {
+					config.Name = types.StringValue("archive")
+				}
+
+				var priorModel any = &prior
+				if tc.create {
+					priorModel = nil
+				}
+
+				resp := planResourceChange(t, "cozystack_bucket", bucketSchema(), priorModel, &config)
+
+				var warnings []*tfprotov6.Diagnostic
+
+				for _, diagnostic := range resp.Diagnostics {
+					if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+						t.Fatalf("plan error: %s: %s", diagnostic.Summary, diagnostic.Detail)
+					}
+
+					if diagnostic.Severity == tfprotov6.DiagnosticSeverityWarning {
+						warnings = append(warnings, diagnostic)
+					}
+				}
+
+				if len(warnings) != tc.warnings {
+					t.Fatalf("got %d warnings %v, want %d", len(warnings), warnings, tc.warnings)
+				}
+
+				for _, warning := range warnings {
+					want := tftypes.NewAttributePath().WithAttributeName(attr.attribute)
+					if !warning.Attribute.Equal(want) {
+						t.Errorf("warning attribute = %v, want %v", warning.Attribute, want)
+					}
+
+					if !strings.Contains(warning.Summary, "bucket creation") {
+						t.Errorf("warning summary = %q, want it to name bucket creation", warning.Summary)
+					}
+				}
+
+				wantReplace := 0
+				if tc.rename {
+					wantReplace = 1
+				}
+
+				if len(resp.RequiresReplace) != wantReplace {
+					t.Errorf("requires replace = %v, want %d path", resp.RequiresReplace, wantReplace)
+				}
+			})
+		}
+	}
+}
+
+// The API grants a user's access once, so a changed readonly flag on an
+// existing user warns, and a user added in the same plan does not.
+func TestBucketUserReadonlyChangeWarns(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		config   map[string]bool
+		warnings int
+	}{
+		{name: "changed on an existing user", config: map[string]bool{"reader": true}, warnings: 1},
+		{name: "unchanged", config: map[string]bool{"reader": false}},
+		{name: "user added", config: map[string]bool{"reader": false, "writer": true}},
+		{name: "user removed", config: map[string]bool{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			prior, config := bucketPlanFixture()
+			prior.Users = bucketUsersValue(t, map[string]bool{"reader": false})
+			config.Users = bucketUsersValue(t, tt.config)
+
+			resp := planResourceChange(t, "cozystack_bucket", bucketSchema(), &prior, &config)
+
+			var warnings []*tfprotov6.Diagnostic
+
+			for _, diagnostic := range resp.Diagnostics {
+				if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+					t.Fatalf("plan error: %s: %s", diagnostic.Summary, diagnostic.Detail)
+				}
+
+				if diagnostic.Severity == tfprotov6.DiagnosticSeverityWarning {
+					warnings = append(warnings, diagnostic)
+				}
+			}
+
+			if len(warnings) != tt.warnings {
+				t.Fatalf("got %d warnings %v, want %d", len(warnings), warnings, tt.warnings)
+			}
+
+			for _, warning := range warnings {
+				want := tftypes.NewAttributePath().WithAttributeName("users").
+					WithElementKeyString("reader").WithAttributeName("readonly")
+				if !warning.Attribute.Equal(want) {
+					t.Errorf("warning attribute = %v, want %v", warning.Attribute, want)
+				}
+
+				if !strings.Contains(warning.Summary, "access is granted") {
+					t.Errorf("warning summary = %q, want it to name the grant", warning.Summary)
 				}
 			}
 		})

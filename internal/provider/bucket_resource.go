@@ -5,6 +5,7 @@ import (
 	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -152,10 +154,12 @@ func bucketUsersResourceAttribute() schema.MapNestedAttribute {
 		NestedObject: schema.NestedAttributeObject{
 			Attributes: map[string]schema.Attribute{
 				"readonly": schema.BoolAttribute{
-					Optional:            true,
-					Computed:            true,
-					Default:             booldefault.StaticBool(false),
-					MarkdownDescription: "Whether the user has read-only access.",
+					Optional:      true,
+					Computed:      true,
+					Default:       booldefault.StaticBool(false),
+					PlanModifiers: []planmodifier.Bool{creationOnlyChangeWarning{key: "readonly", grant: true}},
+					MarkdownDescription: "Whether the user has read-only access, written to `readonly`. The API grants a user's " +
+						"access once, so a change on an existing user is written to the spec with a plan-time warning.",
 				},
 			},
 		},
@@ -189,7 +193,7 @@ func bucketToggleAttributes() map[string]schema.Attribute {
 			// letting an unrelated update put the spec on the default.
 			PlanModifiers: []planmodifier.Bool{
 				boolplanmodifier.UseNonNullStateForUnknown(),
-				lockingDefaultRetentionChangeWarning{},
+				creationOnlyChangeWarning{key: "lockingDefaultRetention"},
 			},
 			MarkdownDescription: "With `locking = true`, whether to provision the bucket from the `-lock` BucketClass " +
 				"rather than from `-lock-noretention`, written to `lockingDefaultRetention`. The API documents it as " +
@@ -200,19 +204,27 @@ func bucketToggleAttributes() map[string]schema.Attribute {
 	}
 }
 
-// lockingDefaultRetentionChangeWarning warns when an in-place update changes
-// lockingDefaultRetention, which the API reads only when it creates a bucket.
-type lockingDefaultRetentionChangeWarning struct{}
-
-func (lockingDefaultRetentionChangeWarning) Description(context.Context) string {
-	return "Warns when an existing bucket's lockingDefaultRetention changes."
+// creationOnlyChangeWarning warns when an in-place update changes a value the
+// API applies only once: the class a bucket claim is provisioned from, or the
+// access class of a user's grant. COSI returns early for a claim already
+// marked ready and for an access already granted, so the changed class name
+// moves neither.
+type creationOnlyChangeWarning struct {
+	key string
+	// grant selects the wording for a user's readonly flag, which the API
+	// applies when it grants the access.
+	grant bool
 }
 
-func (m lockingDefaultRetentionChangeWarning) MarkdownDescription(ctx context.Context) string {
+func (m creationOnlyChangeWarning) Description(context.Context) string {
+	return "Warns when an existing bucket's " + m.key + " changes."
+}
+
+func (m creationOnlyChangeWarning) MarkdownDescription(ctx context.Context) string {
 	return m.Description(ctx)
 }
 
-func (lockingDefaultRetentionChangeWarning) PlanModifyBool(
+func (m creationOnlyChangeWarning) PlanModifyBool(
 	ctx context.Context,
 	req planmodifier.BoolRequest,
 	resp *planmodifier.BoolResponse,
@@ -221,23 +233,54 @@ func (lockingDefaultRetentionChangeWarning) PlanModifyBool(
 		return
 	}
 
+	m.warn(ctx, req.Path, req.Plan, req.State, &resp.Diagnostics)
+}
+
+func (m creationOnlyChangeWarning) PlanModifyString(
+	ctx context.Context,
+	req planmodifier.StringRequest,
+	resp *planmodifier.StringResponse,
+) {
+	if req.StateValue.IsNull() || req.PlanValue.IsUnknown() || req.PlanValue.Equal(req.StateValue) {
+		return
+	}
+
+	m.warn(ctx, req.Path, req.Plan, req.State, &resp.Diagnostics)
+}
+
+func (m creationOnlyChangeWarning) warn(
+	ctx context.Context,
+	attrPath path.Path,
+	plan tfsdk.Plan,
+	state tfsdk.State,
+	diags *diag.Diagnostics,
+) {
 	// A new name or namespace replaces the bucket, and the replacement is
 	// created with the planned value.
 	for _, name := range []string{attrName, attrNamespace} {
 		var planned, stored types.String
 
-		resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root(name), &planned)...)
-		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root(name), &stored)...)
+		diags.Append(plan.GetAttribute(ctx, path.Root(name), &planned)...)
+		diags.Append(state.GetAttribute(ctx, path.Root(name), &stored)...)
 
 		if !planned.Equal(stored) {
 			return
 		}
 	}
 
-	resp.Diagnostics.AddAttributeWarning(req.Path,
-		"lockingDefaultRetention is read only at bucket creation",
-		"The new value is written to the bucket's spec. The API reads lockingDefaultRetention only when it "+
-			"creates a bucket, so an in-place update does not change this bucket.")
+	if m.grant {
+		diags.AddAttributeWarning(attrPath,
+			"readonly is read only when a user's access is granted",
+			"The new value is written to the bucket's spec, but the API grants a user's access once, "+
+				"so an in-place update does not change the access of an existing user.")
+
+		return
+	}
+
+	diags.AddAttributeWarning(attrPath,
+		m.key+" is read only at bucket creation",
+		"The new value is written to the bucket's spec, but the API provisions a bucket from its claim only once, "+
+			"so an in-place update does not change this bucket.")
 }
 
 // bucketSchema returns the cozystack_bucket resource schema.
@@ -259,16 +302,20 @@ func bucketSchema() schema.Schema {
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 		},
 		"locking": schema.BoolAttribute{
-			Optional:            true,
-			Computed:            true,
-			Default:             booldefault.StaticBool(false),
-			MarkdownDescription: "Provision the bucket with object lock enabled.",
+			Optional:      true,
+			Computed:      true,
+			Default:       booldefault.StaticBool(false),
+			PlanModifiers: []planmodifier.Bool{creationOnlyChangeWarning{key: "locking"}},
+			MarkdownDescription: "Provision the bucket with object lock enabled, written to `locking`. The API reads it " +
+				"at creation only, so a change on an existing bucket is written to the spec with a plan-time warning.",
 		},
 		"storage_pool": schema.StringAttribute{
-			Optional:            true,
-			Computed:            true,
-			Default:             stringdefault.StaticString(""),
-			MarkdownDescription: "Selects a specific BucketClass by storage pool name.",
+			Optional:      true,
+			Computed:      true,
+			Default:       stringdefault.StaticString(""),
+			PlanModifiers: []planmodifier.String{creationOnlyChangeWarning{key: "storagePool"}},
+			MarkdownDescription: "Selects a specific BucketClass by storage pool name, written to `storagePool`. The API " +
+				"reads it at creation only, so a change on an existing bucket is written to the spec with a plan-time warning.",
 		},
 		attrSchedulingClass: appSchedulingClassAttribute(),
 		"users":             bucketUsersResourceAttribute(),
