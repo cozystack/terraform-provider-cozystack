@@ -12,8 +12,11 @@ import (
 	"unsafe"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -23,6 +26,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 var generatedTypeNames = []string{
@@ -194,10 +198,8 @@ func describedList(list reflect.Value) string {
 	return strings.Join(items, "; ")
 }
 
-// regexpsOf renders the patterns a validator holds in its own unexported
-// *regexp.Regexp fields. A RegexMatches validator with a message describes
-// itself by the message, so two different patterns would otherwise compare
-// equal.
+// A RegexMatches validator with a message describes itself by the message,
+// so two different patterns would otherwise compare equal.
 func regexpsOf(item any) string {
 	value := reflect.New(reflect.TypeOf(item)).Elem()
 	value.Set(reflect.ValueOf(item))
@@ -209,10 +211,17 @@ func regexpsOf(item any) string {
 	var patterns []string
 
 	for i := range value.NumField() {
-		field := value.Field(i)
-		if field.Type() == reflect.TypeFor[*regexp.Regexp]() {
-			re := reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().Interface().(*regexp.Regexp)
-			patterns = append(patterns, " pattern "+re.String())
+		field := reflect.NewAt(value.Field(i).Type(), unsafe.Pointer(value.Field(i).UnsafeAddr())).Elem()
+
+		switch {
+		case field.Type() == reflect.TypeFor[*regexp.Regexp]():
+			patterns = append(patterns, " pattern "+field.Interface().(*regexp.Regexp).String())
+		case field.Kind() == reflect.Slice:
+			for j := range field.Len() {
+				if inner := field.Index(j); inner.Kind() == reflect.Interface && !inner.IsNil() {
+					patterns = append(patterns, regexpsOf(inner.Interface()))
+				}
+			}
 		}
 	}
 
@@ -334,7 +343,32 @@ func TestSchemaDifferencesNameTheChangedPath(t *testing.T) {
 				"n": rschema.ListNestedAttribute{Optional: true, NestedObject: rschema.NestedAttributeObject{
 					Attributes: map[string]rschema.Attribute{"c": rschema.StringAttribute{Optional: true}},
 				}},
+				"l": rschema.ListAttribute{
+					Optional: true, ElementType: types.StringType,
+					Validators: []validator.List{
+						listvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^l$`), "pattern")),
+					},
+				},
+				"s": rschema.SingleNestedAttribute{Optional: true, Attributes: map[string]rschema.Attribute{
+					"d": rschema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.Between(1, 5)}},
+				}},
 			},
+		}
+	}
+	changeL := func(change func(*rschema.ListAttribute)) func(*rschema.Schema) {
+		return func(schema *rschema.Schema) {
+			l, _ := schema.Attributes["l"].(rschema.ListAttribute)
+			change(&l)
+			schema.Attributes["l"] = l
+		}
+	}
+	changeD := func(change func(*rschema.Int64Attribute)) func(*rschema.Schema) {
+		return func(schema *rschema.Schema) {
+			s, _ := schema.Attributes["s"].(rschema.SingleNestedAttribute)
+			d, _ := s.Attributes["d"].(rschema.Int64Attribute)
+			change(&d)
+			s.Attributes = map[string]rschema.Attribute{"d": d}
+			schema.Attributes["s"] = s
 		}
 	}
 	changeA := func(change func(*rschema.StringAttribute)) func(*rschema.Schema) {
@@ -400,6 +434,26 @@ func TestSchemaDifferencesNameTheChangedPath(t *testing.T) {
 				n.NestedObject.Validators = []validator.Object{objectvalidator.IsRequired()}
 			}),
 			[]string{"different n"},
+		},
+		"nested regex pattern behind the same message": {
+			changeL(func(l *rschema.ListAttribute) {
+				l.Validators = []validator.List{
+					listvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^m$`), "pattern")),
+				}
+			}),
+			[]string{"different l"},
+		},
+		"element type": {changeL(func(l *rschema.ListAttribute) { l.ElementType = types.Int64Type }), []string{"different l"}},
+		"nested object custom type": {
+			changeN(func(n *rschema.ListNestedAttribute) {
+				n.NestedObject.CustomType = types.ObjectType{AttrTypes: map[string]attr.Type{"c": types.StringType}}
+			}),
+			[]string{"different n"},
+		},
+		"single nested child flag": {changeD(func(d *rschema.Int64Attribute) { d.Computed = true }), []string{"different s.d"}},
+		"validator argument": {
+			changeD(func(d *rschema.Int64Attribute) { d.Validators = []validator.Int64{int64validator.Between(1, 6)} }),
+			[]string{"different s.d"},
 		},
 		"removed":       {func(s *rschema.Schema) { delete(s.Attributes, "a") }, []string{"missing a"}},
 		"added":         {func(s *rschema.Schema) { s.Attributes["z"] = rschema.BoolAttribute{Optional: true} }, []string{"unexpected z"}},
