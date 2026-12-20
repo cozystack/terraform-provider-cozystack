@@ -82,8 +82,6 @@ const postgresBackupDescription = "Backup configuration. Backups come from a `co
 	"writes `use_system_bucket = true` fails while the spec on the server holds `bootstrap.enabled = true`, as it " +
 	"does during a restore."
 
-// pgServerAttributes returns the attributes for the server-defaulted spec keys,
-// which carry no provider-side default.
 func pgServerAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
 		attrFlavor: rschema.StringAttribute{
@@ -100,13 +98,6 @@ func pgServerAttributes() map[string]rschema.Attribute {
 				"read back; an in-place update with the attribute unset writes back the value in state, so removing " +
 				"it from the configuration keeps the stored flavor. A configured value that differs from the flavor " +
 				"stored in state replaces the instance.",
-		},
-		attrAllowCollationChange: rschema.BoolAttribute{
-			Optional: true, Computed: true,
-			MarkdownDescription: "Written to `allowCollationChange`. On a cluster created on a Debian bullseye image, " +
-				"`true` lets the next upgrade move it to the new image without a clean locale check; until the " +
-				"indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique " +
-				"indexes can accept duplicates, so set it in a maintenance window. " + pgUnsetDescription,
 		},
 		attrAudit: pgAuditResourceAttribute(),
 	}
@@ -158,43 +149,6 @@ func pgTLSResourceAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
-func pgTLSDataSourceAttribute() dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: "TLS settings. Null when neither flag is set.",
-		Attributes: map[string]dsschema.Attribute{
-			attrEnabled: dsschema.BoolAttribute{
-				Computed:            true,
-				MarkdownDescription: "Whether the external hostnames are added to the server certificate. Null when the spec does not set it.",
-			},
-			attrRequired: dsschema.BoolAttribute{
-				Computed:            true,
-				MarkdownDescription: "The spec's `tls.required`; null when the spec does not set it.",
-			},
-		},
-	}
-}
-
-func pgServerDataSourceAttributes() map[string]dsschema.Attribute {
-	return map[string]dsschema.Attribute{
-		attrFlavor: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image flavor."},
-		attrAllowCollationChange: dsschema.BoolAttribute{
-			Computed: true,
-			MarkdownDescription: "Whether a cluster created on a Debian bullseye image may move to the new image on " +
-				"the next upgrade without a clean locale check; until the indexes on affected text are rebuilt, " +
-				"replicas can return wrong results through `-ro` and unique indexes can accept duplicates.",
-		},
-		attrAudit: dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "pgaudit settings.",
-			Attributes: map[string]dsschema.Attribute{
-				attrEnabled: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `audit.enabled`."},
-				attrLog:     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `audit.log`, a comma-separated list of pgaudit classes."},
-			},
-		},
-	}
-}
-
 func postgresSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Postgres instance name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
@@ -239,56 +193,13 @@ func postgresSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace.",
-		Attributes:          attributes,
-	}
+	return genPostgresSchema(attributes)
 }
 
 func postgresDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Postgres instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
-
-	rolesDS := dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: "User roles for this database.",
-		Attributes: map[string]dsschema.Attribute{
-			"admin":    dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Admin users."},
-			"readonly": dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Read-only users."},
-		},
-	}
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
-		attrResources:       resourcesDataSourceAttribute(),
-		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
-		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		specTLS:             pgTLSDataSourceAttribute(),
-		specBackup:          backupDataSourceAttribute("Backup configuration, limited to the modelled flags."),
-		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "PostgreSQL major version."},
-		"users": dsschema.MapNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "PostgreSQL users keyed by user name.",
-			NestedObject: dsschema.NestedAttributeObject{
-				Attributes: map[string]dsschema.Attribute{
-					"replication":  dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `replication`."},
-					attrBypassRLS:  dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `bypassRls`."},
-					attrCreateRole: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `createRole`."},
-				},
-			},
-		},
-		"databases": dsschema.MapNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Databases keyed by name.",
-			NestedObject: dsschema.NestedAttributeObject{
-				Attributes: map[string]dsschema.Attribute{
-					"extensions": dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Enabled extensions."},
-					"roles":      rolesDS,
-				},
-			},
-		},
 		"endpoints": dsschema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "Connection endpoints.",
@@ -299,13 +210,9 @@ func postgresDataSourceSchema() dsschema.Schema {
 			},
 		},
 	})
-	maps.Copy(attributes, pgServerDataSourceAttributes())
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack PostgreSQL instance by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genPostgresDataSourceSchema(attributes)
 }
 
 const pgUnsetDescription = "Unset, the key is left out of every request and the value the server applies is " +

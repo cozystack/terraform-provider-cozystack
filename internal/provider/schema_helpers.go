@@ -193,24 +193,6 @@ func (keepStoredTrue) PlanModifyBool(_ context.Context, req planmodifier.BoolReq
 	}
 }
 
-// backupDataSourceAttribute returns the computed backup block.
-func backupDataSourceAttribute(description string) dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: description,
-		Attributes: map[string]dsschema.Attribute{
-			attrUseSystemBucket: dsschema.BoolAttribute{
-				Computed:            true,
-				MarkdownDescription: "Value of `backup.useSystemBucket`.",
-			},
-			attrEnabled: dsschema.BoolAttribute{
-				Computed:            true,
-				MarkdownDescription: "Value of `backup.enabled`.",
-			},
-		},
-	}
-}
-
 // externalAttribute returns the optional/computed external attribute.
 func externalAttribute() rschema.BoolAttribute {
 	return rschema.BoolAttribute{
