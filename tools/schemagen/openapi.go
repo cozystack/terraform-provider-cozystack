@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -86,7 +87,10 @@ func (n *node) UnmarshalJSON(data []byte) error {
 		return errors.Newf("unsupported schema keywords %s", strings.Join(unknown, ", "))
 	}
 
-	err = json.Unmarshal(data, (*plain)(n))
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+
+	err = decoder.Decode((*plain)(n))
 	if err != nil {
 		return errors.Wrap(err, "decode schema node")
 	}

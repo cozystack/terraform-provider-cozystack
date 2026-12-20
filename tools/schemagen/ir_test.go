@@ -145,6 +145,8 @@ func TestBuildAttributesEmitsWhatTheSchemaPins(t *testing.T) {
 		"quantity":{"anyOf":[{"type":"integer"},{"type":"string"}],"x-kubernetes-int-or-string":true,"pattern":`+
 		strconv.Quote(quantityPattern)+`},
 		"intEnum":{"type":"integer","enum":[1,3]},
+		"bigIntEnum":{"type":"integer","enum":[1000000,2]},
+		"numericStringEnum":{"type":"string","enum":[1000000]},
 		"intMax":{"type":"integer","maximum":5},
 		"intBetween":{"type":"integer","minimum":1,"maximum":5},
 		"numberMin":{"type":"number","minimum":0.5},
@@ -170,31 +172,33 @@ func TestBuildAttributesEmitsWhatTheSchemaPins(t *testing.T) {
 	}}`))
 
 	tests := map[string]struct{ validators, planModifiers []string }{
-		"atLeast":       {validators: []string{"stringvalidator.LengthAtLeast(1)"}},
-		"atMost":        {validators: []string{"stringvalidator.LengthAtMost(3)"}},
-		"between":       {validators: []string{"stringvalidator.LengthBetween(1, 3)"}},
-		"quantity":      {validators: []string{`stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")`}},
-		"intEnum":       {validators: []string{"int64validator.OneOf(1, 3)"}},
-		"intMax":        {validators: []string{"int64validator.AtMost(5)"}},
-		"intBetween":    {validators: []string{"int64validator.Between(1, 5)"}},
-		"numberMin":     {validators: []string{"float64validator.AtLeast(0.5)"}},
-		"numberMax":     {validators: []string{"float64validator.AtMost(2)"}},
-		"listMin":       {validators: []string{"listvalidator.SizeAtLeast(1)"}},
-		"listMax":       {validators: []string{"listvalidator.SizeAtMost(2)"}},
-		"listEnum":      {validators: []string{`listvalidator.ValueStringsAre(stringvalidator.OneOf("a"))`}},
-		"mapPattern":    {validators: []string{"mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^v$`), \"must match `^v$`\"))"}},
-		"intFixed":      {planModifiers: []string{"int64planmodifier.RequiresReplaceIfConfigured()"}},
-		"objectFixed":   {planModifiers: []string{"objectplanmodifier.RequiresReplaceIfConfigured()"}},
-		"listFixed":     {planModifiers: []string{"listplanmodifier.RequiresReplaceIfConfigured()"}},
-		"stringFixed":   {planModifiers: []string{"stringplanmodifier.RequiresReplaceIfConfigured()"}},
-		"boolFixed":     {planModifiers: []string{"boolplanmodifier.RequiresReplaceIfConfigured()"}},
-		"numberFixed":   {planModifiers: []string{"float64planmodifier.RequiresReplaceIfConfigured()"}},
-		"mapFixed":      {planModifiers: []string{"mapplanmodifier.RequiresReplaceIfConfigured()"}},
-		"jsonFixed":     {planModifiers: []string{"stringplanmodifier.RequiresReplaceIfConfigured()"}},
-		"stringEnum":    {validators: []string{`stringvalidator.OneOf("a", "b")`}},
-		"pattern":       {validators: []string{"stringvalidator.RegexMatches(regexp.MustCompile(`^p$`), \"must match `^p$`\")"}},
-		"intMin":        {validators: []string{"int64validator.AtLeast(1)"}},
-		"numberBetween": {validators: []string{"float64validator.Between(0.5, 2)"}},
+		"atLeast":           {validators: []string{"stringvalidator.LengthAtLeast(1)"}},
+		"atMost":            {validators: []string{"stringvalidator.LengthAtMost(3)"}},
+		"between":           {validators: []string{"stringvalidator.LengthBetween(1, 3)"}},
+		"quantity":          {validators: []string{`stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")`}},
+		"intEnum":           {validators: []string{"int64validator.OneOf(1, 3)"}},
+		"bigIntEnum":        {validators: []string{"int64validator.OneOf(1000000, 2)"}},
+		"numericStringEnum": {validators: []string{`stringvalidator.OneOf("1000000")`}},
+		"intMax":            {validators: []string{"int64validator.AtMost(5)"}},
+		"intBetween":        {validators: []string{"int64validator.Between(1, 5)"}},
+		"numberMin":         {validators: []string{"float64validator.AtLeast(0.5)"}},
+		"numberMax":         {validators: []string{"float64validator.AtMost(2)"}},
+		"listMin":           {validators: []string{"listvalidator.SizeAtLeast(1)"}},
+		"listMax":           {validators: []string{"listvalidator.SizeAtMost(2)"}},
+		"listEnum":          {validators: []string{`listvalidator.ValueStringsAre(stringvalidator.OneOf("a"))`}},
+		"mapPattern":        {validators: []string{"mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^v$`), \"must match `^v$`\"))"}},
+		"intFixed":          {planModifiers: []string{"int64planmodifier.RequiresReplaceIfConfigured()"}},
+		"objectFixed":       {planModifiers: []string{"objectplanmodifier.RequiresReplaceIfConfigured()"}},
+		"listFixed":         {planModifiers: []string{"listplanmodifier.RequiresReplaceIfConfigured()"}},
+		"stringFixed":       {planModifiers: []string{"stringplanmodifier.RequiresReplaceIfConfigured()"}},
+		"boolFixed":         {planModifiers: []string{"boolplanmodifier.RequiresReplaceIfConfigured()"}},
+		"numberFixed":       {planModifiers: []string{"float64planmodifier.RequiresReplaceIfConfigured()"}},
+		"mapFixed":          {planModifiers: []string{"mapplanmodifier.RequiresReplaceIfConfigured()"}},
+		"jsonFixed":         {planModifiers: []string{"stringplanmodifier.RequiresReplaceIfConfigured()"}},
+		"stringEnum":        {validators: []string{`stringvalidator.OneOf("a", "b")`}},
+		"pattern":           {validators: []string{"stringvalidator.RegexMatches(regexp.MustCompile(`^p$`), \"must match `^p$`\")"}},
+		"intMin":            {validators: []string{"int64validator.AtLeast(1)"}},
+		"numberBetween":     {validators: []string{"float64validator.Between(0.5, 2)"}},
 		"quantities": {validators: []string{
 			`listvalidator.ValueStringsAre(stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity"))`,
 		}},
@@ -231,7 +235,8 @@ func TestDescribeStatesPathEnumAndDefault(t *testing.T) {
 		"listDefault":{"type":"array","default":[],"items":{"type":"string"}},
 		"unbalanced":{"type":"string","description":"Values 1) and 2) apply. Next."},
 		"unspaced":{"type":"string","description":"Reads config.YAML files. Next."},
-		"leading":{"type":"string","description":". Leading dot. Next."}
+		"leading":{"type":"string","description":". Leading dot. Next."},
+		"bigEnum":{"type":"integer","enum":[1000000],"default":1000000}
 	}}`))
 
 	tests := map[string]string{
@@ -252,6 +257,7 @@ func TestDescribeStatesPathEnumAndDefault(t *testing.T) {
 		"unbalanced":   "Values 1) and 2) apply. Written to `unbalanced`.",
 		"unspaced":     "Reads config.YAML files. Written to `unspaced`.",
 		"leading":      ". Written to `leading`.",
+		"bigEnum":      "Written to `bigEnum`; one of `1000000`. The chart default is `1000000`.",
 	}
 
 	for path, want := range tests {
@@ -362,6 +368,14 @@ func TestBuildAttributesRejectsUnmappedConstructs(t *testing.T) {
 		"fractional integer maximum": {
 			`{"type":"object","properties":{"a":{"type":"integer","maximum":-0.5}}}`,
 			"a: a fractional bound on an integer has no mapping",
+		},
+		"fractional integer enum": {
+			`{"type":"object","properties":{"a":{"type":"integer","enum":[1,1.5]}}}`,
+			"a: an enum value that is not an integer on an integer has no mapping",
+		},
+		"string in an integer enum": {
+			`{"type":"object","properties":{"a":{"type":"integer","enum":["1"]}}}`,
+			"a: an enum value that is not an integer on an integer has no mapping",
 		},
 		"fractional integer bound": {
 			`{"type":"object","properties":{"a":{"type":"integer","minimum":0.5}}}`,

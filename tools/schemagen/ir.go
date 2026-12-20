@@ -103,6 +103,10 @@ func buildAttr(key string, n *node, required bool, ctx buildCtx) (*attr, error) 
 		return nil, errors.Newf("%s: a fractional bound on an integer has no mapping", field.SpecPath)
 	}
 
+	if field.Kind == kindInt64 && !integers(n.Enum) {
+		return nil, errors.Newf("%s: an enum value that is not an integer on an integer has no mapping", field.SpecPath)
+	}
+
 	setConstraints(field, n)
 
 	field.Description = describe(field, n)
@@ -344,6 +348,22 @@ func intValidators(n *node) []string {
 
 func fractional(bound *float64) bool {
 	return bound != nil && *bound != float64(int64(*bound))
+}
+
+func integers(values []any) bool {
+	for _, v := range values {
+		number, ok := v.(json.Number)
+		if !ok {
+			return false
+		}
+
+		_, err := number.Int64()
+		if err != nil {
+			return false
+		}
+	}
+
+	return true
 }
 
 func numberValidators(n *node) []string {
