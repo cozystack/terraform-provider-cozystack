@@ -42,6 +42,9 @@ type attr struct {
 	Validators    []string
 	PlanModifiers []string
 	Description   string
+	// SchemaDefault is the schema default as compact JSON, empty when the
+	// schema has none.
+	SchemaDefault string
 
 	// Notes are mapping decisions the schema forced and a reader should see:
 	// a dropped `required`, a construct with no mechanical mapping.
@@ -85,6 +88,10 @@ func buildAttr(key string, n *node, required bool, ctx buildCtx) *attr {
 	setConstraints(field, n)
 
 	field.Description = describe(field, n)
+
+	if n.hasDefault() {
+		field.SchemaDefault = canonicalJSON(n.Default)
+	}
 
 	return field
 }
@@ -354,6 +361,20 @@ func isEmptyDefault(raw json.RawMessage) bool {
 	}
 
 	return false
+}
+
+// canonicalJSON re-encodes raw compactly, strings quoted.
+func canonicalJSON(raw json.RawMessage) string {
+	var v any
+
+	err := json.Unmarshal(raw, &v)
+	if err != nil {
+		return string(raw)
+	}
+
+	out, _ := json.Marshal(v)
+
+	return string(out)
 }
 
 func compactJSON(raw json.RawMessage) string {

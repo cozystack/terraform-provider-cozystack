@@ -138,18 +138,18 @@ func genValkeyDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genValkeyFields = []specField{
-	{Attr: "auth_enabled", Spec: "authEnabled", Kind: fieldBool},
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "auth_enabled", Spec: "authEnabled", Kind: fieldBool, Default: "true"},
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "size", Spec: "size", Kind: fieldQuantity},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.nano\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"1Gi\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v8\""},
 }
 
 func genValkeySchema() rschema.Schema {

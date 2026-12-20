@@ -37,12 +37,14 @@ const (
 
 // specField ties a generated attribute to its spec key. Elem is the element
 // shape of a list or map; Children are the attributes of an object, or of the
-// object elements of a list or map.
+// object elements of a list or map. Default is the schema default as compact
+// JSON, empty when the schema has none.
 type specField struct {
 	Attr     string
 	Spec     string
 	Kind     fieldKind
 	Elem     fieldKind
+	Default  string
 	Children []specField
 }
 

@@ -432,53 +432,53 @@ func genMongodbDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genMongodbFields = []specField{
-	{Attr: "backup", Spec: "backup", Kind: fieldObject, Children: []specField{
-		{Attr: "destination_path", Spec: "destinationPath", Kind: fieldString},
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "endpoint_url", Spec: "endpointURL", Kind: fieldString},
-		{Attr: "insecure_skip_tls_verify", Spec: "insecureSkipTLSVerify", Kind: fieldBool},
-		{Attr: "retention_policy", Spec: "retentionPolicy", Kind: fieldString},
-		{Attr: "s3_access_key", Spec: "s3AccessKey", Kind: fieldString},
-		{Attr: "s3_secret_key", Spec: "s3SecretKey", Kind: fieldString},
-		{Attr: "schedule", Spec: "schedule", Kind: fieldString},
-		{Attr: "use_system_bucket", Spec: "useSystemBucket", Kind: fieldBool},
+	{Attr: "backup", Spec: "backup", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "destination_path", Spec: "destinationPath", Kind: fieldString, Default: "\"s3://bucket/path/to/folder/\""},
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "endpoint_url", Spec: "endpointURL", Kind: fieldString, Default: "\"http://minio-gateway-service:9000\""},
+		{Attr: "insecure_skip_tls_verify", Spec: "insecureSkipTLSVerify", Kind: fieldBool, Default: "false"},
+		{Attr: "retention_policy", Spec: "retentionPolicy", Kind: fieldString, Default: "\"30d\""},
+		{Attr: "s3_access_key", Spec: "s3AccessKey", Kind: fieldString, Default: "\"\""},
+		{Attr: "s3_secret_key", Spec: "s3SecretKey", Kind: fieldString, Default: "\"\""},
+		{Attr: "schedule", Spec: "schedule", Kind: fieldString, Default: "\"0 2 * * *\""},
+		{Attr: "use_system_bucket", Spec: "useSystemBucket", Kind: fieldBool, Default: "false"},
 	}},
-	{Attr: "bootstrap", Spec: "bootstrap", Kind: fieldObject, Children: []specField{
-		{Attr: "backup_name", Spec: "backupName", Kind: fieldString},
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "recovery_time", Spec: "recoveryTime", Kind: fieldString},
+	{Attr: "bootstrap", Spec: "bootstrap", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "backup_name", Spec: "backupName", Kind: fieldString, Default: "\"\""},
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "recovery_time", Spec: "recoveryTime", Kind: fieldString, Default: "\"\""},
 	}},
-	{Attr: "databases", Spec: "databases", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "databases", Spec: "databases", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "roles", Spec: "roles", Kind: fieldObject, Children: []specField{
 			{Attr: "admin", Spec: "admin", Kind: fieldList, Elem: fieldString},
 			{Attr: "readonly", Spec: "readonly", Kind: fieldList, Elem: fieldString},
 		}},
 	}},
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "3"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "sharding", Spec: "sharding", Kind: fieldBool},
-	{Attr: "sharding_config", Spec: "shardingConfig", Kind: fieldObject, Children: []specField{
-		{Attr: "config_server_size", Spec: "configServerSize", Kind: fieldQuantity},
-		{Attr: "config_servers", Spec: "configServers", Kind: fieldInt64},
-		{Attr: "mongos", Spec: "mongos", Kind: fieldInt64},
-		{Attr: "shards", Spec: "shards", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.small\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "sharding", Spec: "sharding", Kind: fieldBool, Default: "false"},
+	{Attr: "sharding_config", Spec: "shardingConfig", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "config_server_size", Spec: "configServerSize", Kind: fieldQuantity, Default: "\"3Gi\""},
+		{Attr: "config_servers", Spec: "configServers", Kind: fieldInt64, Default: "3"},
+		{Attr: "mongos", Spec: "mongos", Kind: fieldInt64, Default: "2"},
+		{Attr: "shards", Spec: "shards", Kind: fieldList, Default: "[{\"name\":\"rs0\",\"replicas\":3,\"size\":\"10Gi\"}]", Elem: fieldObject, Children: []specField{
 			{Attr: "name", Spec: "name", Kind: fieldString},
 			{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
 			{Attr: "size", Spec: "size", Kind: fieldQuantity},
 		}},
 	}},
-	{Attr: "size", Spec: "size", Kind: fieldQuantity},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "users", Spec: "users", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "users", Spec: "users", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "password", Spec: "password", Kind: fieldString},
 	}},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v8\""},
 }
 
 func genMongodbSchema() rschema.Schema {

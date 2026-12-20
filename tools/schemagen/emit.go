@@ -285,6 +285,10 @@ func (e *emitter) fields(attrs []*attr) {
 	for _, field := range attrs {
 		e.printf("{Attr: %q, Spec: %q, Kind: %s", field.Name, field.SpecKey, fieldKind(field.Kind, field.Quantity))
 
+		if field.SchemaDefault != "" {
+			e.printf(", Default: %q", field.SchemaDefault)
+		}
+
 		if field.Kind == kindList || field.Kind == kindMap {
 			elem := field.Elem
 			if elem == "" {

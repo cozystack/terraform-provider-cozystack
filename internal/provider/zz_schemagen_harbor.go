@@ -444,55 +444,55 @@ func genHarborDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genHarborFields = []specField{
-	{Attr: "core", Spec: "core", Kind: fieldObject, Children: []specField{
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "core", Spec: "core", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "1"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.small\""},
 	}},
-	{Attr: "database", Spec: "database", Kind: fieldObject, Children: []specField{
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "size", Spec: "size", Kind: fieldQuantity},
+	{Attr: "database", Spec: "database", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+		{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"5Gi\""},
 	}},
-	{Attr: "host", Spec: "host", Kind: fieldString},
-	{Attr: "jobservice", Spec: "jobservice", Kind: fieldObject, Children: []specField{
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "host", Spec: "host", Kind: fieldString, Default: "\"\""},
+	{Attr: "jobservice", Spec: "jobservice", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.nano\""},
 	}},
-	{Attr: "management_whitelist", Spec: "managementWhitelist", Kind: fieldList, Elem: fieldString},
-	{Attr: "nginx", Spec: "nginx", Kind: fieldObject, Children: []specField{
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
+	{Attr: "management_whitelist", Spec: "managementWhitelist", Kind: fieldList, Default: "[]", Elem: fieldString},
+	{Attr: "nginx", Spec: "nginx", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "1"},
 	}},
-	{Attr: "portal", Spec: "portal", Kind: fieldObject, Children: []specField{
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
+	{Attr: "portal", Spec: "portal", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "1"},
 	}},
-	{Attr: "redis", Spec: "redis", Kind: fieldObject, Children: []specField{
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "size", Spec: "size", Kind: fieldQuantity},
+	{Attr: "redis", Spec: "redis", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+		{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"1Gi\""},
 	}},
-	{Attr: "registry", Spec: "registry", Kind: fieldObject, Children: []specField{
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "registry", Spec: "registry", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "1"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.small\""},
 	}},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "trivy", Spec: "trivy", Kind: fieldObject, Children: []specField{
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "trivy", Spec: "trivy", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "true"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-		{Attr: "size", Spec: "size", Kind: fieldQuantity},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.nano\""},
+		{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"5Gi\""},
 	}},
 }
 

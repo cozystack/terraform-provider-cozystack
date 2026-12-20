@@ -416,53 +416,53 @@ func genFoundationdbDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genFoundationdbFields = []specField{
-	{Attr: "automatic_replacements", Spec: "automaticReplacements", Kind: fieldBool},
-	{Attr: "backup", Spec: "backup", Kind: fieldObject, Children: []specField{
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "retention_policy", Spec: "retentionPolicy", Kind: fieldString},
-		{Attr: "s3", Spec: "s3", Kind: fieldObject, Children: []specField{
-			{Attr: "bucket", Spec: "bucket", Kind: fieldString},
-			{Attr: "credentials", Spec: "credentials", Kind: fieldObject, Children: []specField{
-				{Attr: "access_key_id", Spec: "accessKeyId", Kind: fieldString},
-				{Attr: "secret_access_key", Spec: "secretAccessKey", Kind: fieldString},
+	{Attr: "automatic_replacements", Spec: "automaticReplacements", Kind: fieldBool, Default: "true"},
+	{Attr: "backup", Spec: "backup", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "retention_policy", Spec: "retentionPolicy", Kind: fieldString, Default: "\"7d\""},
+		{Attr: "s3", Spec: "s3", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "bucket", Spec: "bucket", Kind: fieldString, Default: "\"\""},
+			{Attr: "credentials", Spec: "credentials", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "access_key_id", Spec: "accessKeyId", Kind: fieldString, Default: "\"\""},
+				{Attr: "secret_access_key", Spec: "secretAccessKey", Kind: fieldString, Default: "\"\""},
 			}},
-			{Attr: "endpoint", Spec: "endpoint", Kind: fieldString},
-			{Attr: "region", Spec: "region", Kind: fieldString},
+			{Attr: "endpoint", Spec: "endpoint", Kind: fieldString, Default: "\"\""},
+			{Attr: "region", Spec: "region", Kind: fieldString, Default: "\"us-east-1\""},
 		}},
 	}},
-	{Attr: "cluster", Spec: "cluster", Kind: fieldObject, Children: []specField{
-		{Attr: "fault_domain", Spec: "faultDomain", Kind: fieldObject, Children: []specField{
-			{Attr: "key", Spec: "key", Kind: fieldString},
-			{Attr: "value_from", Spec: "valueFrom", Kind: fieldString},
+	{Attr: "cluster", Spec: "cluster", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "fault_domain", Spec: "faultDomain", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "key", Spec: "key", Kind: fieldString, Default: "\"kubernetes.io/hostname\""},
+			{Attr: "value_from", Spec: "valueFrom", Kind: fieldString, Default: "\"spec.nodeName\""},
 		}},
-		{Attr: "process_counts", Spec: "processCounts", Kind: fieldObject, Children: []specField{
-			{Attr: "cluster_controller", Spec: "cluster_controller", Kind: fieldInt64},
-			{Attr: "stateless", Spec: "stateless", Kind: fieldInt64},
-			{Attr: "storage", Spec: "storage", Kind: fieldInt64},
+		{Attr: "process_counts", Spec: "processCounts", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "cluster_controller", Spec: "cluster_controller", Kind: fieldInt64, Default: "1"},
+			{Attr: "stateless", Spec: "stateless", Kind: fieldInt64, Default: "-1"},
+			{Attr: "storage", Spec: "storage", Kind: fieldInt64, Default: "3"},
 		}},
-		{Attr: "redundancy_mode", Spec: "redundancyMode", Kind: fieldString},
-		{Attr: "storage_engine", Spec: "storageEngine", Kind: fieldString},
+		{Attr: "redundancy_mode", Spec: "redundancyMode", Kind: fieldString, Default: "\"double\""},
+		{Attr: "storage_engine", Spec: "storageEngine", Kind: fieldString, Default: "\"ssd-2\""},
 	}},
-	{Attr: "custom_parameters", Spec: "customParameters", Kind: fieldList, Elem: fieldString},
-	{Attr: "image_type", Spec: "imageType", Kind: fieldString},
-	{Attr: "monitoring", Spec: "monitoring", Kind: fieldObject, Children: []specField{
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
+	{Attr: "custom_parameters", Spec: "customParameters", Kind: fieldList, Default: "[]", Elem: fieldString},
+	{Attr: "image_type", Spec: "imageType", Kind: fieldString, Default: "\"split\""},
+	{Attr: "monitoring", Spec: "monitoring", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "true"},
 	}},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "security_context", Spec: "securityContext", Kind: fieldObject, Children: []specField{
-		{Attr: "run_as_group", Spec: "runAsGroup", Kind: fieldInt64},
-		{Attr: "run_as_user", Spec: "runAsUser", Kind: fieldInt64},
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"c1.small\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "security_context", Spec: "securityContext", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "run_as_group", Spec: "runAsGroup", Kind: fieldInt64, Default: "4059"},
+		{Attr: "run_as_user", Spec: "runAsUser", Kind: fieldInt64, Default: "4059"},
 	}},
-	{Attr: "storage", Spec: "storage", Kind: fieldObject, Children: []specField{
-		{Attr: "size", Spec: "size", Kind: fieldQuantity},
-		{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
+	{Attr: "storage", Spec: "storage", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"16Gi\""},
+		{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
 	}},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v7.3\""},
 }
 
 func genFoundationdbSchema() rschema.Schema {

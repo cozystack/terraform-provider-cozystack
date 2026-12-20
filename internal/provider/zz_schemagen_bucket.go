@@ -103,13 +103,13 @@ func genBucketDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genBucketFields = []specField{
-	{Attr: "locking", Spec: "locking", Kind: fieldBool},
-	{Attr: "locking_default_retention", Spec: "lockingDefaultRetention", Kind: fieldBool},
-	{Attr: "public_read", Spec: "publicRead", Kind: fieldBool},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "storage_pool", Spec: "storagePool", Kind: fieldString},
-	{Attr: "ui", Spec: "ui", Kind: fieldBool},
-	{Attr: "users", Spec: "users", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "locking", Spec: "locking", Kind: fieldBool, Default: "false"},
+	{Attr: "locking_default_retention", Spec: "lockingDefaultRetention", Kind: fieldBool, Default: "true"},
+	{Attr: "public_read", Spec: "publicRead", Kind: fieldBool, Default: "false"},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "storage_pool", Spec: "storagePool", Kind: fieldString, Default: "\"\""},
+	{Attr: "ui", Spec: "ui", Kind: fieldBool, Default: "true"},
+	{Attr: "users", Spec: "users", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "readonly", Spec: "readonly", Kind: fieldBool},
 	}},
 }

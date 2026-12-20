@@ -1157,142 +1157,142 @@ func genMonitoringDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genMonitoringFields = []specField{
-	{Attr: "alerta", Spec: "alerta", Kind: fieldObject, Children: []specField{
-		{Attr: "alerts", Spec: "alerts", Kind: fieldObject, Children: []specField{
-			{Attr: "email", Spec: "email", Kind: fieldObject, Children: []specField{
-				{Attr: "alertnames", Spec: "alertnames", Kind: fieldList, Elem: fieldString},
-				{Attr: "auth_username", Spec: "authUsername", Kind: fieldString},
-				{Attr: "from", Spec: "from", Kind: fieldString},
-				{Attr: "repeat_interval", Spec: "repeatInterval", Kind: fieldString},
-				{Attr: "severities", Spec: "severities", Kind: fieldList, Elem: fieldString},
-				{Attr: "smarthost", Spec: "smarthost", Kind: fieldString},
-				{Attr: "template", Spec: "template", Kind: fieldString},
-				{Attr: "to", Spec: "to", Kind: fieldString},
+	{Attr: "alerta", Spec: "alerta", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "alerts", Spec: "alerts", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "email", Spec: "email", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "alertnames", Spec: "alertnames", Kind: fieldList, Default: "[]", Elem: fieldString},
+				{Attr: "auth_username", Spec: "authUsername", Kind: fieldString, Default: "\"\""},
+				{Attr: "from", Spec: "from", Kind: fieldString, Default: "\"\""},
+				{Attr: "repeat_interval", Spec: "repeatInterval", Kind: fieldString, Default: "\"\""},
+				{Attr: "severities", Spec: "severities", Kind: fieldList, Default: "[]", Elem: fieldString},
+				{Attr: "smarthost", Spec: "smarthost", Kind: fieldString, Default: "\"\""},
+				{Attr: "template", Spec: "template", Kind: fieldString, Default: "\"\""},
+				{Attr: "to", Spec: "to", Kind: fieldString, Default: "\"\""},
 			}},
-			{Attr: "slack", Spec: "slack", Kind: fieldObject, Children: []specField{
-				{Attr: "disabled_severity", Spec: "disabledSeverity", Kind: fieldList, Elem: fieldString},
-				{Attr: "url", Spec: "url", Kind: fieldString},
+			{Attr: "slack", Spec: "slack", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "disabled_severity", Spec: "disabledSeverity", Kind: fieldList, Default: "[]", Elem: fieldString},
+				{Attr: "url", Spec: "url", Kind: fieldString, Default: "\"\""},
 			}},
-			{Attr: "telegram", Spec: "telegram", Kind: fieldObject, Children: []specField{
-				{Attr: "chat_id", Spec: "chatID", Kind: fieldString},
-				{Attr: "disabled_severity", Spec: "disabledSeverity", Kind: fieldList, Elem: fieldString},
-				{Attr: "token", Spec: "token", Kind: fieldString},
-			}},
-		}},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
-			{Attr: "limits", Spec: "limits", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
-			}},
-			{Attr: "requests", Spec: "requests", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+			{Attr: "telegram", Spec: "telegram", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "chat_id", Spec: "chatID", Kind: fieldString, Default: "\"\""},
+				{Attr: "disabled_severity", Spec: "disabledSeverity", Kind: fieldList, Default: "[]", Elem: fieldString},
+				{Attr: "token", Spec: "token", Kind: fieldString, Default: "\"\""},
 			}},
 		}},
-		{Attr: "storage", Spec: "storage", Kind: fieldString},
-		{Attr: "storage_class_name", Spec: "storageClassName", Kind: fieldString},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "limits", Spec: "limits", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "1"},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"1Gi\""},
+			}},
+			{Attr: "requests", Spec: "requests", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "\"100m\""},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"256Mi\""},
+			}},
+		}},
+		{Attr: "storage", Spec: "storage", Kind: fieldString, Default: "\"10Gi\""},
+		{Attr: "storage_class_name", Spec: "storageClassName", Kind: fieldString, Default: "\"\""},
 	}},
-	{Attr: "grafana", Spec: "grafana", Kind: fieldObject, Children: []specField{
-		{Attr: "db", Spec: "db", Kind: fieldObject, Children: []specField{
-			{Attr: "size", Spec: "size", Kind: fieldString},
+	{Attr: "grafana", Spec: "grafana", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "db", Spec: "db", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "size", Spec: "size", Kind: fieldString, Default: "\"10Gi\""},
 		}},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
-			{Attr: "limits", Spec: "limits", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "limits", Spec: "limits", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "1"},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"1Gi\""},
 			}},
-			{Attr: "requests", Spec: "requests", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+			{Attr: "requests", Spec: "requests", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "\"100m\""},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"256Mi\""},
 			}},
 		}},
 	}},
-	{Attr: "host", Spec: "host", Kind: fieldString},
-	{Attr: "logs_storages", Spec: "logsStorages", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "host", Spec: "host", Kind: fieldString, Default: "\"\""},
+	{Attr: "logs_storages", Spec: "logsStorages", Kind: fieldList, Default: "[{\"name\":\"generic\",\"retentionPeriod\":\"1\",\"storage\":\"10Gi\",\"storageClassName\":\"replicated\"}]", Elem: fieldObject, Children: []specField{
 		{Attr: "name", Spec: "name", Kind: fieldString},
-		{Attr: "retention_period", Spec: "retentionPeriod", Kind: fieldString},
-		{Attr: "storage", Spec: "storage", Kind: fieldString},
-		{Attr: "storage_class_name", Spec: "storageClassName", Kind: fieldString},
+		{Attr: "retention_period", Spec: "retentionPeriod", Kind: fieldString, Default: "\"1\""},
+		{Attr: "storage", Spec: "storage", Kind: fieldString, Default: "\"10Gi\""},
+		{Attr: "storage_class_name", Spec: "storageClassName", Kind: fieldString, Default: "\"replicated\""},
 	}},
-	{Attr: "metrics_storages", Spec: "metricsStorages", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "metrics_storages", Spec: "metricsStorages", Kind: fieldList, Default: "[{\"deduplicationInterval\":\"15s\",\"name\":\"shortterm\",\"retentionPeriod\":\"3d\",\"storage\":\"10Gi\",\"storageClassName\":\"\"},{\"deduplicationInterval\":\"5m\",\"name\":\"longterm\",\"retentionPeriod\":\"14d\",\"storage\":\"10Gi\",\"storageClassName\":\"\"}]", Elem: fieldObject, Children: []specField{
 		{Attr: "deduplication_interval", Spec: "deduplicationInterval", Kind: fieldString},
 		{Attr: "name", Spec: "name", Kind: fieldString},
 		{Attr: "retention_period", Spec: "retentionPeriod", Kind: fieldString},
-		{Attr: "storage", Spec: "storage", Kind: fieldString},
+		{Attr: "storage", Spec: "storage", Kind: fieldString, Default: "\"10Gi\""},
 		{Attr: "storage_class_name", Spec: "storageClassName", Kind: fieldString},
 		{Attr: "vminsert", Spec: "vminsert", Kind: fieldObject, Children: []specField{
 			{Attr: "max_allowed", Spec: "maxAllowed", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "1"},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"1Gi\""},
 			}},
 			{Attr: "min_allowed", Spec: "minAllowed", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "\"100m\""},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"256Mi\""},
 			}},
 		}},
 		{Attr: "vmselect", Spec: "vmselect", Kind: fieldObject, Children: []specField{
 			{Attr: "max_allowed", Spec: "maxAllowed", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "1"},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"1Gi\""},
 			}},
 			{Attr: "min_allowed", Spec: "minAllowed", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "\"100m\""},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"256Mi\""},
 			}},
 		}},
 		{Attr: "vmstorage", Spec: "vmstorage", Kind: fieldObject, Children: []specField{
 			{Attr: "max_allowed", Spec: "maxAllowed", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "1"},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"1Gi\""},
 			}},
 			{Attr: "min_allowed", Spec: "minAllowed", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "\"100m\""},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"256Mi\""},
 			}},
 		}},
 	}},
-	{Attr: "oidc", Spec: "oidc", Kind: fieldObject, Children: []specField{
-		{Attr: "custom_config", Spec: "customConfig", Kind: fieldObject, Children: []specField{
-			{Attr: "config", Spec: "config", Kind: fieldJSON},
-			{Attr: "secret_ref", Spec: "secretRef", Kind: fieldObject, Children: []specField{
-				{Attr: "name", Spec: "name", Kind: fieldString},
+	{Attr: "oidc", Spec: "oidc", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "custom_config", Spec: "customConfig", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "config", Spec: "config", Kind: fieldJSON, Default: "{}"},
+			{Attr: "secret_ref", Spec: "secretRef", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "name", Spec: "name", Kind: fieldString, Default: "\"\""},
 			}},
 		}},
-		{Attr: "mode", Spec: "mode", Kind: fieldString},
-		{Attr: "users", Spec: "users", Kind: fieldList, Elem: fieldObject, Children: []specField{
+		{Attr: "mode", Spec: "mode", Kind: fieldString, Default: "\"None\""},
+		{Attr: "users", Spec: "users", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 			{Attr: "email", Spec: "email", Kind: fieldString},
 			{Attr: "role", Spec: "role", Kind: fieldString},
 		}},
 	}},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "tracing_central_host", Spec: "tracingCentralHost", Kind: fieldBool},
-	{Attr: "tracing_collector", Spec: "tracingCollector", Kind: fieldObject, Children: []specField{
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "redact_attributes", Spec: "redactAttributes", Kind: fieldList, Elem: fieldString},
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
-			{Attr: "limits", Spec: "limits", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "tracing_central_host", Spec: "tracingCentralHost", Kind: fieldBool, Default: "false"},
+	{Attr: "tracing_collector", Spec: "tracingCollector", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "true"},
+		{Attr: "redact_attributes", Spec: "redactAttributes", Kind: fieldList, Default: "[]", Elem: fieldString},
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "1"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "limits", Spec: "limits", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "1"},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"1Gi\""},
 			}},
-			{Attr: "requests", Spec: "requests", Kind: fieldObject, Children: []specField{
-				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+			{Attr: "requests", Spec: "requests", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "\"100m\""},
+				{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"256Mi\""},
 			}},
 		}},
-		{Attr: "sampling_percentage", Spec: "samplingPercentage", Kind: fieldInt64},
+		{Attr: "sampling_percentage", Spec: "samplingPercentage", Kind: fieldInt64, Default: "10"},
 	}},
-	{Attr: "tracing_storages", Spec: "tracingStorages", Kind: fieldList, Elem: fieldObject, Children: []specField{
-		{Attr: "mode", Spec: "mode", Kind: fieldString},
+	{Attr: "tracing_storages", Spec: "tracingStorages", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
+		{Attr: "mode", Spec: "mode", Kind: fieldString, Default: "\"cluster\""},
 		{Attr: "name", Spec: "name", Kind: fieldString},
 		{Attr: "retention_disk_usage_bytes", Spec: "retentionDiskUsageBytes", Kind: fieldString},
-		{Attr: "retention_period", Spec: "retentionPeriod", Kind: fieldString},
-		{Attr: "storage", Spec: "storage", Kind: fieldQuantity},
-		{Attr: "storage_class_name", Spec: "storageClassName", Kind: fieldString},
+		{Attr: "retention_period", Spec: "retentionPeriod", Kind: fieldString, Default: "\"14d\""},
+		{Attr: "storage", Spec: "storage", Kind: fieldQuantity, Default: "\"10Gi\""},
+		{Attr: "storage_class_name", Spec: "storageClassName", Kind: fieldString, Default: "\"replicated\""},
 	}},
-	{Attr: "vmagent", Spec: "vmagent", Kind: fieldObject, Children: []specField{
-		{Attr: "external_labels", Spec: "externalLabels", Kind: fieldJSON},
-		{Attr: "remote_write", Spec: "remoteWrite", Kind: fieldJSON},
+	{Attr: "vmagent", Spec: "vmagent", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "external_labels", Spec: "externalLabels", Kind: fieldJSON, Default: "{\"cluster\":\"cozystack\"}"},
+		{Attr: "remote_write", Spec: "remoteWrite", Kind: fieldJSON, Default: "{\"urls\":[\"http://vminsert-shortterm:8480/insert/0/prometheus\",\"http://vminsert-longterm:8480/insert/0/prometheus\"]}"},
 	}},
 }
 

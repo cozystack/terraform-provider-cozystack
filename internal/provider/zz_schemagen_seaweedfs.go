@@ -796,59 +796,59 @@ func genSeaweedfsDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genSeaweedfsFields = []specField{
-	{Attr: "cosi", Spec: "cosi", Kind: fieldObject, Children: []specField{
-		{Attr: "orphan_identities", Spec: "orphanIdentities", Kind: fieldString},
+	{Attr: "cosi", Spec: "cosi", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "orphan_identities", Spec: "orphanIdentities", Kind: fieldString, Default: "\"auto\""},
 	}},
-	{Attr: "db", Spec: "db", Kind: fieldObject, Children: []specField{
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "db", Spec: "db", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-		{Attr: "size", Spec: "size", Kind: fieldQuantity},
-		{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.small\""},
+		{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
+		{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
 	}},
-	{Attr: "filer", Spec: "filer", Kind: fieldObject, Children: []specField{
-		{Attr: "grpc_host", Spec: "grpcHost", Kind: fieldString},
-		{Attr: "grpc_port", Spec: "grpcPort", Kind: fieldInt64},
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "filer", Spec: "filer", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "grpc_host", Spec: "grpcHost", Kind: fieldString, Default: "\"\""},
+		{Attr: "grpc_port", Spec: "grpcPort", Kind: fieldInt64, Default: "443"},
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-		{Attr: "whitelist", Spec: "whitelist", Kind: fieldList, Elem: fieldString},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.small\""},
+		{Attr: "whitelist", Spec: "whitelist", Kind: fieldList, Default: "[]", Elem: fieldString},
 	}},
-	{Attr: "host", Spec: "host", Kind: fieldString},
-	{Attr: "lifecycle", Spec: "lifecycle", Kind: fieldObject, Children: []specField{
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
+	{Attr: "host", Spec: "host", Kind: fieldString, Default: "\"\""},
+	{Attr: "lifecycle", Spec: "lifecycle", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
 	}},
-	{Attr: "master", Spec: "master", Kind: fieldObject, Children: []specField{
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "master", Spec: "master", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "3"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-		{Attr: "topology_spread_policy", Spec: "topologySpreadPolicy", Kind: fieldString},
-		{Attr: "volume_size_limit_mb", Spec: "volumeSizeLimitMB", Kind: fieldInt64},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.small\""},
+		{Attr: "topology_spread_policy", Spec: "topologySpreadPolicy", Kind: fieldString, Default: "\"hard\""},
+		{Attr: "volume_size_limit_mb", Spec: "volumeSizeLimitMB", Kind: fieldInt64, Default: "400"},
 	}},
-	{Attr: "replication_factor", Spec: "replicationFactor", Kind: fieldInt64},
-	{Attr: "s3", Spec: "s3", Kind: fieldObject, Children: []specField{
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "replication_factor", Spec: "replicationFactor", Kind: fieldInt64, Default: "2"},
+	{Attr: "s3", Spec: "s3", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.small\""},
 	}},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "topology", Spec: "topology", Kind: fieldString},
-	{Attr: "volume", Spec: "volume", Kind: fieldObject, Children: []specField{
-		{Attr: "disk_type", Spec: "diskType", Kind: fieldString},
-		{Attr: "pools", Spec: "pools", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "topology", Spec: "topology", Kind: fieldString, Default: "\"Simple\""},
+	{Attr: "volume", Spec: "volume", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "disk_type", Spec: "diskType", Kind: fieldString, Default: "\"\""},
+		{Attr: "pools", Spec: "pools", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 			{Attr: "disk_type", Spec: "diskType", Kind: fieldString},
 			{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
 			{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
@@ -859,15 +859,15 @@ var genSeaweedfsFields = []specField{
 			{Attr: "size", Spec: "size", Kind: fieldQuantity},
 			{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
 		}},
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-		{Attr: "size", Spec: "size", Kind: fieldQuantity},
-		{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-		{Attr: "zones", Spec: "zones", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.small\""},
+		{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
+		{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+		{Attr: "zones", Spec: "zones", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 			{Attr: "data_center", Spec: "dataCenter", Kind: fieldString},
 			{Attr: "node_selector", Spec: "nodeSelector", Kind: fieldString},
 			{Attr: "pools", Spec: "pools", Kind: fieldMap, Elem: fieldObject, Children: []specField{

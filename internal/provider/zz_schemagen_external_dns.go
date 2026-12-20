@@ -237,27 +237,27 @@ func genExternalDnsDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genExternalDnsFields = []specField{
-	{Attr: "annotation_prefix", Spec: "annotationPrefix", Kind: fieldString},
-	{Attr: "aws", Spec: "aws", Kind: fieldJSON},
-	{Attr: "azure", Spec: "azure", Kind: fieldJSON},
-	{Attr: "cloudflare", Spec: "cloudflare", Kind: fieldJSON},
-	{Attr: "digitalocean", Spec: "digitalocean", Kind: fieldJSON},
-	{Attr: "domain_filters", Spec: "domainFilters", Kind: fieldList, Elem: fieldString},
-	{Attr: "exoscale", Spec: "exoscale", Kind: fieldJSON},
-	{Attr: "extra_args", Spec: "extraArgs", Kind: fieldList, Elem: fieldString},
-	{Attr: "gateway_api", Spec: "gatewayAPI", Kind: fieldBool},
-	{Attr: "godaddy", Spec: "godaddy", Kind: fieldJSON},
-	{Attr: "google", Spec: "google", Kind: fieldJSON},
-	{Attr: "linode", Spec: "linode", Kind: fieldJSON},
-	{Attr: "ovh", Spec: "ovh", Kind: fieldJSON},
-	{Attr: "policy", Spec: "policy", Kind: fieldString},
+	{Attr: "annotation_prefix", Spec: "annotationPrefix", Kind: fieldString, Default: "\"\""},
+	{Attr: "aws", Spec: "aws", Kind: fieldJSON, Default: "{\"accessKeyId\":\"\",\"region\":\"\",\"secretAccessKey\":\"\",\"zoneType\":\"\"}"},
+	{Attr: "azure", Spec: "azure", Kind: fieldJSON, Default: "{\"aadClientId\":\"\",\"aadClientSecret\":\"\",\"resourceGroup\":\"\",\"subscriptionId\":\"\",\"tenantId\":\"\"}"},
+	{Attr: "cloudflare", Spec: "cloudflare", Kind: fieldJSON, Default: "{\"apiEmail\":\"\",\"apiKey\":\"\",\"apiToken\":\"\",\"proxied\":false}"},
+	{Attr: "digitalocean", Spec: "digitalocean", Kind: fieldJSON, Default: "{\"token\":\"\"}"},
+	{Attr: "domain_filters", Spec: "domainFilters", Kind: fieldList, Default: "[]", Elem: fieldString},
+	{Attr: "exoscale", Spec: "exoscale", Kind: fieldJSON, Default: "{\"apiKey\":\"\",\"apiSecret\":\"\"}"},
+	{Attr: "extra_args", Spec: "extraArgs", Kind: fieldList, Default: "[]", Elem: fieldString},
+	{Attr: "gateway_api", Spec: "gatewayAPI", Kind: fieldBool, Default: "false"},
+	{Attr: "godaddy", Spec: "godaddy", Kind: fieldJSON, Default: "{\"apiKey\":\"\",\"apiSecret\":\"\"}"},
+	{Attr: "google", Spec: "google", Kind: fieldJSON, Default: "{\"project\":\"\",\"serviceAccountKey\":\"\"}"},
+	{Attr: "linode", Spec: "linode", Kind: fieldJSON, Default: "{\"token\":\"\"}"},
+	{Attr: "ovh", Spec: "ovh", Kind: fieldJSON, Default: "{\"applicationKey\":\"\",\"applicationSecret\":\"\",\"consumerKey\":\"\",\"endpoint\":\"\"}"},
+	{Attr: "policy", Spec: "policy", Kind: fieldString, Default: "\"upsert-only\""},
 	{Attr: "provider", Spec: "provider", Kind: fieldString},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.nano\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
 }
 
 func genExternalDnsSchema() rschema.Schema {

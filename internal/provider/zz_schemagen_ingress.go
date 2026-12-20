@@ -116,16 +116,16 @@ func genIngressDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genIngressFields = []specField{
-	{Attr: "cloudflare_proxy", Spec: "cloudflareProxy", Kind: fieldBool},
-	{Attr: "proxy_protocol", Spec: "proxyProtocol", Kind: fieldBool},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "cloudflare_proxy", Spec: "cloudflareProxy", Kind: fieldBool, Default: "false"},
+	{Attr: "proxy_protocol", Spec: "proxyProtocol", Kind: fieldBool, Default: "false"},
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "whitelist", Spec: "whitelist", Kind: fieldList, Elem: fieldString},
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.micro\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "whitelist", Spec: "whitelist", Kind: fieldList, Default: "[]", Elem: fieldString},
 }
 
 func genIngressSchema() rschema.Schema {

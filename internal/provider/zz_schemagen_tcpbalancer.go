@@ -181,24 +181,24 @@ func genTcpbalancerDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genTcpbalancerFields = []specField{
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "http_and_https", Spec: "httpAndHttps", Kind: fieldObject, Children: []specField{
-		{Attr: "endpoints", Spec: "endpoints", Kind: fieldList, Elem: fieldString},
-		{Attr: "mode", Spec: "mode", Kind: fieldString},
-		{Attr: "target_ports", Spec: "targetPorts", Kind: fieldObject, Children: []specField{
-			{Attr: "http", Spec: "http", Kind: fieldInt64},
-			{Attr: "https", Spec: "https", Kind: fieldInt64},
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "http_and_https", Spec: "httpAndHttps", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "endpoints", Spec: "endpoints", Kind: fieldList, Default: "[]", Elem: fieldString},
+		{Attr: "mode", Spec: "mode", Kind: fieldString, Default: "\"tcp\""},
+		{Attr: "target_ports", Spec: "targetPorts", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "http", Spec: "http", Kind: fieldInt64, Default: "80"},
+			{Attr: "https", Spec: "https", Kind: fieldInt64, Default: "443"},
 		}},
 	}},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "whitelist", Spec: "whitelist", Kind: fieldList, Elem: fieldString},
-	{Attr: "whitelist_http", Spec: "whitelistHTTP", Kind: fieldBool},
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.nano\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "whitelist", Spec: "whitelist", Kind: fieldList, Default: "[]", Elem: fieldString},
+	{Attr: "whitelist_http", Spec: "whitelistHTTP", Kind: fieldBool, Default: "false"},
 }
 
 func genTcpbalancerSchema() rschema.Schema {

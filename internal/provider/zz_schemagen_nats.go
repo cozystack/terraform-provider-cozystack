@@ -221,27 +221,27 @@ func genNatsDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genNatsFields = []specField{
-	{Attr: "config", Spec: "config", Kind: fieldObject, Children: []specField{
-		{Attr: "merge", Spec: "merge", Kind: fieldJSON},
-		{Attr: "resolver", Spec: "resolver", Kind: fieldJSON},
+	{Attr: "config", Spec: "config", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "merge", Spec: "merge", Kind: fieldJSON, Default: "{}"},
+		{Attr: "resolver", Spec: "resolver", Kind: fieldJSON, Default: "{}"},
 	}},
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "jetstream", Spec: "jetstream", Kind: fieldObject, Children: []specField{
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "size", Spec: "size", Kind: fieldQuantity},
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "jetstream", Spec: "jetstream", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "true"},
+		{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
 	}},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "tls", Spec: "tls", Kind: fieldObject, Children: []specField{
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.nano\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "tls", Spec: "tls", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
 	}},
-	{Attr: "users", Spec: "users", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "users", Spec: "users", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "password", Spec: "password", Kind: fieldString},
 	}},
 }

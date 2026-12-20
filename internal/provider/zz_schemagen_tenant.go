@@ -142,18 +142,18 @@ func genTenantDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genTenantFields = []specField{
-	{Attr: "allowed_scheduling_classes", Spec: "allowedSchedulingClasses", Kind: fieldList, Elem: fieldString},
-	{Attr: "computeplane", Spec: "computeplane", Kind: fieldBool},
-	{Attr: "etcd", Spec: "etcd", Kind: fieldBool},
-	{Attr: "gateway", Spec: "gateway", Kind: fieldBool},
-	{Attr: "gateway_class", Spec: "gatewayClass", Kind: fieldString},
-	{Attr: "host", Spec: "host", Kind: fieldString},
-	{Attr: "ingress", Spec: "ingress", Kind: fieldBool},
-	{Attr: "monitoring", Spec: "monitoring", Kind: fieldBool},
-	{Attr: "resource_quotas", Spec: "resourceQuotas", Kind: fieldMap, Elem: fieldQuantity},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "seaweedfs", Spec: "seaweedfs", Kind: fieldBool},
-	{Attr: "tracing_central", Spec: "tracingCentral", Kind: fieldBool},
+	{Attr: "allowed_scheduling_classes", Spec: "allowedSchedulingClasses", Kind: fieldList, Default: "[]", Elem: fieldString},
+	{Attr: "computeplane", Spec: "computeplane", Kind: fieldBool, Default: "false"},
+	{Attr: "etcd", Spec: "etcd", Kind: fieldBool, Default: "false"},
+	{Attr: "gateway", Spec: "gateway", Kind: fieldBool, Default: "false"},
+	{Attr: "gateway_class", Spec: "gatewayClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "host", Spec: "host", Kind: fieldString, Default: "\"\""},
+	{Attr: "ingress", Spec: "ingress", Kind: fieldBool, Default: "false"},
+	{Attr: "monitoring", Spec: "monitoring", Kind: fieldBool, Default: "false"},
+	{Attr: "resource_quotas", Spec: "resourceQuotas", Kind: fieldMap, Default: "{}", Elem: fieldQuantity},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "seaweedfs", Spec: "seaweedfs", Kind: fieldBool, Default: "false"},
+	{Attr: "tracing_central", Spec: "tracingCentral", Kind: fieldBool, Default: "false"},
 }
 
 func genTenantSchema() rschema.Schema {

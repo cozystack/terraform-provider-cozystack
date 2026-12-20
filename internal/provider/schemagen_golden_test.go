@@ -12,12 +12,16 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unsafe"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite the golden comparison files")
@@ -28,32 +32,33 @@ type goldenKind struct {
 	suffix        string
 	hand, gen     func() rschema.Schema
 	handDS, genDS func() dsschema.Schema
+	fields        []specField
 }
 
 func goldenKinds() []goldenKind {
 	return []goldenKind{
-		{suffix: "redis", hand: redisSchema, gen: genRedisSchema, genDS: genRedisDataSourceSchema},
-		{suffix: "harbor", hand: harborSchema, gen: genHarborSchema, handDS: harborDataSourceSchema, genDS: genHarborDataSourceSchema},
-		{suffix: "kubernetes", hand: kubernetesSchema, gen: genKubernetesSchema, handDS: kubernetesDataSourceSchema, genDS: genKubernetesDataSourceSchema},
-		{suffix: "bucket", hand: bucketSchema, gen: genBucketSchema},
-		{suffix: "clickhouse", hand: clickhouseSchema, gen: genClickhouseSchema},
-		{suffix: "foundationdb", hand: foundationdbSchema, gen: genFoundationdbSchema},
-		{suffix: "kafka", hand: kafkaSchema, gen: genKafkaSchema},
-		{suffix: "kubernetes_nodes", hand: kubernetesNodesSchema, gen: genKubernetesNodesSchema},
-		{suffix: "mariadb", hand: mariadbSchema, gen: genMariadbSchema},
-		{suffix: "mongodb", hand: mongodbSchema, gen: genMongodbSchema},
-		{suffix: "nats", hand: natsSchema, gen: genNatsSchema},
-		{suffix: "openbao", hand: openbaoSchema, gen: genOpenbaoSchema},
-		{suffix: "opensearch", hand: opensearchSchema, gen: genOpensearchSchema},
-		{suffix: "postgres", hand: postgresSchema, gen: genPostgresSchema},
-		{suffix: "qdrant", hand: qdrantSchema, gen: genQdrantSchema},
-		{suffix: "rabbitmq", hand: rabbitmqSchema, gen: genRabbitmqSchema},
-		{suffix: "tcpbalancer", hand: tcpbalancerSchema, gen: genTcpbalancerSchema},
-		{suffix: "tenant", hand: tenantSchema, gen: genTenantSchema},
-		{suffix: "vmdisk", hand: vmdiskSchema, gen: genVmdiskSchema},
-		{suffix: "vminstance", hand: vminstanceSchema, gen: genVminstanceSchema},
-		{suffix: "vpc", hand: vpcSchema, gen: genVpcSchema},
-		{suffix: "vpn", hand: vpnSchema, gen: genVpnSchema},
+		{suffix: "redis", hand: redisSchema, gen: genRedisSchema, fields: genRedisFields, genDS: genRedisDataSourceSchema},
+		{suffix: "harbor", hand: harborSchema, gen: genHarborSchema, fields: genHarborFields, handDS: harborDataSourceSchema, genDS: genHarborDataSourceSchema},
+		{suffix: "kubernetes", hand: kubernetesSchema, gen: genKubernetesSchema, fields: genKubernetesFields, handDS: kubernetesDataSourceSchema, genDS: genKubernetesDataSourceSchema},
+		{suffix: "bucket", hand: bucketSchema, gen: genBucketSchema, fields: genBucketFields},
+		{suffix: "clickhouse", hand: clickhouseSchema, gen: genClickhouseSchema, fields: genClickhouseFields},
+		{suffix: "foundationdb", hand: foundationdbSchema, gen: genFoundationdbSchema, fields: genFoundationdbFields},
+		{suffix: "kafka", hand: kafkaSchema, gen: genKafkaSchema, fields: genKafkaFields},
+		{suffix: "kubernetes_nodes", hand: kubernetesNodesSchema, gen: genKubernetesNodesSchema, fields: genKubernetesNodesFields},
+		{suffix: "mariadb", hand: mariadbSchema, gen: genMariadbSchema, fields: genMariadbFields},
+		{suffix: "mongodb", hand: mongodbSchema, gen: genMongodbSchema, fields: genMongodbFields},
+		{suffix: "nats", hand: natsSchema, gen: genNatsSchema, fields: genNatsFields},
+		{suffix: "openbao", hand: openbaoSchema, gen: genOpenbaoSchema, fields: genOpenbaoFields},
+		{suffix: "opensearch", hand: opensearchSchema, gen: genOpensearchSchema, fields: genOpensearchFields},
+		{suffix: "postgres", hand: postgresSchema, gen: genPostgresSchema, fields: genPostgresFields},
+		{suffix: "qdrant", hand: qdrantSchema, gen: genQdrantSchema, fields: genQdrantFields},
+		{suffix: "rabbitmq", hand: rabbitmqSchema, gen: genRabbitmqSchema, fields: genRabbitmqFields},
+		{suffix: "tcpbalancer", hand: tcpbalancerSchema, gen: genTcpbalancerSchema, fields: genTcpbalancerFields},
+		{suffix: "tenant", hand: tenantSchema, gen: genTenantSchema, fields: genTenantFields},
+		{suffix: "vmdisk", hand: vmdiskSchema, gen: genVmdiskSchema, fields: genVmdiskFields},
+		{suffix: "vminstance", hand: vminstanceSchema, gen: genVminstanceSchema, fields: genVminstanceFields},
+		{suffix: "vpc", hand: vpcSchema, gen: genVpcSchema, fields: genVpcFields},
+		{suffix: "vpn", hand: vpnSchema, gen: genVpnSchema, fields: genVpnFields},
 	}
 }
 
@@ -461,4 +466,203 @@ func TestGeneratedSchemaIsSupersetOfHandwritten(t *testing.T) {
 	}
 
 	checkGolden(t, "superset_violations.txt", report.String())
+}
+
+// staticDefaults renders a provider-side static default as compact JSON, the
+// form specField.Default holds, so the two compare directly. An object default
+// is split into its fields, keyed by their paths below path.
+func staticDefaults(value reflect.Value, path string, out map[string]string) {
+	field := value.FieldByName("Default")
+	if !field.IsValid() || field.IsNil() {
+		return
+	}
+
+	ctx := context.Background()
+
+	var planned attr.Value
+
+	switch def := field.Interface().(type) {
+	case defaults.String:
+		var resp defaults.StringResponse
+
+		def.DefaultString(ctx, defaults.StringRequest{}, &resp)
+		planned = resp.PlanValue
+	case defaults.Int64:
+		var resp defaults.Int64Response
+
+		def.DefaultInt64(ctx, defaults.Int64Request{}, &resp)
+		planned = resp.PlanValue
+	case defaults.Bool:
+		var resp defaults.BoolResponse
+
+		def.DefaultBool(ctx, defaults.BoolRequest{}, &resp)
+		planned = resp.PlanValue
+	case defaults.Object:
+		var resp defaults.ObjectResponse
+
+		def.DefaultObject(ctx, defaults.ObjectRequest{}, &resp)
+		planned = resp.PlanValue
+	case defaults.List:
+		var resp defaults.ListResponse
+
+		def.DefaultList(ctx, defaults.ListRequest{}, &resp)
+		planned = resp.PlanValue
+	case defaults.Map:
+		var resp defaults.MapResponse
+
+		def.DefaultMap(ctx, defaults.MapRequest{}, &resp)
+		planned = resp.PlanValue
+	default:
+		out[path] = fmt.Sprintf("<%T>", field.Interface())
+
+		return
+	}
+
+	recordDefault(planned, path, out)
+}
+
+func recordDefault(value attr.Value, path string, out map[string]string) {
+	if object, ok := value.(basetypes.ObjectValue); ok && !object.IsNull() {
+		for name, child := range object.Attributes() {
+			recordDefault(child, path+"."+name, out)
+		}
+
+		return
+	}
+
+	if rendered := valueJSON(value); rendered != "" {
+		out[path] = rendered
+	}
+}
+
+// valueJSON renders a known scalar, list or map value as compact JSON; null
+// renders empty, since a null default writes nothing.
+func valueJSON(value attr.Value) string {
+	if value.IsNull() || value.IsUnknown() {
+		return ""
+	}
+
+	switch v := value.(type) {
+	case basetypes.StringValue:
+		return strconv.Quote(v.ValueString())
+	case basetypes.Int64Value:
+		return strconv.FormatInt(v.ValueInt64(), 10)
+	case basetypes.BoolValue:
+		return strconv.FormatBool(v.ValueBool())
+	case basetypes.ListValue:
+		items := make([]string, 0, len(v.Elements()))
+		for _, element := range v.Elements() {
+			items = append(items, valueJSON(element))
+		}
+
+		return "[" + strings.Join(items, ",") + "]"
+	case basetypes.MapValue:
+		entries := make([]string, 0, len(v.Elements()))
+		for _, key := range slices.Sorted(maps.Keys(v.Elements())) {
+			entries = append(entries, strconv.Quote(key)+":"+valueJSON(v.Elements()[key]))
+		}
+
+		return "{" + strings.Join(entries, ",") + "}"
+	}
+
+	return value.String()
+}
+
+// specPlacement records, per attribute path, its schema default and where it
+// sits: at the top of the spec, inside objects only, or inside a list or map,
+// which installation defaults fill only as a whole.
+type specPlacement struct {
+	chartDefault string
+	placement    string
+}
+
+func schemaDefaults(fields []specField, prefix, placement string, out map[string]specPlacement) {
+	for _, field := range fields {
+		path := prefix + field.Attr
+		out[path] = specPlacement{chartDefault: field.Default, placement: placement}
+
+		inner := placement
+		switch {
+		case field.Kind == fieldList || field.Kind == fieldMap:
+			inner = "collection"
+		case placement == "top":
+			inner = "object"
+		}
+
+		schemaDefaults(field.Children, path+".", inner, out)
+	}
+}
+
+// migrationEffect says what dropping a provider-side static default does to
+// an existing object whose state holds that default, and to a new one.
+func migrationEffect(provider, chart, genMode, placement string) string {
+	var existing string
+
+	switch {
+	case chart == "" && genMode == "optional":
+		existing = "one-time diff: the plan removes the value and the key leaves the spec"
+	case chart == "":
+		existing = "no diff; the next update made for another reason leaves the key out and it reads back null"
+	case chart == provider:
+		existing = "no diff; the value stays, shown as known after apply on updates made for another reason"
+	default:
+		existing = "no diff; the next update made for another reason moves the value from " + provider + " to " + chart
+	}
+
+	create := map[string]string{
+		"top":        "installation default applies on create",
+		"object":     "installation default applies on create unless the configuration sets its block to {}",
+		"collection": "no change: installation defaults fill a list or map only as a whole",
+	}[placement]
+
+	return existing + " | " + create
+}
+
+// TestStaticDefaultMigration lists every provider-side static default with the
+// schema default it stands in for and what dropping it does.
+func TestStaticDefaultMigration(t *testing.T) {
+	var report strings.Builder
+
+	report.WriteString("| Kind | Attribute | Provider default | Schema default | Existing object after the switch | New object |\n")
+	report.WriteString("| --- | --- | --- | --- | --- | --- |\n")
+
+	for _, kind := range goldenKinds() {
+		gen := dumpResource(kind.gen())
+		spec := map[string]specPlacement{}
+		schemaDefaults(kind.fields, "", "top", spec)
+
+		static := map[string]string{}
+		collectStaticDefaults(reflect.ValueOf(kind.hand().Attributes), "", static)
+
+		for _, path := range slices.Sorted(maps.Keys(static)) {
+			provider := static[path]
+			at, isSpec := spec[path]
+
+			if !isSpec {
+				continue
+			}
+
+			fmt.Fprintf(&report, "| %s | `%s` | `%s` | `%s` | %s |\n", kind.suffix, path, provider, orNone(at.chartDefault),
+				migrationEffect(provider, at.chartDefault, gen[path].Mode, at.placement))
+		}
+	}
+
+	checkGolden(t, "static_defaults.md", report.String())
+}
+
+func collectStaticDefaults(attributes reflect.Value, prefix string, out map[string]string) {
+	for _, key := range attributes.MapKeys() {
+		value := attributes.MapIndex(key).Elem()
+		path := prefix + key.String()
+
+		staticDefaults(value, path, out)
+
+		if children := value.FieldByName("Attributes"); children.IsValid() {
+			collectStaticDefaults(children, path+".", out)
+		}
+
+		if nested := value.FieldByName("NestedObject"); nested.IsValid() {
+			collectStaticDefaults(nested.FieldByName("Attributes"), path+".", out)
+		}
+	}
 }

@@ -322,40 +322,40 @@ func genMariadbDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genMariadbFields = []specField{
-	{Attr: "backup", Spec: "backup", Kind: fieldObject, Children: []specField{
-		{Attr: "cleanup_strategy", Spec: "cleanupStrategy", Kind: fieldString},
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "restic_password", Spec: "resticPassword", Kind: fieldString},
-		{Attr: "s3_access_key", Spec: "s3AccessKey", Kind: fieldString},
-		{Attr: "s3_bucket", Spec: "s3Bucket", Kind: fieldString},
-		{Attr: "s3_region", Spec: "s3Region", Kind: fieldString},
-		{Attr: "s3_secret_key", Spec: "s3SecretKey", Kind: fieldString},
-		{Attr: "schedule", Spec: "schedule", Kind: fieldString},
+	{Attr: "backup", Spec: "backup", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "cleanup_strategy", Spec: "cleanupStrategy", Kind: fieldString, Default: "\"--keep-last=3 --keep-daily=3 --keep-within-weekly=1m\""},
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "restic_password", Spec: "resticPassword", Kind: fieldString, Default: "\"\\u003cpassword\\u003e\""},
+		{Attr: "s3_access_key", Spec: "s3AccessKey", Kind: fieldString, Default: "\"\\u003cyour-access-key\\u003e\""},
+		{Attr: "s3_bucket", Spec: "s3Bucket", Kind: fieldString, Default: "\"s3.example.org/mariadb-backups\""},
+		{Attr: "s3_region", Spec: "s3Region", Kind: fieldString, Default: "\"us-east-1\""},
+		{Attr: "s3_secret_key", Spec: "s3SecretKey", Kind: fieldString, Default: "\"\\u003cyour-secret-key\\u003e\""},
+		{Attr: "schedule", Spec: "schedule", Kind: fieldString, Default: "\"0 2 * * *\""},
 	}},
-	{Attr: "databases", Spec: "databases", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "databases", Spec: "databases", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "roles", Spec: "roles", Kind: fieldObject, Children: []specField{
 			{Attr: "admin", Spec: "admin", Kind: fieldList, Elem: fieldString},
 			{Attr: "readonly", Spec: "readonly", Kind: fieldList, Elem: fieldString},
 		}},
 	}},
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "size", Spec: "size", Kind: fieldQuantity},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "tls", Spec: "tls", Kind: fieldObject, Children: []specField{
-		{Attr: "issuer", Spec: "issuer", Kind: fieldString},
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.nano\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "tls", Spec: "tls", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "issuer", Spec: "issuer", Kind: fieldString, Default: "\"operator\""},
 		{Attr: "required", Spec: "required", Kind: fieldBool},
 	}},
-	{Attr: "users", Spec: "users", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "users", Spec: "users", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "max_user_connections", Spec: "maxUserConnections", Kind: fieldInt64},
 	}},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v11.8\""},
 }
 
 func genMariadbSchema() rschema.Schema {

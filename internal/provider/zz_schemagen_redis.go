@@ -309,38 +309,38 @@ func genRedisDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genRedisFields = []specField{
-	{Attr: "affinity", Spec: "affinity", Kind: fieldObject, Children: []specField{
-		{Attr: "redis", Spec: "redis", Kind: fieldJSON},
-		{Attr: "sentinel", Spec: "sentinel", Kind: fieldJSON},
+	{Attr: "affinity", Spec: "affinity", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "redis", Spec: "redis", Kind: fieldJSON, Default: "{}"},
+		{Attr: "sentinel", Spec: "sentinel", Kind: fieldJSON, Default: "{}"},
 	}},
-	{Attr: "auth_enabled", Spec: "authEnabled", Kind: fieldBool},
-	{Attr: "external", Spec: "external", Kind: fieldBool},
+	{Attr: "auth_enabled", Spec: "authEnabled", Kind: fieldBool, Default: "true"},
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
 	{Attr: "maxmemory", Spec: "maxmemory", Kind: fieldQuantity},
-	{Attr: "maxmemory_policy", Spec: "maxmemoryPolicy", Kind: fieldString},
+	{Attr: "maxmemory_policy", Spec: "maxmemoryPolicy", Kind: fieldString, Default: "\"noeviction\""},
 	{Attr: "min_replicas_max_lag", Spec: "minReplicasMaxLag", Kind: fieldInt64},
 	{Attr: "min_replicas_to_write", Spec: "minReplicasToWrite", Kind: fieldInt64},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "sentinel", Spec: "sentinel", Kind: fieldObject, Children: []specField{
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.nano\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "sentinel", Spec: "sentinel", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
 		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
 	}},
-	{Attr: "size", Spec: "size", Kind: fieldQuantity},
-	{Attr: "snapshots", Spec: "snapshots", Kind: fieldBool},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "tls", Spec: "tls", Kind: fieldObject, Children: []specField{
+	{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"1Gi\""},
+	{Attr: "snapshots", Spec: "snapshots", Kind: fieldBool, Default: "true"},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "tls", Spec: "tls", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "auth_clients", Spec: "authClients", Kind: fieldString},
 		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
 	}},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v8\""},
 }
 
 func genRedisSchema() rschema.Schema {

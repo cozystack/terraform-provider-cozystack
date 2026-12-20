@@ -240,30 +240,30 @@ func genKafkaDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genKafkaFields = []specField{
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "kafka", Spec: "kafka", Kind: fieldObject, Children: []specField{
-		{Attr: "controller_storage_size", Spec: "controllerStorageSize", Kind: fieldQuantity},
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "kafka", Spec: "kafka", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "controller_storage_size", Spec: "controllerStorageSize", Kind: fieldQuantity, Default: "\"5Gi\""},
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "3"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-		{Attr: "size", Spec: "size", Kind: fieldQuantity},
-		{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"c1.small\""},
+		{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
+		{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
 	}},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "tls", Spec: "tls", Kind: fieldObject, Children: []specField{
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "tls", Spec: "tls", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
 	}},
-	{Attr: "topics", Spec: "topics", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "topics", Spec: "topics", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 		{Attr: "config", Spec: "config", Kind: fieldJSON},
 		{Attr: "name", Spec: "name", Kind: fieldString},
 		{Attr: "partitions", Spec: "partitions", Kind: fieldInt64},
 		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
 	}},
-	{Attr: "users", Spec: "users", Kind: fieldMap, Elem: fieldObject},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "users", Spec: "users", Kind: fieldMap, Default: "{}", Elem: fieldObject},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v4.3\""},
 }
 
 func genKafkaSchema() rschema.Schema {

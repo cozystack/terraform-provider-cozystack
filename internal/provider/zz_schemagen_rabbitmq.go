@@ -244,26 +244,26 @@ func genRabbitmqDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genRabbitmqFields = []specField{
-	{Attr: "affinity", Spec: "affinity", Kind: fieldJSON},
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "affinity", Spec: "affinity", Kind: fieldJSON, Default: "{}"},
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "3"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "size", Spec: "size", Kind: fieldQuantity},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "tls", Spec: "tls", Kind: fieldObject, Children: []specField{
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"s1.nano\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "tls", Spec: "tls", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "disable_non_tls_listeners", Spec: "disableNonTLSListeners", Kind: fieldBool},
 		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
 	}},
-	{Attr: "users", Spec: "users", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "users", Spec: "users", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "password", Spec: "password", Kind: fieldString},
 	}},
-	{Attr: "version", Spec: "version", Kind: fieldString},
-	{Attr: "vhosts", Spec: "vhosts", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v4.2\""},
+	{Attr: "vhosts", Spec: "vhosts", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "roles", Spec: "roles", Kind: fieldObject, Children: []specField{
 			{Attr: "admin", Spec: "admin", Kind: fieldList, Elem: fieldString},
 			{Attr: "readonly", Spec: "readonly", Kind: fieldList, Elem: fieldString},

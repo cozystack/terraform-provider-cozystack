@@ -172,10 +172,10 @@ func genVmdiskDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genVmdiskFields = []specField{
-	{Attr: "bind_immediately", Spec: "bindImmediately", Kind: fieldBool},
-	{Attr: "optical", Spec: "optical", Kind: fieldBool},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "source", Spec: "source", Kind: fieldObject, Children: []specField{
+	{Attr: "bind_immediately", Spec: "bindImmediately", Kind: fieldBool, Default: "true"},
+	{Attr: "optical", Spec: "optical", Kind: fieldBool, Default: "false"},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "source", Spec: "source", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "disk", Spec: "disk", Kind: fieldObject, Children: []specField{
 			{Attr: "name", Spec: "name", Kind: fieldString},
 		}},
@@ -187,8 +187,8 @@ var genVmdiskFields = []specField{
 		}},
 		{Attr: "upload", Spec: "upload", Kind: fieldJSON},
 	}},
-	{Attr: "storage", Spec: "storage", Kind: fieldQuantity},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
+	{Attr: "storage", Spec: "storage", Kind: fieldQuantity, Default: "\"5Gi\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"replicated\""},
 }
 
 func genVmdiskSchema() rschema.Schema {

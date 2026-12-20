@@ -359,42 +359,42 @@ func genVminstanceDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genVminstanceFields = []specField{
-	{Attr: "cloud_init", Spec: "cloudInit", Kind: fieldString},
-	{Attr: "cloud_init_seed", Spec: "cloudInitSeed", Kind: fieldString},
-	{Attr: "cpu_model", Spec: "cpuModel", Kind: fieldString},
-	{Attr: "disks", Spec: "disks", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "cloud_init", Spec: "cloudInit", Kind: fieldString, Default: "\"\""},
+	{Attr: "cloud_init_seed", Spec: "cloudInitSeed", Kind: fieldString, Default: "\"\""},
+	{Attr: "cpu_model", Spec: "cpuModel", Kind: fieldString, Default: "\"\""},
+	{Attr: "disks", Spec: "disks", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 		{Attr: "boot_order", Spec: "bootOrder", Kind: fieldInt64},
 		{Attr: "bus", Spec: "bus", Kind: fieldString},
 		{Attr: "name", Spec: "name", Kind: fieldString},
 	}},
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "external_allow_icmp", Spec: "externalAllowICMP", Kind: fieldBool},
-	{Attr: "external_method", Spec: "externalMethod", Kind: fieldString},
-	{Attr: "external_ports", Spec: "externalPorts", Kind: fieldList, Elem: fieldInt64},
-	{Attr: "firmware", Spec: "firmware", Kind: fieldObject, Children: []specField{
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "external_allow_icmp", Spec: "externalAllowICMP", Kind: fieldBool, Default: "true"},
+	{Attr: "external_method", Spec: "externalMethod", Kind: fieldString, Default: "\"PortList\""},
+	{Attr: "external_ports", Spec: "externalPorts", Kind: fieldList, Default: "[22]", Elem: fieldInt64},
+	{Attr: "firmware", Spec: "firmware", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "bootloader", Spec: "bootloader", Kind: fieldString},
 		{Attr: "efi_persistent", Spec: "efiPersistent", Kind: fieldBool},
 		{Attr: "secure_boot", Spec: "secureBoot", Kind: fieldBool},
 	}},
-	{Attr: "gpus", Spec: "gpus", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "gpus", Spec: "gpus", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 		{Attr: "name", Spec: "name", Kind: fieldString},
 	}},
-	{Attr: "instance_profile", Spec: "instanceProfile", Kind: fieldString},
-	{Attr: "instance_type", Spec: "instanceType", Kind: fieldString},
-	{Attr: "netplan_dhcp", Spec: "netplanDhcp", Kind: fieldBool},
-	{Attr: "networks", Spec: "networks", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "instance_profile", Spec: "instanceProfile", Kind: fieldString, Default: "\"ubuntu\""},
+	{Attr: "instance_type", Spec: "instanceType", Kind: fieldString, Default: "\"u1.medium\""},
+	{Attr: "netplan_dhcp", Spec: "netplanDhcp", Kind: fieldBool, Default: "false"},
+	{Attr: "networks", Spec: "networks", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 		{Attr: "name", Spec: "name", Kind: fieldString},
 	}},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		{Attr: "sockets", Spec: "sockets", Kind: fieldQuantity},
 	}},
-	{Attr: "route_table", Spec: "routeTable", Kind: fieldString},
-	{Attr: "run_strategy", Spec: "runStrategy", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "ssh_keys", Spec: "sshKeys", Kind: fieldList, Elem: fieldString},
-	{Attr: "subnets", Spec: "subnets", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "route_table", Spec: "routeTable", Kind: fieldString, Default: "\"\""},
+	{Attr: "run_strategy", Spec: "runStrategy", Kind: fieldString, Default: "\"Always\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "ssh_keys", Spec: "sshKeys", Kind: fieldList, Default: "[]", Elem: fieldString},
+	{Attr: "subnets", Spec: "subnets", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 		{Attr: "name", Spec: "name", Kind: fieldString},
 	}},
 }

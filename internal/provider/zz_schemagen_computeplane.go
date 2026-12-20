@@ -229,23 +229,23 @@ func genComputeplaneDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genComputeplaneFields = []specField{
-	{Attr: "node_groups", Spec: "nodeGroups", Kind: fieldMap, Elem: fieldObject, Children: []specField{
-		{Attr: "disk_size", Spec: "diskSize", Kind: fieldQuantity},
+	{Attr: "node_groups", Spec: "nodeGroups", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
+		{Attr: "disk_size", Spec: "diskSize", Kind: fieldQuantity, Default: "\"20Gi\""},
 		{Attr: "gpus", Spec: "gpus", Kind: fieldList, Elem: fieldObject, Children: []specField{
 			{Attr: "name", Spec: "name", Kind: fieldString},
 		}},
-		{Attr: "instance_type", Spec: "instanceType", Kind: fieldString},
+		{Attr: "instance_type", Spec: "instanceType", Kind: fieldString, Default: "\"u1.medium\""},
 		{Attr: "kubelet", Spec: "kubelet", Kind: fieldObject, Children: []specField{
-			{Attr: "eviction_hard_memory", Spec: "evictionHardMemory", Kind: fieldString},
-			{Attr: "eviction_soft_memory", Spec: "evictionSoftMemory", Kind: fieldString},
+			{Attr: "eviction_hard_memory", Spec: "evictionHardMemory", Kind: fieldString, Default: "\"7%\""},
+			{Attr: "eviction_soft_memory", Spec: "evictionSoftMemory", Kind: fieldString, Default: "\"10%\""},
 			{Attr: "kube_reserved_cpu", Spec: "kubeReservedCpu", Kind: fieldString},
 			{Attr: "kube_reserved_memory", Spec: "kubeReservedMemory", Kind: fieldString},
 			{Attr: "system_reserved_cpu", Spec: "systemReservedCpu", Kind: fieldString},
 			{Attr: "system_reserved_memory", Spec: "systemReservedMemory", Kind: fieldString},
 		}},
-		{Attr: "max_replicas", Spec: "maxReplicas", Kind: fieldInt64},
+		{Attr: "max_replicas", Spec: "maxReplicas", Kind: fieldInt64, Default: "10"},
 		{Attr: "max_unavailable", Spec: "maxUnavailable", Kind: fieldInt64},
-		{Attr: "min_replicas", Spec: "minReplicas", Kind: fieldInt64},
+		{Attr: "min_replicas", Spec: "minReplicas", Kind: fieldInt64, Default: "0"},
 		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},

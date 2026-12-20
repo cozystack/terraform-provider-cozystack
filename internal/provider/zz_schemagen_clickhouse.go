@@ -453,54 +453,54 @@ func genClickhouseDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genClickhouseFields = []specField{
-	{Attr: "backup", Spec: "backup", Kind: fieldObject, Children: []specField{
-		{Attr: "cleanup_strategy", Spec: "cleanupStrategy", Kind: fieldString},
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "endpoint", Spec: "endpoint", Kind: fieldString},
-		{Attr: "endpoint_ca", Spec: "endpointCA", Kind: fieldObject, Children: []specField{
-			{Attr: "key", Spec: "key", Kind: fieldString},
-			{Attr: "name", Spec: "name", Kind: fieldString},
+	{Attr: "backup", Spec: "backup", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "cleanup_strategy", Spec: "cleanupStrategy", Kind: fieldString, Default: "\"--keep-last=3 --keep-daily=3 --keep-within-weekly=1m\""},
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "endpoint", Spec: "endpoint", Kind: fieldString, Default: "\"\""},
+		{Attr: "endpoint_ca", Spec: "endpointCA", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "key", Spec: "key", Kind: fieldString, Default: "\"ca.crt\""},
+			{Attr: "name", Spec: "name", Kind: fieldString, Default: "\"\""},
 		}},
-		{Attr: "restic_password", Spec: "resticPassword", Kind: fieldString},
-		{Attr: "s3_access_key", Spec: "s3AccessKey", Kind: fieldString},
-		{Attr: "s3_bucket", Spec: "s3Bucket", Kind: fieldString},
-		{Attr: "s3_credentials_secret", Spec: "s3CredentialsSecret", Kind: fieldObject, Children: []specField{
-			{Attr: "access_key_id_key", Spec: "accessKeyIDKey", Kind: fieldString},
-			{Attr: "bucket_key", Spec: "bucketKey", Kind: fieldString},
-			{Attr: "endpoint_key", Spec: "endpointKey", Kind: fieldString},
-			{Attr: "name", Spec: "name", Kind: fieldString},
-			{Attr: "region_key", Spec: "regionKey", Kind: fieldString},
-			{Attr: "secret_access_key_key", Spec: "secretAccessKeyKey", Kind: fieldString},
+		{Attr: "restic_password", Spec: "resticPassword", Kind: fieldString, Default: "\"\\u003cpassword\\u003e\""},
+		{Attr: "s3_access_key", Spec: "s3AccessKey", Kind: fieldString, Default: "\"\\u003cyour-access-key\\u003e\""},
+		{Attr: "s3_bucket", Spec: "s3Bucket", Kind: fieldString, Default: "\"s3.example.org/clickhouse-backups\""},
+		{Attr: "s3_credentials_secret", Spec: "s3CredentialsSecret", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "access_key_id_key", Spec: "accessKeyIDKey", Kind: fieldString, Default: "\"\""},
+			{Attr: "bucket_key", Spec: "bucketKey", Kind: fieldString, Default: "\"\""},
+			{Attr: "endpoint_key", Spec: "endpointKey", Kind: fieldString, Default: "\"\""},
+			{Attr: "name", Spec: "name", Kind: fieldString, Default: "\"\""},
+			{Attr: "region_key", Spec: "regionKey", Kind: fieldString, Default: "\"\""},
+			{Attr: "secret_access_key_key", Spec: "secretAccessKeyKey", Kind: fieldString, Default: "\"\""},
 		}},
-		{Attr: "s3_path_override", Spec: "s3PathOverride", Kind: fieldString},
-		{Attr: "s3_region", Spec: "s3Region", Kind: fieldString},
-		{Attr: "s3_secret_key", Spec: "s3SecretKey", Kind: fieldString},
-		{Attr: "schedule", Spec: "schedule", Kind: fieldString},
-		{Attr: "use_system_bucket", Spec: "useSystemBucket", Kind: fieldBool},
+		{Attr: "s3_path_override", Spec: "s3PathOverride", Kind: fieldString, Default: "\"\""},
+		{Attr: "s3_region", Spec: "s3Region", Kind: fieldString, Default: "\"us-east-1\""},
+		{Attr: "s3_secret_key", Spec: "s3SecretKey", Kind: fieldString, Default: "\"\\u003cyour-secret-key\\u003e\""},
+		{Attr: "schedule", Spec: "schedule", Kind: fieldString, Default: "\"\""},
+		{Attr: "use_system_bucket", Spec: "useSystemBucket", Kind: fieldBool, Default: "false"},
 	}},
-	{Attr: "clickhouse_keeper", Spec: "clickhouseKeeper", Kind: fieldObject, Children: []specField{
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-		{Attr: "size", Spec: "size", Kind: fieldQuantity},
+	{Attr: "clickhouse_keeper", Spec: "clickhouseKeeper", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "true"},
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "3"},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.micro\""},
+		{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"1Gi\""},
 	}},
-	{Attr: "log_storage_size", Spec: "logStorageSize", Kind: fieldQuantity},
-	{Attr: "log_ttl", Spec: "logTTL", Kind: fieldInt64},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "log_storage_size", Spec: "logStorageSize", Kind: fieldQuantity, Default: "\"2Gi\""},
+	{Attr: "log_ttl", Spec: "logTTL", Kind: fieldInt64, Default: "15"},
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "shards", Spec: "shards", Kind: fieldInt64},
-	{Attr: "size", Spec: "size", Kind: fieldQuantity},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "users", Spec: "users", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.small\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "shards", Spec: "shards", Kind: fieldInt64, Default: "1"},
+	{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "users", Spec: "users", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "password", Spec: "password", Kind: fieldString},
 		{Attr: "readonly", Spec: "readonly", Kind: fieldBool},
 	}},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v24.9\""},
 }
 
 func genClickhouseSchema() rschema.Schema {

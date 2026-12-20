@@ -119,16 +119,16 @@ func genEtcdDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genEtcdFields = []specField{
-	{Attr: "affinity", Spec: "affinity", Kind: fieldJSON},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
-		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
-		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
+	{Attr: "affinity", Spec: "affinity", Kind: fieldJSON, Default: "{}"},
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "3"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity, Default: "\"1000m\""},
+		{Attr: "memory", Spec: "memory", Kind: fieldQuantity, Default: "\"512Mi\""},
 	}},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "size", Spec: "size", Kind: fieldQuantity},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"4Gi\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"3.6.11\""},
 }
 
 func genEtcdSchema() rschema.Schema {

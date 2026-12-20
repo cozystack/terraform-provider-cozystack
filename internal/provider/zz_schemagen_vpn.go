@@ -140,17 +140,17 @@ func genVpnDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genVpnFields = []specField{
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "external_ips", Spec: "externalIPs", Kind: fieldList, Elem: fieldString},
-	{Attr: "host", Spec: "host", Kind: fieldString},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "external_ips", Spec: "externalIPs", Kind: fieldList, Default: "[]", Elem: fieldString},
+	{Attr: "host", Spec: "host", Kind: fieldString, Default: "\"\""},
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "users", Spec: "users", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.nano\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "users", Spec: "users", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "password", Spec: "password", Kind: fieldString},
 	}},
 }

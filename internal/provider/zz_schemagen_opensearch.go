@@ -319,40 +319,40 @@ func genOpensearchDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genOpensearchFields = []specField{
-	{Attr: "dashboards", Spec: "dashboards", Kind: fieldObject, Children: []specField{
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "dashboards", Spec: "dashboards", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "1"},
+		{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 			{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 			{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 		}},
-		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
+		{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"c1.small\""},
 	}},
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "node_roles", Spec: "nodeRoles", Kind: fieldObject, Children: []specField{
-		{Attr: "data", Spec: "data", Kind: fieldBool},
-		{Attr: "ingest", Spec: "ingest", Kind: fieldBool},
-		{Attr: "master", Spec: "master", Kind: fieldBool},
-		{Attr: "ml", Spec: "ml", Kind: fieldBool},
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "node_roles", Spec: "nodeRoles", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "data", Spec: "data", Kind: fieldBool, Default: "true"},
+		{Attr: "ingest", Spec: "ingest", Kind: fieldBool, Default: "true"},
+		{Attr: "master", Spec: "master", Kind: fieldBool, Default: "true"},
+		{Attr: "ml", Spec: "ml", Kind: fieldBool, Default: "false"},
 	}},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "3"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "size", Spec: "size", Kind: fieldQuantity},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "tls", Spec: "tls", Kind: fieldObject, Children: []specField{
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"c1.medium\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "tls", Spec: "tls", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "issuer", Spec: "issuer", Kind: fieldString},
 	}},
-	{Attr: "topology_spread_policy", Spec: "topologySpreadPolicy", Kind: fieldString},
-	{Attr: "users", Spec: "users", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "topology_spread_policy", Spec: "topologySpreadPolicy", Kind: fieldString, Default: "\"soft\""},
+	{Attr: "users", Spec: "users", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "password", Spec: "password", Kind: fieldString},
 		{Attr: "roles", Spec: "roles", Kind: fieldList, Elem: fieldString},
 	}},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v2\""},
 }
 
 func genOpensearchSchema() rschema.Schema {

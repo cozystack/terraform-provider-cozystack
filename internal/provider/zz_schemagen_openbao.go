@@ -200,25 +200,25 @@ func genOpenbaoDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genOpenbaoFields = []specField{
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "1"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "seal", Spec: "seal", Kind: fieldObject, Children: []specField{
-		{Attr: "allow_migration", Spec: "allowMigration", Kind: fieldBool},
-		{Attr: "key_id", Spec: "keyId", Kind: fieldString},
-		{Attr: "previous_key_id", Spec: "previousKeyId", Kind: fieldString},
-		{Attr: "previous_secret_name", Spec: "previousSecretName", Kind: fieldString},
-		{Attr: "secret_name", Spec: "secretName", Kind: fieldString},
-		{Attr: "type", Spec: "type", Kind: fieldString},
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.small\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "seal", Spec: "seal", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "allow_migration", Spec: "allowMigration", Kind: fieldBool, Default: "false"},
+		{Attr: "key_id", Spec: "keyId", Kind: fieldString, Default: "\"\""},
+		{Attr: "previous_key_id", Spec: "previousKeyId", Kind: fieldString, Default: "\"\""},
+		{Attr: "previous_secret_name", Spec: "previousSecretName", Kind: fieldString, Default: "\"\""},
+		{Attr: "secret_name", Spec: "secretName", Kind: fieldString, Default: "\"\""},
+		{Attr: "type", Spec: "type", Kind: fieldString, Default: "\"shamir\""},
 	}},
-	{Attr: "size", Spec: "size", Kind: fieldQuantity},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "ui", Spec: "ui", Kind: fieldBool},
+	{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "ui", Spec: "ui", Kind: fieldBool, Default: "true"},
 }
 
 func genOpenbaoSchema() rschema.Schema {

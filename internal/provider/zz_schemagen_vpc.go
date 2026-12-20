@@ -136,15 +136,15 @@ func genVpcDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genVpcFields = []specField{
-	{Attr: "peers", Spec: "peers", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "peers", Spec: "peers", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 		{Attr: "tenant_namespace", Spec: "tenantNamespace", Kind: fieldString},
 		{Attr: "vpc_name", Spec: "vpcName", Kind: fieldString},
 	}},
-	{Attr: "routes", Spec: "routes", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "routes", Spec: "routes", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 		{Attr: "cidr", Spec: "cidr", Kind: fieldString},
 		{Attr: "next_hop_ip", Spec: "nextHopIP", Kind: fieldString},
 	}},
-	{Attr: "subnets", Spec: "subnets", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "subnets", Spec: "subnets", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 		{Attr: "allow_subnets", Spec: "allowSubnets", Kind: fieldList, Elem: fieldString},
 		{Attr: "cidr", Spec: "cidr", Kind: fieldString},
 		{Attr: "name", Spec: "name", Kind: fieldString},

@@ -1118,119 +1118,119 @@ func genKubernetesDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genKubernetesFields = []specField{
-	{Attr: "addons", Spec: "addons", Kind: fieldObject, Children: []specField{
-		{Attr: "cert_manager", Spec: "certManager", Kind: fieldObject, Children: []specField{
-			{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON},
+	{Attr: "addons", Spec: "addons", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "cert_manager", Spec: "certManager", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON, Default: "{}"},
 		}},
-		{Attr: "cilium", Spec: "cilium", Kind: fieldObject, Children: []specField{
-			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON},
+		{Attr: "cilium", Spec: "cilium", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON, Default: "{}"},
 		}},
-		{Attr: "coredns", Spec: "coredns", Kind: fieldObject, Children: []specField{
-			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON},
+		{Attr: "coredns", Spec: "coredns", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON, Default: "{}"},
 		}},
-		{Attr: "gateway_api", Spec: "gatewayAPI", Kind: fieldObject, Children: []specField{
-			{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
+		{Attr: "gateway_api", Spec: "gatewayAPI", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
 		}},
-		{Attr: "gpu_operator", Spec: "gpuOperator", Kind: fieldObject, Children: []specField{
-			{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON},
+		{Attr: "gpu_operator", Spec: "gpuOperator", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON, Default: "{}"},
 		}},
-		{Attr: "hami", Spec: "hami", Kind: fieldObject, Children: []specField{
-			{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON},
+		{Attr: "hami", Spec: "hami", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON, Default: "{}"},
 		}},
-		{Attr: "ingress_nginx", Spec: "ingressNginx", Kind: fieldObject, Children: []specField{
-			{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-			{Attr: "expose_method", Spec: "exposeMethod", Kind: fieldString},
-			{Attr: "hosts", Spec: "hosts", Kind: fieldList, Elem: fieldString},
-			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON},
+		{Attr: "ingress_nginx", Spec: "ingressNginx", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+			{Attr: "expose_method", Spec: "exposeMethod", Kind: fieldString, Default: "\"Proxied\""},
+			{Attr: "hosts", Spec: "hosts", Kind: fieldList, Default: "[]", Elem: fieldString},
+			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON, Default: "{}"},
 		}},
-		{Attr: "monitoring_agents", Spec: "monitoringAgents", Kind: fieldObject, Children: []specField{
-			{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON},
+		{Attr: "monitoring_agents", Spec: "monitoringAgents", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON, Default: "{}"},
 		}},
-		{Attr: "ouroboros", Spec: "ouroboros", Kind: fieldObject, Children: []specField{
-			{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON},
+		{Attr: "ouroboros", Spec: "ouroboros", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON, Default: "{}"},
 		}},
-		{Attr: "velero", Spec: "velero", Kind: fieldObject, Children: []specField{
-			{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON},
+		{Attr: "velero", Spec: "velero", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON, Default: "{}"},
 		}},
-		{Attr: "vertical_pod_autoscaler", Spec: "verticalPodAutoscaler", Kind: fieldObject, Children: []specField{
-			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON},
+		{Attr: "vertical_pod_autoscaler", Spec: "verticalPodAutoscaler", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "values_override", Spec: "valuesOverride", Kind: fieldJSON, Default: "{}"},
 		}},
 	}},
-	{Attr: "control_plane", Spec: "controlPlane", Kind: fieldObject, Children: []specField{
-		{Attr: "api_server", Spec: "apiServer", Kind: fieldObject, Children: []specField{
-			{Attr: "admission_controllers", Spec: "admissionControllers", Kind: fieldList, Elem: fieldString},
-			{Attr: "extra_args", Spec: "extraArgs", Kind: fieldList, Elem: fieldString},
-			{Attr: "extra_volume_mounts", Spec: "extraVolumeMounts", Kind: fieldList, Elem: fieldJSON},
-			{Attr: "extra_volumes", Spec: "extraVolumes", Kind: fieldList, Elem: fieldJSON},
-			{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "control_plane", Spec: "controlPlane", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "api_server", Spec: "apiServer", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "admission_controllers", Spec: "admissionControllers", Kind: fieldList, Default: "[]", Elem: fieldString},
+			{Attr: "extra_args", Spec: "extraArgs", Kind: fieldList, Default: "[]", Elem: fieldString},
+			{Attr: "extra_volume_mounts", Spec: "extraVolumeMounts", Kind: fieldList, Default: "[]", Elem: fieldJSON},
+			{Attr: "extra_volumes", Spec: "extraVolumes", Kind: fieldList, Default: "[]", Elem: fieldJSON},
+			{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 			}},
-			{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
+			{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"c1.medium\""},
 		}},
-		{Attr: "controller_manager", Spec: "controllerManager", Kind: fieldObject, Children: []specField{
-			{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+		{Attr: "controller_manager", Spec: "controllerManager", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 			}},
-			{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
+			{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.micro\""},
 		}},
-		{Attr: "konnectivity", Spec: "konnectivity", Kind: fieldObject, Children: []specField{
-			{Attr: "server", Spec: "server", Kind: fieldObject, Children: []specField{
-				{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+		{Attr: "konnectivity", Spec: "konnectivity", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "server", Spec: "server", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 					{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 					{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 				}},
-				{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
+				{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.micro\""},
 			}},
 		}},
-		{Attr: "kubelet", Spec: "kubelet", Kind: fieldObject, Children: []specField{
-			{Attr: "preferred_address_types", Spec: "preferredAddressTypes", Kind: fieldList, Elem: fieldString},
+		{Attr: "kubelet", Spec: "kubelet", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "preferred_address_types", Spec: "preferredAddressTypes", Kind: fieldList, Default: "[]", Elem: fieldString},
 		}},
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-		{Attr: "scheduler", Spec: "scheduler", Kind: fieldObject, Children: []specField{
-			{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+		{Attr: "scheduler", Spec: "scheduler", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 				{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 				{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 			}},
-			{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
+			{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.micro\""},
 		}},
 	}},
-	{Attr: "etcd", Spec: "etcd", Kind: fieldObject, Children: []specField{
-		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
+	{Attr: "etcd", Spec: "etcd", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "3"},
 	}},
-	{Attr: "host", Spec: "host", Kind: fieldString},
-	{Attr: "network", Spec: "network", Kind: fieldObject, Children: []specField{
+	{Attr: "host", Spec: "host", Kind: fieldString, Default: "\"\""},
+	{Attr: "network", Spec: "network", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "name", Spec: "name", Kind: fieldString},
 	}},
-	{Attr: "oidc", Spec: "oidc", Kind: fieldObject, Children: []specField{
-		{Attr: "custom_config", Spec: "customConfig", Kind: fieldObject, Children: []specField{
-			{Attr: "config", Spec: "config", Kind: fieldString},
-			{Attr: "secret_ref", Spec: "secretRef", Kind: fieldObject, Children: []specField{
-				{Attr: "name", Spec: "name", Kind: fieldString},
+	{Attr: "oidc", Spec: "oidc", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "custom_config", Spec: "customConfig", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "config", Spec: "config", Kind: fieldString, Default: "\"\""},
+			{Attr: "secret_ref", Spec: "secretRef", Kind: fieldObject, Default: "{}", Children: []specField{
+				{Attr: "name", Spec: "name", Kind: fieldString, Default: "\"\""},
 			}},
 		}},
-		{Attr: "mode", Spec: "mode", Kind: fieldString},
-		{Attr: "users", Spec: "users", Kind: fieldList, Elem: fieldObject, Children: []specField{
+		{Attr: "mode", Spec: "mode", Kind: fieldString, Default: "\"None\""},
+		{Attr: "users", Spec: "users", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 			{Attr: "email", Spec: "email", Kind: fieldString},
 			{Attr: "role", Spec: "role", Kind: fieldString},
 		}},
 	}},
-	{Attr: "proxmox", Spec: "proxmox", Kind: fieldObject, Children: []specField{
-		{Attr: "allowed_nodes", Spec: "allowedNodes", Kind: fieldList, Elem: fieldString},
-		{Attr: "ccm", Spec: "ccm", Kind: fieldObject, Children: []specField{
-			{Attr: "credentials_secret_name", Spec: "credentialsSecretName", Kind: fieldString},
+	{Attr: "proxmox", Spec: "proxmox", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "allowed_nodes", Spec: "allowedNodes", Kind: fieldList, Default: "[]", Elem: fieldString},
+		{Attr: "ccm", Spec: "ccm", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "credentials_secret_name", Spec: "credentialsSecretName", Kind: fieldString, Default: "\"\""},
 		}},
-		{Attr: "csi", Spec: "csi", Kind: fieldObject, Children: []specField{
-			{Attr: "credentials_secret_name", Spec: "credentialsSecretName", Kind: fieldString},
-			{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-			{Attr: "storage_classes", Spec: "storageClasses", Kind: fieldList, Elem: fieldObject, Children: []specField{
+		{Attr: "csi", Spec: "csi", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "credentials_secret_name", Spec: "credentialsSecretName", Kind: fieldString, Default: "\"\""},
+			{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "true"},
+			{Attr: "storage_classes", Spec: "storageClasses", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 				{Attr: "fstype", Spec: "fstype", Kind: fieldString},
 				{Attr: "name", Spec: "name", Kind: fieldString},
 				{Attr: "reclaim_policy", Spec: "reclaimPolicy", Kind: fieldString},
@@ -1238,18 +1238,18 @@ var genKubernetesFields = []specField{
 				{Attr: "storage", Spec: "storage", Kind: fieldString},
 			}},
 		}},
-		{Attr: "dns_servers", Spec: "dnsServers", Kind: fieldList, Elem: fieldString},
-		{Attr: "insecure", Spec: "insecure", Kind: fieldBool},
-		{Attr: "ipv4_config", Spec: "ipv4Config", Kind: fieldObject, Children: []specField{
-			{Attr: "addresses", Spec: "addresses", Kind: fieldList, Elem: fieldString},
-			{Attr: "gateway", Spec: "gateway", Kind: fieldString},
-			{Attr: "prefix", Spec: "prefix", Kind: fieldInt64},
+		{Attr: "dns_servers", Spec: "dnsServers", Kind: fieldList, Default: "[]", Elem: fieldString},
+		{Attr: "insecure", Spec: "insecure", Kind: fieldBool, Default: "false"},
+		{Attr: "ipv4_config", Spec: "ipv4Config", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "addresses", Spec: "addresses", Kind: fieldList, Default: "[]", Elem: fieldString},
+			{Attr: "gateway", Spec: "gateway", Kind: fieldString, Default: "\"\""},
+			{Attr: "prefix", Spec: "prefix", Kind: fieldInt64, Default: "24"},
 		}},
 	}},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "substrate", Spec: "substrate", Kind: fieldString},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"replicated\""},
+	{Attr: "substrate", Spec: "substrate", Kind: fieldString, Default: "\"kubevirt\""},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v1.35\""},
 }
 
 func genKubernetesSchema() rschema.Schema {

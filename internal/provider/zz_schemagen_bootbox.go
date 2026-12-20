@@ -186,7 +186,7 @@ func genBootboxDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genBootboxFields = []specField{
-	{Attr: "machines", Spec: "machines", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "machines", Spec: "machines", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 		{Attr: "arch", Spec: "arch", Kind: fieldString},
 		{Attr: "hostname", Spec: "hostname", Kind: fieldString},
 		{Attr: "ip", Spec: "ip", Kind: fieldObject, Children: []specField{
@@ -200,9 +200,9 @@ var genBootboxFields = []specField{
 		{Attr: "time_servers", Spec: "timeServers", Kind: fieldList, Elem: fieldString},
 		{Attr: "uefi", Spec: "uefi", Kind: fieldBool},
 	}},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "whitelist", Spec: "whitelist", Kind: fieldList, Elem: fieldString},
-	{Attr: "whitelist_http", Spec: "whitelistHTTP", Kind: fieldBool},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "whitelist", Spec: "whitelist", Kind: fieldList, Default: "[]", Elem: fieldString},
+	{Attr: "whitelist_http", Spec: "whitelistHTTP", Kind: fieldBool, Default: "true"},
 }
 
 func genBootboxSchema() rschema.Schema {

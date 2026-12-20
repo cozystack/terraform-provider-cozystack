@@ -719,86 +719,86 @@ func genPostgresDataSourceSpecAttributes() map[string]dsschema.Attribute {
 }
 
 var genPostgresFields = []specField{
-	{Attr: "allow_collation_change", Spec: "allowCollationChange", Kind: fieldBool},
-	{Attr: "audit", Spec: "audit", Kind: fieldObject, Children: []specField{
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "log", Spec: "log", Kind: fieldString},
+	{Attr: "allow_collation_change", Spec: "allowCollationChange", Kind: fieldBool, Default: "false"},
+	{Attr: "audit", Spec: "audit", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "log", Spec: "log", Kind: fieldString, Default: "\"write, ddl, role\""},
 	}},
-	{Attr: "autoscaling", Spec: "autoscaling", Kind: fieldObject, Children: []specField{
-		{Attr: "dry_run", Spec: "dryRun", Kind: fieldBool},
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "max_replicas", Spec: "maxReplicas", Kind: fieldInt64},
-		{Attr: "max_replication_lag_seconds", Spec: "maxReplicationLagSeconds", Kind: fieldInt64},
-		{Attr: "metric", Spec: "metric", Kind: fieldString},
-		{Attr: "min_replicas", Spec: "minReplicas", Kind: fieldInt64},
-		{Attr: "server_address", Spec: "serverAddress", Kind: fieldString},
-		{Attr: "target", Spec: "target", Kind: fieldInt64},
-		{Attr: "transition", Spec: "transition", Kind: fieldBool},
+	{Attr: "autoscaling", Spec: "autoscaling", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "dry_run", Spec: "dryRun", Kind: fieldBool, Default: "false"},
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "max_replicas", Spec: "maxReplicas", Kind: fieldInt64, Default: "6"},
+		{Attr: "max_replication_lag_seconds", Spec: "maxReplicationLagSeconds", Kind: fieldInt64, Default: "0"},
+		{Attr: "metric", Spec: "metric", Kind: fieldString, Default: "\"ReadConnections\""},
+		{Attr: "min_replicas", Spec: "minReplicas", Kind: fieldInt64, Default: "2"},
+		{Attr: "server_address", Spec: "serverAddress", Kind: fieldString, Default: "\"\""},
+		{Attr: "target", Spec: "target", Kind: fieldInt64, Default: "150"},
+		{Attr: "transition", Spec: "transition", Kind: fieldBool, Default: "false"},
 	}},
-	{Attr: "backup", Spec: "backup", Kind: fieldObject, Children: []specField{
-		{Attr: "destination_path", Spec: "destinationPath", Kind: fieldString},
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "endpoint_ca", Spec: "endpointCA", Kind: fieldObject, Children: []specField{
-			{Attr: "key", Spec: "key", Kind: fieldString},
-			{Attr: "name", Spec: "name", Kind: fieldString},
+	{Attr: "backup", Spec: "backup", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "destination_path", Spec: "destinationPath", Kind: fieldString, Default: "\"s3://bucket/path/to/folder/\""},
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "endpoint_ca", Spec: "endpointCA", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "key", Spec: "key", Kind: fieldString, Default: "\"\""},
+			{Attr: "name", Spec: "name", Kind: fieldString, Default: "\"\""},
 		}},
-		{Attr: "endpoint_url", Spec: "endpointURL", Kind: fieldString},
-		{Attr: "retention_policy", Spec: "retentionPolicy", Kind: fieldString},
-		{Attr: "s3_access_key", Spec: "s3AccessKey", Kind: fieldString},
-		{Attr: "s3_credentials_secret", Spec: "s3CredentialsSecret", Kind: fieldObject, Children: []specField{
-			{Attr: "access_key_id_key", Spec: "accessKeyIDKey", Kind: fieldString},
-			{Attr: "name", Spec: "name", Kind: fieldString},
-			{Attr: "secret_access_key_key", Spec: "secretAccessKeyKey", Kind: fieldString},
+		{Attr: "endpoint_url", Spec: "endpointURL", Kind: fieldString, Default: "\"http://minio-gateway-service:9000\""},
+		{Attr: "retention_policy", Spec: "retentionPolicy", Kind: fieldString, Default: "\"30d\""},
+		{Attr: "s3_access_key", Spec: "s3AccessKey", Kind: fieldString, Default: "\"\""},
+		{Attr: "s3_credentials_secret", Spec: "s3CredentialsSecret", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "access_key_id_key", Spec: "accessKeyIDKey", Kind: fieldString, Default: "\"\""},
+			{Attr: "name", Spec: "name", Kind: fieldString, Default: "\"\""},
+			{Attr: "secret_access_key_key", Spec: "secretAccessKeyKey", Kind: fieldString, Default: "\"\""},
 		}},
-		{Attr: "s3_secret_key", Spec: "s3SecretKey", Kind: fieldString},
-		{Attr: "schedule", Spec: "schedule", Kind: fieldString},
-		{Attr: "use_system_bucket", Spec: "useSystemBucket", Kind: fieldBool},
+		{Attr: "s3_secret_key", Spec: "s3SecretKey", Kind: fieldString, Default: "\"\""},
+		{Attr: "schedule", Spec: "schedule", Kind: fieldString, Default: "\"\""},
+		{Attr: "use_system_bucket", Spec: "useSystemBucket", Kind: fieldBool, Default: "false"},
 	}},
-	{Attr: "bootstrap", Spec: "bootstrap", Kind: fieldObject, Children: []specField{
-		{Attr: "backup_id", Spec: "backupID", Kind: fieldString},
-		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
-		{Attr: "new_server_name", Spec: "newServerName", Kind: fieldString},
-		{Attr: "old_name", Spec: "oldName", Kind: fieldString},
-		{Attr: "recovery_time", Spec: "recoveryTime", Kind: fieldString},
-		{Attr: "server_name", Spec: "serverName", Kind: fieldString},
-		{Attr: "source_image_name", Spec: "sourceImageName", Kind: fieldString},
+	{Attr: "bootstrap", Spec: "bootstrap", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "backup_id", Spec: "backupID", Kind: fieldString, Default: "\"\""},
+		{Attr: "enabled", Spec: "enabled", Kind: fieldBool, Default: "false"},
+		{Attr: "new_server_name", Spec: "newServerName", Kind: fieldString, Default: "\"\""},
+		{Attr: "old_name", Spec: "oldName", Kind: fieldString, Default: "\"\""},
+		{Attr: "recovery_time", Spec: "recoveryTime", Kind: fieldString, Default: "\"\""},
+		{Attr: "server_name", Spec: "serverName", Kind: fieldString, Default: "\"\""},
+		{Attr: "source_image_name", Spec: "sourceImageName", Kind: fieldString, Default: "\"\""},
 	}},
-	{Attr: "databases", Spec: "databases", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "databases", Spec: "databases", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "extensions", Spec: "extensions", Kind: fieldList, Elem: fieldString},
 		{Attr: "roles", Spec: "roles", Kind: fieldObject, Children: []specField{
 			{Attr: "admin", Spec: "admin", Kind: fieldList, Elem: fieldString},
 			{Attr: "readonly", Spec: "readonly", Kind: fieldList, Elem: fieldString},
 		}},
 	}},
-	{Attr: "external", Spec: "external", Kind: fieldBool},
-	{Attr: "flavor", Spec: "flavor", Kind: fieldString},
-	{Attr: "postgresql", Spec: "postgresql", Kind: fieldObject, Children: []specField{
-		{Attr: "parameters", Spec: "parameters", Kind: fieldMap, Elem: fieldQuantity},
+	{Attr: "external", Spec: "external", Kind: fieldBool, Default: "false"},
+	{Attr: "flavor", Spec: "flavor", Kind: fieldString, Default: "\"postgresql\""},
+	{Attr: "postgresql", Spec: "postgresql", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "parameters", Spec: "parameters", Kind: fieldMap, Default: "{\"max_connections\":\"100\"}", Elem: fieldQuantity},
 		{Attr: "shared_preload_libraries", Spec: "sharedPreloadLibraries", Kind: fieldList, Elem: fieldString},
 	}},
-	{Attr: "quorum", Spec: "quorum", Kind: fieldObject, Children: []specField{
-		{Attr: "max_sync_replicas", Spec: "maxSyncReplicas", Kind: fieldInt64},
-		{Attr: "min_sync_replicas", Spec: "minSyncReplicas", Kind: fieldInt64},
+	{Attr: "quorum", Spec: "quorum", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "max_sync_replicas", Spec: "maxSyncReplicas", Kind: fieldInt64, Default: "0"},
+		{Attr: "min_sync_replicas", Spec: "minSyncReplicas", Kind: fieldInt64, Default: "0"},
 	}},
-	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "replicas", Spec: "replicas", Kind: fieldInt64, Default: "2"},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString},
-	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString},
-	{Attr: "size", Spec: "size", Kind: fieldQuantity},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "tls", Spec: "tls", Kind: fieldObject, Children: []specField{
+	{Attr: "resources_preset", Spec: "resourcesPreset", Kind: fieldString, Default: "\"t1.micro\""},
+	{Attr: "scheduling_class", Spec: "schedulingClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "size", Spec: "size", Kind: fieldQuantity, Default: "\"10Gi\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"\""},
+	{Attr: "tls", Spec: "tls", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "enabled", Spec: "enabled", Kind: fieldBool},
 		{Attr: "required", Spec: "required", Kind: fieldBool},
 	}},
-	{Attr: "users", Spec: "users", Kind: fieldMap, Elem: fieldObject, Children: []specField{
+	{Attr: "users", Spec: "users", Kind: fieldMap, Default: "{}", Elem: fieldObject, Children: []specField{
 		{Attr: "bypass_rls", Spec: "bypassRls", Kind: fieldBool},
 		{Attr: "create_role", Spec: "createRole", Kind: fieldBool},
 		{Attr: "replication", Spec: "replication", Kind: fieldBool},
 	}},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v18\""},
 }
 
 func genPostgresSchema() rschema.Schema {

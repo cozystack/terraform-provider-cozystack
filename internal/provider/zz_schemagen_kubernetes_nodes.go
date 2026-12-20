@@ -653,35 +653,35 @@ func genKubernetesNodesDataSourceSpecAttributes() map[string]dsschema.Attribute 
 }
 
 var genKubernetesNodesFields = []specField{
-	{Attr: "cluster", Spec: "cluster", Kind: fieldString},
-	{Attr: "disk_size", Spec: "diskSize", Kind: fieldQuantity},
-	{Attr: "gpus", Spec: "gpus", Kind: fieldList, Elem: fieldObject, Children: []specField{
+	{Attr: "cluster", Spec: "cluster", Kind: fieldString, Default: "\"\""},
+	{Attr: "disk_size", Spec: "diskSize", Kind: fieldQuantity, Default: "\"20Gi\""},
+	{Attr: "gpus", Spec: "gpus", Kind: fieldList, Default: "[]", Elem: fieldObject, Children: []specField{
 		{Attr: "name", Spec: "name", Kind: fieldString},
 	}},
-	{Attr: "instance_type", Spec: "instanceType", Kind: fieldString},
+	{Attr: "instance_type", Spec: "instanceType", Kind: fieldString, Default: "\"u1.medium\""},
 	{Attr: "kernel_modules", Spec: "kernelModules", Kind: fieldList, Elem: fieldObject, Children: []specField{
 		{Attr: "name", Spec: "name", Kind: fieldString},
 		{Attr: "parameters", Spec: "parameters", Kind: fieldList, Elem: fieldString},
 	}},
-	{Attr: "kubelet", Spec: "kubelet", Kind: fieldObject, Children: []specField{
-		{Attr: "eviction_hard_memory", Spec: "evictionHardMemory", Kind: fieldString},
-		{Attr: "eviction_soft_memory", Spec: "evictionSoftMemory", Kind: fieldString},
+	{Attr: "kubelet", Spec: "kubelet", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "eviction_hard_memory", Spec: "evictionHardMemory", Kind: fieldString, Default: "\"7%\""},
+		{Attr: "eviction_soft_memory", Spec: "evictionSoftMemory", Kind: fieldString, Default: "\"10%\""},
 		{Attr: "kube_reserved_cpu", Spec: "kubeReservedCpu", Kind: fieldString},
 		{Attr: "kube_reserved_memory", Spec: "kubeReservedMemory", Kind: fieldString},
 		{Attr: "system_reserved_cpu", Spec: "systemReservedCpu", Kind: fieldString},
 		{Attr: "system_reserved_memory", Spec: "systemReservedMemory", Kind: fieldString},
 	}},
-	{Attr: "log_serial_console", Spec: "logSerialConsole", Kind: fieldBool},
-	{Attr: "max_node_provision_time", Spec: "maxNodeProvisionTime", Kind: fieldString},
-	{Attr: "max_replicas", Spec: "maxReplicas", Kind: fieldInt64},
+	{Attr: "log_serial_console", Spec: "logSerialConsole", Kind: fieldBool, Default: "false"},
+	{Attr: "max_node_provision_time", Spec: "maxNodeProvisionTime", Kind: fieldString, Default: "\"30m\""},
+	{Attr: "max_replicas", Spec: "maxReplicas", Kind: fieldInt64, Default: "10"},
 	{Attr: "max_unavailable", Spec: "maxUnavailable", Kind: fieldInt64},
-	{Attr: "max_unhealthy", Spec: "maxUnhealthy", Kind: fieldString},
-	{Attr: "min_replicas", Spec: "minReplicas", Kind: fieldInt64},
-	{Attr: "network", Spec: "network", Kind: fieldObject, Children: []specField{
+	{Attr: "max_unhealthy", Spec: "maxUnhealthy", Kind: fieldString, Default: "\"50%\""},
+	{Attr: "min_replicas", Spec: "minReplicas", Kind: fieldInt64, Default: "0"},
+	{Attr: "network", Spec: "network", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "name", Spec: "name", Kind: fieldString},
 	}},
-	{Attr: "node_startup_timeout", Spec: "nodeStartupTimeout", Kind: fieldString},
-	{Attr: "os_image", Spec: "osImage", Kind: fieldObject, Children: []specField{
+	{Attr: "node_startup_timeout", Spec: "nodeStartupTimeout", Kind: fieldString, Default: "\"20m\""},
+	{Attr: "os_image", Spec: "osImage", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "builtin", Spec: "builtin", Kind: fieldObject, Children: []specField{
 			{Attr: "schematic_id", Spec: "schematicID", Kind: fieldString},
 			{Attr: "version", Spec: "version", Kind: fieldString},
@@ -694,38 +694,38 @@ var genKubernetesNodesFields = []specField{
 	}},
 	{Attr: "pod_cpu_limit", Spec: "podCpuLimit", Kind: fieldQuantity},
 	{Attr: "pod_cpu_request", Spec: "podCpuRequest", Kind: fieldQuantity},
-	{Attr: "proxmox", Spec: "proxmox", Kind: fieldObject, Children: []specField{
-		{Attr: "dns_servers", Spec: "dnsServers", Kind: fieldList, Elem: fieldString},
-		{Attr: "full", Spec: "full", Kind: fieldBool},
-		{Attr: "network", Spec: "network", Kind: fieldObject, Children: []specField{
-			{Attr: "bridge", Spec: "bridge", Kind: fieldString},
+	{Attr: "proxmox", Spec: "proxmox", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "dns_servers", Spec: "dnsServers", Kind: fieldList, Default: "[]", Elem: fieldString},
+		{Attr: "full", Spec: "full", Kind: fieldBool, Default: "false"},
+		{Attr: "network", Spec: "network", Kind: fieldObject, Default: "{}", Children: []specField{
+			{Attr: "bridge", Spec: "bridge", Kind: fieldString, Default: "\"\""},
 			{Attr: "mtu", Spec: "mtu", Kind: fieldInt64},
 			{Attr: "vlan", Spec: "vlan", Kind: fieldInt64},
 		}},
-		{Attr: "pool", Spec: "pool", Kind: fieldString},
-		{Attr: "storage", Spec: "storage", Kind: fieldString},
-		{Attr: "template_tags", Spec: "templateTags", Kind: fieldList, Elem: fieldString},
+		{Attr: "pool", Spec: "pool", Kind: fieldString, Default: "\"\""},
+		{Attr: "storage", Spec: "storage", Kind: fieldString, Default: "\"\""},
+		{Attr: "template_tags", Spec: "templateTags", Kind: fieldList, Default: "[]", Elem: fieldString},
 	}},
-	{Attr: "ready_false_timeout", Spec: "readyFalseTimeout", Kind: fieldString},
-	{Attr: "ready_unknown_timeout", Spec: "readyUnknownTimeout", Kind: fieldString},
-	{Attr: "resources", Spec: "resources", Kind: fieldObject, Children: []specField{
+	{Attr: "ready_false_timeout", Spec: "readyFalseTimeout", Kind: fieldString, Default: "\"10m\""},
+	{Attr: "ready_unknown_timeout", Spec: "readyUnknownTimeout", Kind: fieldString, Default: "\"5m\""},
+	{Attr: "resources", Spec: "resources", Kind: fieldObject, Default: "{}", Children: []specField{
 		{Attr: "cpu", Spec: "cpu", Kind: fieldQuantity},
 		{Attr: "memory", Spec: "memory", Kind: fieldQuantity},
 	}},
-	{Attr: "roles", Spec: "roles", Kind: fieldList, Elem: fieldString},
-	{Attr: "route_table", Spec: "routeTable", Kind: fieldString},
-	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString},
-	{Attr: "substrate", Spec: "substrate", Kind: fieldString},
-	{Attr: "talos", Spec: "talos", Kind: fieldObject, Children: []specField{
-		{Attr: "image_factory_ca", Spec: "imageFactoryCA", Kind: fieldString},
-		{Attr: "image_factory_url", Spec: "imageFactoryURL", Kind: fieldString},
-		{Attr: "installer_repository", Spec: "installerRepository", Kind: fieldString},
-		{Attr: "registry_mirrors", Spec: "registryMirrors", Kind: fieldJSON},
-		{Attr: "schematic_id", Spec: "schematicID", Kind: fieldString},
-		{Attr: "sysctls", Spec: "sysctls", Kind: fieldMap, Elem: fieldString},
-		{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "roles", Spec: "roles", Kind: fieldList, Default: "[]", Elem: fieldString},
+	{Attr: "route_table", Spec: "routeTable", Kind: fieldString, Default: "\"\""},
+	{Attr: "storage_class", Spec: "storageClass", Kind: fieldString, Default: "\"replicated\""},
+	{Attr: "substrate", Spec: "substrate", Kind: fieldString, Default: "\"kubevirt\""},
+	{Attr: "talos", Spec: "talos", Kind: fieldObject, Default: "{}", Children: []specField{
+		{Attr: "image_factory_ca", Spec: "imageFactoryCA", Kind: fieldString, Default: "\"\""},
+		{Attr: "image_factory_url", Spec: "imageFactoryURL", Kind: fieldString, Default: "\"https://factory.talos.dev\""},
+		{Attr: "installer_repository", Spec: "installerRepository", Kind: fieldString, Default: "\"factory.talos.dev/installer\""},
+		{Attr: "registry_mirrors", Spec: "registryMirrors", Kind: fieldJSON, Default: "{}"},
+		{Attr: "schematic_id", Spec: "schematicID", Kind: fieldString, Default: "\"ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515\""},
+		{Attr: "sysctls", Spec: "sysctls", Kind: fieldMap, Default: "{}", Elem: fieldString},
+		{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v1.13.12\""},
 	}},
-	{Attr: "version", Spec: "version", Kind: fieldString},
+	{Attr: "version", Spec: "version", Kind: fieldString, Default: "\"v1.35\""},
 }
 
 func genKubernetesNodesSchema() rschema.Schema {
