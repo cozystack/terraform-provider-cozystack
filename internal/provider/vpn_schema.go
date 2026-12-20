@@ -68,22 +68,13 @@ func vpnSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed VPN server, deployed inside a tenant namespace.",
-		Attributes:          attributes,
-	}
+	return genVpnSchema(attributes)
 }
 
 func vpnDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("VPN name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
-		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrResources:       resourcesDataSourceAttribute(),
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		attrHost:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Host used in generated URLs."},
 		"users": dsschema.MapNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "VPN users keyed by user name.",
@@ -93,12 +84,8 @@ func vpnDataSourceSchema() dsschema.Schema {
 				},
 			},
 		},
-		"external_ips": dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "External IPs for the service."},
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack VPN by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genVpnDataSourceSchema(attributes)
 }
