@@ -136,11 +136,7 @@ func tenantSchema() schema.Schema {
 	maps.Copy(attributes, tenantStatusAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return schema.Schema{
-		MarkdownDescription: "A Cozystack tenant: an isolated namespace under a parent tenant " +
-			"in which other Cozystack applications are deployed.",
-		Attributes: attributes,
-	}
+	return genTenantSchema(attributes)
 }
 
 func tenantIdentityAttributes() map[string]schema.Attribute {
