@@ -411,25 +411,6 @@ func rolesMapResourceAttribute(description string) rschema.MapNestedAttribute {
 	}
 }
 
-func rolesMapDataSourceAttribute(description string) dsschema.MapNestedAttribute {
-	return dsschema.MapNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: description,
-		NestedObject: dsschema.NestedAttributeObject{
-			Attributes: map[string]dsschema.Attribute{
-				"roles": dsschema.SingleNestedAttribute{
-					Computed:            true,
-					MarkdownDescription: "User roles for this entry.",
-					Attributes: map[string]dsschema.Attribute{
-						"admin":    dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Users with admin privileges."},
-						"readonly": dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Users with read-only privileges."},
-					},
-				},
-			},
-		},
-	}
-}
-
 // waitBehaviorAttributes returns the create/update wait knobs shared by every
 // Kind that supports waiting.
 func waitBehaviorAttributes() map[string]rschema.Attribute {
