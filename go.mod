@@ -2,6 +2,8 @@ module github.com/cozystack/terraform-provider-cozystack
 
 go 1.27.2
 
+toolchain go1.27.5
+
 require (
 	github.com/cozystack/cozystack/api/apps/v1alpha1 v1.8.0
 	github.com/hashicorp/terraform-plugin-framework v1.19.0
