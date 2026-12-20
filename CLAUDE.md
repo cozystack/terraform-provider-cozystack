@@ -10,6 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `make lint` (`golangci-lint`) and `make fmt` must be clean before committing. CI runs a possibly stricter `golangci-lint` — `goconst` fires at 2+ occurrences there even when local says clean.
 - `go run ./tools/schemagen` — regenerate `internal/provider/zz_*_gen.go` from `tools/schemagen/definitions/<version>/`, the Cozystack API version `go.mod` requires, and `tools/schemagen/overrides/`; `TestGeneratedFilesAreCurrent` fails while they are stale. `make schemas` downloads the definitions of that version first. `go run ./tools/schemagen changelog <old dir> <new dir>` lists the attribute changes between two definition versions; `CONTRIBUTING.md` has the API bump steps.
 - `go test ./internal/provider/ -run TestSchemaKeepsTheBaseline -update-baseline` — rewrite `internal/provider/testdata/schema-baseline.json`, for a deliberate break only.
+- `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump` — rewrite `internal/provider/testdata/schema-dump.json`, the dump of the registered resource and data source schemas, after a deliberate schema change.
 - `make docs` — regenerate `docs/` from the schema + `examples/` via `tfplugindocs`. It builds the provider and exports the schema through a `tofu` dev-override (`scripts/gen-docs.sh`); a PR must not leave `make docs` producing a diff. Never hand-edit `docs/`.
 
 ## Architecture
