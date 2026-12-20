@@ -328,18 +328,6 @@ func statusDataSourceAttributes() map[string]dsschema.Attribute {
 	}
 }
 
-// resourcesDataSourceAttribute returns the computed resources{cpu,memory} block.
-func resourcesDataSourceAttribute() dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: "Explicit CPU and memory per replica, when set.",
-		Attributes: map[string]dsschema.Attribute{
-			attrCPU:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU available to each replica."},
-			attrMemory: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each replica."},
-		},
-	}
-}
-
 // passwordUsersResourceAttribute returns a map of {password} users.
 func passwordUsersResourceAttribute(description string) rschema.MapNestedAttribute {
 	return rschema.MapNestedAttribute{
