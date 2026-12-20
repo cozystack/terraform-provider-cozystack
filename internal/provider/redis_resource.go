@@ -138,10 +138,7 @@ func redisSchema() schema.Schema {
 	maps.Copy(attributes, redisStatusAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return schema.Schema{
-		MarkdownDescription: "A Cozystack managed Redis instance, deployed inside a tenant namespace.",
-		Attributes:          attributes,
-	}
+	return genRedisSchema(attributes)
 }
 
 func redisIdentityAttributes() map[string]schema.Attribute {
