@@ -6,6 +6,7 @@ package main
 import (
 	"cmp"
 	"flag"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -16,14 +17,18 @@ import (
 const apiModule = "github.com/cozystack/cozystack/api/apps/v1alpha1"
 
 func main() {
-	err := run(os.Args[1:])
+	err := run(os.Args[1:], os.Stdout)
 	if err != nil {
 		slog.Error("schemagen failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string) error {
+func run(args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "changelog" {
+		return runChangelog(args[1:], out)
+	}
+
 	flags := flag.NewFlagSet("schemagen", flag.ContinueOnError)
 
 	definitions := flags.String("definitions", "",

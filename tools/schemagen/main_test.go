@@ -108,7 +108,7 @@ func TestRunWithEveryPathNeedsNoGoMod(t *testing.T) {
 
 	err = run([]string{
 		"-definitions", "definitions/" + version, "-overrides", "overrides", "-out", out, "-source", "cozystack " + version,
-	})
+	}, &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestRunWithEveryPathNeedsNoGoMod(t *testing.T) {
 }
 
 func TestRunReadsGoModForAMissingPath(t *testing.T) {
-	err := run(nil)
+	err := run(nil, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "read go.mod") {
 		t.Errorf("without -definitions outside the repository root: error = %v, want the go.mod read reported", err)
 	}
@@ -126,10 +126,19 @@ func TestRunReadsGoModForAMissingPath(t *testing.T) {
 
 	out := t.TempDir()
 
-	err = run([]string{"-out", out})
+	err = run([]string{"-out", out}, &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	assertMatchesCommitted(t, out, "internal/provider")
+}
+
+func TestRunDispatchesTheChangelog(t *testing.T) {
+	t.Parallel()
+
+	err := run([]string{"changelog"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "usage: schemagen changelog") {
+		t.Errorf("changelog without directories: error = %v, want the changelog usage", err)
+	}
 }

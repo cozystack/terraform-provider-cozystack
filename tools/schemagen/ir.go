@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -40,6 +41,7 @@ type attr struct {
 	PlanModifiers   []string
 	Description     string
 	CrossFieldRules []string
+	Default         string
 }
 
 const quantityPattern = `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`
@@ -110,6 +112,10 @@ func buildAttr(key string, n *node, required bool, ctx buildCtx) (*attr, error) 
 	setConstraints(field, n)
 
 	field.Description = describe(field, n)
+
+	if n.hasDefault() {
+		field.Default = cmp.Or(compactJSON(n.Default), `""`)
+	}
 
 	return field, nil
 }
