@@ -35,6 +35,7 @@ type tenantModel struct {
 	Name            types.String `tfsdk:"name"`
 	Namespace       types.String `tfsdk:"namespace"`
 	Host            types.String `tfsdk:"host"`
+	GPU             types.Object `tfsdk:"gpu"`
 	Etcd            types.Bool   `tfsdk:"etcd"`
 	Monitoring      types.Bool   `tfsdk:"monitoring"`
 	TracingCentral  types.Bool   `tfsdk:"tracing_central"`
@@ -77,6 +78,7 @@ func (m *tenantModel) expand(ctx context.Context) (*client.Application, diag.Dia
 	}
 
 	diags.Append(setOptionalStringList(ctx, spec, specAllowedSchedulingClasses, m.AllowedSchedulingClasses)...)
+	diags.Append(expandTenantGPU(ctx, spec, m.GPU)...)
 
 	if diags.HasError() {
 		return nil, diags
@@ -97,6 +99,12 @@ func (m *tenantModel) flatten(tenant *client.Application) diag.Diagnostics {
 	m.Name = types.StringValue(tenant.Name)
 	m.Namespace = types.StringValue(tenant.Namespace)
 	m.Host = types.StringValue(specString(tenant.Spec, attrHost))
+	m.GPU = types.ObjectNull(tenantGPUObjectType())
+	if gpu, ok := tenant.Spec["gpu"].(map[string]any); ok {
+		if value, ok := gpu["vgpu"].(bool); ok {
+			m.GPU = types.ObjectValueMust(tenantGPUObjectType(), map[string]attr.Value{"vgpu": types.BoolValue(value)})
+		}
+	}
 	m.Etcd = types.BoolValue(specBool(tenant.Spec, attrEtcd))
 	m.Monitoring = types.BoolValue(specBool(tenant.Spec, attrMonitoring))
 	m.TracingCentral = types.BoolValue(specBool(tenant.Spec, specTracingCentral))

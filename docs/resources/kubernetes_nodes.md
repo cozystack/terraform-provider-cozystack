@@ -78,9 +78,9 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 ### Optional
 
 - `disk_size` (String) System disk size for each worker VM. Carries the Talos image, kubelet state, and the containerd image cache.
-- `gpus` (Attributes List) GPUs to attach to each node (the NVIDIA driver needs at least 4 GiB of memory). (see [below for nested schema](#nestedatt--gpus))
+- `gpus` (Attributes List) GPUs to attach. Use either raw resource names or GPUClass names throughout the list, never both. Class entries need a Cozystack server with GPU classes, which v1.8.0 does not have. The server validates class availability, entitlement and compatibility. NVIDIA drivers need at least 4 GiB RAM. (see [below for nested schema](#nestedatt--gpus))
 - `instance_type` (String) Virtual machine instance type.
-- `kernel_modules` (Attributes List) Kernel modules listed for every worker to load, written to `kernelModules` and emitted as Talos `machine.kernel.modules`. Unset, the key is left out of the spec, and the chart lists `nvidia` (with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, `nvidia_drm`, and `nvidia_modeset` on a pool whose `gpus` names an `nvidia.com/` resource and none on any other pool. A list replaces that choice, so `[]` lists none even there. A change to the resulting module list rolls the pool's workers. (see [below for nested schema](#nestedatt--kernel_modules))
+- `kernel_modules` (Attributes List) Kernel modules listed for every worker to load, written to `kernelModules` and emitted as Talos `machine.kernel.modules`. Unset, the key is left out of the spec, and the chart lists `nvidia` (with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, `nvidia_drm`, and `nvidia_modeset` on a pool whose `gpus` names an `nvidia.com/` resource or holds a `class_name` entry, and none on any other pool. A list replaces that choice, so `[]` lists none even there. A change to the resulting module list rolls the pool's workers. (see [below for nested schema](#nestedatt--kernel_modules))
 - `kubelet` (Attributes) Kubelet resource reservations, written to `kubelet`. Every field is left out of the spec unless set. (see [below for nested schema](#nestedatt--kubelet))
 - `log_serial_console` (Boolean) Whether to stream each worker VM's guest serial console into a `guest-console-log` container readable with `kubectl logs`, written to `logSerialConsole`. Chart default: `false`.
 - `max_node_provision_time` (String) How long the cluster-autoscaler waits for a new worker to register as a node, written to `maxNodeProvisionTime`. A duration such as `30m` or `1h30m`. Chart default: `30m`.
@@ -114,9 +114,11 @@ resource "cozystack_kubernetes_nodes" "gpu" {
 <a id="nestedatt--gpus"></a>
 ### Nested Schema for `gpus`
 
-Required:
+Optional:
 
-- `name` (String) GPU resource name, such as `nvidia.com/AD102GL_L40S`.
+- `class_name` (String) GPUClass name. Mutually exclusive with name.
+- `count` (Number) Positive number of GPUs from the class, per VM or worker. The server uses one when omitted. Not valid with a raw name.
+- `name` (String) Raw device-plugin resource name. Mutually exclusive with class_name; count must be omitted.
 
 
 <a id="nestedatt--kernel_modules"></a>

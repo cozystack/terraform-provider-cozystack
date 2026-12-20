@@ -3,12 +3,12 @@
 page_title: "cozystack_tenant Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed.
+  A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed. The gpu block needs a Cozystack server with the vGPU entitlement, which v1.8.0 does not have. After import, copy any gpu entitlement into configuration before applying; omitting it removes that explicit setting.
 ---
 
 # cozystack_tenant (Resource)
 
-A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed.
+A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed. The gpu block needs a Cozystack server with the vGPU entitlement, which v1.8.0 does not have. After import, copy any gpu entitlement into configuration before applying; omitting it removes that explicit setting.
 
 ## Example Usage
 
@@ -81,6 +81,7 @@ resource "cozystack_tenant" "team_e" {
 - `allowed_scheduling_classes` (List of String) SchedulingClasses written to the tenant's `allowedSchedulingClasses`, for its applications to select through their own `scheduling_class`. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. An empty list is refused. Cozystack decides which list actually applies and may override this value.
 - `etcd` (Boolean) Deploy a dedicated etcd cluster for the tenant.
 - `gateway` (Boolean) Give the tenant a Gateway API Gateway of its own, with its own Service, load-balancer address and certificate, backed by the Cilium Gateway API controller. With `false` the tenant publishes through the nearest ancestor that owns one — routing is not skipped, only ownership — which is why a tenant whose `host` is an apex the ancestor's certificate does not cover has to ask for `true`.
+- `gpu` (Attributes) GPU entitlement settings. Needs a Cozystack server with the vGPU entitlement, which v1.8.0 does not have. (see [below for nested schema](#nestedatt--gpu))
 - `host` (String) Hostname used to access tenant services. Defaults to a subdomain of the parent host.
 - `ingress` (Boolean) Deploy a dedicated ingress controller for the tenant.
 - `monitoring` (Boolean) Deploy a dedicated monitoring stack for the tenant.
@@ -98,6 +99,13 @@ resource "cozystack_tenant" "team_e" {
 - `status_namespace` (String) Namespace created for the tenant (`status.namespace`).
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Deployed chart version (`status.version`).
+
+<a id="nestedatt--gpu"></a>
+### Nested Schema for `gpu`
+
+Optional:
+
+- `vgpu` (Boolean) Permit vGPU classes when the parent tenant is also entitled. Omit to leave entitlement to the server.
 
 ## Import
 

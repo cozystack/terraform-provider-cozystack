@@ -94,18 +94,7 @@ func k8sNodesSizingAttributes() map[string]rschema.Attribute {
 				"use `[\"ingress-nginx\"]` for a pool hosting the tenant ingress controller.",
 		},
 		attrResources: k8sNodesResourcesAttribute(),
-		"gpus": rschema.ListNestedAttribute{
-			Optional:            true,
-			MarkdownDescription: "GPUs to attach to each node (the NVIDIA driver needs at least 4 GiB of memory).",
-			NestedObject: rschema.NestedAttributeObject{
-				Attributes: map[string]rschema.Attribute{
-					attrName: rschema.StringAttribute{
-						Required:            true,
-						MarkdownDescription: "GPU resource name, such as `nvidia.com/AD102GL_L40S`.",
-					},
-				},
-			},
-		},
+		"gpus":        vmGPUResourceAttribute(),
 	}
 }
 
@@ -238,7 +227,8 @@ func k8sNodesWorkerOSAttributes() map[string]rschema.Attribute {
 			MarkdownDescription: "Kernel modules listed for every worker to load, written to `kernelModules` and " +
 				"emitted as Talos `machine.kernel.modules`. Unset, the key is left out of the spec, and the chart lists `nvidia` " +
 				"(with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, `nvidia_drm`, and `nvidia_modeset` on a pool whose " +
-				"`gpus` names an `nvidia.com/` resource and none on any other pool. A list replaces that choice, so `[]` lists none even " +
+				"`gpus` names an `nvidia.com/` resource or holds a `class_name` entry, and none on any other pool. A list replaces " +
+				"that choice, so `[]` lists none even " +
 				"there. A change to the resulting module list rolls the pool's workers.",
 			NestedObject: rschema.NestedAttributeObject{
 				Attributes: map[string]rschema.Attribute{
@@ -415,7 +405,7 @@ func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
 				attrMemory: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each node."},
 			},
 		},
-		"gpus":                 vmNameListDataSourceAttribute("GPUs attached to each node."),
+		"gpus":                 vmGPUDataSourceAttribute(),
 		"max_unhealthy":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
 		"node_startup_timeout": dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `nodeStartupTimeout`."},
 		attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
