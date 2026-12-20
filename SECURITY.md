@@ -55,5 +55,5 @@ The provider does not log credential values. Running with `TF_LOG=DEBUG` may sur
 ## Dependency and Supply-Chain Security
 
 - Dependencies are kept current via Renovate.
-- Releases are signed: the published checksums are GPG-signed, and the GitHub Actions build provenance is attached to each release.
+- Releases are built with GoReleaser and signed locally by the maintainer: the published checksums carry a detached GPG signature. There is no CI-built provenance attestation.
 - Verify a downloaded release against the signed `SHA256SUMS` before use.
