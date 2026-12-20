@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -311,10 +312,6 @@ func TestRedisTLSUnsetKeepsState(t *testing.T) {
 		t.Fatalf("tls must be Optional and Computed without a provider default")
 	}
 
-	if enabled, ok := attribute.Attributes[attrEnabled].(schema.BoolAttribute); !ok || !enabled.Required {
-		t.Fatalf("tls.enabled must be required inside a configured block")
-	}
-
 	state := redisTLS(types.BoolValue(true), types.StringValue("optional"))
 	request := planmodifier.ObjectRequest{
 		StateValue:  state,
@@ -333,6 +330,109 @@ func TestRedisTLSUnsetKeepsState(t *testing.T) {
 	want := map[string]any{"enabled": true, "authClients": "optional"}
 	if got := expandSpec(t, &model)["tls"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("spec.tls = %#v, want %#v", got, want)
+	}
+}
+
+// With enabled computed, a set block still has to say whether TLS is on.
+func TestRedisTLSRequiresEnabled(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	attribute := redisTLSAttribute(t)
+
+	tests := map[string]struct {
+		tls       types.Object
+		wantError bool
+	}{
+		"enabled set":     {tls: redisTLS(types.BoolValue(false), types.StringNull()), wantError: false},
+		"enabled missing": {tls: redisTLS(types.BoolNull(), types.StringValue("yes")), wantError: true},
+		"enabled unknown": {tls: redisTLS(types.BoolUnknown(), types.StringNull()), wantError: false},
+		"block unset":     {tls: types.ObjectNull(redisTLSObjectType()), wantError: false},
+	}
+
+	for name, tt := range tests {
+		config := &redisResourceModel{
+			redisModel:   fullRedisModel(),
+			WaitForReady: types.BoolNull(),
+			WaitTimeout:  types.StringNull(),
+		}
+		config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+		config.Ready = types.BoolNull()
+		config.TLS = tt.tls
+
+		request := validator.ObjectRequest{
+			Path:           path.Root(specTLS),
+			PathExpression: path.MatchRoot(specTLS),
+			ConfigValue:    tt.tls,
+			Config:         tfsdk.Config{Schema: redisSchema(), Raw: modelRaw(ctx, t, redisSchema(), config)},
+		}
+
+		failed := false
+
+		for _, check := range attribute.Validators {
+			response := &validator.ObjectResponse{}
+			check.ValidateObject(ctx, request, response)
+
+			failed = failed || response.Diagnostics.HasError()
+		}
+
+		if failed != tt.wantError {
+			t.Errorf("%s: rejected = %v, want %v", name, failed, tt.wantError)
+		}
+	}
+}
+
+// auth_clients left out of a set block is left out of the spec by an update; a
+// plan with nothing else changed keeps the stored value.
+func TestRedisTLSAuthClientsUnsetInSetBlock(t *testing.T) {
+	t.Parallel()
+
+	for name, changeOther := range map[string]bool{"other change": true, "no other change": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+
+			prior := &redisResourceModel{
+				redisModel:   fullRedisModel(),
+				WaitForReady: types.BoolValue(false),
+				WaitTimeout:  types.StringValue("10m"),
+			}
+			prior.ID, prior.ChartVersion, prior.UID = types.StringValue("tenant-root/cache"), types.StringValue("1.0.0"), types.StringValue("uid-1")
+			prior.Ready = types.BoolValue(true)
+			prior.TLS = redisTLS(types.BoolValue(true), types.StringValue("yes"))
+
+			config := *prior
+			config.ID, config.ChartVersion, config.UID = types.StringNull(), types.StringNull(), types.StringNull()
+			config.Ready = types.BoolNull()
+			config.TLS = redisTLS(types.BoolValue(true), types.StringNull())
+
+			if changeOther {
+				config.WaitTimeout = types.StringValue("20m")
+			}
+
+			var planned redisResourceModel
+			if diags := planUpdate(t, "cozystack_redis", redisSchema(), prior, &config).Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			if !changeOther {
+				if !planned.TLS.Equal(prior.TLS) {
+					t.Errorf("planned tls = %v without changes, want the stored %v", planned.TLS, prior.TLS)
+				}
+
+				return
+			}
+
+			if got := planned.TLS.Attributes()[attrAuthClients]; !got.IsUnknown() {
+				t.Errorf("planned tls.auth_clients = %v, want unknown", got)
+			}
+
+			want := map[string]any{attrEnabled: true}
+			if got := expandSpec(t, &planned.redisModel)[specTLS]; !reflect.DeepEqual(got, want) {
+				t.Errorf("spec.tls = %#v, want %#v", got, want)
+			}
+		})
 	}
 }
 

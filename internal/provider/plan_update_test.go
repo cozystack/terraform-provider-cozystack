@@ -32,16 +32,26 @@ func modelRaw(ctx context.Context, t *testing.T, schema rschema.Schema, model an
 // proposedNewState builds the proposed new state the way Terraform core does
 // before it asks the provider for a plan: the configuration, with every
 // computed attribute the configuration leaves null taken from prior state.
+// The exception is an optional nested attribute whose prior value holds a
+// non-null non-computed attribute: core takes that as proof the configuration
+// once set it and proposes the configuration's null. Source:
+// proposedNewAttributes and optionalValueNotComputable in OpenTofu's
+// internal/plans/objchange/objchange.go at
+// 1bab9aff469bdbcd8189079cd393167192b9c537.
 func proposedNewState(ctx context.Context, t *testing.T, schema rschema.Schema, prior, config tftypes.Value) tftypes.Value {
 	t.Helper()
 
 	proposed, err := tftypes.Transform(config, func(path *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
-		if !value.IsNull() || !computedAt(ctx, schema, path) {
+		if !value.IsNull() {
 			return value, nil
 		}
 
-		if stored, ok := valueAt(prior, path); ok {
-			return stored, nil
+		attribute, err := schema.AttributeAtTerraformPath(ctx, path)
+		if err == nil && attribute.IsComputed() {
+			stored, ok := valueAt(prior, path)
+			if ok && (!attribute.IsOptional() || !holdsNonComputed(ctx, schema, path, attribute, stored)) {
+				return stored, nil
+			}
 		}
 
 		return value, nil
@@ -53,10 +63,120 @@ func proposedNewState(ctx context.Context, t *testing.T, schema rschema.Schema, 
 	return proposed
 }
 
-func computedAt(ctx context.Context, schema rschema.Schema, path *tftypes.AttributePath) bool {
-	attribute, err := schema.AttributeAtTerraformPath(ctx, path)
+// holdsNonComputed reports whether the nested attribute at path holds, in
+// value, a non-null value of a non-computed attribute at any depth.
+func holdsNonComputed(ctx context.Context, schema rschema.Schema, path *tftypes.AttributePath, attribute any, value tftypes.Value) bool {
+	if nestedObjectAttributes(attribute) == nil {
+		return false
+	}
 
-	return err == nil && attribute.IsComputed()
+	found := false
+
+	_ = tftypes.Walk(value, func(inner *tftypes.AttributePath, v tftypes.Value) (bool, error) {
+		if v.IsNull() {
+			return true, nil
+		}
+
+		steps := append(path.Steps(), inner.Steps()...)
+
+		child, err := schema.AttributeAtTerraformPath(ctx, tftypes.NewAttributePathWithSteps(steps))
+		if err == nil && !child.IsComputed() {
+			found = true
+		}
+
+		return !found, nil
+	})
+
+	return found
+}
+
+// nestedObjectAttributes returns the attributes of a nested attribute's object,
+// nil for any other attribute.
+func nestedObjectAttributes(attribute any) map[string]rschema.Attribute {
+	switch nested := attribute.(type) {
+	case rschema.SingleNestedAttribute:
+		return nested.Attributes
+	case rschema.ListNestedAttribute:
+		return nested.NestedObject.Attributes
+	case rschema.MapNestedAttribute:
+		return nested.NestedObject.Attributes
+	case rschema.SetNestedAttribute:
+		return nested.NestedObject.Attributes
+	}
+
+	return nil
+}
+
+// Pinned against a schema built here, so the check does not depend on which of
+// the provider's schemas have the shape core treats specially.
+func TestProposedNewStateFollowsCore(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	children := func() map[string]rschema.Attribute {
+		return map[string]rschema.Attribute{
+			"plain":    rschema.StringAttribute{Optional: true},
+			"computed": rschema.StringAttribute{Optional: true, Computed: true},
+		}
+	}
+	schema := rschema.Schema{Attributes: map[string]rschema.Attribute{
+		"block":  rschema.SingleNestedAttribute{Optional: true, Computed: true, Attributes: children()},
+		"status": rschema.SingleNestedAttribute{Computed: true, Attributes: children()},
+	}}
+
+	blockType := map[string]attr.Type{"plain": types.StringType, "computed": types.StringType}
+	block := func(plain, computed types.String) types.Object {
+		return types.ObjectValueMust(blockType, map[string]attr.Value{"plain": plain, "computed": computed})
+	}
+
+	type model struct {
+		Block  types.Object `tfsdk:"block"`
+		Status types.Object `tfsdk:"status"`
+	}
+
+	unset := model{Block: types.ObjectNull(blockType), Status: types.ObjectNull(blockType)}
+
+	tests := []struct {
+		name                string
+		config, prior, want model
+	}{
+		{
+			name:   "optional block holding a non-computed value proposes null",
+			config: unset,
+			prior:  model{Block: block(types.StringValue("a"), types.StringNull()), Status: types.ObjectNull(blockType)},
+			want:   model{Block: types.ObjectNull(blockType), Status: types.ObjectNull(blockType)},
+		},
+		{
+			name:   "optional block holding computed values only proposes the prior",
+			config: unset,
+			prior:  model{Block: block(types.StringNull(), types.StringValue("b")), Status: types.ObjectNull(blockType)},
+			want:   model{Block: block(types.StringNull(), types.StringValue("b")), Status: types.ObjectNull(blockType)},
+		},
+		{
+			name:   "computed-only block proposes the prior",
+			config: unset,
+			prior:  model{Block: types.ObjectNull(blockType), Status: block(types.StringValue("a"), types.StringNull())},
+			want:   model{Block: types.ObjectNull(blockType), Status: block(types.StringValue("a"), types.StringNull())},
+		},
+		{
+			name:   "configured block proposes null for a non-computed attribute it leaves null",
+			config: model{Block: block(types.StringNull(), types.StringNull()), Status: types.ObjectNull(blockType)},
+			prior:  model{Block: block(types.StringValue("a"), types.StringValue("b")), Status: types.ObjectNull(blockType)},
+			want:   model{Block: block(types.StringNull(), types.StringValue("b")), Status: types.ObjectNull(blockType)},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := proposedNewState(ctx, t, schema, modelRaw(ctx, t, schema, &tt.prior), modelRaw(ctx, t, schema, &tt.config))
+			if want := modelRaw(ctx, t, schema, &tt.want); !got.Equal(want) {
+				t.Errorf("proposed = %v, want %v", got, want)
+			}
+		})
+	}
 }
 
 func valueAt(root tftypes.Value, path *tftypes.AttributePath) (tftypes.Value, bool) {
@@ -618,7 +738,7 @@ func backupPlanners() map[string]backupPlanner {
 // The server reads back both backup flags on every instance, false by default,
 // so state cannot tell a stored false from the default. A stored true is an
 // opt-in and is carried into a plan whose configuration omits it, whether the
-// whole block or only enabled is left out. On a plan that changes something
+// whole block or only the flag is left out. On a plan that changes something
 // else a stored false stays unknown, leaving the flag out of the spec to follow
 // the platform default; a plan with no change keeps the stored block and applies
 // nothing. A known null would not match the block read back after the apply,
@@ -660,6 +780,20 @@ func TestBackupOptInKeptWhenUnconfigured(t *testing.T) {
 		{
 			name: "omitted enabled leaves a stored false to the server", stored: backupBlock(true, false),
 			configured: enabledOmitted, want: map[string]any{specUseSystemBucket: true},
+		},
+		{
+			name: "omitted use_system_bucket keeps a stored true", stored: backupBlock(true, false),
+			configured: backupValue(types.BoolNull(), types.BoolValue(false)),
+			want:       map[string]any{specUseSystemBucket: true, attrEnabled: false},
+		},
+		{
+			name: "omitted use_system_bucket leaves a stored false to the server", stored: backupBlock(false, false),
+			configured: backupValue(types.BoolNull(), types.BoolValue(false)), want: map[string]any{attrEnabled: false},
+		},
+		{
+			name: "use_system_bucket unknown in the configuration is left alone", stored: backupBlock(true, true),
+			configured: backupValue(types.BoolUnknown(), types.BoolValue(true)),
+			want:       map[string]any{attrEnabled: true},
 		},
 		{
 			name: "enabled unknown in the configuration is left alone", stored: backupBlock(true, true),
@@ -724,6 +858,139 @@ func TestBackupOptInKeptWhenUnconfigured(t *testing.T) {
 					if _, written := sent[key]; !written && !planned.Attributes()[name].IsUnknown() {
 						t.Errorf("planned %s = %v while %s is not written, want unknown", name, planned.Attributes()[name], key)
 					}
+				}
+			})
+		}
+	}
+}
+
+// configFromState returns the configuration that would have produced state:
+// every computed-only attribute null, and so is the attribute named removed.
+func configFromState(ctx context.Context, t *testing.T, schema rschema.Schema, state tftypes.Value, removed string) attr.Value {
+	t.Helper()
+
+	raw, err := tftypes.Transform(state, func(path *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
+		attribute, attributeErr := schema.AttributeAtTerraformPath(ctx, path)
+		if attributeErr == nil && ((attribute.IsComputed() && !attribute.IsOptional()) ||
+			path.Equal(tftypes.NewAttributePath().WithAttributeName(removed))) {
+			return tftypes.NewValue(value.Type(), nil), nil
+		}
+
+		return value, nil
+	})
+	if err != nil {
+		t.Fatalf("configuration from state: %v", err)
+	}
+
+	config, err := schema.Type().ValueFromTerraform(ctx, raw)
+	if err != nil {
+		t.Fatalf("configuration value: %v", err)
+	}
+
+	return config
+}
+
+// The server reads these blocks back on every read, so state holds them on
+// objects whose configuration never set them. A plan that changes nothing has
+// to keep the stored state, whether the configuration leaves the block out or
+// repeats it; otherwise every plan shows an update for the object.
+func TestPlanWithoutChangesKeepsStoredBlock(t *testing.T) {
+	t.Parallel()
+
+	clickhouse := func(backup types.Object) any {
+		state := &clickhouseResourceModel{
+			clickhouseModel: fullClickhouseModel(),
+			WaitForReady:    types.BoolValue(false),
+			WaitTimeout:     types.StringValue("10m"),
+		}
+		state.ID, state.ChartVersion, state.UID = types.StringValue("tenant-root/ch"), types.StringValue("1.0.0"), types.StringValue("uid-1")
+		state.Ready = types.BoolValue(true)
+		state.Backup = backup
+
+		return state
+	}
+
+	postgres := func(backup types.Object) any {
+		state := &postgresqlResourceModel{
+			postgresqlModel: fullPostgresqlModel(),
+			WaitForReady:    types.BoolValue(false),
+			WaitTimeout:     types.StringValue("10m"),
+		}
+		state.ID, state.ChartVersion, state.UID = types.StringValue("tenant-root/pg"), types.StringValue("1.0.0"), types.StringValue("uid-1")
+		state.Ready = types.BoolValue(true)
+		state.Endpoints = types.ObjectNull(pgConnectionObjectType())
+		state.Backup = backup
+
+		return state
+	}
+
+	redis := func(tls types.Object) any {
+		state := &redisResourceModel{
+			redisModel:   fullRedisModel(),
+			WaitForReady: types.BoolValue(false),
+			WaitTimeout:  types.StringValue("10m"),
+		}
+		state.ID, state.ChartVersion, state.UID = types.StringValue("tenant-root/cache"), types.StringValue("1.0.0"), types.StringValue("uid-1")
+		state.Ready = types.BoolValue(true)
+		state.TLS = tls
+
+		return state
+	}
+
+	tests := []struct {
+		name     string
+		typeName string
+		schema   rschema.Schema
+		state    any
+		block    string
+		// A configured block without the attribute it requires fails
+		// validation, which the plan path does not run.
+		removedOnly bool
+	}{
+		{"clickhouse backup defaults", "cozystack_clickhouse", clickhouseSchema(), clickhouse(backupBlock(false, false)), specBackup, false},
+		{"clickhouse backup opt-in", "cozystack_clickhouse", clickhouseSchema(), clickhouse(backupBlock(true, true)), specBackup, false},
+		{"postgres backup defaults", "cozystack_postgres", postgresSchema(), postgres(backupBlock(false, false)), specBackup, false},
+		{"postgres backup opt-in", "cozystack_postgres", postgresSchema(), postgres(backupBlock(true, true)), specBackup, false},
+		{"redis tls enabled", "cozystack_redis", redisSchema(), redis(redisTLS(types.BoolValue(true), types.StringNull())), specTLS, false},
+		{
+			"redis tls disabled with auth clients", "cozystack_redis", redisSchema(),
+			redis(redisTLS(types.BoolValue(false), types.StringValue("yes"))), specTLS, false,
+		},
+		{"redis tls empty", "cozystack_redis", redisSchema(), redis(redisTLS(types.BoolNull(), types.StringNull())), specTLS, true},
+	}
+
+	for _, tt := range tests {
+		for variant, removed := range map[string]string{"block removed": tt.block, "block present": ""} {
+			if tt.removedOnly && removed == "" {
+				continue
+			}
+
+			t.Run(tt.name+"/"+variant, func(t *testing.T) {
+				t.Parallel()
+
+				ctx := context.Background()
+
+				stored := modelRaw(ctx, t, tt.schema, tt.state)
+				config := configFromState(ctx, t, tt.schema, stored, removed)
+
+				object, ok := config.(types.Object)
+				if !ok {
+					t.Fatalf("configuration is a %T", config)
+				}
+
+				if configured := object.Attributes()[tt.block]; configured.IsNull() != (removed != "") {
+					t.Fatalf("configured %s = %v in the %q variant", tt.block, configured, variant)
+				}
+
+				planned := planUpdate(t, tt.typeName, tt.schema, tt.state, config).Raw
+
+				diffs, err := stored.Diff(planned)
+				if err != nil {
+					t.Fatalf("diff: %v", err)
+				}
+
+				for _, diff := range diffs {
+					t.Errorf("%s: stored %v, planned %v", diff.Path, diff.Value1, diff.Value2)
 				}
 			})
 		}
