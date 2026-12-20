@@ -91,33 +91,13 @@ func opensearchSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. " +
-			"The nodeRoles and dashboards blocks are not modelled.",
-		Attributes: attributes,
-	}
+	return genOpensearchSchema(attributes)
 }
 
 func opensearchDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("OpenSearch instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		specTLS: dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "HTTP TLS settings. Null when the spec sets no issuer.",
-			Attributes: map[string]dsschema.Attribute{
-				attrIssuer: dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `tls.issuer`."},
-			},
-		},
-		attrReplicas:             dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
-		attrResources:            resourcesDataSourceAttribute(),
-		attrResourcesPreset:      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrSize:                 dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
-		attrStorageClass:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:             dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		"topology_spread_policy": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Pod topology spread policy."},
-		attrVersion:              dsschema.StringAttribute{Computed: true, MarkdownDescription: "OpenSearch major version."},
 		"users": dsschema.MapNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "OpenSearch users keyed by user name.",
@@ -131,8 +111,5 @@ func opensearchDataSourceSchema() dsschema.Schema {
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack OpenSearch instance by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genOpensearchDataSourceSchema(attributes)
 }
