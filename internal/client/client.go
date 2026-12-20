@@ -1,7 +1,7 @@
 package client
 
 import (
-	"fmt"
+	"github.com/cockroachdb/errors"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/dynamic"
@@ -27,7 +27,7 @@ func New(dyn dynamic.Interface) *Client {
 func NewForConfig(restConfig *rest.Config) (*Client, error) {
 	dyn, err := dynamic.NewForConfig(restConfig)
 	if err != nil {
-		return nil, fmt.Errorf("creating dynamic client: %w", err)
+		return nil, errors.Wrap(err, "creating dynamic client")
 	}
 
 	return New(dyn), nil

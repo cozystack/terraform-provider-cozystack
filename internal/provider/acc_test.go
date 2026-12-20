@@ -6,6 +6,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/cockroachdb/errors"
+
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/cozystack/terraform-provider-cozystack/internal/provider"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
@@ -62,12 +64,12 @@ func newAccClient() (*client.Client, error) {
 
 	restConfig, err := conn.RestConfig()
 	if err != nil {
-		return nil, fmt.Errorf("building rest config: %w", err)
+		return nil, errors.Wrap(err, "building rest config")
 	}
 
 	api, err := client.NewForConfig(restConfig)
 	if err != nil {
-		return nil, fmt.Errorf("building client: %w", err)
+		return nil, errors.Wrap(err, "building client")
 	}
 
 	return api, nil
@@ -106,10 +108,10 @@ func checkApplicationGone(api *client.Client, res client.Resource, namespace, na
 	}
 
 	if err != nil {
-		return fmt.Errorf("checking %s %s/%s: %w", res.Kind, namespace, name, err)
+		return errors.Wrapf(err, "checking %s %s/%s", res.Kind, namespace, name)
 	}
 
-	return fmt.Errorf("%s %s/%s still exists after destroy", res.Kind, namespace, name)
+	return errors.Errorf("%s %s/%s still exists after destroy", res.Kind, namespace, name)
 }
 
 func TestAccTenantResource(t *testing.T) {
@@ -943,12 +945,12 @@ func checkSpecOmits(res client.Resource, namespace, name string, keys ...string)
 
 		app, err := api.Get(context.Background(), res, namespace, name)
 		if err != nil {
-			return fmt.Errorf("reading %s %s/%s: %w", res.Kind, namespace, name, err)
+			return errors.Wrapf(err, "reading %s %s/%s", res.Kind, namespace, name)
 		}
 
 		for _, key := range keys {
 			if _, ok := app.Spec[key]; ok {
-				return fmt.Errorf("%s %s/%s spec carries %q, which the configuration never set", res.Kind, namespace, name, key)
+				return errors.Errorf("%s %s/%s spec carries %q, which the configuration never set", res.Kind, namespace, name, key)
 			}
 		}
 

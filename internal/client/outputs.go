@@ -3,7 +3,8 @@ package client
 import (
 	"context"
 	"encoding/base64"
-	"fmt"
+
+	"github.com/cockroachdb/errors"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -42,7 +43,7 @@ func (c *Client) GetSecretData(ctx context.Context, namespace, name string) (map
 	}
 
 	if err != nil {
-		return nil, false, fmt.Errorf("reading secret %s/%s: %w", namespace, name, err)
+		return nil, false, errors.Wrapf(err, "reading secret %s/%s", namespace, name)
 	}
 
 	raw, _, _ := unstructured.NestedMap(obj.Object, "data")
@@ -56,7 +57,7 @@ func (c *Client) GetSecretData(ctx context.Context, namespace, name string) (map
 
 		decoded, decErr := base64.StdEncoding.DecodeString(encoded)
 		if decErr != nil {
-			return nil, false, fmt.Errorf("decoding secret key %q in %s/%s: %w", key, namespace, name, decErr)
+			return nil, false, errors.Wrapf(decErr, "decoding secret key %q in %s/%s", key, namespace, name)
 		}
 
 		out[key] = decoded
@@ -74,7 +75,7 @@ func (c *Client) GetServiceEndpoint(ctx context.Context, namespace, name string)
 	}
 
 	if err != nil {
-		return ServiceEndpoint{}, false, fmt.Errorf("reading service %s/%s: %w", namespace, name, err)
+		return ServiceEndpoint{}, false, errors.Wrapf(err, "reading service %s/%s", namespace, name)
 	}
 
 	endpoint := ServiceEndpoint{Host: name + "." + namespace + ".svc"}
@@ -99,7 +100,7 @@ func (c *Client) GetVMIAddresses(ctx context.Context, namespace, name string) ([
 	}
 
 	if err != nil {
-		return nil, false, fmt.Errorf("reading virtualmachineinstance %s/%s: %w", namespace, name, err)
+		return nil, false, errors.Wrapf(err, "reading virtualmachineinstance %s/%s", namespace, name)
 	}
 
 	interfaces, found, _ := unstructured.NestedSlice(obj.Object, "status", "interfaces")

@@ -2,11 +2,14 @@ package client_test
 
 import (
 	"context"
-	"errors"
+	"encoding/base64"
+	"io/fs"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cockroachdb/errors"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -195,8 +198,9 @@ func TestGetSecretData_InvalidBase64NamesTheKey(t *testing.T) {
 		t.Errorf("error text = %q, want prefix %q", err.Error(), prefix)
 	}
 
-	if errors.Unwrap(err) == nil {
-		t.Errorf("errors.Unwrap(%v) = nil, want the decode cause", err)
+	var corrupt base64.CorruptInputError
+	if !errors.As(err, &corrupt) {
+		t.Errorf("errors.As(%v, base64.CorruptInputError) = false, want the decode cause", err)
 	}
 }
 
@@ -212,7 +216,7 @@ func TestNewForConfig_WrapsBuildFailure(t *testing.T) {
 		t.Fatal("error = nil, want the dynamic client build failure")
 	}
 
-	if !strings.HasPrefix(err.Error(), "creating dynamic client: ") || errors.Unwrap(err) == nil {
+	if !strings.HasPrefix(err.Error(), "creating dynamic client: ") || errors.UnwrapAll(err).Error() == err.Error() {
 		t.Errorf("error = %v, want a wrapped %q failure", err, "creating dynamic client")
 	}
 }
@@ -231,7 +235,7 @@ func TestRestConfig_LoadFailuresKeepTheirCause(t *testing.T) {
 	}
 
 	_, err = (&client.Config{ConfigPath: "testdata/does-not-exist"}).RestConfig()
-	if err == nil || !strings.HasPrefix(err.Error(), "loading kubeconfig: ") || errors.Unwrap(err) == nil {
-		t.Errorf("kubeconfig error = %v, want a wrapped %q failure", err, "loading kubeconfig")
+	if err == nil || !strings.HasPrefix(err.Error(), "loading kubeconfig: ") || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("kubeconfig error = %v, want a wrapped %q failure caused by a missing file", err, "loading kubeconfig")
 	}
 }
