@@ -423,9 +423,30 @@ func TestWriteFiles(t *testing.T) {
 
 	dir := t.TempDir()
 
+	for _, name := range []string{"zz_stale_gen.go", "zz_a_gen.go", "kept.go", "zz_kept.go"} {
+		err := os.WriteFile(filepath.Join(dir, name), []byte("package old\n"), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	err := writeFiles(dir, map[string][]byte{"zz_a_gen.go": []byte("package a\n"), "zz_b_gen.go": []byte("package b\n")})
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+
+	if want := []string{"kept.go", "zz_a_gen.go", "zz_b_gen.go", "zz_kept.go"}; !slices.Equal(names, want) {
+		t.Errorf("files = %v, want %v", names, want)
 	}
 
 	for name, want := range map[string]string{"zz_a_gen.go": "package a\n", "zz_b_gen.go": "package b\n"} {
