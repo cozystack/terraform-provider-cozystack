@@ -3,7 +3,6 @@ package provider
 import (
 	"maps"
 
-	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/boolvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -69,58 +68,20 @@ func rabbitmqSchema() rschema.Schema {
 		"users":  passwordUsersResourceAttribute("RabbitMQ users keyed by user name."),
 		"vhosts": rolesMapResourceAttribute("Virtual hosts keyed by name, each with admin/readonly user roles."),
 		specTLS:  rabbitmqTLSResourceAttribute(),
-		specAffinity: rschema.StringAttribute{
-			Optional: true, Computed: true,
-			CustomType: jsontypes.NormalizedType{},
-			MarkdownDescription: "Pod affinity for the RabbitMQ pods, a Kubernetes `Affinity` object as JSON (for " +
-				"example `jsonencode({ podAntiAffinity = { ... } })`), written to the spec's `affinity`; the API " +
-				"default is `{}`. Unset, the key is left out of every request and the value the server applies is " +
-				"read back. Removing a configured value plans no change: the spec keeps it until an update made " +
-				"for another reason leaves it out.",
-		},
 	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed RabbitMQ instance, deployed inside a tenant namespace.",
-		Attributes:          attributes,
-	}
+	return genRabbitmqSchema(attributes)
 }
 
 func rabbitmqDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("RabbitMQ instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
-		attrResources:       resourcesDataSourceAttribute(),
-		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
-		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "RabbitMQ major version."},
-		"users":             passwordUsersDataSourceAttribute("RabbitMQ users keyed by user name."),
-		"vhosts":            rolesMapDataSourceAttribute("Virtual hosts keyed by name."),
-		specAffinity: dsschema.StringAttribute{
-			Computed: true, CustomType: jsontypes.NormalizedType{},
-			MarkdownDescription: "The spec's `affinity`, as JSON.",
-		},
-		specTLS: dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "TLS settings. Null when neither flag is set.",
-			Attributes: map[string]dsschema.Attribute{
-				attrEnabled: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `tls.enabled`; null when the spec does not set it."},
-				attrDisableNonTLSListeners: dsschema.BoolAttribute{
-					Computed: true, MarkdownDescription: "The spec's `tls.disableNonTLSListeners`; null when the spec does not set it.",
-				},
-			},
-		},
+		"users": passwordUsersDataSourceAttribute("RabbitMQ users keyed by user name."),
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack RabbitMQ instance by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genRabbitmqDataSourceSchema(attributes)
 }
