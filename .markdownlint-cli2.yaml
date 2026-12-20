@@ -16,3 +16,5 @@ ignores:
   - "vendor/**"
   # GoReleaser build output (gitignored); may contain a generated CHANGELOG.md.
   - "dist/**"
+  # Reports the schema generator and its golden tests write.
+  - "tools/schemagen/testdata/**"
