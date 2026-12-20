@@ -1,0 +1,24 @@
+| Kind | Identical | Description only | Different | Added | Missing |
+| --- | --- | --- | --- | --- | --- |
+| redis | 4 | 4 | 14 | 13 | 0 |
+| harbor | 7 | 10 | 3 | 26 | 0 |
+| kubernetes | 7 | 3 | 20 | 76 | 1 |
+| bucket | 5 | 5 | 6 | 0 | 6 |
+| clickhouse | 7 | 1 | 18 | 24 | 0 |
+| foundationdb | 7 | 1 | 12 | 25 | 0 |
+| kafka | 7 | 1 | 17 | 3 | 0 |
+| kubernetes_nodes | 7 | 10 | 42 | 11 | 0 |
+| mariadb | 7 | 4 | 16 | 9 | 0 |
+| mongodb | 7 | 1 | 17 | 22 | 0 |
+| nats | 7 | 1 | 12 | 6 | 0 |
+| openbao | 7 | 7 | 11 | 0 | 0 |
+| opensearch | 7 | 1 | 16 | 12 | 0 |
+| postgres | 7 | 5 | 26 | 37 | 4 |
+| qdrant | 4 | 4 | 11 | 0 | 0 |
+| rabbitmq | 7 | 2 | 19 | 0 | 0 |
+| tcpbalancer | 7 | 1 | 9 | 6 | 0 |
+| tenant | 4 | 3 | 10 | 3 | 2 |
+| vmdisk | 7 | 1 | 11 | 2 | 0 |
+| vminstance | 7 | 2 | 25 | 6 | 2 |
+| vpc | 7 | 1 | 10 | 0 | 0 |
+| vpn | 8 | 0 | 11 | 0 | 0 |

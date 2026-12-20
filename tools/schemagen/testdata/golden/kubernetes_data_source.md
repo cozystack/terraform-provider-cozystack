@@ -1,0 +1,162 @@
+# kubernetes data source: hand-written vs generated resource schema
+
+| Identical | Description only | Different | Added | Missing |
+| --- | --- | --- | --- | --- |
+| 5 | 23 | 0 | 76 | 1 |
+
+## Added (in the API, not modelled by hand)
+
+- `addons` SingleNested, computed
+- `addons.cert_manager` SingleNested, computed
+- `addons.cert_manager.enabled` Bool, computed
+- `addons.cert_manager.values_override` String(jsontypes.NormalizedType), computed
+- `addons.cilium` SingleNested, computed
+- `addons.cilium.values_override` String(jsontypes.NormalizedType), computed
+- `addons.coredns` SingleNested, computed
+- `addons.coredns.values_override` String(jsontypes.NormalizedType), computed
+- `addons.gateway_api` SingleNested, computed
+- `addons.gateway_api.enabled` Bool, computed
+- `addons.gpu_operator` SingleNested, computed
+- `addons.gpu_operator.enabled` Bool, computed
+- `addons.gpu_operator.values_override` String(jsontypes.NormalizedType), computed
+- `addons.hami` SingleNested, computed
+- `addons.hami.enabled` Bool, computed
+- `addons.hami.values_override` String(jsontypes.NormalizedType), computed
+- `addons.ingress_nginx` SingleNested, computed
+- `addons.ingress_nginx.enabled` Bool, computed
+- `addons.ingress_nginx.expose_method` String, computed
+- `addons.ingress_nginx.hosts` List[basetypes.StringType], computed
+- `addons.ingress_nginx.values_override` String(jsontypes.NormalizedType), computed
+- `addons.monitoring_agents` SingleNested, computed
+- `addons.monitoring_agents.enabled` Bool, computed
+- `addons.monitoring_agents.values_override` String(jsontypes.NormalizedType), computed
+- `addons.ouroboros` SingleNested, computed
+- `addons.ouroboros.enabled` Bool, computed
+- `addons.ouroboros.values_override` String(jsontypes.NormalizedType), computed
+- `addons.velero` SingleNested, computed
+- `addons.velero.enabled` Bool, computed
+- `addons.velero.values_override` String(jsontypes.NormalizedType), computed
+- `addons.vertical_pod_autoscaler` SingleNested, computed
+- `addons.vertical_pod_autoscaler.values_override` String(jsontypes.NormalizedType), computed
+- `control_plane.api_server.admission_controllers` List[basetypes.StringType], computed
+- `control_plane.api_server.resources` SingleNested, computed
+- `control_plane.api_server.resources.cpu` String, computed
+- `control_plane.api_server.resources.memory` String, computed
+- `control_plane.api_server.resources_preset` String, computed
+- `control_plane.controller_manager` SingleNested, computed
+- `control_plane.controller_manager.resources` SingleNested, computed
+- `control_plane.controller_manager.resources.cpu` String, computed
+- `control_plane.controller_manager.resources.memory` String, computed
+- `control_plane.controller_manager.resources_preset` String, computed
+- `control_plane.konnectivity` SingleNested, computed
+- `control_plane.konnectivity.server` SingleNested, computed
+- `control_plane.konnectivity.server.resources` SingleNested, computed
+- `control_plane.konnectivity.server.resources.cpu` String, computed
+- `control_plane.konnectivity.server.resources.memory` String, computed
+- `control_plane.konnectivity.server.resources_preset` String, computed
+- `control_plane.kubelet` SingleNested, computed
+- `control_plane.kubelet.preferred_address_types` List[basetypes.StringType], computed
+- `control_plane.replicas` Int64, computed
+- `control_plane.scheduler` SingleNested, computed
+- `control_plane.scheduler.resources` SingleNested, computed
+- `control_plane.scheduler.resources.cpu` String, computed
+- `control_plane.scheduler.resources.memory` String, computed
+- `control_plane.scheduler.resources_preset` String, computed
+- `proxmox` SingleNested, computed
+- `proxmox.allowed_nodes` List[basetypes.StringType], computed
+- `proxmox.ccm` SingleNested, computed
+- `proxmox.ccm.credentials_secret_name` String, computed
+- `proxmox.csi` SingleNested, computed
+- `proxmox.csi.credentials_secret_name` String, computed
+- `proxmox.csi.enabled` Bool, computed
+- `proxmox.csi.storage_classes` ListNested, computed
+- `proxmox.csi.storage_classes.fstype` String, computed
+- `proxmox.csi.storage_classes.name` String, computed
+- `proxmox.csi.storage_classes.reclaim_policy` String, computed
+- `proxmox.csi.storage_classes.ssd` Bool, computed
+- `proxmox.csi.storage_classes.storage` String, computed
+- `proxmox.dns_servers` List[basetypes.StringType], computed
+- `proxmox.insecure` Bool, computed
+- `proxmox.ipv4_config` SingleNested, computed
+- `proxmox.ipv4_config.addresses` List[basetypes.StringType], computed
+- `proxmox.ipv4_config.gateway` String, computed
+- `proxmox.ipv4_config.prefix` Int64, computed
+- `substrate` String, computed
+
+## Missing (hand-written only)
+
+- `kubeconfig` String, computed
+
+## Different
+
+## Descriptions that differ
+
+- `control_plane`
+  - hand-written: Tenant control-plane configuration.
+  - generated: Kubernetes control-plane configuration. Written to `controlPlane`.
+- `control_plane.api_server`
+  - hand-written: API-server passthrough configuration.
+  - generated: API Server configuration. Written to `controlPlane.apiServer`.
+- `control_plane.api_server.extra_args`
+  - hand-written: Extra kube-apiserver command-line flags.
+  - generated: Extra command-line flags appended to the tenant kube-apiserver, passed through to KamajiControlPlane `spec.apiServer.extraArgs`. Written to `controlPlane.apiServer.extraArgs`.
+- `control_plane.api_server.extra_volume_mounts`
+  - hand-written: Extra kube-apiserver volume mounts, as JSON documents.
+  - generated: Extra volume mounts added to the tenant kube-apiserver container, passed through to KamajiControlPlane `spec.apiServer.extraVolumeMounts`. Written to `controlPlane.apiServer.extraVolumeMounts`.
+- `control_plane.api_server.extra_volumes`
+  - hand-written: Extra control-plane volumes, as JSON documents.
+  - generated: Extra volumes added to the control-plane Deployment, passed through to KamajiControlPlane `spec.deployment.extraVolumes`. Written to `controlPlane.apiServer.extraVolumes`.
+- `etcd`
+  - hand-written: The cluster's `etcd`. A cluster that runs on its tenant's shared etcd ignores it.
+  - generated: Dedicated etcd for this cluster's control plane, rendered with the cluster and deleted with it. Written to `etcd`.
+- `etcd.replicas`
+  - hand-written: Member count in the cluster's `etcd.replicas`.
+  - generated: Number of etcd members: `3` keeps quorum through the loss of one member, `1` runs a single member with no failover. Written to `etcd.replicas`. The chart default is `3`.
+- `host`
+  - hand-written: External hostname for the cluster.
+  - generated: External hostname for Kubernetes cluster. Written to `host`. The chart default is an empty string.
+- `name`
+  - hand-written: Kubernetes cluster name.
+  - generated: Kubernetes name.
+- `network`
+  - hand-written: Cozyplane VPC named in the cluster's `network`, null when unset.
+  - generated: Runs the whole cluster inside a cozyplane VPC: the control plane, its etcd, and, through the same value on each KubernetesNodes pool, the worker VMs. Written to `network`.
+- `network.name`
+  - hand-written: VirtualPrivateCloud name.
+  - generated: Name of the VirtualPrivateCloud (without the "virtualprivatecloud-" prefix) in this namespace. Written to `network.name`.
+- `oidc`
+  - hand-written: OIDC authentication and per-user RBAC for the tenant kube-apiserver.
+  - generated: OIDC authentication and per-user RBAC for the tenant kube-apiserver. Written to `oidc`.
+- `oidc.custom_config`
+  - hand-written: Tenant-supplied AuthenticationConfiguration.
+  - generated: Tenant-supplied AuthenticationConfiguration; consumed only when `mode: CustomConfig`. Written to `oidc.customConfig`.
+- `oidc.custom_config.config`
+  - hand-written: Inline AuthenticationConfiguration YAML.
+  - generated: Inline AuthenticationConfiguration YAML (`apiserver.config.k8s.io/v1beta1`). Written to `oidc.customConfig.config`. The chart default is an empty string.
+- `oidc.custom_config.secret_ref`
+  - hand-written: Secret holding the AuthenticationConfiguration.
+  - generated: Reference to an existing Secret in the tenant namespace carrying the `AuthenticationConfiguration`. Written to `oidc.customConfig.secretRef`.
+- `oidc.custom_config.secret_ref.name`
+  - hand-written: Secret name.
+  - generated: Name of an existing Secret in the tenant (release) namespace whose `config.yaml` key holds an `apiserver.config.k8s.io/v1beta1` `AuthenticationConfiguration`. Written to `oidc.customConfig.secretRef.name`. The chart default is an empty string.
+- `oidc.mode`
+  - hand-written: Identity mode.
+  - generated: Identity mode. Written to `oidc.mode`; one of `None`, `System`, `CustomConfig`. The chart default is `None`.
+- `oidc.users`
+  - hand-written: Users granted access to the tenant cluster.
+  - generated: Users granted access to the tenant cluster; each entry produces one ClusterRoleBinding inside the tenant cluster. Written to `oidc.users`.
+- `oidc.users.email`
+  - hand-written: Email claim matched for this binding.
+  - generated: Email address matched against the `email` claim from the issuer. Written to `oidc.users.email`.
+- `oidc.users.role`
+  - hand-written: Bound role.
+  - generated: Role to bind: `admin` maps to `ClusterRole/cluster-admin`, `view` maps to `ClusterRole/view`. Written to `oidc.users.role`; one of `admin`, `view`.
+- `scheduling_class`
+  - hand-written: The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
+  - generated: Name of a SchedulingClass CR (cluster-scoped, group cozystack.io) used in place of the tenant's for this application's pods. Written to `schedulingClass`. The chart default is an empty string.
+- `storage_class`
+  - hand-written: StorageClass used to store the data.
+  - generated: Default StorageClass inside the tenant cluster. Written to `storageClass`. The chart default is `replicated`.
+- `version`
+  - hand-written: Kubernetes version.
+  - generated: Kubernetes major.minor version to deploy. Written to `version`; one of `v1.35`, `v1.34`, `v1.33`, `v1.32`, `v1.31`. The chart default is `v1.35`.

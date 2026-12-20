@@ -1,0 +1,21 @@
+kubernetes.kubeconfig: removed
+bucket.credentials: removed
+bucket.credentials.access_key: removed
+bucket.credentials.bucket_name: removed
+bucket.credentials.endpoint: removed
+bucket.credentials.region: removed
+bucket.credentials.secret_key: removed
+clickhouse.users.password: no longer sensitive
+mongodb.users.password: no longer sensitive
+nats.users.password: no longer sensitive
+opensearch.users.password: no longer sensitive
+postgres.endpoints: removed
+postgres.endpoints.host: removed
+postgres.endpoints.port: removed
+postgres.endpoints.read_host: removed
+rabbitmq.users.password: no longer sensitive
+tenant.status_namespace: removed
+tenant.version: removed
+vminstance.ip_address: removed
+vminstance.ip_addresses: removed
+vpn.users.password: no longer sensitive

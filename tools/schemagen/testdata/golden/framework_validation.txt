@@ -1,0 +1,6 @@
+external_dns: Reserved Root Attribute/Block Name: When validating the resource or data source schema, an implementation issue was found. This is always an issue with the provider and should be reported to the provider developers.
+
+"provider" is a reserved root attribute/block name. This is to prevent practitioners from needing special Terraform configuration syntax.
+seaweedfs: Reserved Root Attribute/Block Name: When validating the resource or data source schema, an implementation issue was found. This is always an issue with the provider and should be reported to the provider developers.
+
+"lifecycle" is a reserved root attribute/block name. This is to prevent practitioners from needing special Terraform configuration syntax.
