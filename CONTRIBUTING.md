@@ -64,14 +64,14 @@ Most kinds are wired through the generic `appResource` / `newClusterResource` fa
 3. Add a typed model only when the spec benefits from it; otherwise use the raw-JSON spec passthrough.
 4. Add a unit test, including the reflection spec-coverage guard and `assertManagedKeys` where a typed model is used.
 5. Add `examples/resources/` and `examples/data-sources/` entries, then run `make docs`.
-6. For an application Kind, add an override file under `tools/schemagen/overrides/` and its type to `generatedTypeNames`, then run `make schemas`, which downloads its ApplicationDefinition and regenerates the schemas. A Kind without an ApplicationDefinition goes into `notFromApplicationDefinitions` instead.
+6. For an application Kind, add an override file under `tools/schemagen/overrides/`, its type to `generatedTypeNames` and its models to `TestGeneratedSchemasFitTheModels`, then run `make schemas`, which downloads its ApplicationDefinition and regenerates the schemas, and record the new schemas with `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump`. A Kind without an ApplicationDefinition goes into `notFromApplicationDefinitions` instead.
 
 ## Bumping the Cozystack API
 
 The generated schemas follow the ApplicationDefinitions of the Cozystack release whose API module `go.mod` requires.
 
 1. Bump `github.com/cozystack/cozystack/api/apps/v1alpha1` in `go.mod` to the new release tag.
-2. Run `make schemas`. It downloads the definitions of that release into `tools/schemagen/definitions/<version>/` and regenerates the schemas. When it fails on an override path the new definitions no longer have, fix the override files and the hand-written schemas until `make schemas` and `make test` pass.
+2. Run `make schemas`. It downloads the definitions of that release into `tools/schemagen/definitions/<version>/` and regenerates the schemas. When it fails on an override path the new definitions no longer have, fix the override files until `make schemas` passes. Once the schemas are as intended, record them with `-update-dump`, then run `make test`.
 3. Run `go run ./tools/schemagen changelog tools/schemagen/definitions/<old version> tools/schemagen/definitions/<new version>` for the attributes the new definitions add, change or remove, and write the CHANGELOG entries from it. A Removed line can name a path the old override files skipped or renamed, so check it against them.
 
 ## Commit Message Format
