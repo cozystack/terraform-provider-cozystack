@@ -13,7 +13,17 @@ const providerDir = "../../internal/provider"
 func TestGeneratedFilesAreCurrent(t *testing.T) {
 	t.Parallel()
 
-	files, err := generate("definitions/"+definitionsVersion, "overrides", "cozystack "+definitionsVersion)
+	version, err := apiVersion("../../go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = os.Stat("definitions/" + version)
+	if err != nil {
+		t.Fatalf("no definitions for %s, the version go.mod requires; run make schemas: %v", version, err)
+	}
+
+	files, err := generate("definitions/"+version, "overrides", "cozystack "+version)
 	if err != nil {
 		t.Fatal(err)
 	}

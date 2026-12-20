@@ -6,7 +6,7 @@ VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 
 COMMIT      := $(shell git rev-parse HEAD 2>/dev/null || echo "unknown")
 LDFLAGS     := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)
 
-.PHONY: build install test test-cover testacc lint lint-fix fmt docs tidy help
+.PHONY: build install test test-cover testacc lint lint-fix fmt docs schemas tidy help
 
 ##@ Build
 
@@ -45,6 +45,10 @@ fmt: ## Format Go sources
 
 docs: ## Regenerate registry docs from schema + examples (tofu-based, see scripts/gen-docs.sh)
 	./scripts/gen-docs.sh
+
+schemas: ## Fetch the ApplicationDefinitions of the Cozystack API version in go.mod and regenerate the schemas
+	./scripts/fetch-definitions.sh
+	go run ./tools/schemagen
 
 ##@ Misc
 
