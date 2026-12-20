@@ -28,30 +28,16 @@ func natsSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed NATS instance, deployed inside a tenant namespace. " +
-			"The jetstream and config blocks are not modelled.",
-		Attributes: attributes,
-	}
+	return genNatsSchema(attributes)
 }
 
 func natsDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("NATS instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
-		attrResources:       resourcesDataSourceAttribute(),
-		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		specTLS:             tlsDataSourceAttribute("TLS configuration."),
-		"users":             passwordUsersDataSourceAttribute("NATS users keyed by user name."),
+		"users": passwordUsersDataSourceAttribute("NATS users keyed by user name."),
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack NATS instance by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genNatsDataSourceSchema(attributes)
 }
