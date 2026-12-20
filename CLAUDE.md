@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `make testacc` — acceptance tests; they create and destroy real objects and need a live Cozystack cluster via `KUBECONFIG`/`KUBE_CTX` (gated by `TF_ACC=1`, points `TF_ACC_TERRAFORM_PATH` at `tofu`/`terraform` automatically). Single acceptance test: `KUBECONFIG=... KUBE_CTX=... TF_ACC=1 go test -run '^TestAccName$' ./internal/provider/`.
 - `make lint` (`golangci-lint`) and `make fmt` must be clean before committing. CI runs a possibly stricter `golangci-lint` — `goconst` fires at 2+ occurrences there even when local says clean.
 - `go run ./tools/schemagen` — regenerate `internal/provider/zz_*_gen.go` from `tools/schemagen/definitions/` and `tools/schemagen/overrides/`; `TestGeneratedFilesAreCurrent` fails while they are stale.
+- `go test ./internal/provider/ -run TestSchemaKeepsTheBaseline -update-baseline` — rewrite `internal/provider/testdata/schema-baseline.json`, for a deliberate break only.
 - `make docs` — regenerate `docs/` from the schema + `examples/` via `tfplugindocs`. It builds the provider and exports the schema through a `tofu` dev-override (`scripts/gen-docs.sh`); a PR must not leave `make docs` producing a diff. Never hand-edit `docs/`.
 
 ## Architecture

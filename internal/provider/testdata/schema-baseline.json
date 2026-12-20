@@ -1,0 +1,5362 @@
+{
+  "data source application_definition": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source backup": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source backup_class": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source backup_job": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source backup_plan": {
+    "application_ref": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "application_ref.api_group": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "application_ref.kind": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "application_ref.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup_class_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "schedule": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "schedule.cron": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "schedule.type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source bucket": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "credentials": {
+      "type": "MapNestedAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "credentials.access_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "credentials.bucket_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "credentials.endpoint": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "credentials.region": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "credentials.secret_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "locking": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "locking_default_retention": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "public_read": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_pool": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ui": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "users.readonly": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source clickhouse": {
+    "backup": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "backup.use_system_bucket": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "log_storage_size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "log_ttl": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "shards": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "users.readonly": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source foundationdb": {
+    "automatic_replacements": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "custom_parameters": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "image_type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "storage.size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage.storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source harbor": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "core": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "core.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "management_whitelist": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "nginx": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "nginx.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "portal": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "portal.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "registry": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "registry.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source kafka": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kafka": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "kafka.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "kafka.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "kafka.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kafka.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kafka.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kafka.size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kafka.storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "topics": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "topics.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "topics.partitions": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "topics.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source kubernetes": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.api_server": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.api_server.extra_args": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "control_plane.api_server.extra_volume_mounts": {
+      "type": "ListAttribute of jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "control_plane.api_server.extra_volumes": {
+      "type": "ListAttribute of jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "etcd": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "etcd.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kubeconfig": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "network": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "network.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "oidc": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "oidc.custom_config": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "oidc.custom_config.config": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "oidc.custom_config.secret_ref": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "oidc.custom_config.secret_ref.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "oidc.mode": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "oidc.users": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "oidc.users.email": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "oidc.users.role": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source kubernetes_nodes": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cluster": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "disk_size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "gpus": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "gpus.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "instance_type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kernel_modules": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "kernel_modules.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kernel_modules.parameters": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "kubelet": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "kubelet.eviction_hard_memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kubelet.eviction_soft_memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kubelet.kube_reserved_cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kubelet.kube_reserved_memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kubelet.system_reserved_cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kubelet.system_reserved_memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "log_serial_console": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "max_node_provision_time": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "max_replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "max_unavailable": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "max_unhealthy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "min_replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "network": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "network.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_startup_timeout": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "os_image": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "os_image.builtin": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "os_image.builtin.schematic_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "os_image.builtin.version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "os_image.factory": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "os_image.factory.image_factory_url": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "os_image.factory.schematic_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "os_image.factory.version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "pod_cpu_limit": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "pod_cpu_request": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "ready_false_timeout": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ready_unknown_timeout": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "roles": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "route_table": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "talos": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "talos.image_factory_ca": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "talos.image_factory_url": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "talos.installer_repository": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "talos.registry_mirrors": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "talos.schematic_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "talos.sysctls": {
+      "type": "MapAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "talos.version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source mariadb": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "databases": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "databases.roles": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "databases.roles.admin": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "databases.roles.readonly": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tls.issuer": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tls.required": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "users.max_user_connections": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source mongodb": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "databases": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "databases.roles": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "databases.roles.admin": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "databases.roles.readonly": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "sharding": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source nats": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    }
+  },
+  "data source openbao": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "seal": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "seal.allow_migration": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "seal.key_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "seal.previous_key_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "seal.previous_secret_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "seal.secret_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "seal.type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ui": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source opensearch": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tls.issuer": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "topology_spread_policy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "users.roles": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source package": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "components": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ignore_dependencies": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "variant": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source package_source": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source postgres": {
+    "allow_collation_change": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "audit": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "audit.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "audit.log": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "backup.use_system_bucket": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "databases": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "databases.extensions": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "databases.roles": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "databases.roles.admin": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "databases.roles.readonly": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "endpoints": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "endpoints.host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "endpoints.port": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "endpoints.read_host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "flavor": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "tls.required": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "users.bypass_rls": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "users.create_role": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "users.replication": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source qdrant": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source rabbitmq": {
+    "affinity": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tls.disable_non_tls_listeners": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "vhosts": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "vhosts.roles": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "vhosts.roles.admin": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "vhosts.roles.readonly": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    }
+  },
+  "data source redis": {
+    "auth_enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tls.auth_clients": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source restore_job": {
+    "backup_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "options": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "target_application_ref": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "target_application_ref.api_group": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "target_application_ref.kind": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "target_application_ref.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source scheduling_class": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source tcpbalancer": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "whitelist": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "whitelist_http": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source tenant": {
+    "allowed_scheduling_classes": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "etcd": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "gateway": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ingress": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "monitoring": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "resource_quotas": {
+      "type": "MapAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "seaweedfs": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "status_namespace": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_central": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source tenant_gateway": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source tenant_module": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source tenant_namespace": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source tenant_secret": {
+    "data": {
+      "type": "MapAttribute of basetypes.StringType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source vmdisk": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "optical": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "source": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "source.disk": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "source.disk.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "source.http": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "source.http.url": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "source.image": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "source.image.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source vminstance": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cloud_init": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cloud_init_seed": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cpu_model": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "disks": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "disks.boot_order": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "disks.bus": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "disks.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "external_allow_icmp": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "external_method": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external_ports": {
+      "type": "ListAttribute of basetypes.Int64Type",
+      "mode": "computed"
+    },
+    "gpus": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "gpus.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "instance_profile": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "instance_type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ip_address": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ip_addresses": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "netplan_dhcp": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "networks": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "networks.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.sockets": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "route_table": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "run_strategy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ssh_keys": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source vpc": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "peers": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "peers.tenant_namespace": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "peers.vpc_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "routes": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "routes.cidr": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "routes.next_hop_ip": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "subnets": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "subnets.allow_subnets": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "subnets.cidr": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "subnets.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source vpn": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "external_ips": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    }
+  },
+  "resource application_definition": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource backup": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource backup_class": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource backup_job": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource backup_plan": {
+    "application_ref": {
+      "type": "SingleNestedAttribute",
+      "mode": "required"
+    },
+    "application_ref.api_group": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "application_ref.kind": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "application_ref.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "backup_class_name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "schedule": {
+      "type": "SingleNestedAttribute",
+      "mode": "required"
+    },
+    "schedule.cron": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "schedule.type": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource bucket": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "credentials": {
+      "type": "MapNestedAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "credentials.access_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "credentials.bucket_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "credentials.endpoint": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "credentials.region": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "credentials.secret_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "locking": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "locking_default_retention": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "public_read": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "storage_pool": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "ui": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "users.readonly": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource clickhouse": {
+    "backup": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.use_system_bucket": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "log_storage_size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "log_ttl": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "shards": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "users.readonly": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource foundationdb": {
+    "automatic_replacements": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "custom_parameters": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "image_type": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "storage": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "storage.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage.storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource harbor": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "core": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "core.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "management_whitelist": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "nginx": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "nginx.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "portal": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "portal.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "registry": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "registry.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource kafka": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kafka": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "kafka.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "kafka.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "kafka.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "kafka.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "kafka.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "kafka.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "kafka.storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "required"
+    },
+    "topics": {
+      "type": "ListNestedAttribute",
+      "mode": "optional"
+    },
+    "topics.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "topics.partitions": {
+      "type": "Int64Attribute",
+      "mode": "required"
+    },
+    "topics.replicas": {
+      "type": "Int64Attribute",
+      "mode": "required"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource kubernetes": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "control_plane.api_server": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "control_plane.api_server.extra_args": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "control_plane.api_server.extra_volume_mounts": {
+      "type": "ListAttribute of jsontypes.NormalizedType",
+      "mode": "optional"
+    },
+    "control_plane.api_server.extra_volumes": {
+      "type": "ListAttribute of jsontypes.NormalizedType",
+      "mode": "optional"
+    },
+    "etcd": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "etcd.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "kubeconfig": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "network": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "network.name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "oidc": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "oidc.custom_config": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "oidc.custom_config.config": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "oidc.custom_config.secret_ref": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "oidc.custom_config.secret_ref.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "oidc.mode": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "oidc.users": {
+      "type": "ListNestedAttribute",
+      "mode": "optional"
+    },
+    "oidc.users.email": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "oidc.users.role": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource kubernetes_nodes": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cluster": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "disk_size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "gpus": {
+      "type": "ListNestedAttribute",
+      "mode": "optional"
+    },
+    "gpus.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "instance_type": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "kernel_modules": {
+      "type": "ListNestedAttribute",
+      "mode": "optional"
+    },
+    "kernel_modules.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "kernel_modules.parameters": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "kubelet": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "kubelet.eviction_hard_memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "kubelet.eviction_soft_memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "kubelet.kube_reserved_cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "kubelet.kube_reserved_memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "kubelet.system_reserved_cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "kubelet.system_reserved_memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "log_serial_console": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "max_node_provision_time": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "max_replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "max_unavailable": {
+      "type": "Int64Attribute",
+      "mode": "optional"
+    },
+    "max_unhealthy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "min_replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "network": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "network.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "node_startup_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "os_image": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "os_image.builtin": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "os_image.builtin.schematic_id": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "os_image.builtin.version": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "os_image.factory": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "os_image.factory.image_factory_url": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "os_image.factory.schematic_id": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "os_image.factory.version": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "pod_cpu_limit": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "pod_cpu_request": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "ready_false_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "ready_unknown_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "roles": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "route_table": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "talos": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "talos.image_factory_ca": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "talos.image_factory_url": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "talos.installer_repository": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "talos.registry_mirrors": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional"
+    },
+    "talos.schematic_id": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "talos.sysctls": {
+      "type": "MapAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "talos.version": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource mariadb": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "databases": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "databases.roles": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "databases.roles.admin": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "databases.roles.readonly": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "tls.issuer": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "tls.required": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "users.max_user_connections": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource mongodb": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "databases": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "databases.roles": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "databases.roles.admin": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "databases.roles.readonly": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "sharding": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource nats": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "required"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource openbao": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "seal": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "seal.allow_migration": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "seal.key_id": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "seal.previous_key_id": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "seal.previous_secret_name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "seal.secret_name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "seal.type": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "ui": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource opensearch": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "tls.issuer": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "topology_spread_policy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "users.roles": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource package": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "components": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ignore_dependencies": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "variant": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource package_source": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource postgres": {
+    "allow_collation_change": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "audit": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "audit.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "audit.log": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.use_system_bucket": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "databases": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "databases.extensions": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "databases.roles": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "databases.roles.admin": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "databases.roles.readonly": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "endpoints": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "endpoints.host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "endpoints.port": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "endpoints.read_host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "flavor": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional"
+    },
+    "tls.required": {
+      "type": "BoolAttribute",
+      "mode": "optional"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "users.bypass_rls": {
+      "type": "BoolAttribute",
+      "mode": "optional"
+    },
+    "users.create_role": {
+      "type": "BoolAttribute",
+      "mode": "optional"
+    },
+    "users.replication": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource qdrant": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "required"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource rabbitmq": {
+    "affinity": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "tls.disable_non_tls_listeners": {
+      "type": "BoolAttribute",
+      "mode": "optional"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "vhosts": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "vhosts.roles": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "vhosts.roles.admin": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "vhosts.roles.readonly": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource redis": {
+    "auth_enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "tls.auth_clients": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource restore_job": {
+    "backup_name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "options": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "target_application_ref": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "target_application_ref.api_group": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "target_application_ref.kind": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "target_application_ref.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource scheduling_class": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource tcpbalancer": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "whitelist": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "whitelist_http": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource tenant": {
+    "allowed_scheduling_classes": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "etcd": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "gateway": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ingress": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "monitoring": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "resource_quotas": {
+      "type": "MapAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "seaweedfs": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "status_namespace": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_central": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource tenant_gateway": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "spec": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource tenant_module": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource tenant_namespace": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource tenant_secret": {
+    "data": {
+      "type": "MapAttribute of basetypes.StringType",
+      "mode": "optional",
+      "sensitive": true
+    },
+    "data_wo": {
+      "type": "MapAttribute of basetypes.StringType",
+      "mode": "optional",
+      "sensitive": true,
+      "writeOnly": true
+    },
+    "data_wo_version": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "type": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "resource vmdisk": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "optical": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "source": {
+      "type": "SingleNestedAttribute",
+      "mode": "required"
+    },
+    "source.disk": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "source.disk.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "source.http": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "source.http.url": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "source.image": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "source.image.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "storage": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource vminstance": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cloud_init": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "cloud_init_seed": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "cpu_model": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "disks": {
+      "type": "ListNestedAttribute",
+      "mode": "optional"
+    },
+    "disks.boot_order": {
+      "type": "Int64Attribute",
+      "mode": "optional"
+    },
+    "disks.bus": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "disks.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "external_allow_icmp": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "external_method": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "external_ports": {
+      "type": "ListAttribute of basetypes.Int64Type",
+      "mode": "optional+computed"
+    },
+    "gpus": {
+      "type": "ListNestedAttribute",
+      "mode": "optional"
+    },
+    "gpus.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "instance_profile": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "instance_type": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "ip_address": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ip_addresses": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "netplan_dhcp": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "networks": {
+      "type": "ListNestedAttribute",
+      "mode": "optional"
+    },
+    "networks.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.sockets": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "route_table": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "run_strategy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "ssh_keys": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource vpc": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "peers": {
+      "type": "ListNestedAttribute",
+      "mode": "optional"
+    },
+    "peers.tenant_namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "peers.vpc_name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "routes": {
+      "type": "ListNestedAttribute",
+      "mode": "optional"
+    },
+    "routes.cidr": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "routes.next_hop_ip": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "subnets": {
+      "type": "ListNestedAttribute",
+      "mode": "optional"
+    },
+    "subnets.allow_subnets": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "subnets.cidr": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "subnets.name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource vpn": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "external_ips": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "users": {
+      "type": "MapNestedAttribute",
+      "mode": "optional"
+    },
+    "users.password": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  }
+}
