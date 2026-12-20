@@ -44,60 +44,29 @@ func (d *bucketDataSource) Schema(
 	_ datasource.SchemaRequest,
 	resp *datasource.SchemaResponse,
 ) {
-	resp.Schema = schema.Schema{
-		MarkdownDescription: "Read an existing Cozystack bucket by name and namespace.",
-		Attributes: map[string]schema.Attribute{
-			attrSchedulingClass: appSchedulingClassDataSourceAttribute(),
-			attrID:              schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
-			attrName:            schema.StringAttribute{Required: true, MarkdownDescription: "Bucket name."},
-			attrNamespace:       schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
-			"locking": schema.BoolAttribute{
-				Computed:            true,
-				MarkdownDescription: "The spec's `locking`, which selects object lock when the bucket is created.",
-			},
-			"locking_default_retention": schema.BoolAttribute{
-				Computed:            true,
-				MarkdownDescription: "The spec's `lockingDefaultRetention`, which with `locking` selects the `-lock` BucketClass over `-lock-noretention` when the bucket is created.",
-			},
-			"storage_pool": schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "The spec's `storagePool`, which selects the BucketClass when the bucket is " +
-					"created.",
-			},
-			"ui":          schema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `ui`, which selects whether its web UI is deployed."},
-			"public_read": schema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `publicRead`, which selects whether its objects are served without credentials."},
-			"users": schema.MapNestedAttribute{
-				Computed:            true,
-				MarkdownDescription: "Bucket users keyed by user name.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"readonly": schema.BoolAttribute{
-							Computed: true,
-							MarkdownDescription: "The user's `readonly`, which selects read-only access when the " +
-								"access is granted.",
-						},
-					},
+	resp.Schema = genBucketDataSourceSchema(map[string]schema.Attribute{
+		attrID:        schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
+		attrName:      schema.StringAttribute{Required: true, MarkdownDescription: "Bucket name."},
+		attrNamespace: schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
+
+		"credentials": schema.MapNestedAttribute{
+			Computed:            true,
+			Sensitive:           true,
+			MarkdownDescription: "S3 credentials per user.",
+			NestedObject: schema.NestedAttributeObject{
+				Attributes: map[string]schema.Attribute{
+					"bucket_name": schema.StringAttribute{Computed: true, MarkdownDescription: "Backing bucket name."},
+					"endpoint":    schema.StringAttribute{Computed: true, MarkdownDescription: "S3 endpoint URL."},
+					"region":      schema.StringAttribute{Computed: true, MarkdownDescription: "S3 region."},
+					"access_key":  schema.StringAttribute{Computed: true, MarkdownDescription: "S3 access key ID."},
+					"secret_key":  schema.StringAttribute{Computed: true, MarkdownDescription: "S3 secret access key."},
 				},
 			},
-			"credentials": schema.MapNestedAttribute{
-				Computed:            true,
-				Sensitive:           true,
-				MarkdownDescription: "S3 credentials per user.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"bucket_name": schema.StringAttribute{Computed: true, MarkdownDescription: "Backing bucket name."},
-						"endpoint":    schema.StringAttribute{Computed: true, MarkdownDescription: "S3 endpoint URL."},
-						"region":      schema.StringAttribute{Computed: true, MarkdownDescription: "S3 region."},
-						"access_key":  schema.StringAttribute{Computed: true, MarkdownDescription: "S3 access key ID."},
-						"secret_key":  schema.StringAttribute{Computed: true, MarkdownDescription: "S3 secret access key."},
-					},
-				},
-			},
-			attrReady:        schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the bucket's `Ready` condition is true."},
-			attrUID:          schema.StringAttribute{Computed: true, MarkdownDescription: "Server-assigned object UID (`metadata.uid`)."},
-			attrChartVersion: schema.StringAttribute{Computed: true, MarkdownDescription: "Deployed chart version."},
 		},
-	}
+		attrReady:        schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the bucket's `Ready` condition is true."},
+		attrUID:          schema.StringAttribute{Computed: true, MarkdownDescription: "Server-assigned object UID (`metadata.uid`)."},
+		attrChartVersion: schema.StringAttribute{Computed: true, MarkdownDescription: "Deployed chart version."},
+	})
 }
 
 func (d *bucketDataSource) Read(

@@ -203,14 +203,6 @@ func appSchedulingClassAttribute() rschema.StringAttribute {
 	}
 }
 
-func appSchedulingClassDataSourceAttribute() dsschema.StringAttribute {
-	return dsschema.StringAttribute{
-		Computed: true,
-		MarkdownDescription: "The application's `schedulingClass`; null when it is empty. Cozystack decides " +
-			"which class the pods actually get.",
-	}
-}
-
 // identityResourceAttributes returns the id/name/namespace attributes common to
 // every resource schema.
 func identityResourceAttributes(nameDesc string) map[string]rschema.Attribute {

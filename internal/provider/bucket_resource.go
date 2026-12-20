@@ -169,12 +169,6 @@ func bucketUsersResourceAttribute() schema.MapNestedAttribute {
 
 func bucketToggleAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
-		"ui": schema.BoolAttribute{
-			Optional: true,
-			Computed: true,
-			MarkdownDescription: "Whether to deploy the bucket's web UI (s3manager), written to `ui`. " +
-				bucketToggleUnsetDescription,
-		},
 		"public_read": schema.BoolAttribute{
 			Optional: true,
 			Computed: true,
@@ -339,10 +333,7 @@ func bucketSchema() schema.Schema {
 	maps.Copy(attributes, bucketToggleAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return schema.Schema{
-		MarkdownDescription: "A Cozystack S3-compatible bucket, provisioned inside a tenant namespace.",
-		Attributes:          attributes,
-	}
+	return genBucketSchema(attributes)
 }
 
 // After an in-place update, the read-back follows the spec, not the provisioned bucket
@@ -355,7 +346,3 @@ const (
 		"and the data source report the new value while the user keeps the old access; removing the user and adding it back in a later apply, or renaming " +
 		"it, grants the access anew with new credentials."
 )
-
-const bucketToggleUnsetDescription = "Unset, the key is left out of every request and the value the server " +
-	"applies is read back. Removing a configured value plans no change: the spec keeps it until an update made " +
-	"for another reason leaves it out."
