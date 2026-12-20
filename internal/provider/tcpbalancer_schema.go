@@ -37,29 +37,13 @@ func tcpbalancerSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed TCP balancer, deployed inside a tenant namespace. " +
-			"The httpAndHttps block is not modelled.",
-		Attributes: attributes,
-	}
+	return genTcpbalancerSchema(attributes)
 }
 
 func tcpbalancerDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("TCPBalancer instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
-	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of HAProxy replicas."},
-		attrResources:       resourcesDataSourceAttribute(),
-		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		"whitelist_http":    dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `whitelistHTTP`."},
-		"whitelist":         dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Allowed client networks."},
-	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack TCP balancer by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genTcpbalancerDataSourceSchema(attributes)
 }
