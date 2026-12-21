@@ -362,29 +362,29 @@ func TestOutputsPending(t *testing.T) {
 		{name: "postgresql with endpoints", model: endpoints, want: false},
 		{
 			name:  "vminstance running without address",
-			model: &vminstanceModel{RunStrategy: types.StringValue("Always")},
+			model: &vminstanceModel{vminstanceSpec: vminstanceSpec{RunStrategy: types.StringValue("Always")}},
 			want:  true,
 		},
 		{
 			name:  "vminstance halted",
-			model: &vminstanceModel{RunStrategy: types.StringValue("Halted")},
+			model: &vminstanceModel{vminstanceSpec: vminstanceSpec{RunStrategy: types.StringValue("Halted")}},
 			want:  false,
 		},
 		{
 			name:  "vminstance run once",
-			model: &vminstanceModel{RunStrategy: types.StringValue("Once")},
+			model: &vminstanceModel{vminstanceSpec: vminstanceSpec{RunStrategy: types.StringValue("Once")}},
 			want:  true,
 		},
 		{
 			name:  "vminstance rerun on failure",
-			model: &vminstanceModel{RunStrategy: types.StringValue("RerunOnFailure")},
+			model: &vminstanceModel{vminstanceSpec: vminstanceSpec{RunStrategy: types.StringValue("RerunOnFailure")}},
 			want:  true,
 		},
 		{
 			name: "vminstance running with address",
 			model: &vminstanceModel{
-				RunStrategy: types.StringValue("Always"),
-				IPAddress:   types.StringValue("192.0.2.10"),
+				vminstanceSpec: vminstanceSpec{RunStrategy: types.StringValue("Always")},
+				IPAddress:      types.StringValue("192.0.2.10"),
 			},
 			want: false,
 		},

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -36,6 +38,32 @@ func schemaBlock(schema rschema.Schema, values map[string]attr.Value, names ...s
 	}
 
 	return types.ObjectValueMust(typ.AttrTypes, attributes)
+}
+
+// schemaObjects is the value of the top-level list of objects name in schema,
+// one element per map, with values where given and null elsewhere.
+func schemaObjects(schema rschema.Schema, name string, elements ...map[string]attr.Value) types.List {
+	ctx := context.Background()
+	listType, _ := schema.Attributes[name].GetType().(types.ListType)
+	elementType, _ := listType.ElemType.(types.ObjectType)
+	values := make([]attr.Value, 0, len(elements))
+
+	for _, element := range elements {
+		attributes := map[string]attr.Value{}
+
+		for key, attributeType := range elementType.AttrTypes {
+			value, set := element[key]
+			if !set {
+				value, _ = attributeType.ValueFromTerraform(ctx, tftypes.NewValue(attributeType.TerraformType(ctx), nil))
+			}
+
+			attributes[key] = value
+		}
+
+		values = append(values, types.ObjectValueMust(elementType.AttrTypes, attributes))
+	}
+
+	return types.ListValueMust(elementType, values)
 }
 
 // storedBlockWithout is the top-level block name of stored with the attributes
@@ -122,6 +150,105 @@ func withoutClearedKeys(schema rschema.Schema, keys map[string]string, spec map[
 			delete(block, keys[name+"."+child])
 		}
 	}
+}
+
+// emptyCollectionsSpec is a spec with an empty list or object under the key
+// of every top-level list, map or object of spec, a pointer to a generated
+// spec struct.
+func emptyCollectionsSpec(schema rschema.Schema, keys map[string]string, spec any) map[string]any {
+	out := map[string]any{}
+
+	for name := range specFields(spec) {
+		switch schema.Attributes[name].GetType().(type) {
+		case types.ListType:
+			out[keys[name]] = []any{}
+		case types.MapType, types.ObjectType:
+			out[keys[name]] = map[string]any{}
+		}
+	}
+
+	return out
+}
+
+// withKeptElementValues copies into each element of configured, the expanded
+// list name of a configuration, the values its list modifier keeps from the
+// one stored element with the same key, where the element leaves them out.
+func withKeptElementValues(schema rschema.Schema, keys map[string]string, name string, configured, stored []any) {
+	list, _ := schema.Attributes[name].(rschema.ListNestedAttribute)
+
+	for _, modifier := range list.PlanModifiers {
+		keyed, ok := modifier.(keepStoredElements)
+		if !ok {
+			continue
+		}
+
+		for _, entry := range configured {
+			element, _ := entry.(map[string]any)
+
+			var matches []map[string]any
+
+			for _, candidate := range stored {
+				match, _ := candidate.(map[string]any)
+				if slices.IndexFunc(keyed.keys, func(key string) bool {
+					return element[keys[name+"."+key]] != match[keys[name+"."+key]]
+				}) < 0 {
+					matches = append(matches, match)
+				}
+			}
+
+			if len(matches) != 1 {
+				continue
+			}
+
+			for _, kept := range keyed.kept {
+				copySpecValue(element, matches[0], specPath(keys, name, kept))
+			}
+		}
+	}
+}
+
+// specPath is the spec keys of the dotted Terraform path below the top-level
+// attribute name.
+func specPath(keys map[string]string, name, dotted string) []string {
+	parts := strings.Split(dotted, ".")
+	out := make([]string, 0, len(parts))
+
+	for i := range parts {
+		out = append(out, keys[name+"."+strings.Join(parts[:i+1], ".")])
+	}
+
+	return out
+}
+
+// copySpecValue sets the value at path in to the one in from, unless to holds
+// one already or from holds none.
+func copySpecValue(to, from map[string]any, path []string) {
+	value, ok := from[path[0]]
+	if !ok {
+		return
+	}
+
+	if len(path) == 1 {
+		if _, set := to[path[0]]; !set {
+			to[path[0]] = value
+		}
+
+		return
+	}
+
+	inner, ok := value.(map[string]any)
+	if !ok {
+		return
+	}
+
+	target, ok := to[path[0]].(map[string]any)
+
+	if !ok {
+		target = map[string]any{}
+		to[path[0]] = target
+	}
+
+	copySpecValue(target, inner, path[1:])
 }
 
 // withTypedNullsIn sets every unset attribute of model to a null of its type in

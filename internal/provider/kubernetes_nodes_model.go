@@ -49,6 +49,14 @@ type kubernetesNodesModel struct {
 	UID                  types.String `tfsdk:"uid"`
 }
 
+func vmGpuObjectType() map[string]attr.Type {
+	return map[string]attr.Type{"name": types.StringType}
+}
+
+type vmNameData struct {
+	Name types.String `tfsdk:"name"`
+}
+
 type kubernetesNodesResourceModel struct {
 	kubernetesNodesModel
 

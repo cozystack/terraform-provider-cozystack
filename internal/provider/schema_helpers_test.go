@@ -157,6 +157,11 @@ var optionalComputedNested = []string{
 	"cozystack_tcpbalancer.http_and_https",
 	"cozystack_tcpbalancer.http_and_https.target_ports",
 	"cozystack_tcpbalancer.resources",
+	"cozystack_vminstance.disks",
+	"cozystack_vminstance.firmware",
+	"cozystack_vminstance.gpus",
+	"cozystack_vminstance.networks",
+	"cozystack_vminstance.resources",
 }
 
 // For an optional computed nested attribute that the configuration leaves null,

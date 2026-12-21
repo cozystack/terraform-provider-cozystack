@@ -3,21 +3,223 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genVminstanceSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 	attributes := map[string]rschema.Attribute{
+		"cloud_init": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Cloud-init user data. Written to `cloudInit`. The chart default is an empty string.",
+		},
+		"cloud_init_seed": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Seed string to generate SMBIOS UUID for the VM. Written to `cloudInitSeed`. The chart default is an empty string.",
+		},
+		"cpu_model": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(128), stringvalidator.RegexMatches(regexp.MustCompile(`^([A-Za-z0-9][-A-Za-z0-9_.+]*)?$`), "must match `^([A-Za-z0-9][-A-Za-z0-9_.+]*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Model specifies the CPU model inside the VMI. Written to `cpuModel`. The chart default is an empty string.",
+		},
+		"disks": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"boot_order": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.Int64{int64validator.AtLeast(1)},
+					MarkdownDescription: "Boot priority of the disk, 1 being tried first. Unset falls back to the disk's position in `disks` (the first disk gets 1), so set it to boot from a disk other than the first, such as an attached installer or rescue ISO, without reordering the list. Effective boot orders must be unique across disks: when one disk is given a value that another takes from its position, set both. Written to `disks.bootOrder`.",
+				},
+				"bus": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(16), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]*$`), "must match `^[a-z0-9]*$`")},
+					MarkdownDescription: "Disk bus type (e.g. \"sata\"). Written to `disks.bus`.",
+				},
+				"name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`")},
+					MarkdownDescription: "Disk name. Written to `disks.name`. Required when the enclosing object is configured.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"name"})},
+			MarkdownDescription: "List of disks to attach. Written to `disks`.",
+		},
+		"external": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Enable external access from outside the cluster. Written to `external`. The chart default is `false`.",
+		},
+		"external_allow_icmp": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Whether to accept ICMP traffic to the VM in PortList mode (preserves ping and PMTU discovery). Written to `externalAllowICMP`. The chart default is `true`.",
+		},
+		"external_method": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("PortList", "WholeIP")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Method to pass through traffic to the VM. Written to `externalMethod`; one of `PortList`, `WholeIP`. The chart default is `PortList`.",
+		},
+		"external_ports": rschema.ListAttribute{
+			Optional:            true,
+			Computed:            true,
+			ElementType:         types.Int64Type,
+			PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Ports to forward from outside the cluster. Written to `externalPorts`. The chart default is `[22]`.",
+		},
+		"firmware": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"bootloader": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Bootloader to boot the VM with: \"uefi\" (OVMF) or \"bios\" (SeaBIOS). Written to `firmware.bootloader`.",
+				},
+				"efi_persistent": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
+					MarkdownDescription: "Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Written to `firmware.efiPersistent`.",
+				},
+				"secure_boot": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
+					MarkdownDescription: "Enable UEFI Secure Boot. Written to `firmware.secureBoot`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Firmware and boot configuration (UEFI/BIOS selection, Secure Boot, persistent EFI NVRAM). Written to `firmware`.",
+		},
+		"gpus": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(317), stringvalidator.RegexMatches(regexp.MustCompile(`^(([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`), "must match `^(([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`")},
+					MarkdownDescription: "The name of the GPU resource to attach. Written to `gpus.name`. Required when the enclosing object is configured.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "List of GPUs to attach (NVIDIA driver requires at least 4 GiB RAM). Written to `gpus`.",
+		},
+		"instance_profile": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Virtual Machine preferences profile. Written to `instanceProfile`. The chart default is `ubuntu`.",
+		},
+		"instance_type": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Virtual Machine instance type. Written to `instanceType`. The chart default is `u1.medium`.",
+		},
 		"netplan_dhcp": rschema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "Whether to supply cloud-init network-data that requests DHCP on every `en*` and `eth*` interface, written to `netplanDhcp`; leave it off for a guest not rendered by netplan. On a VM with neither `cloud_init` nor `ssh_keys`, `true` adds a cloud-init disk. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.",
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Supply cloud-init network-data that requests DHCP on every `en*` and `eth*` interface and keeps the DNS search domains DHCP offers. Needed for a netplan guest (Ubuntu, Debian) to address a secondary network such as a VPC subnet. Leave it off for a guest rendered by anything other than netplan, which would lose DHCP on every interface, and for a guest that configures an interface statically through netplan, which this configuration would shadow. Turning it on for a VM that has neither `cloud_init` nor `ssh_keys` adds a cloud-init disk, and the guest's next boot is then treated as a first boot. Written to `netplanDhcp`. The chart default is `false`.",
+		},
+		"networks": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					MarkdownDescription: "Network attachment name. Written to `networks.name`. Required when the enclosing object is configured.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"name"})},
+			MarkdownDescription: "Networks to attach the VM to. Written to `networks`.",
+		},
+		"resources": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Number of CPU cores allocated, as a positive whole number such as `2`. Written to `resources.cpu`.",
+				},
+				"memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Amount of memory allocated, as a quantity of at least `1M` such as `8Gi`. Written to `resources.memory`.",
+				},
+				"sockets": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Number of CPU sockets (vCPU topology), as a positive whole number such as `1`. Written to `resources.sockets`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Resource configuration for the virtual machine. Written to `resources`.",
+		},
+		"route_table": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Name of a cozyplane RouteTable in the VM's namespace that routes the VM's traffic. Empty uses the VPC's default table. Requires the cozyplane networking variant and a VPC in `networks`. Written to `routeTable`. The chart default is an empty string.",
+		},
+		"run_strategy": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("Always", "Halted", "Manual", "Once", "RerunOnFailure")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Requested running state of the VirtualMachineInstance. Written to `runStrategy`; one of `Always`, `Halted`, `Manual`, `RerunOnFailure`, `Once`. The chart default is `Always`. `wait_for_ready` waits for an address only under `Always`, `RerunOnFailure` and `Once`; a guest that exits before its address is read keeps the wait going until `wait_timeout`.",
+		},
+		"ssh_keys": rschema.ListAttribute{
+			Optional:            true,
+			Computed:            true,
+			ElementType:         types.StringType,
+			PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "List of SSH public keys for authentication. Written to `sshKeys`.",
 		},
 	}
 
-	for _, name := range []string{"chart_version", "cloud_init", "cloud_init_seed", "cpu_model", "disks", "external", "external_allow_icmp", "external_method", "external_ports", "gpus", "id", "instance_profile", "instance_type", "ip_address", "ip_addresses", "name", "namespace", "networks", "ready", "resources", "route_table", "run_strategy", "scheduling_class", "ssh_keys", "uid", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "ip_address", "ip_addresses", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
@@ -28,108 +230,126 @@ func genVminstanceDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 	attributes := map[string]dsschema.Attribute{
 		"cloud_init": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Cloud-init user data.",
+			MarkdownDescription: "Cloud-init user data. Read from `cloudInit`. The chart default is an empty string.",
 		},
 		"cloud_init_seed": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "SMBIOS UUID seed.",
+			MarkdownDescription: "Seed string to generate SMBIOS UUID for the VM. Read from `cloudInitSeed`. The chart default is an empty string.",
 		},
 		"cpu_model": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "CPU model.",
+			MarkdownDescription: "Model specifies the CPU model inside the VMI. Read from `cpuModel`. The chart default is an empty string.",
 		},
 		"disks": dsschema.ListNestedAttribute{
 			Computed: true,
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
 				"boot_order": dsschema.Int64Attribute{
 					Computed:            true,
-					MarkdownDescription: "The disk's `bootOrder`, null when the spec does not set it.",
+					MarkdownDescription: "Boot priority of the disk, 1 being tried first. Read from `disks.bootOrder`.",
 				},
 				"bus": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Disk bus type.",
+					MarkdownDescription: "Disk bus type (e.g. \"sata\"). Read from `disks.bus`.",
 				},
 				"name": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Disk name.",
+					MarkdownDescription: "Disk name. Read from `disks.name`.",
 				},
 			}},
-			MarkdownDescription: "Attached disks.",
+			MarkdownDescription: "List of disks to attach. Read from `disks`.",
 		},
 		"external": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `external`.",
+			MarkdownDescription: "Enable external access from outside the cluster. Read from `external`. The chart default is `false`.",
 		},
 		"external_allow_icmp": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `externalAllowICMP`.",
+			MarkdownDescription: "Whether to accept ICMP traffic to the VM in PortList mode (preserves ping and PMTU discovery). Read from `externalAllowICMP`. The chart default is `true`.",
 		},
 		"external_method": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Traffic pass-through method.",
+			MarkdownDescription: "Method to pass through traffic to the VM. Read from `externalMethod`; one of `PortList`, `WholeIP`. The chart default is `PortList`.",
 		},
 		"external_ports": dsschema.ListAttribute{
 			Computed:            true,
 			ElementType:         types.Int64Type,
-			MarkdownDescription: "Forwarded ports.",
+			MarkdownDescription: "Ports to forward from outside the cluster. Read from `externalPorts`. The chart default is `[22]`.",
+		},
+		"firmware": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"bootloader": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Bootloader to boot the VM with: \"uefi\" (OVMF) or \"bios\" (SeaBIOS). Read from `firmware.bootloader`.",
+				},
+				"efi_persistent": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Read from `firmware.efiPersistent`.",
+				},
+				"secure_boot": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Enable UEFI Secure Boot. Read from `firmware.secureBoot`.",
+				},
+			},
+			MarkdownDescription: "Firmware and boot configuration (UEFI/BIOS selection, Secure Boot, persistent EFI NVRAM). Read from `firmware`.",
 		},
 		"gpus": dsschema.ListNestedAttribute{
 			Computed: true,
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
 				"name": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Name.",
+					MarkdownDescription: "The name of the GPU resource to attach. Read from `gpus.name`.",
 				},
 			}},
-			MarkdownDescription: "Attached GPUs.",
+			MarkdownDescription: "List of GPUs to attach (NVIDIA driver requires at least 4 GiB RAM). Read from `gpus`.",
 		},
 		"instance_profile": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Preferences profile.",
+			MarkdownDescription: "Virtual Machine preferences profile. Read from `instanceProfile`. The chart default is `ubuntu`.",
 		},
 		"instance_type": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Instance type.",
+			MarkdownDescription: "Virtual Machine instance type. Read from `instanceType`. The chart default is `u1.medium`.",
 		},
 		"netplan_dhcp": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The VM's `netplanDhcp`, which selects the DHCP network-data.",
+			MarkdownDescription: "Supply cloud-init network-data that requests DHCP on every `en*` and `eth*` interface and keeps the DNS search domains DHCP offers. Read from `netplanDhcp`. The chart default is `false`.",
 		},
 		"networks": dsschema.ListNestedAttribute{
 			Computed: true,
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
 				"name": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Name.",
+					MarkdownDescription: "Network attachment name. Read from `networks.name`.",
 				},
 			}},
-			MarkdownDescription: "Attached networks.",
+			MarkdownDescription: "Networks to attach the VM to. Read from `networks`.",
 		},
 		"resources": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
 				"cpu": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "CPU cores.",
+					MarkdownDescription: "Number of CPU cores allocated, as a positive whole number such as `2`. Read from `resources.cpu`.",
 				},
 				"memory": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Memory.",
+					MarkdownDescription: "Amount of memory allocated, as a quantity of at least `1M` such as `8Gi`. Read from `resources.memory`.",
 				},
 				"sockets": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "CPU sockets.",
+					MarkdownDescription: "Number of CPU sockets (vCPU topology), as a positive whole number such as `1`. Read from `resources.sockets`.",
 				},
 			},
-			MarkdownDescription: "Explicit CPU, memory, and socket configuration.",
+			MarkdownDescription: "Resource configuration for the virtual machine. Read from `resources`.",
 		},
 		"route_table": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The VM's `routeTable`.",
+			MarkdownDescription: "Name of a cozyplane RouteTable in the VM's namespace that routes the VM's traffic. Read from `routeTable`. The chart default is an empty string.",
 		},
 		"run_strategy": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Requested running state.",
+			MarkdownDescription: "Requested running state of the VirtualMachineInstance. Read from `runStrategy`; one of `Always`, `Halted`, `Manual`, `RerunOnFailure`, `Once`. The chart default is `Always`.",
 		},
 		"scheduling_class": dsschema.StringAttribute{
 			Computed:            true,
@@ -138,7 +358,7 @@ func genVminstanceDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 		"ssh_keys": dsschema.ListAttribute{
 			Computed:            true,
 			ElementType:         types.StringType,
-			MarkdownDescription: "SSH public keys.",
+			MarkdownDescription: "List of SSH public keys for authentication. Read from `sshKeys`.",
 		},
 	}
 
@@ -147,4 +367,67 @@ func genVminstanceDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack VM instance by name and namespace.", Attributes: attributes}
+}
+
+type vminstanceSpec struct {
+	CloudInit         types.String `tfsdk:"cloud_init"`
+	CloudInitSeed     types.String `tfsdk:"cloud_init_seed"`
+	CPUModel          types.String `tfsdk:"cpu_model"`
+	Disks             types.List   `tfsdk:"disks"`
+	External          types.Bool   `tfsdk:"external"`
+	ExternalAllowIcmp types.Bool   `tfsdk:"external_allow_icmp"`
+	ExternalMethod    types.String `tfsdk:"external_method"`
+	ExternalPorts     types.List   `tfsdk:"external_ports"`
+	Firmware          types.Object `tfsdk:"firmware"`
+	Gpus              types.List   `tfsdk:"gpus"`
+	InstanceProfile   types.String `tfsdk:"instance_profile"`
+	InstanceType      types.String `tfsdk:"instance_type"`
+	NetplanDhcp       types.Bool   `tfsdk:"netplan_dhcp"`
+	Networks          types.List   `tfsdk:"networks"`
+	Resources         types.Object `tfsdk:"resources"`
+	RouteTable        types.String `tfsdk:"route_table"`
+	RunStrategy       types.String `tfsdk:"run_strategy"`
+	SSHKeys           types.List   `tfsdk:"ssh_keys"`
+}
+
+var vminstanceSpecKeys = map[string]string{
+	"cloud_init":              "cloudInit",
+	"cloud_init_seed":         "cloudInitSeed",
+	"cpu_model":               "cpuModel",
+	"disks":                   "disks",
+	"disks.boot_order":        "bootOrder",
+	"disks.bus":               "bus",
+	"disks.name":              "name",
+	"external":                "external",
+	"external_allow_icmp":     "externalAllowICMP",
+	"external_method":         "externalMethod",
+	"external_ports":          "externalPorts",
+	"firmware":                "firmware",
+	"firmware.bootloader":     "bootloader",
+	"firmware.efi_persistent": "efiPersistent",
+	"firmware.secure_boot":    "secureBoot",
+	"gpus":                    "gpus",
+	"gpus.name":               "name",
+	"instance_profile":        "instanceProfile",
+	"instance_type":           "instanceType",
+	"netplan_dhcp":            "netplanDhcp",
+	"networks":                "networks",
+	"networks.name":           "name",
+	"resources":               "resources",
+	"resources.cpu":           "cpu",
+	"resources.memory":        "memory",
+	"resources.sockets":       "sockets",
+	"route_table":             "routeTable",
+	"run_strategy":            "runStrategy",
+	"ssh_keys":                "sshKeys",
+}
+
+func (*vminstanceSpec) specKeys() map[string]string { return vminstanceSpecKeys }
+
+func (s *vminstanceSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genVminstanceSchema(nil), vminstanceSpecKeys)
+}
+
+func (s *vminstanceSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genVminstanceSchema(nil), vminstanceSpecKeys)
 }

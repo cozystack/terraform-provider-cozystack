@@ -30,28 +30,29 @@ data "cozystack_vminstance" "vm" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
-- `cloud_init` (String) Cloud-init user data.
-- `cloud_init_seed` (String) SMBIOS UUID seed.
-- `cpu_model` (String) CPU model.
-- `disks` (Attributes List) Attached disks. (see [below for nested schema](#nestedatt--disks))
-- `external` (Boolean) The spec's `external`.
-- `external_allow_icmp` (Boolean) The spec's `externalAllowICMP`.
-- `external_method` (String) Traffic pass-through method.
-- `external_ports` (List of Number) Forwarded ports.
-- `gpus` (Attributes List) Attached GPUs. (see [below for nested schema](#nestedatt--gpus))
+- `cloud_init` (String) Cloud-init user data. Read from `cloudInit`. The chart default is an empty string.
+- `cloud_init_seed` (String) Seed string to generate SMBIOS UUID for the VM. Read from `cloudInitSeed`. The chart default is an empty string.
+- `cpu_model` (String) Model specifies the CPU model inside the VMI. Read from `cpuModel`. The chart default is an empty string.
+- `disks` (Attributes List) List of disks to attach. Read from `disks`. (see [below for nested schema](#nestedatt--disks))
+- `external` (Boolean) Enable external access from outside the cluster. Read from `external`. The chart default is `false`.
+- `external_allow_icmp` (Boolean) Whether to accept ICMP traffic to the VM in PortList mode (preserves ping and PMTU discovery). Read from `externalAllowICMP`. The chart default is `true`.
+- `external_method` (String) Method to pass through traffic to the VM. Read from `externalMethod`; one of `PortList`, `WholeIP`. The chart default is `PortList`.
+- `external_ports` (List of Number) Ports to forward from outside the cluster. Read from `externalPorts`. The chart default is `[22]`.
+- `firmware` (Attributes) Firmware and boot configuration (UEFI/BIOS selection, Secure Boot, persistent EFI NVRAM). Read from `firmware`. (see [below for nested schema](#nestedatt--firmware))
+- `gpus` (Attributes List) List of GPUs to attach (NVIDIA driver requires at least 4 GiB RAM). Read from `gpus`. (see [below for nested schema](#nestedatt--gpus))
 - `id` (String) Synthetic identifier `namespace/name`.
-- `instance_profile` (String) Preferences profile.
-- `instance_type` (String) Instance type.
+- `instance_profile` (String) Virtual Machine preferences profile. Read from `instanceProfile`. The chart default is `ubuntu`.
+- `instance_type` (String) Virtual Machine instance type. Read from `instanceType`. The chart default is `u1.medium`.
 - `ip_address` (String) Primary IP address of the running guest.
 - `ip_addresses` (List of String) All guest IP addresses.
-- `netplan_dhcp` (Boolean) The VM's `netplanDhcp`, which selects the DHCP network-data.
-- `networks` (Attributes List) Attached networks. (see [below for nested schema](#nestedatt--networks))
+- `netplan_dhcp` (Boolean) Supply cloud-init network-data that requests DHCP on every `en*` and `eth*` interface and keeps the DNS search domains DHCP offers. Read from `netplanDhcp`. The chart default is `false`.
+- `networks` (Attributes List) Networks to attach the VM to. Read from `networks`. (see [below for nested schema](#nestedatt--networks))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
-- `resources` (Attributes) Explicit CPU, memory, and socket configuration. (see [below for nested schema](#nestedatt--resources))
-- `route_table` (String) The VM's `routeTable`.
-- `run_strategy` (String) Requested running state.
+- `resources` (Attributes) Resource configuration for the virtual machine. Read from `resources`. (see [below for nested schema](#nestedatt--resources))
+- `route_table` (String) Name of a cozyplane RouteTable in the VM's namespace that routes the VM's traffic. Read from `routeTable`. The chart default is an empty string.
+- `run_strategy` (String) Requested running state of the VirtualMachineInstance. Read from `runStrategy`; one of `Always`, `Halted`, `Manual`, `RerunOnFailure`, `Once`. The chart default is `Always`.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
-- `ssh_keys` (List of String) SSH public keys.
+- `ssh_keys` (List of String) List of SSH public keys for authentication. Read from `sshKeys`.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 
 <a id="nestedatt--disks"></a>
@@ -59,9 +60,19 @@ data "cozystack_vminstance" "vm" {
 
 Read-Only:
 
-- `boot_order` (Number) The disk's `bootOrder`, null when the spec does not set it.
-- `bus` (String) Disk bus type.
-- `name` (String) Disk name.
+- `boot_order` (Number) Boot priority of the disk, 1 being tried first. Read from `disks.bootOrder`.
+- `bus` (String) Disk bus type (e.g. "sata"). Read from `disks.bus`.
+- `name` (String) Disk name. Read from `disks.name`.
+
+
+<a id="nestedatt--firmware"></a>
+### Nested Schema for `firmware`
+
+Read-Only:
+
+- `bootloader` (String) Bootloader to boot the VM with: "uefi" (OVMF) or "bios" (SeaBIOS). Read from `firmware.bootloader`.
+- `efi_persistent` (Boolean) Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Read from `firmware.efiPersistent`.
+- `secure_boot` (Boolean) Enable UEFI Secure Boot. Read from `firmware.secureBoot`.
 
 
 <a id="nestedatt--gpus"></a>
@@ -69,7 +80,7 @@ Read-Only:
 
 Read-Only:
 
-- `name` (String) Name.
+- `name` (String) The name of the GPU resource to attach. Read from `gpus.name`.
 
 
 <a id="nestedatt--networks"></a>
@@ -77,7 +88,7 @@ Read-Only:
 
 Read-Only:
 
-- `name` (String) Name.
+- `name` (String) Network attachment name. Read from `networks.name`.
 
 
 <a id="nestedatt--resources"></a>
@@ -85,6 +96,6 @@ Read-Only:
 
 Read-Only:
 
-- `cpu` (String) CPU cores.
-- `memory` (String) Memory.
-- `sockets` (String) CPU sockets.
+- `cpu` (String) Number of CPU cores allocated, as a positive whole number such as `2`. Read from `resources.cpu`.
+- `memory` (String) Amount of memory allocated, as a quantity of at least `1M` such as `8Gi`. Read from `resources.memory`.
+- `sockets` (String) Number of CPU sockets (vCPU topology), as a positive whole number such as `1`. Read from `resources.sockets`.
