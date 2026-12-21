@@ -3,7 +3,6 @@ version: "2"
 linters:
   default: all
   disable:
-    - depguard
     # Renamed in golangci-lint v2.13; `default: all` enables the deprecated
     # original alongside the *_v5 rename, so both spellings have to be listed.
     - exhaustruct
@@ -33,9 +32,34 @@ linters:
     # configuration copied from the upstream spec, not magic numbers in logic.
     - mnd
   settings:
+    depguard:
+      rules:
+        errors:
+          list-mode: lax
+          files:
+            - $all
+          deny:
+            - pkg: errors
+              desc: use github.com/cockroachdb/errors
+            - pkg: github.com/pkg/errors
+              desc: use github.com/cockroachdb/errors
+            - pkg: golang.org/x/xerrors
+              desc: use github.com/cockroachdb/errors
+    wrapcheck:
+      extra-ignore-sigs:
+        - .Newf(
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^(fmt\.Print(|f|ln)|print|println)$
+        - pattern: ^fmt\.Errorf$
+          msg: use errors.Wrapf, errors.Newf or errors.Errorf from github.com/cockroachdb/errors (errors.Join for several causes)
     dupl:
       threshold: 100
     gocritic:
+      settings:
+        ruleguard:
+          rules: ${base-path}/tools/ruleguard/rules.go
       disabled-checks:
         - dupImport
         - unnamedResult

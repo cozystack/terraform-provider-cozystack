@@ -2,10 +2,11 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/cockroachdb/errors"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -358,9 +359,9 @@ func waitForDeletion(
 	case err == nil:
 		return nil
 	case errors.Is(err, context.DeadlineExceeded):
-		return fmt.Errorf("%s %s/%s still exists %s after the delete request: %w", res.Kind, namespace, name, timeout, err)
+		return errors.Wrapf(err, "%s %s/%s still exists %s after the delete request", res.Kind, namespace, name, timeout)
 	default:
-		return fmt.Errorf("waiting for %s %s/%s to be deleted: %w", res.Kind, namespace, name, err)
+		return errors.Wrapf(err, "waiting for %s %s/%s to be deleted", res.Kind, namespace, name)
 	}
 }
 

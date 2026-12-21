@@ -3,10 +3,11 @@ package client_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/cockroachdb/errors"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"

@@ -2,11 +2,12 @@ package client
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/cockroachdb/errors"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -110,7 +111,7 @@ func (c *Client) Create(ctx context.Context, res Resource, app *Application) (Ap
 	created, err := c.resource(res, app.Namespace).
 		Create(ctx, toUnstructured(res, app), metav1.CreateOptions{FieldManager: fieldManager})
 	if err != nil {
-		return Application{}, fmt.Errorf("creating %s %s/%s: %w", res.Kind, app.Namespace, app.Name, err)
+		return Application{}, errors.Wrapf(err, "creating %s %s/%s", res.Kind, app.Namespace, app.Name)
 	}
 
 	return fromUnstructured(created), nil
@@ -137,7 +138,7 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 		current, err := c.resource(res, app.Namespace).
 			Get(ctx, app.Name, metav1.GetOptions{})
 		if err != nil {
-			return Application{}, fmt.Errorf("reading %s %s/%s before update: %w", res.Kind, app.Namespace, app.Name, err)
+			return Application{}, errors.Wrapf(err, "reading %s %s/%s before update", res.Kind, app.Namespace, app.Name)
 		}
 
 		if !res.NoSpec {
@@ -147,7 +148,7 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 			if res.Refuse != nil {
 				err = res.Refuse(spec)
 				if err != nil {
-					return Application{}, fmt.Errorf("updating %s %s/%s: %w", res.Kind, app.Namespace, app.Name, err)
+					return Application{}, errors.Wrapf(err, "updating %s %s/%s", res.Kind, app.Namespace, app.Name)
 				}
 			}
 
@@ -161,13 +162,13 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 		}
 
 		if !apierrors.IsConflict(err) {
-			return Application{}, fmt.Errorf("updating %s %s/%s: %w", res.Kind, app.Namespace, app.Name, err)
+			return Application{}, errors.Wrapf(err, "updating %s %s/%s", res.Kind, app.Namespace, app.Name)
 		}
 
 		lastErr = err
 	}
 
-	return Application{}, fmt.Errorf("updating %s %s/%s after retry: %w", res.Kind, app.Namespace, app.Name, lastErr)
+	return Application{}, errors.Wrapf(lastErr, "updating %s %s/%s after retry", res.Kind, app.Namespace, app.Name)
 }
 
 // preserveLive returns spec with the live value of each path merged under it.
@@ -223,7 +224,7 @@ func mergeUnder(top, bottom map[string]any) map[string]any {
 func (c *Client) Delete(ctx context.Context, res Resource, namespace, name string) error {
 	err := c.resource(res, namespace).Delete(ctx, name, metav1.DeleteOptions{})
 	if err != nil && !apierrors.IsNotFound(err) {
-		return fmt.Errorf("deleting %s %s/%s: %w", res.Kind, namespace, name, err)
+		return errors.Wrapf(err, "deleting %s %s/%s", res.Kind, namespace, name)
 	}
 
 	return nil
@@ -252,7 +253,7 @@ func (c *Client) WaitForReady(
 
 	err := wait.PollUntilContextTimeout(ctx, readyPollInterval, timeout, true, condition)
 	if err != nil {
-		return last, fmt.Errorf("waiting for %s %s/%s to become ready: %w", res.Kind, namespace, name, err)
+		return last, errors.Wrapf(err, "waiting for %s %s/%s to become ready", res.Kind, namespace, name)
 	}
 
 	return last, nil

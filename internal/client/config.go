@@ -3,10 +3,10 @@
 package client
 
 import (
-	"errors"
-	"fmt"
 	"os"
 	"strconv"
+
+	"github.com/cockroachdb/errors"
 
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -98,7 +98,7 @@ func (c *Config) loadBaseConfig() (*rest.Config, error) {
 	if c.InCluster {
 		cfg, err := rest.InClusterConfig()
 		if err != nil {
-			return nil, fmt.Errorf("loading in-cluster config: %w", err)
+			return nil, errors.Wrap(err, "loading in-cluster config")
 		}
 
 		return cfg, nil
@@ -164,7 +164,7 @@ func loadKubeconfig(path, context string) (*rest.Config, error) {
 
 	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides).ClientConfig()
 	if err != nil {
-		return nil, fmt.Errorf("loading kubeconfig: %w", err)
+		return nil, errors.Wrap(err, "loading kubeconfig")
 	}
 
 	return cfg, nil

@@ -2,11 +2,11 @@ package provider
 
 import (
 	"context"
-	"errors"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cockroachdb/errors"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -247,6 +247,8 @@ func TestTenantSecretDelete_WaitsForTerminatingObjectToDisappear(t *testing.T) {
 func TestWaitForDeletion(t *testing.T) {
 	t.Parallel()
 
+	errBoom := errors.New("boom")
+
 	tests := []struct {
 		name             string
 		terminatingReads int32
@@ -257,8 +259,8 @@ func TestWaitForDeletion(t *testing.T) {
 	}{
 		{name: "gone after terminating reads", terminatingReads: 3, wantGets: 4},
 		{name: "already gone", wantGets: 1},
-		{name: "never gone", terminatingReads: 1 << 30, wantTimeout: true, wantErr: "still exists"},
-		{name: "read error stops the wait", getErr: errors.New("boom"), wantGets: 1, wantErr: "boom"},
+		{name: "never gone", terminatingReads: 1 << 30, wantTimeout: true, wantErr: "Tenant tenant-root/dev still exists 100ms after the delete request: context deadline exceeded"},
+		{name: "read error stops the wait", getErr: errBoom, wantGets: 1, wantErr: "waiting for Tenant tenant-root/dev to be deleted: boom"},
 	}
 
 	for _, tt := range tests {
@@ -276,8 +278,12 @@ func TestWaitForDeletion(t *testing.T) {
 				if err != nil {
 					t.Fatalf("waitForDeletion() error = %v, want nil", err)
 				}
-			} else if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("waitForDeletion() error = %v, want one containing %q", err, tt.wantErr)
+			} else if err == nil || err.Error() != tt.wantErr {
+				t.Fatalf("waitForDeletion() error = %v, want %q", err, tt.wantErr)
+			}
+
+			if tt.getErr != nil && !errors.Is(err, tt.getErr) {
+				t.Errorf("errors.Is(err, getErr) = false for %v", err)
 			}
 
 			if timedOut := errors.Is(err, context.DeadlineExceeded); timedOut != tt.wantTimeout {

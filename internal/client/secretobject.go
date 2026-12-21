@@ -3,7 +3,8 @@ package client
 import (
 	"context"
 	"encoding/base64"
-	"fmt"
+
+	"github.com/cockroachdb/errors"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -28,7 +29,7 @@ func (c *Client) CreateSecretObject(ctx context.Context, res Resource, obj *Secr
 	created, err := c.resource(res, obj.Namespace).
 		Create(ctx, toSecretUnstructured(res, obj), metav1.CreateOptions{FieldManager: fieldManager})
 	if err != nil {
-		return SecretObject{}, fmt.Errorf("creating %s %s/%s: %w", res.Kind, obj.Namespace, obj.Name, err)
+		return SecretObject{}, errors.Wrapf(err, "creating %s %s/%s", res.Kind, obj.Namespace, obj.Name)
 	}
 
 	return secretFromUnstructured(created), nil
@@ -52,7 +53,7 @@ func (c *Client) UpdateSecretObject(ctx context.Context, res Resource, obj *Secr
 	for range updateMaxRetries {
 		current, err := c.resource(res, obj.Namespace).Get(ctx, obj.Name, metav1.GetOptions{})
 		if err != nil {
-			return SecretObject{}, fmt.Errorf("reading %s %s/%s before update: %w", res.Kind, obj.Namespace, obj.Name, err)
+			return SecretObject{}, errors.Wrapf(err, "reading %s %s/%s before update", res.Kind, obj.Namespace, obj.Name)
 		}
 
 		current.Object["type"] = obj.Type
@@ -65,13 +66,13 @@ func (c *Client) UpdateSecretObject(ctx context.Context, res Resource, obj *Secr
 		}
 
 		if !apierrors.IsConflict(err) {
-			return SecretObject{}, fmt.Errorf("updating %s %s/%s: %w", res.Kind, obj.Namespace, obj.Name, err)
+			return SecretObject{}, errors.Wrapf(err, "updating %s %s/%s", res.Kind, obj.Namespace, obj.Name)
 		}
 
 		lastErr = err
 	}
 
-	return SecretObject{}, fmt.Errorf("updating %s %s/%s after retry: %w", res.Kind, obj.Namespace, obj.Name, lastErr)
+	return SecretObject{}, errors.Wrapf(lastErr, "updating %s %s/%s after retry", res.Kind, obj.Namespace, obj.Name)
 }
 
 func toSecretUnstructured(res Resource, obj *SecretObject) *unstructured.Unstructured {
