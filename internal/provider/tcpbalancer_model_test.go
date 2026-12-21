@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,7 +9,6 @@ import (
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/tcpbalancer"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -24,28 +22,8 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 )
 
-// tcpbalancerBlock is the value of the spec block at names, typed from the
-// schema, with values where given and null elsewhere.
 func tcpbalancerBlock(values map[string]attr.Value, names ...string) types.Object {
-	ctx := context.Background()
-	typ, _ := tcpbalancerSchema().Attributes[names[0]].GetType().(types.ObjectType)
-
-	for _, name := range names[1:] {
-		typ, _ = typ.AttrTypes[name].(types.ObjectType)
-	}
-
-	attributes := map[string]attr.Value{}
-
-	for name, attributeType := range typ.AttrTypes {
-		value, set := values[name]
-		if !set {
-			value, _ = attributeType.ValueFromTerraform(ctx, tftypes.NewValue(attributeType.TerraformType(ctx), nil))
-		}
-
-		attributes[name] = value
-	}
-
-	return types.ObjectValueMust(typ.AttrTypes, attributes)
+	return schemaBlock(tcpbalancerSchema(), values, names...)
 }
 
 func fullTCPBalancerModel() tcpbalancerModel {
@@ -76,17 +54,8 @@ func fullTCPBalancerModel() tcpbalancerModel {
 	return model
 }
 
-// withTypedNulls sets every unset attribute of a model to a null of its
-// schema type, as a plan or state read does.
 func withTypedNulls(ctx context.Context, model *tcpbalancerModel) {
-	attributeTypes := map[string]attr.Type{}
-	for name, attribute := range tcpbalancerSchema().Attributes {
-		attributeTypes[name] = attribute.GetType()
-	}
-
-	if err := fillUnset(ctx, reflect.ValueOf(model).Elem(), attributeTypes); err != nil {
-		panic(err)
-	}
+	withTypedNullsIn(ctx, tcpbalancerSchema(), model)
 }
 
 func fullTCPBalancerSpec() map[string]any {
@@ -194,13 +163,7 @@ func withoutSpecValues(prior *tcpbalancerResourceModel) *tcpbalancerResourceMode
 	config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
 	config.Ready = types.BoolNull()
 
-	spec := reflect.ValueOf(&config.tcpbalancerSpec).Elem()
-	for i := range spec.NumField() {
-		if tcpbalancerSchema().Attributes[spec.Type().Field(i).Tag.Get("tfsdk")].IsComputed() {
-			spec.Field(i).SetZero()
-		}
-	}
-
+	withoutComputedValues(tcpbalancerSchema(), &config.tcpbalancerSpec)
 	withTypedNulls(context.Background(), &config.tcpbalancerModel)
 
 	return &config
@@ -245,37 +208,10 @@ func TestTCPBalancerUpdateSendsTheStoredValues(t *testing.T) {
 	}
 }
 
-// recordedFor is the private state Create records for a configuration that
-// sets what the stored object holds.
 func recordedFor(t *testing.T, stored *tcpbalancerResourceModel) []byte {
 	t.Helper()
 
-	ctx := context.Background()
-	config := tfsdk.Config{Schema: tcpbalancerSchema(), Raw: modelRaw(ctx, t, tcpbalancerSchema(), stored)}
-	recorded := recordedPrivate{}
-
-	var diags diag.Diagnostics
-
-	writeConfiguredPaths(ctx, config, recorded, &diags)
-
-	encoded, err := json.Marshal(map[string][]byte(recorded))
-	if err != nil || diags.HasError() {
-		t.Fatalf("recorded %v: %v %v", recorded, err, diags)
-	}
-
-	return encoded
-}
-
-func withConfiguredBlocks(config, stored *tcpbalancerResourceModel) {
-	resources := stored.Resources.Attributes()
-	delete(resources, "cpu")
-	delete(resources, "memory")
-	config.Resources = tcpbalancerBlock(resources, "resources")
-
-	httpAndHTTPS := stored.HTTPAndHTTPS.Attributes()
-	delete(httpAndHTTPS, "endpoints")
-	delete(httpAndHTTPS, "target_ports")
-	config.HTTPAndHTTPS = tcpbalancerBlock(httpAndHTTPS, "http_and_https")
+	return recordedConfiguration(t, tcpbalancerSchema(), stored)
 }
 
 func TestTCPBalancerConfiguredBlocksOnUpdate(t *testing.T) {
@@ -288,7 +224,7 @@ func TestTCPBalancerConfiguredBlocksOnUpdate(t *testing.T) {
 			ctx := context.Background()
 			prior := storedTCPBalancer()
 			config := withoutSpecValues(prior)
-			withConfiguredBlocks(config, prior)
+			withBlocksLeftOut(tcpbalancerSchema(), &config.tcpbalancerSpec, &prior.tcpbalancerSpec)
 
 			if otherChange {
 				config.WaitTimeout = types.StringValue("20m")
@@ -316,9 +252,7 @@ func TestTCPBalancerConfiguredBlocksOnUpdate(t *testing.T) {
 			}
 
 			want := fullTCPBalancerSpec()
-			resources, _ := want["resources"].(map[string]any)
-			delete(resources, "cpu")
-			delete(resources, "memory")
+			withoutClearedKeys(tcpbalancerSchema(), tcpbalancerSpecKeys, want)
 
 			if !reflect.DeepEqual(app.Spec, want) {
 				t.Errorf("spec = %#v, want %#v", app.Spec, want)
@@ -331,10 +265,10 @@ func TestTCPBalancerEmptyResourcesOverStoredNullsPlanNoChange(t *testing.T) {
 	t.Parallel()
 
 	prior := storedTCPBalancer()
-	prior.Resources = tcpbalancerBlock(nil, "resources")
+	withNullClearedBlocks(tcpbalancerSchema(), &prior.tcpbalancerSpec)
 
 	config := withoutSpecValues(prior)
-	withConfiguredBlocks(config, prior)
+	withBlocksLeftOut(tcpbalancerSchema(), &config.tcpbalancerSpec, &prior.tcpbalancerSpec)
 
 	plan := planUpdate(t, "cozystack_tcpbalancer", tcpbalancerSchema(), prior, config)
 	if want := modelRaw(context.Background(), t, tcpbalancerSchema(), prior); !plan.Raw.Equal(want) {
