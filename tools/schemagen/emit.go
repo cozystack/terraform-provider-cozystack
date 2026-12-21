@@ -146,6 +146,10 @@ func emitKind(overrides *kindOverrides, source string, attrs []*attr) ([]byte, e
 	gen.schemaBody("dsschema", overrides.DataSource, attrs, gen.dataSourceAttr)
 	gen.printf("}\n")
 
+	if overrides.KeepStored {
+		gen.specModel(overrides, attrs)
+	}
+
 	return gen.file(fmt.Sprintf("schemagen from %s (%s)", overrides.Definition, source))
 }
 

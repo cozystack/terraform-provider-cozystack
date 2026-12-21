@@ -73,7 +73,7 @@ The generated schemas follow the ApplicationDefinitions of the Cozystack release
 
 1. Bump `github.com/cozystack/cozystack/api/apps/v1alpha1` in `go.mod` to the new release tag.
 2. Run `make schemas`. When it fails on an override path the new definitions no longer have, fix the override files until it passes.
-3. Run `make docs`, `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump` and `make test`.
+3. Run `make docs`, `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump` and `make test`. When `TestGeneratedSchemasFitTheModels` fails because a new definition adds an attribute that a Kind's hand-written model lacks, add the attribute's spec path to the Kind's `skip` list and to the omissions of its `assertSpecCoverage` call. A Kind with `keepStored: true` gets the attribute in its generated model; give the attribute a value in the Kind's full-model test fixtures, and add its key to `Managed` in the Kind's `client.Resource` when it is a top-level one.
 4. Run `go run ./tools/schemagen changelog tools/schemagen/definitions/<old version> tools/schemagen/definitions/<new version>` and write the CHANGELOG entries from its output. A Removed line can name a path the old override files skipped or renamed, so check it against them.
 
 ## Commit Message Format
