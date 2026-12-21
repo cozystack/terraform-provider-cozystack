@@ -467,9 +467,9 @@ func TestPersistApplication_ReadinessTimeoutKeepsTheObject(t *testing.T) {
 	}
 }
 
-// installationDefaultsClient answers every create and update by filling each
-// top-level key of defaults that the request's spec leaves out, and each key
-// missing inside an object the request sends, as the API completes objects.
+// installationDefaultsClient answers every create by filling each top-level key
+// of defaults that the request's spec leaves out, and each key missing inside an
+// object the request sends, as the API completes objects.
 func installationDefaultsClient(res client.Resource, defaults map[string]any) *client.Client {
 	gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
@@ -504,7 +504,6 @@ func installationDefaultsClient(res client.Resource, defaults map[string]any) *c
 	}
 
 	dyn.PrependReactor("create", res.Resource, fill)
-	dyn.PrependReactor("update", res.Resource, fill)
 
 	return client.New(dyn)
 }
@@ -670,7 +669,7 @@ func TestReadReportsAnInstallationDefaultSchedulingClass(t *testing.T) {
 	}
 }
 
-func TestUpdateStoresTheSchedulingClassTheServerAnswers(t *testing.T) {
+func TestUpdateLeavesAnUnsetSchedulingClassOut(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -688,13 +687,24 @@ func TestUpdateStoresTheSchedulingClassTheServerAnswers(t *testing.T) {
 		t.Fatalf("Update: %v", response.Diagnostics)
 	}
 
-	var got types.String
-	if diags := response.State.GetAttribute(ctx, path.Root(attrSchedulingClass), &got); diags.HasError() {
-		t.Fatalf("reading scheduling_class: %v", diags)
+	var got, namespace, name types.String
+	for attribute, target := range map[string]*types.String{attrSchedulingClass: &got, attrNamespace: &namespace, attrName: &name} {
+		if diags := response.State.GetAttribute(ctx, path.Root(attribute), target); diags.HasError() {
+			t.Fatalf("reading %s: %v", attribute, diags)
+		}
 	}
 
-	if got.ValueString() != "from-defaults" {
-		t.Errorf("scheduling_class = %v, want the from-defaults the update answered", got)
+	if !got.IsNull() {
+		t.Errorf("scheduling_class = %v, want null", got)
+	}
+
+	live, err := api.Get(ctx, client.NATSResource(), namespace.ValueString(), name.ValueString())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if value, set := live.Spec[specSchedulingClass]; set {
+		t.Errorf("spec schedulingClass = %v after the update, want it left out", value)
 	}
 }
 
