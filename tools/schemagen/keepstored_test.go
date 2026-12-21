@@ -1,0 +1,198 @@
+package main
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const keepStoredSchema = `{"type":"object","properties":{
+		"size":{"type":"string","default":"1Gi"},
+		"note":{"type":"string"},
+		"fixed":{"type":"string","default":"a","x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+		"tls":{"type":"object","default":{},"properties":{"enabled":{"type":"boolean","default":false}}},
+		"resources":{"type":"object","default":{},"properties":{"cpu":{"type":"string"},"preset":{"type":"string","default":"s"},
+			"peers":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"}}}}}},
+		"users":{"type":"object","default":{},"additionalProperties":{"type":"object","properties":{"role":{"type":"string","default":"r"}}}},
+		"tags":{"type":"array","default":[],"items":{"type":"string"}},
+		"disks":{"type":"array","default":[],"items":{"type":"object","required":["name"],"properties":{
+			"name":{"type":"string"},"size":{"type":"string","default":"1Gi"},"label":{"type":"string"},
+			"limits":{"type":"object","properties":{"iops":{"type":"integer","default":100},"burst":{"type":"integer"}}},
+			"parts":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"}}}}}}},
+		"routes":{"type":"array","items":{"type":"object","properties":{"cidr":{"type":"string"},"via":{"type":"string"}}}},
+		"legacy":{"type":"string","default":"x"}
+	}}`
+
+func keepStoredOverrides(body string) *kindOverrides {
+	o := &kindOverrides{
+		Kind: "Widget", Type: "widget", Definition: "widget.yaml", KeepStored: true,
+		Attributes: map[string]attributeOverride{
+			"disks":  {Key: []string{"name"}},
+			"routes": {KeepWhole: true},
+		},
+		Resource: schemaOverride{Replace: []string{"legacy"}},
+	}
+	if body == "plan modifiers set" {
+		o.Attributes["size"] = attributeOverride{PlanModifiers: []string{}}
+	}
+
+	return o
+}
+
+func TestKeepStoredAddsThePlanModifiers(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		want map[string][]string
+	}{
+		{"opted in", map[string][]string{
+			"size":             {"stringplanmodifier.UseNonNullStateForUnknown()"},
+			"fixed":            {"stringplanmodifier.RequiresReplaceIfConfigured()", "stringplanmodifier.UseNonNullStateForUnknown()"},
+			"tls":              {"objectplanmodifier.UseNonNullStateForUnknown()"},
+			"tls.enabled":      {"boolplanmodifier.UseNonNullStateForUnknown()"},
+			"resources":        {"objectplanmodifier.UseNonNullStateForUnknown()"},
+			"resources.preset": {"stringplanmodifier.UseNonNullStateForUnknown()"},
+			"users":            {"mapplanmodifier.UseNonNullStateForUnknown()"},
+			"users.role":       {"stringplanmodifier.UseNonNullStateForUnknown()"},
+			"tags":             {"listplanmodifier.UseNonNullStateForUnknown()"},
+			"disks":            {`keepStoredElementsByKey([]string{"name"}, "limits.iops", "size")`},
+			"routes":           {"listplanmodifier.UseNonNullStateForUnknown()"},
+		}},
+		{"plan modifiers set", map[string][]string{
+			"fixed":            {"stringplanmodifier.RequiresReplaceIfConfigured()", "stringplanmodifier.UseNonNullStateForUnknown()"},
+			"tls":              {"objectplanmodifier.UseNonNullStateForUnknown()"},
+			"tls.enabled":      {"boolplanmodifier.UseNonNullStateForUnknown()"},
+			"resources":        {"objectplanmodifier.UseNonNullStateForUnknown()"},
+			"resources.preset": {"stringplanmodifier.UseNonNullStateForUnknown()"},
+			"users":            {"mapplanmodifier.UseNonNullStateForUnknown()"},
+			"users.role":       {"stringplanmodifier.UseNonNullStateForUnknown()"},
+			"tags":             {"listplanmodifier.UseNonNullStateForUnknown()"},
+			"disks":            {`keepStoredElementsByKey([]string{"name"}, "limits.iops", "size")`},
+			"routes":           {"listplanmodifier.UseNonNullStateForUnknown()"},
+		}},
+	} {
+		attrs, err := keepStoredOverrides(tt.name).apply(mustBuild(t, keepStoredSchema))
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+
+		got := map[string][]string{}
+		for path, field := range indexAttributes(attrs) {
+			if len(field.PlanModifiers) > 0 {
+				got[path] = field.PlanModifiers
+			}
+		}
+
+		for path := range union(got, tt.want) {
+			if !slices.Equal(got[path], tt.want[path]) {
+				t.Errorf("%s: %s plan modifiers = %v, want %v", tt.name, path, got[path], tt.want[path])
+			}
+		}
+	}
+}
+
+func union(a, b map[string][]string) map[string]bool {
+	out := map[string]bool{}
+	for key := range a {
+		out[key] = true
+	}
+
+	for key := range b {
+		out[key] = true
+	}
+
+	return out
+}
+
+func TestKeepStoredRejectsWhatItCannotKeep(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		change  func(*kindOverrides)
+		message string
+	}{
+		"list without a key": {
+			func(o *kindOverrides) { delete(o.Attributes, "disks") },
+			"disks: a list of objects needs a key or keepWhole",
+		},
+		"key and keepWhole": {
+			func(o *kindOverrides) {
+				o.Attributes["disks"] = attributeOverride{Key: []string{"name"}, KeepWhole: true}
+			},
+			"disks: key and keepWhole exclude each other",
+		},
+		"key naming no child": {
+			func(o *kindOverrides) { o.Attributes["disks"] = attributeOverride{Key: []string{"nope"}} },
+			"disks: key nope is not a property of the element",
+		},
+		"key on a list that is not of objects": {
+			func(o *kindOverrides) { o.Attributes["tags"] = attributeOverride{KeepWhole: true} },
+			"tags: key or keepWhole on an attribute that is not a list of objects",
+		},
+		"key below a list of objects": {
+			func(o *kindOverrides) { o.Attributes["disks.parts"] = attributeOverride{KeepWhole: true} },
+			"disks.parts: key or keepWhole below a list of objects",
+		},
+		"key without keepStored": {
+			func(o *kindOverrides) { o.KeepStored = false },
+			"disks: key or keepWhole without keepStored",
+		},
+	}
+
+	for name, tt := range tests {
+		o := keepStoredOverrides("")
+		tt.change(o)
+
+		_, err := o.apply(mustBuild(t, keepStoredSchema))
+		if err == nil || !strings.Contains(err.Error(), tt.message) {
+			t.Errorf("%s: error = %v, want one containing %q", name, err, tt.message)
+		}
+	}
+}
+
+func TestKeepStoredIsOffByDefault(t *testing.T) {
+	t.Parallel()
+
+	attrs, err := (&kindOverrides{Kind: "Widget", Type: "widget", Definition: "widget.yaml"}).apply(
+		mustBuild(t, `{"type":"object","properties":{"size":{"type":"string","default":"1Gi"},
+		"disks":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"}}}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for path, field := range indexAttributes(attrs) {
+		if len(field.PlanModifiers) > 0 {
+			t.Errorf("%s plan modifiers = %v, want none", path, field.PlanModifiers)
+		}
+	}
+}
+
+func TestKeepStoredOverridesDecodeAndEmit(t *testing.T) {
+	t.Parallel()
+
+	schema := `{"type":"object","properties":{
+        "size":{"type":"string","default":"1Gi"},
+        "disks":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"}}}}
+      }}`
+
+	definitions, overridesDir := writeFixture(t, schema,
+		fixtureIdentity+"keepStored: true\nattributes:\n  disks: {key: [\"name\"]}\n")
+
+	files, err := generate(definitions, overridesDir, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	code := string(files["zz_widget_gen.go"])
+	for _, want := range []string{
+		`PlanModifiers:\s+\[\]planmodifier\.List\{keepStoredElementsByKey\(\[\]string\{"name"\}\)\}`,
+		`PlanModifiers:\s+\[\]planmodifier\.String\{stringplanmodifier\.UseNonNullStateForUnknown\(\)\}`,
+		`"github\.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"`,
+	} {
+		if !regexp.MustCompile(want).MatchString(code) {
+			t.Errorf("generated code lacks %s", want)
+		}
+	}
+}

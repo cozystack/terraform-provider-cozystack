@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cockroachdb/errors"
@@ -29,6 +30,9 @@ type kindOverrides struct {
 	// map that onto the name attribute.
 	IgnoreNameConstraints bool `json:"ignoreNameConstraints"`
 
+	// KeepStored adds plan modifiers that keep stored values.
+	KeepStored bool `json:"keepStored"`
+
 	Attributes map[string]attributeOverride `json:"attributes"`
 	Resource   schemaOverride               `json:"resource"`
 	DataSource schemaOverride               `json:"dataSource"`
@@ -36,12 +40,15 @@ type kindOverrides struct {
 
 // attributeOverride changes one generated attribute. Validators and
 // PlanModifiers are Go expressions that replace the generated list when set,
-// an empty list included.
+// an empty list included. Key names the spec keys that identify an element of
+// a list of objects; KeepWhole keeps such a list as one value instead.
 type attributeOverride struct {
 	Name          string   `json:"name"`
 	Sensitive     bool     `json:"sensitive"`
 	Validators    []string `json:"validators"`
 	PlanModifiers []string `json:"planModifiers"`
+	Key           []string `json:"key"`
+	KeepWhole     bool     `json:"keepWhole"`
 }
 
 // schemaOverride holds what differs between the resource and the data source.
@@ -104,7 +111,7 @@ func (o *kindOverrides) apply(attrs []*attr) ([]*attr, error) {
 
 	attrs = prune(attrs, o.Skip)
 
-	err = o.joinProblems(slices.Concat(o.crossFieldProblems(attrs), o.replaceProblems(attrs)))
+	err = o.joinProblems(slices.Concat(o.crossFieldProblems(attrs), o.replaceProblems(attrs), o.keepStored(attrs, false)))
 	if err != nil {
 		return nil, err
 	}
@@ -292,4 +299,120 @@ func prune(attrs []*attr, skip []string) []*attr {
 	}
 
 	return kept
+}
+
+func (o *kindOverrides) keepStored(attrs []*attr, belowList bool) []string {
+	var problems []string
+
+	for _, field := range attrs {
+		if field.SpecPath == field.SpecKey && slices.Contains(o.Resource.Replace, field.SpecKey) {
+			continue
+		}
+
+		override := o.Attributes[field.SpecPath]
+		listOfObjects := field.Kind == kindList && field.Elem == ""
+		problems = append(problems, o.declarationProblems(field, override, belowList, listOfObjects)...)
+
+		if o.KeepStored && !belowList {
+			if problem := addKeepStored(field, override, listOfObjects); problem != "" {
+				problems = append(problems, problem)
+			}
+		}
+
+		problems = append(problems, o.keepStored(field.Children, belowList || listOfObjects)...)
+	}
+
+	return problems
+}
+
+func (o *kindOverrides) declarationProblems(field *attr, override attributeOverride, belowList, listOfObjects bool) []string {
+	if len(override.Key) == 0 && !override.KeepWhole {
+		return nil
+	}
+
+	switch {
+	case !o.KeepStored:
+		return []string{field.SpecPath + ": key or keepWhole without keepStored"}
+	case belowList:
+		return []string{field.SpecPath + ": key or keepWhole below a list of objects"}
+	case !listOfObjects:
+		return []string{field.SpecPath + ": key or keepWhole on an attribute that is not a list of objects"}
+	}
+
+	return nil
+}
+
+func addKeepStored(field *attr, override attributeOverride, listOfObjects bool) string {
+	if field.Computed && field.Default == "" {
+		return ""
+	}
+
+	modifier := typeNames(field).planPackage + ".UseNonNullStateForUnknown()"
+
+	if listOfObjects {
+		var problem string
+
+		modifier, problem = listModifier(field, override)
+		if problem != "" {
+			return problem
+		}
+	} else if !field.Optional || !field.Computed {
+		return ""
+	}
+
+	if override.PlanModifiers == nil {
+		field.PlanModifiers = append(field.PlanModifiers, modifier)
+	}
+
+	return ""
+}
+
+func listModifier(field *attr, override attributeOverride) (string, string) {
+	switch {
+	case len(override.Key) > 0 && override.KeepWhole:
+		return "", field.SpecPath + ": key and keepWhole exclude each other"
+	case override.KeepWhole:
+		return "listplanmodifier.UseNonNullStateForUnknown()", ""
+	case len(override.Key) == 0:
+		return "", field.SpecPath + ": a list of objects needs a key or keepWhole"
+	}
+
+	names := make([]string, 0, len(override.Key))
+
+	for _, key := range override.Key {
+		index := slices.IndexFunc(field.Children, func(child *attr) bool { return child.SpecKey == key })
+		if index < 0 {
+			return "", field.SpecPath + ": key " + key + " is not a property of the element"
+		}
+
+		names = append(names, strconv.Quote(field.Children[index].Name))
+	}
+
+	kept := keptPaths(field.Children, "")
+	slices.Sort(kept)
+
+	return "keepStoredElementsByKey(" + strings.Join(append([]string{"[]string{" + strings.Join(names, ", ") + "}"}, kept...), ", ") + ")", ""
+}
+
+// keptPaths lists the element paths with a schema default, which a list
+// modifier keeps from the stored element; it does not descend into lists.
+func keptPaths(children []*attr, parent string) []string {
+	var out []string
+
+	for _, child := range children {
+		dotted := child.Name
+		if parent != "" {
+			dotted = parent + "." + child.Name
+		}
+
+		if child.Default != "" {
+			out = append(out, strconv.Quote(dotted))
+		}
+
+		if child.Kind != kindList {
+			out = append(out, keptPaths(child.Children, dotted)...)
+		}
+	}
+
+	return out
 }
