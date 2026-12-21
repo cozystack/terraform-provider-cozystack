@@ -159,7 +159,8 @@ func bucketUsersResourceAttribute() schema.MapNestedAttribute {
 					Default:       booldefault.StaticBool(false),
 					PlanModifiers: []planmodifier.Bool{creationOnlyChangeWarning{key: "readonly", grant: true}},
 					MarkdownDescription: "Whether the user has read-only access, written to `readonly`. The API grants a user's " +
-						"access once, so a change on an existing user is written to the spec with a plan-time warning.",
+						"access once, so a change on an existing user is written to the spec with a plan-time warning. " +
+						bucketUserGrantedOnceDescription,
 				},
 			},
 		},
@@ -198,7 +199,7 @@ func bucketToggleAttributes() map[string]schema.Attribute {
 			MarkdownDescription: "With `locking = true`, whether to provision the bucket from the `-lock` BucketClass " +
 				"rather than from `-lock-noretention`, written to `lockingDefaultRetention`. The API documents it as " +
 				"read at creation only, so a change on an existing bucket is written to the spec with a plan-time " +
-				"warning. Unset, the key is left out on create and the value the server applies is read back; while " +
+				"warning. " + bucketProvisionedOnceDescription + " Unset, the key is left out on create and the value the server applies is read back; while " +
 				"it stays unset, every later in-place update writes the value last read.",
 		},
 	}
@@ -272,7 +273,7 @@ func (m creationOnlyChangeWarning) warn(
 		diags.AddAttributeWarning(attrPath,
 			"readonly is read only when a user's access is granted",
 			"The new value is written to the bucket's spec, but the API grants a user's access once, "+
-				"so an in-place update does not change the access of an existing user.")
+				"so an in-place update does not change the access of an existing user. "+bucketUserGrantedOnceDescription)
 
 		return
 	}
@@ -280,7 +281,7 @@ func (m creationOnlyChangeWarning) warn(
 	diags.AddAttributeWarning(attrPath,
 		m.key+" is read only at bucket creation",
 		"The new value is written to the bucket's spec, but the API provisions a bucket from its claim only once, "+
-			"so an in-place update does not change this bucket.")
+			"so an in-place update does not change this bucket. "+bucketProvisionedOnceDescription)
 }
 
 // bucketSchema returns the cozystack_bucket resource schema.
@@ -307,7 +308,8 @@ func bucketSchema() schema.Schema {
 			Default:       booldefault.StaticBool(false),
 			PlanModifiers: []planmodifier.Bool{creationOnlyChangeWarning{key: "locking"}},
 			MarkdownDescription: "Provision the bucket with object lock enabled, written to `locking`. The API reads it " +
-				"at creation only, so a change on an existing bucket is written to the spec with a plan-time warning.",
+				"at creation only, so a change on an existing bucket is written to the spec with a plan-time warning. " +
+				bucketProvisionedOnceDescription,
 		},
 		"storage_pool": schema.StringAttribute{
 			Optional:      true,
@@ -315,7 +317,8 @@ func bucketSchema() schema.Schema {
 			Default:       stringdefault.StaticString(""),
 			PlanModifiers: []planmodifier.String{creationOnlyChangeWarning{key: "storagePool"}},
 			MarkdownDescription: "Selects a specific BucketClass by storage pool name, written to `storagePool`. The API " +
-				"reads it at creation only, so a change on an existing bucket is written to the spec with a plan-time warning.",
+				"reads it at creation only, so a change on an existing bucket is written to the spec with a plan-time warning. " +
+				bucketProvisionedOnceDescription,
 		},
 		attrSchedulingClass: appSchedulingClassAttribute(),
 		"users":             bucketUsersResourceAttribute(),
@@ -339,6 +342,15 @@ func bucketSchema() schema.Schema {
 		Attributes:          attributes,
 	}
 }
+
+// After the apply, the read-back follows the spec, not the provisioned bucket
+// or access, so later plans show no difference.
+const (
+	bucketProvisionedOnceDescription = "After the apply, state and the data source report the new value while the " +
+		"bucket keeps the old one until it is replaced."
+	bucketUserGrantedOnceDescription = "After the apply, state and the data source report the new value while the " +
+		"user keeps the old access until it is recreated."
+)
 
 const bucketToggleUnsetDescription = "Unset, the key is left out of every request and the value the server " +
 	"applies is read back. Removing a configured value plans no change: the spec keeps it until an update made " +
