@@ -298,7 +298,7 @@ func (e *emitter) dataSourceAttr(field *attr, override schemaOverride) {
 	e.printf("dsschema.%s{\n", typeNames(field).attribute)
 	e.flags(false, false, true, field.Sensitive)
 	e.shape(field, "dsschema", override, e.dataSourceAttr)
-	e.printf("MarkdownDescription: %s,\n}", strconv.Quote(description(field, override)))
+	e.printf("MarkdownDescription: %s,\n}", strconv.Quote(dataSourceDescription(field, override)))
 }
 
 func description(field *attr, override schemaOverride) string {
@@ -307,6 +307,16 @@ func description(field *attr, override schemaOverride) string {
 	}
 
 	return field.Description
+}
+
+// dataSourceDescription is the description of a data source attribute, which
+// reads the spec value that the resource writes.
+func dataSourceDescription(field *attr, override schemaOverride) string {
+	if text, ok := override.Descriptions[field.SpecPath]; ok {
+		return text
+	}
+
+	return strings.Replace(field.Description, "Written to `"+field.SpecPath+"`", "Read from `"+field.SpecPath+"`", 1)
 }
 
 func (e *emitter) flags(required, optional, computed, sensitive bool) {

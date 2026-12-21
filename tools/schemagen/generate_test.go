@@ -508,3 +508,24 @@ func TestOverridesKeepRequiredInConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestDataSourceDescriptionsSayWhereAValueIsRead(t *testing.T) {
+	t.Parallel()
+
+	definitions, overridesDir := writeFixture(t, `{"type":"object","properties":{"size":{"type":"string","description":"Volume size."}}}`, fixtureIdentity)
+
+	files, err := generate(definitions, overridesDir, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	code := string(files["zz_widget_gen.go"])
+	for _, want := range []string{
+		`"size": rschema\.StringAttribute\{[^}]*MarkdownDescription: "Volume size\. Written to ` + "`size`" + `\."`,
+		`"size": dsschema\.StringAttribute\{[^}]*MarkdownDescription: "Volume size\. Read from ` + "`size`" + `\."`,
+	} {
+		if !regexp.MustCompile(want).MatchString(code) {
+			t.Errorf("generated code lacks %s", want)
+		}
+	}
+}
