@@ -80,7 +80,7 @@ func (r *redisResource) Create(
 	resp *resource.CreateResponse,
 ) {
 	createOrUpdate[redisResourceModel](
-		ctx, r.client, client.RedisResource(), true, req.Plan, &resp.State, &resp.Diagnostics,
+		ctx, r.client, client.RedisResource(), true, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics,
 	)
 }
 
@@ -90,7 +90,7 @@ func (r *redisResource) Update(
 	resp *resource.UpdateResponse,
 ) {
 	createOrUpdate[redisResourceModel](
-		ctx, r.client, client.RedisResource(), false, req.Plan, &resp.State, &resp.Diagnostics,
+		ctx, r.client, client.RedisResource(), false, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics,
 	)
 }
 

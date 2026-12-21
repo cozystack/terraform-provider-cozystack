@@ -172,8 +172,10 @@ func createOrUpdate[M any, PM planModelPtr[M]](
 	api *client.Client,
 	res client.Resource,
 	create bool,
+	config tfsdk.Config,
 	plan tfsdk.Plan,
 	state *tfsdk.State,
+	private privateSetter,
 	diags *diag.Diagnostics,
 ) {
 	var model M
@@ -210,6 +212,8 @@ func createOrUpdate[M any, PM planModelPtr[M]](
 	if !ok {
 		return
 	}
+
+	writeConfiguredPaths(ctx, config, private, diags)
 
 	diags.Append(pm.flatten(&result)...)
 

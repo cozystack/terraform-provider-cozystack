@@ -2,8 +2,12 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
+	"maps"
 	"testing"
 
+	"github.com/cockroachdb/errors"
+	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
@@ -11,10 +15,16 @@ import (
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"k8s.io/apimachinery/pkg/runtime"
+	k8sschema "k8s.io/apimachinery/pkg/runtime/schema"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 var (
@@ -232,25 +242,52 @@ func (keepStoredProvider) Resources(context.Context) []func() resource.Resource 
 	}
 }
 
-// keepStoredBlockResource carries a block with the modifiers keepStored emits:
-// preset has a schema default, cpu is computed only below the block.
 type keepStoredBlockResource struct{ requiredInConfigResource }
 
 func (keepStoredBlockResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "test_block"
 }
 
+func (keepStoredBlockResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	markComputedUnknownOnUpdate(ctx, req, resp)
+}
+
 func (keepStoredBlockResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = rschema.Schema{Attributes: map[string]rschema.Attribute{
 		"other": rschema.StringAttribute{Optional: true},
+		"ready": rschema.BoolAttribute{Computed: true},
+		"id": rschema.StringAttribute{
+			Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+		},
+		"size": rschema.StringAttribute{
+			Optional: true, Computed: true,
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+		},
+		"mode": rschema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("fast")},
 		"resources": rschema.SingleNestedAttribute{
 			Optional: true, Computed: true,
 			PlanModifiers: []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
 			Attributes: map[string]rschema.Attribute{
-				"cpu": rschema.StringAttribute{Optional: true, Computed: true},
 				"preset": rschema.StringAttribute{
 					Optional: true, Computed: true,
 					PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+				},
+				"cpu":   rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{clearWhenLeftOut()}},
+				"count": rschema.Int64Attribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.Int64{clearWhenLeftOut()}},
+				"ratio": rschema.Float64Attribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.Float64{clearWhenLeftOut()}},
+				"on":    rschema.BoolAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.Bool{clearWhenLeftOut()}},
+				"tags": rschema.ListAttribute{
+					Optional: true, Computed: true, ElementType: types.StringType,
+					PlanModifiers: []planmodifier.List{clearWhenLeftOut()},
+				},
+				"labels": rschema.MapAttribute{
+					Optional: true, Computed: true, ElementType: types.StringType,
+					PlanModifiers: []planmodifier.Map{clearWhenLeftOut()},
+				},
+				"limits": rschema.SingleNestedAttribute{
+					Optional: true, Computed: true,
+					PlanModifiers: []planmodifier.Object{clearWhenLeftOut()},
+					Attributes:    map[string]rschema.Attribute{"iops": rschema.Int64Attribute{Optional: true, Computed: true}},
 				},
 			},
 		},
@@ -261,15 +298,50 @@ func TestKeepStoredBlocksInThePlan(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	block := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"cpu": tftypes.String, "preset": tftypes.String}}
-	root := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"other": tftypes.String, "resources": block}}
-	resources := func(cpu, preset any) tftypes.Value {
-		return tftypes.NewValue(block, map[string]tftypes.Value{
-			"cpu": tftypes.NewValue(tftypes.String, cpu), "preset": tftypes.NewValue(tftypes.String, preset),
+	limits := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"iops": tftypes.Number}}
+	block := tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+		"preset": tftypes.String, "cpu": tftypes.String, "count": tftypes.Number, "ratio": tftypes.Number, "on": tftypes.Bool,
+		"tags": tftypes.List{ElementType: tftypes.String}, "labels": tftypes.Map{ElementType: tftypes.String}, "limits": limits,
+	}}
+	root := tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+		"other": tftypes.String, "ready": tftypes.Bool, "id": tftypes.String, "size": tftypes.String, "mode": tftypes.String,
+		"resources": block,
+	}}
+	str := func(value any) tftypes.Value { return tftypes.NewValue(tftypes.String, value) }
+	resources := func(set map[string]tftypes.Value) tftypes.Value {
+		values := map[string]tftypes.Value{}
+		for name, typ := range block.AttributeTypes {
+			values[name] = tftypes.NewValue(typ, nil)
+		}
+
+		maps.Copy(values, set)
+
+		return tftypes.NewValue(block, values)
+	}
+	object := func(set map[string]tftypes.Value) tftypes.Value {
+		values := map[string]tftypes.Value{}
+		for name, typ := range root.AttributeTypes {
+			values[name] = tftypes.NewValue(typ, nil)
+		}
+
+		maps.Copy(values, set)
+
+		return tftypes.NewValue(root, values)
+	}
+	stateOf := func(other any, resources tftypes.Value) tftypes.Value {
+		return object(map[string]tftypes.Value{
+			"other": str(other), "ready": tftypes.NewValue(tftypes.Bool, false), "id": str("w1"), "size": str("10Gi"),
+			"mode": str("fast"), "resources": resources,
 		})
 	}
-	object := func(other any, resources tftypes.Value) tftypes.Value {
-		return tftypes.NewValue(root, map[string]tftypes.Value{"other": tftypes.NewValue(tftypes.String, other), "resources": resources})
+	configOf := func(other any, resources tftypes.Value) tftypes.Value {
+		return object(map[string]tftypes.Value{"other": str(other), "resources": resources})
+	}
+	updated := func(other any, resources tftypes.Value) tftypes.Value {
+		return object(map[string]tftypes.Value{
+			"other": str(other), "ready": tftypes.NewValue(tftypes.Bool, tftypes.UnknownValue), "id": str("w1"),
+			"size": str("10Gi"), "mode": str("fast"), "resources": resources,
+		})
 	}
 	dynamic := func(value tftypes.Value) *tfprotov6.DynamicValue {
 		encoded, err := tfprotov6.NewDynamicValue(root, value)
@@ -283,33 +355,120 @@ func TestKeepStoredBlocksInThePlan(t *testing.T) {
 	var schemaResp resource.SchemaResponse
 	keepStoredBlockResource{}.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
 
-	prior := object(nil, resources("500m", "s1"))
+	preset := map[string]tftypes.Value{"preset": str("s1")}
+	stored := resources(map[string]tftypes.Value{
+		"preset": str("s1"), "cpu": str("500m"),
+		"count": tftypes.NewValue(tftypes.Number, 2), "ratio": tftypes.NewValue(tftypes.Number, 0.5),
+		"on":     tftypes.NewValue(tftypes.Bool, true),
+		"tags":   tftypes.NewValue(tftypes.List{ElementType: tftypes.String}, []tftypes.Value{str("a")}),
+		"labels": tftypes.NewValue(tftypes.Map{ElementType: tftypes.String}, map[string]tftypes.Value{"k": str("v")}),
+		"limits": tftypes.NewValue(limits, map[string]tftypes.Value{"iops": tftypes.NewValue(tftypes.Number, 100)}),
+	})
+	cleared := map[string]tftypes.Value{"preset": str("s1")}
+	for name, typ := range block.AttributeTypes {
+		if name != "preset" {
+			cleared[name] = tftypes.NewValue(typ, tftypes.UnknownValue)
+		}
+	}
 
-	tests := map[string]struct{ config, want tftypes.Value }{
-		"child without a default left out of a configured block": {
-			config: object("x", resources(nil, "s1")),
-			want:   object("x", resources(tftypes.UnknownValue, "s1")),
+	allUnknown := map[string]tftypes.Value{}
+	for name, typ := range block.AttributeTypes {
+		allUnknown[name] = tftypes.NewValue(typ, tftypes.UnknownValue)
+	}
+
+	storedWithoutPreset := func() tftypes.Value {
+		var values map[string]tftypes.Value
+		if err := stored.As(&values); err != nil {
+			t.Fatal(err)
+		}
+
+		values = maps.Clone(values)
+		values["preset"] = str(nil)
+
+		return tftypes.NewValue(block, values)
+	}
+
+	everySet := configuredPrivate(t, "resources.count", "resources.cpu", "resources.labels", "resources.limits", "resources.on",
+		"resources.ratio", "resources.tags")
+	storedWithCPU := func(cpu tftypes.Value) tftypes.Value {
+		var values map[string]tftypes.Value
+		if err := stored.As(&values); err != nil {
+			t.Fatal(err)
+		}
+
+		values = maps.Clone(values)
+		values["cpu"] = cpu
+
+		return tftypes.NewValue(block, values)
+	}
+
+	tests := map[string]struct {
+		prior, config, want tftypes.Value
+		private             []byte
+	}{
+		"children without a default left out of a configured block": {
+			prior: stateOf(nil, stored), config: configOf(nil, resources(preset)), want: updated(nil, resources(cleared)),
+			private: everySet,
+		},
+		"children without a default the configuration never set": {
+			prior: stateOf(nil, stored), config: configOf(nil, resources(preset)), want: stateOf(nil, stored),
+		},
+		"children without a default the configuration never set, another attribute changes": {
+			prior: stateOf(nil, stored), config: configOf("x", resources(preset)), want: updated("x", stored),
+		},
+		"only the child the configuration set is cleared": {
+			prior: stateOf(nil, stored), config: configOf(nil, resources(preset)), want: updated(nil, storedWithCPU(str(tftypes.UnknownValue))),
+			private: configuredPrivate(t, "resources.cpu"),
+		},
+		"a configured value that differs from state": {
+			prior: stateOf(nil, stored), config: configOf(nil, storedWithCPU(str("1"))), want: updated(nil, storedWithCPU(str("1"))),
+			private: everySet,
+		},
+		"block left out with every path recorded": {
+			prior: stateOf(nil, stored), config: configOf("x", tftypes.NewValue(block, nil)), want: updated("x", stored),
+			private: everySet,
+		},
+		"stored nulls in a configured block, another attribute changes": {
+			prior: stateOf(nil, resources(preset)), config: configOf("x", resources(preset)), want: updated("x", resources(cleared)),
 		},
 		"child with a default left out of a configured block": {
-			config: object("x", resources("500m", nil)),
-			want:   object("x", resources("500m", "s1")),
+			prior: stateOf(nil, stored), config: configOf("x", storedWithoutPreset()), want: updated("x", stored),
 		},
 		"block left out": {
-			config: object("x", tftypes.NewValue(block, nil)),
-			want:   object("x", resources("500m", "s1")),
+			prior: stateOf(nil, stored), config: configOf("x", tftypes.NewValue(block, nil)), want: updated("x", stored),
 		},
-		"child without a default left out, nothing else changes": {
-			config: object(nil, resources(nil, "s1")),
-			want:   prior,
+		"stored nulls stay null": {
+			prior: stateOf(nil, resources(preset)), config: configOf(nil, resources(preset)), want: stateOf(nil, resources(preset)),
+		},
+		"stored nulls with a schema default on an update a modifier makes": {
+			prior: object(map[string]tftypes.Value{
+				"ready": tftypes.NewValue(tftypes.Bool, false), "id": str("w1"), "mode": str("fast"),
+				"resources": resources(map[string]tftypes.Value{"cpu": str("500m")}),
+			}),
+			config:  configOf(nil, resources(nil)),
+			private: configuredPrivate(t, "resources.cpu"),
+			want: object(map[string]tftypes.Value{
+				"ready": tftypes.NewValue(tftypes.Bool, tftypes.UnknownValue), "id": str("w1"), "mode": str("fast"),
+				"size":      str(tftypes.UnknownValue),
+				"resources": resources(allUnknown),
+			}),
+		},
+		"destroy": {
+			prior: stateOf(nil, stored), config: tftypes.NewValue(root, nil), want: tftypes.NewValue(root, nil),
 		},
 	}
 
 	server := providerserver.NewProtocol6(keepStoredProvider{})()
 
 	for name, tt := range tests {
+		proposed := tt.config
+		if !tt.config.IsNull() {
+			proposed = proposedNewState(ctx, t, schemaResp.Schema, tt.prior, tt.config)
+		}
+
 		response, err := server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
-			TypeName: "test_block", PriorState: dynamic(prior), Config: dynamic(tt.config),
-			ProposedNewState: dynamic(proposedNewState(ctx, t, schemaResp.Schema, prior, tt.config)),
+			TypeName: "test_block", PriorState: dynamic(tt.prior), Config: dynamic(tt.config), ProposedNewState: dynamic(proposed),
+			PriorPrivate: tt.private,
 		})
 		if err != nil {
 			t.Fatalf("%s: PlanResourceChange: %v", name, err)
@@ -418,6 +577,259 @@ func TestKeepStoredElementsInThePlan(t *testing.T) {
 
 		if !got.Equal(tt.want) {
 			t.Errorf("%s: planned %v, want %v", name, got, tt.want)
+		}
+	}
+}
+
+// configuredPrivate encodes private state that records the given paths as set
+// by the configuration, the way the framework stores it.
+func configuredPrivate(t *testing.T, paths ...string) []byte {
+	t.Helper()
+
+	value, err := json.Marshal(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	encoded, err := json.Marshal(map[string][]byte{configuredPathsKey: value})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return encoded
+}
+
+type recordedPrivate map[string][]byte
+
+func (r recordedPrivate) SetKey(_ context.Context, key string, value []byte) diag.Diagnostics {
+	r[key] = value
+
+	return nil
+}
+
+func TestConfiguredPathsAreWritten(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	schemaWith := func(blockModifiers, mapModifiers []planmodifier.String) rschema.Schema {
+		return rschema.Schema{Attributes: map[string]rschema.Attribute{
+			"other": rschema.StringAttribute{Optional: true},
+			"resources": rschema.SingleNestedAttribute{Optional: true, Computed: true, Attributes: map[string]rschema.Attribute{
+				"cpu":    rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: blockModifiers},
+				"memory": rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: blockModifiers},
+				"preset": rschema.StringAttribute{Optional: true, Computed: true},
+			}},
+			"users": rschema.MapNestedAttribute{Optional: true, Computed: true, NestedObject: rschema.NestedAttributeObject{
+				Attributes: map[string]rschema.Attribute{"role": rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: mapModifiers}},
+			}},
+		}}
+	}
+
+	resources := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"cpu": tftypes.String, "memory": tftypes.String, "preset": tftypes.String}}
+	user := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"role": tftypes.String}}
+	root := tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+		"other": tftypes.String, "resources": resources, "users": tftypes.Map{ElementType: user},
+	}}
+	str := func(value any) tftypes.Value { return tftypes.NewValue(tftypes.String, value) }
+	config := tftypes.NewValue(root, map[string]tftypes.Value{
+		"other":     str("x"),
+		"resources": tftypes.NewValue(resources, map[string]tftypes.Value{"cpu": str("1"), "memory": str(nil), "preset": str("s")}),
+		"users": tftypes.NewValue(tftypes.Map{ElementType: user}, map[string]tftypes.Value{
+			"alice": tftypes.NewValue(user, map[string]tftypes.Value{"role": str("admin")}),
+			"bob":   tftypes.NewValue(user, map[string]tftypes.Value{"role": str(nil)}),
+		}),
+	})
+	clearing := []planmodifier.String{clearWhenLeftOut()}
+	other := []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()}
+
+	for name, tt := range map[string]struct {
+		schema rschema.Schema
+		want   string
+	}{
+		"below a block and a map": {schema: schemaWith(clearing, clearing), want: `["resources.cpu","users[\"alice\"].role"]`},
+		"below a block only":      {schema: schemaWith(clearing, other), want: `["resources.cpu"]`},
+		"below a map only":        {schema: schemaWith(other, clearing), want: `["users[\"alice\"].role"]`},
+		"another modifier":        {schema: schemaWith(other, other)},
+	} {
+		recorded := recordedPrivate{}
+
+		var diags diag.Diagnostics
+
+		writeConfiguredPaths(ctx, tfsdk.Config{Schema: tt.schema, Raw: config}, recorded, &diags)
+
+		if got := string(recorded[configuredPathsKey]); got != tt.want || len(recorded) > 0 && tt.want == "" || diags.HasError() {
+			t.Errorf("%s: recorded %v (%v), want %s", name, recorded, diags, tt.want)
+		}
+	}
+}
+
+// clearingModel is a minimal model over a schema with one clearWhenLeftOut
+// attribute, to run createOrUpdate without an opted-in Kind.
+type clearingModel struct {
+	Name     types.String `tfsdk:"name"`
+	Settings types.Object `tfsdk:"settings"`
+}
+
+func (m *clearingModel) identity() (string, string) { return "tenant-root", m.Name.ValueString() }
+
+func (m *clearingModel) expand(context.Context) (*client.Application, diag.Diagnostics) {
+	return &client.Application{Name: m.Name.ValueString(), Namespace: "tenant-root", Spec: map[string]any{}}, nil
+}
+
+func (m *clearingModel) flatten(app *client.Application) diag.Diagnostics {
+	m.Name = types.StringValue(app.Name)
+
+	return nil
+}
+
+func (m *clearingModel) waitConfig() (types.Bool, types.String) {
+	return types.BoolValue(false), types.StringNull()
+}
+
+func clearingSchema() rschema.Schema {
+	return rschema.Schema{Attributes: map[string]rschema.Attribute{
+		"name": rschema.StringAttribute{Required: true},
+		"settings": rschema.SingleNestedAttribute{Optional: true, Computed: true, Attributes: map[string]rschema.Attribute{
+			"cpu": rschema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{clearWhenLeftOut()}},
+		}},
+	}}
+}
+
+// clearingResource is appResource over clearingModel with a preset client.
+type clearingResource struct {
+	*appResource[clearingModel, *clearingModel]
+}
+
+func (clearingResource) Configure(context.Context, resource.ConfigureRequest, *resource.ConfigureResponse) {
+}
+
+type clearingProvider struct {
+	requiredInConfigProvider
+
+	api *client.Client
+}
+
+func (p clearingProvider) Resources(context.Context) []func() resource.Resource {
+	return []func() resource.Resource{func() resource.Resource {
+		return clearingResource{&appResource[clearingModel, *clearingModel]{
+			res: client.TCPBalancerResource(), typeSuffix: "clearing", schemaFunc: clearingSchema, client: p.api,
+		}}
+	}}
+}
+
+func TestApplyRecordsWhatTheConfigurationSets(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	settings := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"cpu": tftypes.String}}
+	root := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"name": tftypes.String, "settings": settings}}
+	object := func(cpu any) tftypes.Value {
+		return tftypes.NewValue(root, map[string]tftypes.Value{
+			"name":     tftypes.NewValue(tftypes.String, "lb"),
+			"settings": tftypes.NewValue(settings, map[string]tftypes.Value{"cpu": tftypes.NewValue(tftypes.String, cpu)}),
+		})
+	}
+	dynamic := func(value tftypes.Value) *tfprotov6.DynamicValue {
+		encoded, err := tfprotov6.NewDynamicValue(root, value)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return &encoded
+	}
+	recorded := func(private []byte) string {
+		var data map[string][]byte
+		if err := json.Unmarshal(private, &data); err != nil {
+			t.Fatal(err)
+		}
+
+		return string(data[configuredPathsKey])
+	}
+
+	server := providerserver.NewProtocol6(clearingProvider{api: installationDefaultsClient(client.TCPBalancerResource(), nil)})()
+	absent := tftypes.NewValue(root, nil)
+
+	planned, err := server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
+		TypeName: "test_clearing", PriorState: dynamic(absent), ProposedNewState: dynamic(object("1")), Config: dynamic(object("1")),
+	})
+	if err != nil || len(planned.Diagnostics) > 0 {
+		t.Fatalf("plan create: %v %v", err, planned.Diagnostics)
+	}
+
+	created, err := server.ApplyResourceChange(ctx, &tfprotov6.ApplyResourceChangeRequest{
+		TypeName: "test_clearing", PriorState: dynamic(absent), PlannedState: planned.PlannedState,
+		Config: dynamic(object("1")), PlannedPrivate: planned.PlannedPrivate,
+	})
+	if err != nil || len(created.Diagnostics) > 0 {
+		t.Fatalf("apply create: %v %v", err, created.Diagnostics)
+	}
+
+	if got, want := recorded(created.Private), `["settings.cpu"]`; got != want {
+		t.Errorf("create recorded %s, want %s", got, want)
+	}
+
+	updated, err := server.ApplyResourceChange(ctx, &tfprotov6.ApplyResourceChangeRequest{
+		TypeName: "test_clearing", PriorState: created.NewState, PlannedState: dynamic(object("500m")),
+		Config: dynamic(object(nil)), PlannedPrivate: created.Private,
+	})
+	if err != nil || len(updated.Diagnostics) > 0 {
+		t.Fatalf("apply update: %v %v", err, updated.Diagnostics)
+	}
+
+	if got, want := recorded(updated.Private), "null"; got != want {
+		t.Errorf("update recorded %s, want %s", got, want)
+	}
+}
+
+func TestConfiguredPathsAreEncodedSorted(t *testing.T) {
+	t.Parallel()
+
+	encoded, err := encodeConfiguredPaths([]string{"block.c", "block.b", "block.a"})
+	if want := `["block.a","block.b","block.c"]`; string(encoded) != want || err != nil {
+		t.Errorf("encoded %s (%v), want %s", encoded, err, want)
+	}
+}
+
+func TestCreateOrUpdateRecordsTheConfiguredPathsOnceTheObjectIsWritten(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	res := client.TCPBalancerResource()
+	schema := clearingSchema()
+	settings := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"cpu": tftypes.String}}
+	root := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"name": tftypes.String, "settings": settings}}
+	raw := tftypes.NewValue(root, map[string]tftypes.Value{
+		"name":     tftypes.NewValue(tftypes.String, "lb"),
+		"settings": tftypes.NewValue(settings, map[string]tftypes.Value{"cpu": tftypes.NewValue(tftypes.String, "1")}),
+	})
+
+	refusing := func() *client.Client {
+		gvr := k8sschema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
+		dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[k8sschema.GroupVersionResource]string{gvr: res.Kind + "List"})
+		dyn.PrependReactor("create", res.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, errors.New("refused")
+		})
+
+		return client.New(dyn)
+	}
+
+	for name, tt := range map[string]struct {
+		api  *client.Client
+		want string
+	}{
+		"written":     {api: installationDefaultsClient(res, nil), want: `["settings.cpu"]`},
+		"not written": {api: refusing()},
+	} {
+		recorded := recordedPrivate{}
+		state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(root, nil)}
+
+		var diags diag.Diagnostics
+
+		createOrUpdate[clearingModel](ctx, tt.api, res, true, tfsdk.Config{Schema: schema, Raw: raw},
+			tfsdk.Plan{Schema: schema, Raw: raw}, &state, recorded, &diags)
+
+		if got := string(recorded[configuredPathsKey]); got != tt.want || len(recorded) > 0 && tt.want == "" {
+			t.Errorf("%s: recorded %v (%v), want %s", name, recorded, diags, tt.want)
 		}
 	}
 }

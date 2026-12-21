@@ -2,14 +2,19 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 
+	"github.com/cockroachdb/errors"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -214,4 +219,211 @@ func (m keepStoredElements) keepStoredParts(
 	}
 
 	return planned
+}
+
+// clearWhenLeftOut is for an attribute without a schema default that is
+// computed only below an optional and computed block. Left out of a configured
+// block while state holds a value, it plans unknown when private state records
+// that the configuration set the attribute, so the update leaves the key out
+// and the server clears it, and keeps the stored value otherwise.
+func clearWhenLeftOut() clearWhenLeftOutModifier { return clearWhenLeftOutModifier{} }
+
+type clearWhenLeftOutModifier struct{}
+
+func (clearWhenLeftOutModifier) Description(context.Context) string {
+	return "plans unknown for a configured value left out of a configured block and keeps any other stored value"
+}
+
+func (m clearWhenLeftOutModifier) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+type privateGetter interface {
+	GetKey(ctx context.Context, key string) ([]byte, diag.Diagnostics)
+}
+
+// decide reports whether to clear or to keep the stored value; neither when
+// the configuration sets the attribute, state holds none or the block is not
+// configured.
+func (clearWhenLeftOutModifier) decide(
+	ctx context.Context,
+	config tfsdk.Config,
+	private privateGetter,
+	attributePath path.Path,
+	configValue, stateValue attr.Value,
+) (bool, bool) {
+	if !configValue.IsNull() || stateValue.IsNull() || stateValue.IsUnknown() {
+		return false, false
+	}
+
+	var block types.Object
+	if diags := config.GetAttribute(ctx, attributePath.ParentPath(), &block); diags.HasError() || block.IsNull() || block.IsUnknown() {
+		return false, false
+	}
+
+	configured := wasConfigured(ctx, private, attributePath)
+
+	return configured, !configured
+}
+
+func wasConfigured(ctx context.Context, private privateGetter, attributePath path.Path) bool {
+	data, diags := private.GetKey(ctx, configuredPathsKey)
+
+	var paths []string
+	if diags.HasError() || json.Unmarshal(data, &paths) != nil {
+		return false
+	}
+
+	return slices.Contains(paths, attributePath.String())
+}
+
+func (m clearWhenLeftOutModifier) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if unset, keep := m.decide(ctx, req.Config, req.Private, req.Path, req.ConfigValue, req.StateValue); unset {
+		resp.PlanValue = types.StringUnknown()
+	} else if keep {
+		resp.PlanValue = req.StateValue
+	}
+}
+
+func (m clearWhenLeftOutModifier) PlanModifyInt64(ctx context.Context, req planmodifier.Int64Request, resp *planmodifier.Int64Response) {
+	if unset, keep := m.decide(ctx, req.Config, req.Private, req.Path, req.ConfigValue, req.StateValue); unset {
+		resp.PlanValue = types.Int64Unknown()
+	} else if keep {
+		resp.PlanValue = req.StateValue
+	}
+}
+
+func (m clearWhenLeftOutModifier) PlanModifyFloat64(ctx context.Context, req planmodifier.Float64Request, resp *planmodifier.Float64Response) {
+	if unset, keep := m.decide(ctx, req.Config, req.Private, req.Path, req.ConfigValue, req.StateValue); unset {
+		resp.PlanValue = types.Float64Unknown()
+	} else if keep {
+		resp.PlanValue = req.StateValue
+	}
+}
+
+func (m clearWhenLeftOutModifier) PlanModifyBool(ctx context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
+	if unset, keep := m.decide(ctx, req.Config, req.Private, req.Path, req.ConfigValue, req.StateValue); unset {
+		resp.PlanValue = types.BoolUnknown()
+	} else if keep {
+		resp.PlanValue = req.StateValue
+	}
+}
+
+func (m clearWhenLeftOutModifier) PlanModifyList(ctx context.Context, req planmodifier.ListRequest, resp *planmodifier.ListResponse) {
+	if unset, keep := m.decide(ctx, req.Config, req.Private, req.Path, req.ConfigValue, req.StateValue); unset {
+		resp.PlanValue = types.ListUnknown(req.PlanValue.ElementType(ctx))
+	} else if keep {
+		resp.PlanValue = req.StateValue
+	}
+}
+
+func (m clearWhenLeftOutModifier) PlanModifyMap(ctx context.Context, req planmodifier.MapRequest, resp *planmodifier.MapResponse) {
+	if unset, keep := m.decide(ctx, req.Config, req.Private, req.Path, req.ConfigValue, req.StateValue); unset {
+		resp.PlanValue = types.MapUnknown(req.PlanValue.ElementType(ctx))
+	} else if keep {
+		resp.PlanValue = req.StateValue
+	}
+}
+
+func (m clearWhenLeftOutModifier) PlanModifyObject(ctx context.Context, req planmodifier.ObjectRequest, resp *planmodifier.ObjectResponse) {
+	if unset, keep := m.decide(ctx, req.Config, req.Private, req.Path, req.ConfigValue, req.StateValue); unset {
+		resp.PlanValue = types.ObjectUnknown(req.PlanValue.AttributeTypes(ctx))
+	} else if keep {
+		resp.PlanValue = req.StateValue
+	}
+}
+
+// configuredPathsKey names the private state entry in which Create and Update
+// record the clearWhenLeftOut attributes the configuration sets.
+const configuredPathsKey = "configured"
+
+type privateSetter interface {
+	SetKey(ctx context.Context, key string, value []byte) diag.Diagnostics
+}
+
+// writeConfiguredPaths records the clearWhenLeftOut attributes the
+// configuration sets, for a schema that has any.
+func writeConfiguredPaths(ctx context.Context, config tfsdk.Config, private privateSetter, diags *diag.Diagnostics) {
+	schema, ok := config.Schema.(rschema.Schema)
+	if !ok || !hasClearWhenLeftOut(schema.Attributes) || private == nil || reflect.ValueOf(private).IsNil() {
+		return
+	}
+
+	encoded, err := encodeConfiguredPaths(configuredPaths(ctx, config, schema.Attributes, path.Empty()))
+	if err != nil {
+		diags.AddError("Private state", err.Error())
+
+		return
+	}
+
+	diags.Append(private.SetKey(ctx, configuredPathsKey, encoded)...)
+}
+
+func encodeConfiguredPaths(paths []string) ([]byte, error) {
+	encoded, err := json.Marshal(slices.Sorted(slices.Values(paths)))
+
+	return encoded, errors.Wrap(err, "encode the configured paths")
+}
+
+func configuredPaths(ctx context.Context, config tfsdk.Config, attributes map[string]rschema.Attribute, parent path.Path) []string {
+	paths := []string{}
+
+	for name, attribute := range attributes {
+		attributePath := parent.AtName(name)
+
+		var value attr.Value
+		if diags := config.GetAttribute(ctx, attributePath, &value); diags.HasError() || value == nil || value.IsNull() || value.IsUnknown() {
+			continue
+		}
+
+		if carriesClearWhenLeftOut(attribute) {
+			paths = append(paths, attributePath.String())
+		}
+
+		switch nested := attribute.(type) {
+		case rschema.SingleNestedAttribute:
+			paths = append(paths, configuredPaths(ctx, config, nested.Attributes, attributePath)...)
+		case rschema.MapNestedAttribute:
+			entries, _ := value.(types.Map)
+			for key := range entries.Elements() {
+				paths = append(paths, configuredPaths(ctx, config, nested.NestedObject.Attributes, attributePath.AtMapKey(key))...)
+			}
+		}
+	}
+
+	return paths
+}
+
+func hasClearWhenLeftOut(attributes map[string]rschema.Attribute) bool {
+	for _, attribute := range attributes {
+		found := carriesClearWhenLeftOut(attribute)
+
+		switch nested := attribute.(type) {
+		case rschema.SingleNestedAttribute:
+			found = found || hasClearWhenLeftOut(nested.Attributes)
+		case rschema.MapNestedAttribute:
+			found = found || hasClearWhenLeftOut(nested.NestedObject.Attributes)
+		}
+
+		if found {
+			return true
+		}
+	}
+
+	return false
+}
+
+func carriesClearWhenLeftOut(attribute rschema.Attribute) bool {
+	modifiers := reflect.ValueOf(attribute).FieldByName("PlanModifiers")
+	if !modifiers.IsValid() {
+		return false
+	}
+
+	for i := range modifiers.Len() {
+		if _, ok := reflect.TypeAssert[clearWhenLeftOutModifier](modifiers.Index(i)); ok {
+			return true
+		}
+	}
+
+	return false
 }

@@ -79,7 +79,7 @@ func (r *tenantResource) Create(
 	resp *resource.CreateResponse,
 ) {
 	createOrUpdate[tenantResourceModel](
-		ctx, r.client, client.TenantResource(), true, req.Plan, &resp.State, &resp.Diagnostics,
+		ctx, r.client, client.TenantResource(), true, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics,
 	)
 }
 
@@ -89,7 +89,7 @@ func (r *tenantResource) Update(
 	resp *resource.UpdateResponse,
 ) {
 	createOrUpdate[tenantResourceModel](
-		ctx, r.client, client.TenantResource(), false, req.Plan, &resp.State, &resp.Diagnostics,
+		ctx, r.client, client.TenantResource(), false, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics,
 	)
 }
 

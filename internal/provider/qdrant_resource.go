@@ -76,7 +76,7 @@ func (r *qdrantResource) Create(
 	resp *resource.CreateResponse,
 ) {
 	createOrUpdate[qdrantResourceModel](
-		ctx, r.client, client.QdrantResource(), true, req.Plan, &resp.State, &resp.Diagnostics,
+		ctx, r.client, client.QdrantResource(), true, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics,
 	)
 }
 
@@ -86,7 +86,7 @@ func (r *qdrantResource) Update(
 	resp *resource.UpdateResponse,
 ) {
 	createOrUpdate[qdrantResourceModel](
-		ctx, r.client, client.QdrantResource(), false, req.Plan, &resp.State, &resp.Diagnostics,
+		ctx, r.client, client.QdrantResource(), false, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics,
 	)
 }
 
