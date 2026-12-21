@@ -7,6 +7,7 @@ package client
 func PackageResource() Resource {
 	return Resource{
 		Group: "cozystack.io", Resource: "packages", Kind: "Package", ClusterScoped: true,
+		Managed: []string{"components", "ignoreDependencies", "variant"},
 	}
 }
 

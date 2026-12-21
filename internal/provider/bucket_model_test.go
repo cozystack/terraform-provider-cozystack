@@ -140,6 +140,7 @@ func TestBucketExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.BucketResource())
 	assertSpecCoverage(t, got.Spec, bucket.ConfigSpec{})
 }
 

@@ -124,6 +124,7 @@ func TestMariadbExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.MariaDBResource())
 	assertSpecCoverage(t, got.Spec, mariadb.ConfigSpec{}, "backup")
 }
 

@@ -240,10 +240,8 @@ func postgresSchema() rschema.Schema {
 	maps.Copy(attributes, waitBehaviorAttributes())
 
 	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. " +
-			"Spec fields the resource does not model are left out of every request, except the `bootstrap` block " +
-			"and the backup S3 fields a restore writes, which an apply keeps as the server holds them.",
-		Attributes: attributes,
+		MarkdownDescription: "A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace.",
+		Attributes:          attributes,
 	}
 }
 

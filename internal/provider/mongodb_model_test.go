@@ -98,5 +98,6 @@ func TestMongodbExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.MongoDBResource())
 	assertSpecCoverage(t, got.Spec, mongodb.ConfigSpec{}, "backup", "bootstrap", "shardingConfig")
 }

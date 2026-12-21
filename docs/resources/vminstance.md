@@ -3,12 +3,12 @@
 page_title: "cozystack_vminstance Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack virtual machine instance, deployed inside a tenant namespace. The deprecated subnets list is not managed (use networks instead).
+  A Cozystack virtual machine instance, deployed inside a tenant namespace. The deprecated subnets list is not managed (use networks instead), and an update that changes networks drops it.
 ---
 
 # cozystack_vminstance (Resource)
 
-A Cozystack virtual machine instance, deployed inside a tenant namespace. The deprecated subnets list is not managed (use networks instead).
+A Cozystack virtual machine instance, deployed inside a tenant namespace. The deprecated subnets list is not managed (use networks instead), and an update that changes `networks` drops it.
 
 ## Example Usage
 

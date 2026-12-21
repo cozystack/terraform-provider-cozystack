@@ -126,3 +126,95 @@ func TestUpdate_KeepsUnmanagedKeysForANilSpec(t *testing.T) {
 		t.Errorf("spec after update = %v, want %v", got, want)
 	}
 }
+
+func TestRawSpecAndMarkerKindsLeaveManagedNil(t *testing.T) {
+	t.Parallel()
+
+	for _, res := range []client.Resource{
+		client.ApplicationDefinitionResource(),
+		client.BackupClassResource(),
+		client.BackupJobResource(),
+		client.BackupResource(),
+		client.PackageSourceResource(),
+		client.SchedulingClassResource(),
+		client.TenantGatewayResource(),
+		client.TenantModuleResource(),
+		client.TenantNamespaceResource(),
+	} {
+		if res.Managed != nil {
+			t.Errorf("%s Managed = %q, want nil", res.Kind, res.Managed)
+		}
+	}
+}
+
+func TestUpdate_DropsASupersededKeyWhenItsReplacementChanges(t *testing.T) {
+	t.Parallel()
+
+	legacyCluster := map[string]any{"version": "7.3.63", "redundancyMode": "triple"}
+	subnets := []any{map[string]any{"name": "vpc-a"}}
+	networks := []any{map[string]any{"name": "vpc-b"}}
+
+	tests := []struct {
+		name             string
+		res              client.Resource
+		live, spec, want map[string]any
+	}{
+		{
+			name: "FoundationDB version changed",
+			res:  client.FoundationDBResource(),
+			live: map[string]any{"version": "v7.3", "cluster": legacyCluster},
+			spec: map[string]any{"version": "v7.4"},
+			want: map[string]any{"version": "v7.4", "cluster": map[string]any{"redundancyMode": "triple"}},
+		},
+		{
+			name: "FoundationDB version kept",
+			res:  client.FoundationDBResource(),
+			live: map[string]any{"version": "v7.3", "cluster": legacyCluster},
+			spec: map[string]any{"version": "v7.3"},
+			want: map[string]any{"version": "v7.3", "cluster": legacyCluster},
+		},
+		{
+			name: "VMInstance networks cleared",
+			res:  client.VMInstanceResource(),
+			live: map[string]any{"networks": networks, "subnets": subnets},
+			spec: map[string]any{"networks": []any{}},
+			want: map[string]any{"networks": []any{}},
+		},
+		{
+			name: "VMInstance networks kept",
+			res:  client.VMInstanceResource(),
+			live: map[string]any{"networks": []any{}, "subnets": subnets},
+			spec: map[string]any{"networks": []any{}},
+			want: map[string]any{"networks": []any{}, "subnets": subnets},
+		},
+		{
+			name: "VMInstance networks left out over an empty list",
+			res:  client.VMInstanceResource(),
+			live: map[string]any{"networks": []any{}, "subnets": subnets},
+			spec: map[string]any{},
+			want: map[string]any{"subnets": subnets},
+		},
+		{
+			name: "VMInstance networks left out over a set list",
+			res:  client.VMInstanceResource(),
+			live: map[string]any{"networks": networks, "subnets": subnets},
+			spec: map[string]any{},
+			want: map[string]any{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// The fake serves Postgres; only the kind's update rules matter here.
+			res := tt.res
+			res.Resource, res.Kind = "postgreses", "Postgres"
+
+			got := updateManaged(t, client.New(newFake(seedPostgres(tt.live))), res, tt.spec)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spec after update = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

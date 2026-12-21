@@ -3,12 +3,12 @@
 page_title: "cozystack_foundationdb Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled and are left out of every request.
+  A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled. An update that changes version drops a stored cluster.version.
 ---
 
 # cozystack_foundationdb (Resource)
 
-A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled and are left out of every request.
+A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled. An update that changes `version` drops a stored `cluster.version`.
 
 ## Example Usage
 

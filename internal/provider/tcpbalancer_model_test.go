@@ -89,5 +89,6 @@ func TestTCPBalancerExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.TCPBalancerResource())
 	assertSpecCoverage(t, got.Spec, tcpbalancer.ConfigSpec{}, "httpAndHttps")
 }

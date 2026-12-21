@@ -2,5 +2,9 @@ package client
 
 // OpenSearchResource describes the apps.cozystack.io OpenSearch resource.
 func OpenSearchResource() Resource {
-	return Resource{Resource: "opensearches", Kind: "OpenSearch"}
+	return Resource{
+		Resource: "opensearches",
+		Kind:     "OpenSearch",
+		Managed:  []string{"external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "topologySpreadPolicy", "users", "version"},
+	}
 }

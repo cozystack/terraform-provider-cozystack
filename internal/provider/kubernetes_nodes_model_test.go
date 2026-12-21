@@ -117,6 +117,7 @@ func TestKubernetesNodesExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.KubernetesNodesResource())
 	assertSpecCoverage(t, got.Spec, kubernetesnodes.ConfigSpec{},
 		"substrate", "proxmox")
 }
@@ -1563,8 +1564,8 @@ func TestKubernetesNodesTalosSysctlsRejectNullValues(t *testing.T) {
 
 // The read that follows terraform import is the only chance to capture what a
 // pool already has: state carries nothing but the identity, so masking there
-// would hide an existing override from the plan and let the next update, which
-// replaces the spec whole, silently delete it.
+// would hide an existing override from the plan and let the next update
+// silently delete it.
 func TestKubernetesNodesResourceFlatten_ImportCapturesServerState(t *testing.T) {
 	t.Parallel()
 

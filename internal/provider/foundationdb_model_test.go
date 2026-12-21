@@ -99,6 +99,7 @@ func TestFoundationDBExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.FoundationDBResource())
 	assertSpecCoverage(t, got.Spec, foundationdb.ConfigSpec{},
 		"cluster", "backup", "monitoring", "securityContext",
 	)
@@ -225,8 +226,8 @@ func plannedFoundationDBSpec(
 }
 
 // The server default v7.3 is below v7.4, and the operator refuses a downgrade.
-// An update replaces the whole spec, so an unconfigured version must carry the
-// version in state, even when another attribute changes in the same apply.
+// An unconfigured version must carry the version in state, even when another
+// attribute changes in the same apply.
 func TestFoundationDBVersionPlannedIntoSpec(t *testing.T) {
 	t.Parallel()
 

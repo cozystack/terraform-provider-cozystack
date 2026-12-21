@@ -38,7 +38,7 @@ const k8sNodesDescription = "A worker node pool for a Cozystack managed Kubernet
 	"write it at once.\n\n" +
 	"An import reads the pool back as the server holds it, so the first plan shows a removal for each value of " +
 	"a non-computed attribute the configuration leaves out. Copy into the " +
-	"configuration the values the pool should keep: an update replaces the whole spec, so the value of an " +
+	"configuration the values the pool should keep: the value of an " +
 	"attribute the configuration leaves out is removed by the first apply that updates the pool. The plan " +
 	"shows that change, for " +
 	"some attributes only as `(known after apply)`, but only the configuration can prevent it."

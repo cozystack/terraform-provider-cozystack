@@ -14,7 +14,6 @@ func PostgresResource() Resource {
 		Resource: "postgreses",
 		Kind:     "Postgres",
 		Preserve: []string{
-			"bootstrap",
 			"backup.destinationPath",
 			"backup.endpointURL",
 			"backup.s3AccessKey",
@@ -22,7 +21,8 @@ func PostgresResource() Resource {
 			"backup.s3CredentialsSecret",
 			"backup.endpointCA",
 		},
-		Refuse: refuseSystemBucketDuringRestore,
+		Refuse:  refuseSystemBucketDuringRestore,
+		Managed: []string{"allowCollationChange", "audit", "backup", "databases", "external", "flavor", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "users", "version"},
 	}
 }
 

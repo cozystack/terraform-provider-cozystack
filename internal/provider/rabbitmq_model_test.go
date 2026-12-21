@@ -174,6 +174,7 @@ func TestRabbitmqExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.RabbitMQResource())
 	assertSpecCoverage(t, got.Spec, rabbitmq.ConfigSpec{})
 }
 

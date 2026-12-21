@@ -3,11 +3,14 @@
 page_title: "cozystack Provider"
 description: |-
   Manage Cozystack resources through its aggregated Kubernetes API (apps.cozystack.io).
+  An in-place update of a resource with typed attributes keeps the top-level spec fields it does not model, writing back the values the server returns, except a deprecated field whose replacement the update changes. A block the resource models is written from the configuration, so a field it does not model there is dropped unless the resource's documentation says the update keeps it.
 ---
 
 # cozystack Provider
 
 Manage Cozystack resources through its aggregated Kubernetes API (`apps.cozystack.io`).
+
+An in-place update of a resource with typed attributes keeps the top-level spec fields it does not model, writing back the values the server returns, except a deprecated field whose replacement the update changes. A block the resource models is written from the configuration, so a field it does not model there is dropped unless the resource's documentation says the update keeps it.
 
 ## Example Usage
 

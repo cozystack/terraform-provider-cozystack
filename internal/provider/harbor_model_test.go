@@ -114,6 +114,7 @@ func TestHarborExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.HarborResource())
 	assertSpecCoverage(t, got.Spec, harbor.ConfigSpec{},
 		"core.resources", "core.resourcesPreset", "registry.resources", "registry.resourcesPreset",
 		"jobservice", "trivy", "database", "redis",

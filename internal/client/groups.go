@@ -20,12 +20,22 @@ func BackupJobResource() Resource {
 
 // PlanResource identifies the backup Plan kind (namespaced).
 func PlanResource() Resource {
-	return Resource{Group: "backups.cozystack.io", Resource: "plans", Kind: "Plan"}
+	return Resource{
+		Group:    "backups.cozystack.io",
+		Resource: "plans",
+		Kind:     "Plan",
+		Managed:  []string{"applicationRef", "backupClassName", "schedule"},
+	}
 }
 
 // RestoreJobResource identifies the RestoreJob kind (namespaced).
 func RestoreJobResource() Resource {
-	return Resource{Group: "backups.cozystack.io", Resource: "restorejobs", Kind: "RestoreJob"}
+	return Resource{
+		Group:    "backups.cozystack.io",
+		Resource: "restorejobs",
+		Kind:     "RestoreJob",
+		Managed:  []string{"backupRef", "options", "targetApplicationRef"},
+	}
 }
 
 // TenantNamespaceResource identifies the TenantNamespace marker kind

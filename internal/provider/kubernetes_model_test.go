@@ -358,6 +358,7 @@ func TestKubernetesExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.KubernetesResource())
 	assertSpecCoverage(t, got.Spec, kubernetes.ConfigSpec{}, "addons", "substrate", "proxmox",
 		"controlPlane.controllerManager", "controlPlane.konnectivity",
 		"controlPlane.replicas", "controlPlane.scheduler", "controlPlane.kubelet",

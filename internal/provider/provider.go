@@ -75,7 +75,11 @@ func (p *CozystackProvider) Schema(
 ) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manage Cozystack resources through its aggregated " +
-			"Kubernetes API (`apps.cozystack.io`).",
+			"Kubernetes API (`apps.cozystack.io`).\n\n" +
+			"An in-place update of a resource with typed attributes keeps the top-level spec fields it does not " +
+			"model, writing back the values the server returns, except a deprecated field whose replacement the " +
+			"update changes. A block the resource models is written from the configuration, so a field it does " +
+			"not model there is dropped unless the resource's documentation says the update keeps it.",
 		Attributes: providerSchemaAttributes(),
 	}
 }

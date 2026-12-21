@@ -73,7 +73,8 @@ func foundationdbSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. " +
-			"The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled and are left out of every request.",
+			"The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled. " +
+			"An update that changes `version` drops a stored `cluster.version`.",
 		Attributes: attributes,
 	}
 }

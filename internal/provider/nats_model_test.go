@@ -84,5 +84,6 @@ func TestNatsExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.NATSResource())
 	assertSpecCoverage(t, got.Spec, nats.ConfigSpec{}, "jetstream", "config")
 }

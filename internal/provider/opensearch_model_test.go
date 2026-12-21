@@ -109,6 +109,7 @@ func TestOpensearchExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.OpenSearchResource())
 	assertSpecCoverage(t, got.Spec, opensearch.ConfigSpec{}, "nodeRoles", "dashboards")
 }
 
@@ -235,8 +236,8 @@ func opensearchConfig() opensearchResourceModel {
 	return config
 }
 
-// An update replaces the whole spec, so an unset version writes the one in
-// state; on create it is left to the server.
+// An unset version writes the one in state; on create it is left to the
+// server.
 func TestOpensearchVersionPlannedIntoSpec(t *testing.T) {
 	t.Parallel()
 

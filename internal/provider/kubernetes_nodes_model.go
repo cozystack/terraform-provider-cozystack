@@ -75,10 +75,9 @@ func (m *kubernetesNodesResourceModel) waitConfig() (types.Bool, types.String) {
 //
 // The read that follows terraform import is the exception. It is the one call
 // that must capture what the pool already has — masking there would hide an
-// existing Talos override from the plan and let the next update, which
-// replaces the spec whole, delete it. That read is identifiable: ImportState
-// writes only the identity, so id is still null, while create leaves it unknown
-// and every later call has it known.
+// existing Talos override from the plan and let the next update delete it.
+// That read is identifiable: ImportState writes only the identity, so id is
+// still null, while create leaves it unknown and every later call has it known.
 func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Diagnostics {
 	imported := m.ID.IsNull()
 
