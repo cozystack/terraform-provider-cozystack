@@ -343,13 +343,15 @@ func bucketSchema() schema.Schema {
 	}
 }
 
-// After the apply, the read-back follows the spec, not the provisioned bucket
+// After an in-place update, the read-back follows the spec, not the provisioned bucket
 // or access, so later plans show no difference.
 const (
-	bucketProvisionedOnceDescription = "After the apply, state and the data source report the new value while the " +
-		"bucket keeps the old one until it is replaced."
-	bucketUserGrantedOnceDescription = "After the apply, state and the data source report the new value while the " +
-		"user keeps the old access until it is recreated."
+	bucketProvisionedOnceDescription = "After an in-place update, state and the data source report the new value " +
+		"while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new " +
+		"bucket starts empty."
+	bucketUserGrantedOnceDescription = "After an in-place update, state and the data source report the new value " +
+		"while the user keeps the old access; removing the user and adding it back in a later apply, or renaming " +
+		"it, grants the access anew with new credentials."
 )
 
 const bucketToggleUnsetDescription = "Unset, the key is left out of every request and the value the server " +

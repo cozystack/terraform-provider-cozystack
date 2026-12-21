@@ -51,20 +51,31 @@ func (d *bucketDataSource) Schema(
 			attrID:              schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
 			attrName:            schema.StringAttribute{Required: true, MarkdownDescription: "Bucket name."},
 			attrNamespace:       schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
-			"locking":           schema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `locking`."},
+			"locking": schema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "The spec's `locking`, which selects object lock when the bucket is created.",
+			},
 			"locking_default_retention": schema.BoolAttribute{
 				Computed:            true,
-				MarkdownDescription: "The bucket's `lockingDefaultRetention`, which with `locking` selects the `-lock` BucketClass over `-lock-noretention` when the bucket is created.",
+				MarkdownDescription: "The spec's `lockingDefaultRetention`, which with `locking` selects the `-lock` BucketClass over `-lock-noretention` when the bucket is created.",
 			},
-			"storage_pool": schema.StringAttribute{Computed: true, MarkdownDescription: "BucketClass storage pool name."},
-			"ui":           schema.BoolAttribute{Computed: true, MarkdownDescription: "The bucket's `ui`, which selects whether its web UI is deployed."},
-			"public_read":  schema.BoolAttribute{Computed: true, MarkdownDescription: "The bucket's `publicRead`, which selects whether its objects are served without credentials."},
+			"storage_pool": schema.StringAttribute{
+				Computed: true,
+				MarkdownDescription: "The spec's `storagePool`, which selects the BucketClass when the bucket is " +
+					"created.",
+			},
+			"ui":          schema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `ui`, which selects whether its web UI is deployed."},
+			"public_read": schema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `publicRead`, which selects whether its objects are served without credentials."},
 			"users": schema.MapNestedAttribute{
 				Computed:            true,
 				MarkdownDescription: "Bucket users keyed by user name.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"readonly": schema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `readonly`."},
+						"readonly": schema.BoolAttribute{
+							Computed: true,
+							MarkdownDescription: "The user's `readonly`, which selects read-only access when the " +
+								"access is granted.",
+						},
 					},
 				},
 			},
