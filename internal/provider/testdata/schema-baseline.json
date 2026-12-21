@@ -1965,6 +1965,30 @@
       "type": "BoolAttribute",
       "mode": "computed"
     },
+    "http_and_https": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "http_and_https.endpoints": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "http_and_https.mode": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "http_and_https.target_ports": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "http_and_https.target_ports.http": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "http_and_https.target_ports.https": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
     "id": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -4704,6 +4728,30 @@
       "type": "BoolAttribute",
       "mode": "optional+computed"
     },
+    "http_and_https": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "http_and_https.endpoints": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "http_and_https.mode": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "http_and_https.target_ports": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "http_and_https.target_ports.http": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "http_and_https.target_ports.https": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
     "id": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -4726,15 +4774,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -4758,7 +4806,7 @@
     },
     "whitelist": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "whitelist_http": {
       "type": "BoolAttribute",
