@@ -302,11 +302,18 @@ func (e *emitter) dataSourceAttr(field *attr, override schemaOverride) {
 }
 
 func description(field *attr, override schemaOverride) string {
-	if text, ok := override.Descriptions[field.SpecPath]; ok {
-		return text
+	text, ok := override.Descriptions[field.SpecPath]
+	if !ok {
+		text = field.Description
 	}
 
-	return field.Description
+	// The docs list such an attribute as optional, so the description carries
+	// the requirement the validator enforces.
+	if slices.Contains(field.Validators, "requiredInConfig()") {
+		text += " Required when the enclosing object is configured."
+	}
+
+	return text
 }
 
 // dataSourceDescription is the description of a data source attribute, which
