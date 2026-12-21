@@ -211,10 +211,10 @@ func vminstanceDataSourceSchema() dsschema.Schema {
 	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrExternal:          dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
+		attrExternal:          dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
 		"external_method":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "Traffic pass-through method."},
 		"external_ports":      dsschema.ListAttribute{Computed: true, ElementType: types.Int64Type, MarkdownDescription: "Forwarded ports."},
-		"external_allow_icmp": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether ICMP is allowed."},
+		"external_allow_icmp": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `externalAllowICMP`."},
 		"run_strategy":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Requested running state."},
 		"instance_type":       dsschema.StringAttribute{Computed: true, MarkdownDescription: "Instance type."},
 		"instance_profile":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Preferences profile."},

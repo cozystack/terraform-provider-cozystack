@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -807,6 +808,36 @@ func TestKubernetesNodesRouteTableValidators(t *testing.T) {
 		{name: "named table outside a VPC", routeTable: "workers", wantError: true},
 		{name: "not a DNS subdomain", routeTable: "Workers", network: "demo-vpc", wantError: true},
 		{name: "too long", routeTable: strings.Repeat("a", 254), network: "demo-vpc", wantError: true},
+		{name: "accepts a", routeTable: "a", network: "demo-vpc"},
+		{name: "accepts 0rt", routeTable: "0rt", network: "demo-vpc"},
+		{name: "accepts ab", routeTable: "ab", network: "demo-vpc"},
+		{name: "accepts rt.a", routeTable: "rt.a", network: "demo-vpc"},
+		{name: "accepts rt.ab", routeTable: "rt.ab", network: "demo-vpc"},
+		{name: "accepts a.b.c", routeTable: "a.b.c", network: "demo-vpc"},
+		{name: "accepts rt.0w1-x", routeTable: "rt.0w1-x", network: "demo-vpc"},
+		{name: "accepts rt-01.workers-2", routeTable: "rt-01.workers-2", network: "demo-vpc"},
+		{name: "refuses -workers", routeTable: "-workers", network: "demo-vpc", wantError: true},
+		{name: "refuses workers-", routeTable: "workers-", network: "demo-vpc", wantError: true},
+		{name: "refuses rt.-workers", routeTable: "rt.-workers", network: "demo-vpc", wantError: true},
+		{name: "refuses rt_workers", routeTable: "rt_workers", network: "demo-vpc", wantError: true},
+		{name: "refuses rt.workers-", routeTable: "rt.workers-", network: "demo-vpc", wantError: true},
+		{name: "refuses rt.Workers", routeTable: "rt.Workers", network: "demo-vpc", wantError: true},
+		{name: "refuses wOrkers", routeTable: "wOrkers", network: "demo-vpc", wantError: true},
+		{name: "refuses rt.wOx", routeTable: "rt.wOx", network: "demo-vpc", wantError: true},
+		{name: "refuses rt.w_x", routeTable: "rt.w_x", network: "demo-vpc", wantError: true},
+		{name: "refuses rt.a.-b", routeTable: "rt.a.-b", network: "demo-vpc", wantError: true},
+		{name: "refuses _rt", routeTable: "_rt", network: "demo-vpc", wantError: true},
+		{name: "refuses rT", routeTable: "rT", network: "demo-vpc", wantError: true},
+		{name: "refuses rt_", routeTable: "rt_", network: "demo-vpc", wantError: true},
+		{name: "refuses rt.wX", routeTable: "rt.wX", network: "demo-vpc", wantError: true},
+		{name: "refuses rt.w_", routeTable: "rt.w_", network: "demo-vpc", wantError: true},
+		{name: "refuses rt._w", routeTable: "rt._w", network: "demo-vpc", wantError: true},
+		{name: "refuses rt.", routeTable: "rt.", network: "demo-vpc", wantError: true},
+		{name: "refuses .rt", routeTable: ".rt", network: "demo-vpc", wantError: true},
+		{name: "refuses rt.w.", routeTable: "rt.w.", network: "demo-vpc", wantError: true},
+		{name: "refuses rt..w", routeTable: "rt..w", network: "demo-vpc", wantError: true},
+		{name: "default table in a VPC", routeTable: "", network: "demo-vpc"},
+		{name: "longest name", routeTable: strings.Repeat("a", 253), network: "demo-vpc"},
 	}
 
 	for _, tt := range tests {
@@ -1305,34 +1336,71 @@ func TestKubernetesNodesFlatten_ReadsIntegerPodCPUQuantities(t *testing.T) {
 	}
 }
 
-func TestKubernetesNodesResourceFlatten_CreateMatchesThePlan(t *testing.T) {
+// The installation's application defaults can fill any key a create leaves
+// out, so every value the plan held, a null included, is what the new pool's
+// state stores.
+func TestKubernetesNodesCreateMatchesThePlan(t *testing.T) {
 	t.Parallel()
 
-	planned := unsetKubernetesNodesModel()
-	planned.ID = types.StringUnknown()
-	planned.Ready = types.BoolUnknown()
-	planned.ChartVersion = types.StringUnknown()
-	planned.UID = types.StringUnknown()
+	ctx := context.Background()
 
-	app := serverResolvedApplication()
-	maps.Copy(app.Spec, storedOptionalFields())
+	defaults := serverResolvedApplication().Spec
+	maps.Copy(defaults, storedOptionalFields())
 
-	model := kubernetesNodesResourceModel{kubernetesNodesModel: planned}
+	api := installationDefaultsClient(client.KubernetesNodesResource(), defaults)
 
-	if diags := model.flatten(app); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
+	configured := kubernetesNodesResourceModel{
+		kubernetesNodesModel: unsetKubernetesNodesModel(),
+		WaitForReady:         types.BoolValue(false),
+		WaitTimeout:          types.StringValue("10m"),
+	}
+	configured.NodeStartupTimeout = types.StringNull()
+	configured.MaxNodeProvisionTime = types.StringNull()
+	configured.ReadyUnknownTimeout = types.StringNull()
+	configured.ReadyFalseTimeout = types.StringNull()
+	configured.LogSerialConsole = types.BoolNull()
+	configured.RouteTable = types.StringNull()
+
+	newResource := newAppResource[kubernetesNodesResourceModel, *kubernetesNodesResourceModel](
+		client.KubernetesNodesResource(), "kubernetes_nodes", kubernetesNodesSchema)
+
+	_, plan := plannedCreate(ctx, t, "cozystack_kubernetes_nodes", kubernetesNodesSchema(), &configured)
+	_, state := createThrough(ctx, t, "cozystack_kubernetes_nodes", newResource, api, &configured)
+
+	var planned, stored kubernetesNodesResourceModel
+
+	if diags := plan.Get(ctx, &planned); diags.HasError() {
+		t.Fatalf("plan.Get: %v", diags)
 	}
 
-	want, got := reflect.ValueOf(planned), reflect.ValueOf(model.kubernetesNodesModel)
+	if diags := state.Get(ctx, &stored); diags.HasError() {
+		t.Fatalf("state.Get: %v", diags)
+	}
+
+	want, got := reflect.ValueOf(planned.kubernetesNodesModel), reflect.ValueOf(stored.kubernetesNodesModel)
+
+	var nulls []string
 
 	for i := range want.NumField() {
 		plannedValue, _ := want.Field(i).Interface().(attr.Value)
-		appliedValue, _ := got.Field(i).Interface().(attr.Value)
+		storedValue, _ := got.Field(i).Interface().(attr.Value)
 
-		if !plannedValue.IsUnknown() && !plannedValue.Equal(appliedValue) {
-			t.Errorf("%s = %v after create, want the planned %v",
-				want.Type().Field(i).Tag.Get("tfsdk"), appliedValue, plannedValue)
+		if plannedValue.IsNull() {
+			nulls = append(nulls, want.Type().Field(i).Tag.Get("tfsdk"))
 		}
+
+		if !plannedValue.IsUnknown() && !plannedValue.Equal(storedValue) {
+			t.Errorf("%s = %v after create, want the planned %v",
+				want.Type().Field(i).Tag.Get("tfsdk"), storedValue, plannedValue)
+		}
+	}
+
+	wantNulls := []string{
+		"roles", "resources", "gpus", "kubelet", "pod_cpu_limit", "pod_cpu_request", "max_unavailable", "network",
+		"kernel_modules", "os_image", "talos",
+	}
+	if !slices.Equal(nulls, wantNulls) {
+		t.Errorf("planned nulls = %q, want %q", nulls, wantNulls)
 	}
 }
 

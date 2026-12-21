@@ -111,7 +111,7 @@ docs(examples): add a kubernetes tenant example
 
 ## Release Process
 
-Releases are tag-driven and automated via GoReleaser in GitHub Actions: pushing a signed `vX.Y.Z` tag builds the multi-platform archives, signs the checksums, and publishes a GitHub Release that the Terraform Registry picks up. The provider version tracks the Cozystack API version it is built against.
+The maintainer cuts releases by hand on a local machine; no GitHub Actions workflow builds or publishes them. From a signed `vX.Y.Z` tag, `goreleaser release --clean` builds the multi-platform archives, signs the checksums with the maintainer GPG key that `.goreleaser.yaml` pins, and publishes the GitHub Release that the Terraform Registry picks up. The provider version tracks the Cozystack API version it is built against.
 
 ## License
 

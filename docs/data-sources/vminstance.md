@@ -34,8 +34,8 @@ data "cozystack_vminstance" "vm" {
 - `cloud_init_seed` (String) SMBIOS UUID seed.
 - `cpu_model` (String) CPU model.
 - `disks` (Attributes List) Attached disks. (see [below for nested schema](#nestedatt--disks))
-- `external` (Boolean) Whether external access is enabled.
-- `external_allow_icmp` (Boolean) Whether ICMP is allowed.
+- `external` (Boolean) The spec's `external`.
+- `external_allow_icmp` (Boolean) The spec's `externalAllowICMP`.
 - `external_method` (String) Traffic pass-through method.
 - `external_ports` (List of Number) Forwarded ports.
 - `gpus` (Attributes List) Attached GPUs. (see [below for nested schema](#nestedatt--gpus))

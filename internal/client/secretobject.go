@@ -19,7 +19,6 @@ type SecretObject struct {
 	UID             string
 	ResourceVersion string
 	Type            string
-	Deleting        bool
 	// Data holds the decoded values keyed by name.
 	Data map[string][]byte
 }
@@ -105,7 +104,6 @@ func secretFromUnstructured(obj *unstructured.Unstructured) SecretObject {
 		Namespace:       obj.GetNamespace(),
 		UID:             string(obj.GetUID()),
 		ResourceVersion: obj.GetResourceVersion(),
-		Deleting:        obj.GetDeletionTimestamp() != nil,
 		Data:            map[string][]byte{},
 	}
 

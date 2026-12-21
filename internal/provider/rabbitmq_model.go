@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"encoding/json"
-	"maps"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
@@ -75,25 +74,9 @@ func (m *rabbitmqResourceModel) flatten(app *client.Application) diag.Diagnostic
 
 	diags := m.rabbitmqModel.flatten(app)
 
-	if !created || m.TLS.IsNull() {
-		return diags
+	if created && !m.TLS.IsNull() {
+		m.TLS = keepPlannedTLSNulls(planned, m.TLS, rabbitmqTLSObjectType())
 	}
-
-	if planned.IsNull() {
-		m.TLS = planned
-
-		return diags
-	}
-
-	flags := maps.Clone(m.TLS.Attributes())
-
-	for name, value := range planned.Attributes() {
-		if value.IsNull() {
-			flags[name] = value
-		}
-	}
-
-	m.TLS = types.ObjectValueMust(rabbitmqTLSObjectType(), flags)
 
 	return diags
 }

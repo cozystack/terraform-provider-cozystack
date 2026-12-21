@@ -82,7 +82,7 @@ func vpnDataSourceSchema() dsschema.Schema {
 		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
 		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
 		attrResources:       resourcesDataSourceAttribute(),
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
+		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
 		attrHost:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Host used in generated URLs."},
 		"users": dsschema.MapNestedAttribute{
 			Computed:            true,

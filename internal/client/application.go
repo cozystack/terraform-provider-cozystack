@@ -92,10 +92,8 @@ type Application struct {
 	Namespace       string
 	UID             string
 	ResourceVersion string
-	// Deleting is true when the object has a deletion timestamp (terminating).
-	Deleting bool
-	Spec     map[string]any
-	Status   ApplicationStatus
+	Spec            map[string]any
+	Status          ApplicationStatus
 }
 
 // ApplicationStatus carries the computed status surfaced to Terraform. Raw holds
@@ -296,7 +294,6 @@ func fromUnstructured(obj *unstructured.Unstructured) Application {
 		Namespace:       obj.GetNamespace(),
 		UID:             string(obj.GetUID()),
 		ResourceVersion: obj.GetResourceVersion(),
-		Deleting:        obj.GetDeletionTimestamp() != nil,
 		Status:          extractStatus(obj),
 	}
 

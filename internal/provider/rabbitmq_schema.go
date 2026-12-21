@@ -98,7 +98,7 @@ func rabbitmqDataSourceSchema() dsschema.Schema {
 		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
 		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
 		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
+		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
 		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "RabbitMQ major version."},
 		"users":             passwordUsersDataSourceAttribute("RabbitMQ users keyed by user name."),
 		"vhosts":            rolesMapDataSourceAttribute("Virtual hosts keyed by name."),

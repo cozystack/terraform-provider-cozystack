@@ -79,16 +79,8 @@ func (m *kubernetesNodesResourceModel) waitConfig() (types.Bool, types.String) {
 // replaces the spec whole, delete it. That read is identifiable: ImportState
 // writes only the identity, so id is still null, while create leaves it unknown
 // and every later call has it known.
-//
-// Create masks more, not less. The apiserver fills a new object's spec from the
-// installation's application defaults before storing it, so the create response
-// can carry keys the plan left null, and Terraform rejects an apply whose result
-// differs from a planned value. A null the plan held therefore stays null on
-// create; for each attribute the created branch masks, the next refresh reads
-// the stored value, and the plan shows it as the removal that the next update,
-// which replaces the spec whole, would make.
 func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Diagnostics {
-	imported, created := m.ID.IsNull(), m.ID.IsUnknown()
+	imported := m.ID.IsNull()
 
 	planned := m.kubernetesNodesModel
 
@@ -101,18 +93,6 @@ func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Dia
 		return diags
 	}
 
-	if created {
-		keepPlannedNull(planned.Roles, &m.Roles)
-		keepPlannedNull(planned.Gpus, &m.Gpus)
-		keepPlannedNull(planned.Resources, &m.Resources)
-		keepPlannedNull(planned.PodCPULimit, &m.PodCPULimit)
-		keepPlannedNull(planned.PodCPURequest, &m.PodCPURequest)
-		keepPlannedNull(planned.MaxUnavailable, &m.MaxUnavailable)
-		keepPlannedNull(planned.Network, &m.Network)
-		keepPlannedNull(planned.KernelModules, &m.KernelModules)
-		keepPlannedNull(planned.OSImage, &m.OSImage)
-	}
-
 	// An os_image with neither source sends the empty object the chart also
 	// defaults an unset one to, so the read cannot tell them apart.
 	if m.OSImage.IsNull() && k8sNodesOSImageWithoutSource(planned.OSImage) {
@@ -123,12 +103,6 @@ func (m *kubernetesNodesResourceModel) flatten(app *client.Application) diag.Dia
 	m.Talos = keepConfiguredFields(planned.Talos, m.Talos, k8sNodesTalosObjectType(), &diags)
 
 	return diags
-}
-
-func keepPlannedNull[T attr.Value](planned T, resolved *T) {
-	if planned.IsNull() {
-		*resolved = planned
-	}
 }
 
 // keepConfiguredList drops a resolved list the configuration did not ask for.
@@ -477,8 +451,8 @@ func (m *kubernetesNodesModel) validateConfig() diag.Diagnostics {
 	return diags
 }
 
-// expandK8sNodesKubelet renders the kubelet block into a spec submap. Unset
-// fields are left out so the chart keeps computing them from the instance type.
+// expandK8sNodesKubelet renders the kubelet block into a spec submap, leaving
+// unset fields out.
 func expandK8sNodesKubelet(ctx context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
 	var diags diag.Diagnostics
 

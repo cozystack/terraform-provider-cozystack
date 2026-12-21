@@ -9,7 +9,7 @@ import (
 )
 
 // natsModel maps the cozystack_nats schema to Go types. The jetstream and
-// config blocks are not managed (they use server defaults).
+// config blocks are not managed.
 type natsModel struct {
 	ID              types.String `tfsdk:"id"`
 	Name            types.String `tfsdk:"name"`

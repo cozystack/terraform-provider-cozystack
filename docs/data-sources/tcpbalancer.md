@@ -30,7 +30,7 @@ data "cozystack_tcpbalancer" "lb" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
-- `external` (Boolean) Whether external access is enabled.
+- `external` (Boolean) The spec's `external`.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `replicas` (Number) Number of HAProxy replicas.
@@ -39,7 +39,7 @@ data "cozystack_tcpbalancer" "lb" {
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `whitelist` (List of String) Allowed client networks.
-- `whitelist_http` (Boolean) Whether HTTP whitelisting is enabled.
+- `whitelist_http` (Boolean) The spec's `whitelistHTTP`.
 
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`

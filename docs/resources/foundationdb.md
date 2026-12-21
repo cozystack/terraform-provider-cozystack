@@ -3,12 +3,12 @@
 page_title: "cozystack_foundationdb Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks use server defaults.
+  A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled and are left out of every request.
 ---
 
 # cozystack_foundationdb (Resource)
 
-A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks use server defaults.
+A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled and are left out of every request.
 
 ## Example Usage
 
@@ -67,7 +67,7 @@ Optional:
 Optional:
 
 - `size` (String) Size of persistent volumes for each instance.
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
+- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
 
 ## Import
 

@@ -507,7 +507,7 @@ func tlsCases() map[string]blockCase {
 }
 
 // TestTLSBlock_UnsetOmitsKey pins the tri-state contract: an unset block leaves
-// the spec key out entirely, so the chart keeps inheriting `external`.
+// the spec key out entirely.
 func TestTLSBlock_UnsetOmitsKey(t *testing.T) {
 	t.Parallel()
 

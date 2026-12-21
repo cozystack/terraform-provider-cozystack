@@ -10,7 +10,7 @@ import (
 )
 
 // opensearchModel maps the cozystack_opensearch schema to Go types. The
-// nodeRoles and dashboards blocks are not managed (they use server defaults).
+// nodeRoles and dashboards blocks are not managed.
 type opensearchModel struct {
 	ID                   types.String `tfsdk:"id"`
 	Name                 types.String `tfsdk:"name"`

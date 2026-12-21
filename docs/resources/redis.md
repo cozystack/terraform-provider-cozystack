@@ -61,7 +61,7 @@ resource "cozystack_redis" "public" {
 - `resources_preset` (String) Sizing preset applied when `resources` is omitted (e.g. `t1.nano`).
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `size` (String) Persistent volume size for application data (quantity, e.g. `1Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class reverts to the default.
+- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
 - `tls` (Attributes) TLS settings, written to the spec's `tls`. When the block is unset, the provider writes back the values in state, and leaves `tls` out of the spec when state has none. (see [below for nested schema](#nestedatt--tls))
 - `version` (String) Redis major version to deploy (`v7` or `v8`).
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.

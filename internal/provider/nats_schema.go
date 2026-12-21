@@ -22,7 +22,7 @@ func natsSchema() rschema.Schema {
 		attrResourcesPreset: presetAttribute("t1.nano"),
 		attrStorageClass:    storageClassAttribute(""),
 		attrExternal:        externalAttribute(),
-		specTLS:             tlsResourceAttribute("TLS configuration. Omit the block to follow `external`."),
+		specTLS:             tlsResourceAttribute(tlsBlockDescription),
 		"users":             passwordUsersResourceAttribute("NATS users keyed by user name."),
 	})
 	maps.Copy(attributes, statusResourceAttributes())
@@ -30,7 +30,7 @@ func natsSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed NATS instance, deployed inside a tenant namespace. " +
-			"The jetstream and config blocks use server defaults.",
+			"The jetstream and config blocks are not modelled and are left out of every request.",
 		Attributes: attributes,
 	}
 }
@@ -44,7 +44,7 @@ func natsDataSourceSchema() dsschema.Schema {
 		attrResources:       resourcesDataSourceAttribute(),
 		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
 		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
+		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
 		specTLS:             tlsDataSourceAttribute("TLS configuration."),
 		"users":             passwordUsersDataSourceAttribute("NATS users keyed by user name."),
 	})

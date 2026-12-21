@@ -115,9 +115,10 @@ func kafkaSchema() rschema.Schema {
 				"9094 accepts only the SCRAM-SHA-512 users declared in `users`.",
 		},
 		specTLS: tlsResourceAttribute(
-			"TLS configuration for the external listener on port 9094. The internal listener on 9093 is " +
-				"always TLS, and Strimzi manages the cluster PKI itself. Omit the block to follow `external`; " +
-				"disabling TLS while `external` is true publishes Kafka in plaintext on a public address.",
+			"TLS settings for the external listener on port 9094, written to the spec's `tls`. The internal " +
+				"listener on 9093 is always TLS, and Strimzi manages the cluster PKI itself. Leaving the block out " +
+				"keeps `tls` out of every request. Disabling TLS while `external` is true serves the external " +
+				"listener in plaintext.",
 		),
 		"users":  kafkaUsersResourceAttribute(),
 		"topics": kafkaTopicsResourceAttribute(),
@@ -152,7 +153,7 @@ func kafkaDataSourceSchema() dsschema.Schema {
 	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrExternal: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
+		attrExternal: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
 		specTLS:      tlsDataSourceAttribute("TLS configuration for the external listener."),
 		"users": dsschema.MapNestedAttribute{
 			Computed: true,

@@ -468,7 +468,8 @@ func TestPersistApplication_ReadinessTimeoutKeepsTheObject(t *testing.T) {
 }
 
 // installationDefaultsClient answers every create and update by filling each
-// top-level key of defaults that the request's spec leaves out.
+// top-level key of defaults that the request's spec leaves out, and each key
+// missing inside an object the request sends, as the API completes objects.
 func installationDefaultsClient(res client.Resource, defaults map[string]any) *client.Client {
 	gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
@@ -480,8 +481,22 @@ func installationDefaultsClient(res client.Resource, defaults map[string]any) *c
 		spec, _ := object.Object["spec"].(map[string]any)
 
 		for key, value := range defaults {
-			if _, set := spec[key]; !set {
+			sent, set := spec[key]
+			if !set {
 				spec[key] = value
+
+				continue
+			}
+
+			sentObject, sentIsObject := sent.(map[string]any)
+			defaultObject, defaultIsObject := value.(map[string]any)
+
+			if sentIsObject && defaultIsObject {
+				for nested, nestedValue := range defaultObject {
+					if _, nestedSet := sentObject[nested]; !nestedSet {
+						sentObject[nested] = nestedValue
+					}
+				}
 			}
 		}
 

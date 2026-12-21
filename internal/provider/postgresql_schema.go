@@ -22,14 +22,14 @@ import (
 func pgUsersResourceAttribute() rschema.MapNestedAttribute {
 	return rschema.MapNestedAttribute{
 		Optional: true,
-		MarkdownDescription: "PostgreSQL users keyed by user name. The platform generates every user's password " +
-			"and keeps it in the `postgres-<name>-credentials` Secret; it cannot be set here.",
+		MarkdownDescription: "PostgreSQL users keyed by user name. A password cannot be set here: Cozystack " +
+			"issues passwords through its credentials API (`core.cozystack.io`).",
 		NestedObject: rschema.NestedAttributeObject{
 			Attributes: map[string]rschema.Attribute{
 				"replication": rschema.BoolAttribute{
 					Optional: true, Computed: true,
 					Default:             booldefault.StaticBool(false),
-					MarkdownDescription: "Whether the user has replication privileges.",
+					MarkdownDescription: "Written to `replication`: whether the user has replication privileges.",
 				},
 				attrBypassRLS: rschema.BoolAttribute{
 					Optional: true,
@@ -241,7 +241,7 @@ func postgresSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed PostgreSQL instance, deployed inside a tenant namespace. " +
-			"Spec fields the resource does not model take server defaults, except the `bootstrap` block " +
+			"Spec fields the resource does not model are left out of every request, except the `bootstrap` block " +
 			"and the backup S3 fields a restore writes, which an apply keeps as the server holds them.",
 		Attributes: attributes,
 	}
@@ -266,7 +266,7 @@ func postgresDataSourceSchema() dsschema.Schema {
 		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
 		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
 		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether external access is enabled."},
+		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
 		specTLS:             pgTLSDataSourceAttribute(),
 		specBackup:          backupDataSourceAttribute("Backup configuration, limited to the modelled flags."),
 		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "PostgreSQL major version."},
@@ -275,7 +275,7 @@ func postgresDataSourceSchema() dsschema.Schema {
 			MarkdownDescription: "PostgreSQL users keyed by user name.",
 			NestedObject: dsschema.NestedAttributeObject{
 				Attributes: map[string]dsschema.Attribute{
-					"replication":  dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the user has replication privileges."},
+					"replication":  dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `replication`."},
 					attrBypassRLS:  dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `bypassRls`."},
 					attrCreateRole: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The user's `createRole`."},
 				},

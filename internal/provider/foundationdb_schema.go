@@ -73,7 +73,7 @@ func foundationdbSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. " +
-			"The cluster topology, deprecated backup, monitoring, and securityContext blocks use server defaults.",
+			"The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled and are left out of every request.",
 		Attributes: attributes,
 	}
 }
@@ -95,7 +95,7 @@ func foundationdbDataSourceSchema() dsschema.Schema {
 		attrResourcesPreset:      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
 		"custom_parameters":      dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Custom parameters."},
 		"image_type":             dsschema.StringAttribute{Computed: true, MarkdownDescription: "Container image deployment type."},
-		"automatic_replacements": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether automatic pod replacements are enabled."},
+		"automatic_replacements": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `automaticReplacements`."},
 		attrVersion:              dsschema.StringAttribute{Computed: true, MarkdownDescription: "FoundationDB major.minor version in the spec."},
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())

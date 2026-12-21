@@ -657,11 +657,9 @@ func specObjectListOrNull(
 
 // Shared tri-state blocks.
 //
-// The tls and backup blocks below hold flags whose absence carries its own
-// meaning upstream: an absent tls key inherits `external`, and an absent backup
-// flag leaves the chart's own default in place instead of pinning it. Both
-// therefore write a flag only when it is set, and read a block holding no flag
-// back as null so the schema default the aggregated API may echo does not drift.
+// The tls and backup blocks below write a flag only when it is set, and read a
+// block holding no flag back as null so the schema default the aggregated API
+// may echo does not drift.
 
 // tlsObjectType is the {enabled} object of the tls block.
 func tlsObjectType() map[string]attr.Type {
@@ -669,8 +667,7 @@ func tlsObjectType() map[string]attr.Type {
 }
 
 // setOptionalTLS writes the tls block into spec. An unset block, or one whose
-// enabled flag is unset, leaves the key out so the chart keeps inheriting
-// `external`.
+// enabled flag is unset, leaves the key out.
 func setOptionalTLS(spec map[string]any, value types.Object) {
 	if enabled, ok := optionalBlockFlag(value, attrEnabled); ok {
 		spec[specTLS] = map[string]any{attrEnabled: enabled}

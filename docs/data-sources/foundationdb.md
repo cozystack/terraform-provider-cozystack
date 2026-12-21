@@ -29,7 +29,7 @@ data "cozystack_foundationdb" "fdb" {
 
 ### Read-Only
 
-- `automatic_replacements` (Boolean) Whether automatic pod replacements are enabled.
+- `automatic_replacements` (Boolean) The spec's `automaticReplacements`.
 - `chart_version` (String) Deployed chart version.
 - `custom_parameters` (List of String) Custom parameters.
 - `id` (String) Synthetic identifier `namespace/name`.
