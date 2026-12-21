@@ -100,8 +100,16 @@ func changelogEntries(path string, overrides *kindOverrides, missingIsEmpty bool
 		}
 	}
 
+	hidden := slices.Clone(overrides.Skip)
+
+	for _, key := range overrides.Resource.Replace {
+		if slices.Contains(overrides.DataSource.Replace, key) {
+			hidden = append(hidden, key)
+		}
+	}
+
 	out := map[string]changelogEntry{}
-	addEntries(prune(attrs, overrides.Skip), "", out)
+	addEntries(prune(attrs, hidden), "", out)
 
 	return out, nil
 }
