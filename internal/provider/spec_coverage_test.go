@@ -86,6 +86,10 @@ func specCoverageErrors(emitted map[string]any, spec any, omit ...string) []stri
 		if !keys[tag] && !omitted {
 			errors = append(errors, fmt.Sprintf("ConfigSpec has %q but expand does not emit it", tag))
 		}
+
+		if keys[tag] && omitted {
+			errors = append(errors, fmt.Sprintf("expand emits %q, which an omission covers", tag))
+		}
 	}
 
 	for _, path := range omit {
@@ -255,7 +259,10 @@ func TestSpecCoverageNestedPaths(t *testing.T) {
 				"bootstrap": map[string]any{"removed": true},
 			},
 			omit: []string{"bootstrap", "bootstrapExtra"},
-			want: []string{`expand emits "bootstrap.removed", which is not a ConfigSpec json tag`},
+			want: []string{
+				`expand emits "bootstrap", which an omission covers`,
+				`expand emits "bootstrap.removed", which is not a ConfigSpec json tag`,
+			},
 		},
 		{
 			name: "omission matching no field is reported",
