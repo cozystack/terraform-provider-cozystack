@@ -1,8 +1,6 @@
 module github.com/cozystack/terraform-provider-cozystack
 
-go 1.27.2
-
-toolchain go1.27.5
+go 1.27.5
 
 require (
 	github.com/cockroachdb/errors v1.14.0

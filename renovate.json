@@ -17,6 +17,20 @@
     "gomodTidy",
     "gomodUpdateImportPaths"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Keep the pinned govulncheck version in the vulnerability scan workflow current",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/vulnscan\\.yaml$/"
+      ],
+      "matchStrings": [
+        "golang\\.org/x/vuln/cmd/govulncheck@(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "golang.org/x/vuln",
+      "datasourceTemplate": "go"
+    }
+  ],
   "packageRules": [
     {
       "description": "Automerge minor and patch updates",
