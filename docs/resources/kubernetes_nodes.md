@@ -6,7 +6,7 @@ description: |-
   A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: cluster names the cozystack_kubernetes object in the same namespace, and the pool itself must be named <cluster>-<pool>.
   Each talos and kubelet field is left out of the spec unless set, and an unset block stays out of state except after an import.
   An attribute whose description ends with its Chart default: is computed: a pool that never sets it reads the value the server applies back into state. Removing such an attribute from the configuration plans no change. The spec keeps the removed value until the pool's next update for another reason, which plans the attribute as (known after apply) and leaves the key out of the spec. Set the chart default explicitly to write it at once.
-  An import reads the pool back as the server holds it, so the first plan shows a removal for each value of a non-computed attribute the configuration leaves out. Copy into the configuration the values the pool should keep: an update replaces the whole spec, so the value of an attribute the configuration leaves out is removed by the first apply that updates the pool. The plan shows that change, for some attributes only as (known after apply), but only the configuration can prevent it.
+  An import reads the pool back as the server holds it, so the first plan shows a removal for each value of a non-computed attribute the configuration leaves out. Copy into the configuration the values the pool should keep: the value of an attribute the configuration leaves out is removed by the first apply that updates the pool. The plan shows that change, for some attributes only as (known after apply), but only the configuration can prevent it.
 ---
 
 # cozystack_kubernetes_nodes (Resource)
@@ -17,7 +17,7 @@ Each `talos` and `kubelet` field is left out of the spec unless set, and an unse
 
 An attribute whose description ends with its `Chart default:` is computed: a pool that never sets it reads the value the server applies back into state. Removing such an attribute from the configuration plans no change. The spec keeps the removed value until the pool's next update for another reason, which plans the attribute as `(known after apply)` and leaves the key out of the spec. Set the chart default explicitly to write it at once.
 
-An import reads the pool back as the server holds it, so the first plan shows a removal for each value of a non-computed attribute the configuration leaves out. Copy into the configuration the values the pool should keep: an update replaces the whole spec, so the value of an attribute the configuration leaves out is removed by the first apply that updates the pool. The plan shows that change, for some attributes only as `(known after apply)`, but only the configuration can prevent it.
+An import reads the pool back as the server holds it, so the first plan shows a removal for each value of a non-computed attribute the configuration leaves out. Copy into the configuration the values the pool should keep: the value of an attribute the configuration leaves out is removed by the first apply that updates the pool. The plan shows that change, for some attributes only as `(known after apply)`, but only the configuration can prevent it.
 
 ## Example Usage
 

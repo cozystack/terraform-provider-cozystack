@@ -189,7 +189,8 @@ func vminstanceSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack virtual machine instance, deployed inside a tenant namespace. " +
-			"The deprecated subnets list is not managed (use networks instead).",
+			"The deprecated subnets list is not managed (use networks instead), and an update that changes " +
+			"`networks` drops it.",
 		Attributes: attributes,
 	}
 }

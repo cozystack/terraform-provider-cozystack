@@ -93,6 +93,7 @@ func TestUpdate_KeepsPostgresRestoreState(t *testing.T) {
 			"s3CredentialsSecret": credentials,
 			"endpointCA":          ca,
 		},
+		"postgresql": map[string]any{"parameters": map[string]any{"max_connections": int64(200)}},
 	}
 
 	if !reflect.DeepEqual(got, want) {
@@ -109,13 +110,12 @@ func TestUpdate_EmittedValueWinsOverPreservedPath(t *testing.T) {
 	}))
 
 	got := updatePostgres(t, fake, map[string]any{
-		"bootstrap": map[string]any{"sourceImageName": "image-b"},
-		"backup":    map[string]any{"useSystemBucket": true},
+		"backup": map[string]any{"useSystemBucket": true, "destinationPath": "s3://restore/new/"},
 	})
 
 	want := map[string]any{
-		"bootstrap": map[string]any{"enabled": false, "oldName": "src", "sourceImageName": "image-b"},
-		"backup":    map[string]any{"useSystemBucket": true, "destinationPath": "s3://restore/src/"},
+		"bootstrap": map[string]any{"enabled": false, "oldName": "src", "sourceImageName": "image-a"},
+		"backup":    map[string]any{"useSystemBucket": true, "destinationPath": "s3://restore/new/"},
 	}
 
 	if !reflect.DeepEqual(got, want) {
@@ -124,13 +124,13 @@ func TestUpdate_EmittedValueWinsOverPreservedPath(t *testing.T) {
 }
 
 // A server that predates the preserved fields has none of them in the live
-// spec; the request must then carry the expanded spec exactly.
+// spec.
 func TestUpdate_SendsExpandedSpecWhenNothingIsPreserved(t *testing.T) {
 	t.Parallel()
 
 	fake := newFake(seedPostgres(map[string]any{
-		"replicas":   int64(2),
-		"postgresql": map[string]any{"parameters": map[string]any{"max_connections": int64(200)}},
+		"replicas": int64(2),
+		"size":     "10Gi",
 	}))
 
 	spec := map[string]any{
@@ -172,7 +172,7 @@ func TestUpdate_PreservesFromTheReadAfterAConflict(t *testing.T) {
 	t.Parallel()
 
 	fake := newFake(seedPostgres(map[string]any{
-		"bootstrap": map[string]any{"sourceImageName": "image-old"},
+		"backup": map[string]any{"destinationPath": "s3://restore/old/"},
 	}))
 
 	var updates int
@@ -184,7 +184,7 @@ func TestUpdate_PreservesFromTheReadAfterAConflict(t *testing.T) {
 		}
 
 		if err := fake.Tracker().Update(postgresGVR, seedPostgres(map[string]any{
-			"bootstrap": map[string]any{"sourceImageName": "image-new"},
+			"backup": map[string]any{"destinationPath": "s3://restore/new/"},
 		}), "tenant-root"); err != nil {
 			t.Errorf("concurrent write: %v", err)
 		}
@@ -192,11 +192,14 @@ func TestUpdate_PreservesFromTheReadAfterAConflict(t *testing.T) {
 		return true, nil, conflict()
 	})
 
-	got := updatePostgres(t, fake, map[string]any{"replicas": int64(3)})
+	got := updatePostgres(t, fake, map[string]any{
+		"replicas": int64(3),
+		"backup":   map[string]any{"useSystemBucket": false},
+	})
 
-	image, _, _ := unstructured.NestedString(got, "bootstrap", "sourceImageName")
-	if image != "image-new" {
-		t.Errorf("bootstrap.sourceImageName = %q, want the value written before the retry, image-new", image)
+	path, _, _ := unstructured.NestedString(got, "backup", "destinationPath")
+	if path != "s3://restore/new/" {
+		t.Errorf("backup.destinationPath = %q, want the value written before the retry, s3://restore/new/", path)
 	}
 }
 
@@ -368,12 +371,12 @@ func TestUpdate_RefusesSystemBucketDuringRestore(t *testing.T) {
 	}
 }
 
-func TestUpdate_ReplacesTheSpecOfAKindWithoutPreservedPaths(t *testing.T) {
+func TestUpdate_ReplacesTheSpecOfAKindWithoutManagedKeys(t *testing.T) {
 	t.Parallel()
 
 	c := client.New(newFake())
 	ctx := context.Background()
-	res := client.TenantResource()
+	res := client.TenantGatewayResource()
 
 	if _, err := c.Create(ctx, res, &client.Application{
 		Name:      "dev",

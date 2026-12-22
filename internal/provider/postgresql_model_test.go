@@ -131,6 +131,7 @@ func TestPostgresqlExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.PostgresResource())
 	assertSpecCoverage(t, got.Spec, postgresql.ConfigSpec{}, "postgresql", "quorum", "bootstrap", "autoscaling",
 		"backup.destinationPath", "backup.endpointCA", "backup.endpointURL",
 		"backup.retentionPolicy", "backup.s3AccessKey", "backup.s3CredentialsSecret",

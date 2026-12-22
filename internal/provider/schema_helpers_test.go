@@ -463,10 +463,10 @@ var passwordAttributes = []string{
 	"cozystack_vpn.users.password",
 }
 
-// TestPasswordsKeptWhenUnconfigured checks every password attribute. An update
-// replaces the whole spec, so a stored password has to be carried into a plan
-// whose configuration leaves it out, while a user with nothing stored keeps an
-// unknown password for the chart to generate rather than a known null.
+// TestPasswordsKeptWhenUnconfigured checks every password attribute. A stored
+// password has to be carried into a plan whose configuration leaves it out,
+// while a user with nothing stored keeps an unknown password for the chart to
+// generate rather than a known null.
 func TestPasswordsKeptWhenUnconfigured(t *testing.T) {
 	t.Parallel()
 

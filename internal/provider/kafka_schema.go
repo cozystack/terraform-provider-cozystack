@@ -71,8 +71,8 @@ func kafkaBrokerResourceAttribute(desc, sizeDefault string) rschema.SingleNested
 func kafkaUsersResourceAttribute() rschema.MapNestedAttribute {
 	return rschema.MapNestedAttribute{
 		Optional: true, Computed: true,
-		// No provider-side default: an update replaces the whole spec, so an
-		// unset map must carry the users the instance already has.
+		// No provider-side default: an unset map must carry the users the
+		// instance already has.
 		PlanModifiers: []planmodifier.Map{mapplanmodifier.UseNonNullStateForUnknown()},
 		Validators: []validator.Map{mapvalidator.KeysAre(stringvalidator.RegexMatches(
 			kafkaUserNamePattern,

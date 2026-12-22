@@ -44,7 +44,8 @@ func harborSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed Harbor registry, deployed inside a tenant namespace. " +
-			"Component settings without an attribute here are left out of every request.",
+			"`core.resources`, `registry.resources` and their `resourcesPreset` are not modelled, and an update " +
+			"drops them.",
 		Attributes: attributes,
 	}
 }

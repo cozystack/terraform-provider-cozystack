@@ -227,6 +227,8 @@ func TestExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.TenantResource())
+
 	// Added by the pinned API and not modelled yet.
 	assertSpecCoverage(t, got.Spec, tenant.ConfigSpec{}, "gatewayClass", "computeplane")
 }

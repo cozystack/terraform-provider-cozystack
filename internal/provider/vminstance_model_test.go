@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -15,6 +16,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 )
 
 func fullVMInstanceModel() vminstanceModel {
@@ -136,6 +141,7 @@ func TestVMInstanceExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.VMInstanceResource())
 	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware")
 }
 
@@ -515,5 +521,40 @@ func TestVMInstanceRouteTableValidators(t *testing.T) {
 				t.Errorf("route_table %q rejected = %v, want %v: %v", tt.value, diags.HasError(), tt.wantError, diags)
 			}
 		})
+	}
+}
+
+func TestVMInstanceUpdateKeepsSubnetsWithoutNetworks(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	res := client.VMInstanceResource()
+	subnets := []any{map[string]any{"name": "vpc-a"}}
+
+	live := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "apps.cozystack.io/v1alpha1",
+		"kind":       res.Kind,
+		"metadata":   map[string]any{"name": "vm", "namespace": "tenant-root"},
+		"spec":       map[string]any{"networks": []any{}, "subnets": subnets},
+	}}
+	gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
+	api := client.New(dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
+		runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: res.Kind + "List"}, live))
+
+	model := fullVMInstanceModel()
+	model.RunStrategy = types.StringValue("Halted")
+
+	app, diags := model.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	updated, err := api.Update(ctx, res, app)
+	if err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+
+	if got := updated.Spec["subnets"]; !reflect.DeepEqual(got, subnets) {
+		t.Errorf("subnets after an unrelated update = %v, want %v", got, subnets)
 	}
 }

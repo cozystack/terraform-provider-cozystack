@@ -59,10 +59,10 @@ These create and destroy real objects. Point them at a disposable test cluster, 
 
 Most kinds are wired through the generic `appResource` / `newClusterResource` factories. When adding a kind:
 
-1. Add the `client.Resource` constructor (GVR, scope) under `internal/client/`.
+1. Add the `client.Resource` constructor (GVR, scope) under `internal/client/`; for a typed model, set `Managed` to the top-level spec keys its expand writes.
 2. Register the resource and data source in `internal/provider/provider.go`.
 3. Add a typed model only when the spec benefits from it; otherwise use the raw-JSON spec passthrough.
-4. Add a unit test, including the reflection spec-coverage guard where a typed model is used.
+4. Add a unit test, including the reflection spec-coverage guard and `assertManagedKeys` where a typed model is used.
 5. Add `examples/resources/` and `examples/data-sources/` entries, then run `make docs`.
 
 ## Commit Message Format

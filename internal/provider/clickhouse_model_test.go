@@ -158,9 +158,8 @@ func plannedClickhouseVersion(ctx context.Context, t *testing.T, stateValue, con
 }
 
 // Upstream calls a ClickHouse downgrade unsafe, and the server default v24.9 is
-// the oldest release in the enum. An update replaces the whole spec, so an
-// unconfigured version must follow the running instance, never a
-// provider-side default.
+// the oldest release in the enum. An unconfigured version must follow the
+// running instance, never a provider-side default.
 func TestClickhouseVersionPlannedIntoSpec(t *testing.T) {
 	t.Parallel()
 
@@ -264,6 +263,7 @@ func TestClickhouseExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.ClickHouseResource())
 	assertSpecCoverage(t, got.Spec, clickhouse.ConfigSpec{}, "clickhouseKeeper",
 		"backup.cleanupStrategy", "backup.endpoint", "backup.endpointCA",
 		"backup.resticPassword", "backup.s3AccessKey", "backup.s3Bucket", "backup.s3CredentialsSecret",

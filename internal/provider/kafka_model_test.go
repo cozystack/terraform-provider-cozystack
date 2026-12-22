@@ -124,6 +124,7 @@ func TestKafkaExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.KafkaResource())
 	assertSpecCoverage(t, got.Spec, kafka.ConfigSpec{}, "version", "kafka.controllerStorageSize")
 	assertSpecCoverage(t, nestedSpec(t, got.Spec, "users", "app"), kafka.User{})
 }
@@ -233,9 +234,8 @@ func plannedKafkaUsers(ctx context.Context, t *testing.T, stateValue, configValu
 	return response.PlanValue
 }
 
-// An update replaces the whole spec, so an unconfigured users map must carry
-// the users the instance already has instead of falling back to the empty
-// server default.
+// An unconfigured users map must carry the users the instance already has
+// instead of falling back to the empty server default.
 func TestKafkaUsersPlannedIntoSpec(t *testing.T) {
 	t.Parallel()
 

@@ -2,5 +2,9 @@ package client
 
 // TCPBalancerResource identifies the TCPBalancer application kind.
 func TCPBalancerResource() Resource {
-	return Resource{Resource: "tcpbalancers", Kind: "TCPBalancer"}
+	return Resource{
+		Resource: "tcpbalancers",
+		Kind:     "TCPBalancer",
+		Managed:  []string{"external", "replicas", "resources", "resourcesPreset", "schedulingClass", "whitelist", "whitelistHTTP"},
+	}
 }

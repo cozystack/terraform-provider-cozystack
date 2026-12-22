@@ -103,5 +103,6 @@ func TestQdrantExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.QdrantResource())
 	assertSpecCoverage(t, got.Spec, qdrant.ConfigSpec{})
 }

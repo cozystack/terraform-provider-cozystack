@@ -40,7 +40,7 @@ func mongodbSchema() rschema.Schema {
 		"sharding": rschema.BoolAttribute{
 			Optional: true, Computed: true,
 			Default:             booldefault.StaticBool(false),
-			MarkdownDescription: "Enable sharding, written to `sharding`. The detailed shardingConfig is not modelled and is left out of every request.",
+			MarkdownDescription: "Enable sharding, written to `sharding`. The detailed shardingConfig is not modelled.",
 		},
 		"users":     passwordUsersResourceAttribute("MongoDB users keyed by user name."),
 		"databases": rolesMapResourceAttribute("Databases keyed by name, each with admin/readonly user roles."),

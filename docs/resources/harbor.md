@@ -3,12 +3,12 @@
 page_title: "cozystack_harbor Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed Harbor registry, deployed inside a tenant namespace. Component settings without an attribute here are left out of every request.
+  A Cozystack managed Harbor registry, deployed inside a tenant namespace. core.resources, registry.resources and their resourcesPreset are not modelled, and an update drops them.
 ---
 
 # cozystack_harbor (Resource)
 
-A Cozystack managed Harbor registry, deployed inside a tenant namespace. Component settings without an attribute here are left out of every request.
+A Cozystack managed Harbor registry, deployed inside a tenant namespace. `core.resources`, `registry.resources` and their `resourcesPreset` are not modelled, and an update drops them.
 
 ## Example Usage
 

@@ -102,5 +102,6 @@ func TestVPNExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.VPNResource())
 	assertSpecCoverage(t, got.Spec, vpn.ConfigSpec{})
 }

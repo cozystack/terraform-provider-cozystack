@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -49,6 +50,13 @@ type Resource struct {
 	// Refuse, when set, checks the spec Update is about to send, preserved
 	// paths included, and fails the update with its error before sending it.
 	Refuse func(spec map[string]any) error
+	// Managed lists the top-level spec keys the provider writes. When it is
+	// set, Update adds to the expanded spec each live key it lacks that Managed
+	// does not list; when it is nil, Update replaces the spec.
+	Managed []string
+	// Superseded maps a deprecated dotted spec path to the top-level key that
+	// replaces it. Update drops the path when it changes that key's value.
+	Superseded map[string]string
 }
 
 func (r Resource) group() string {
@@ -126,9 +134,10 @@ func (c *Client) Get(ctx context.Context, res Resource, namespace, name string) 
 	return fromUnstructured(got), nil
 }
 
-// Update replaces the application spec, keeping the live values of the kind's
-// preserved paths. It reads the current object for its resourceVersion and
-// retries once on an optimistic-concurrency conflict.
+// Update writes the application spec, keeping the live values of the preserved
+// paths and of the spec keys the kind does not manage, except superseded ones.
+// It reads the current object for its resourceVersion and retries once on an
+// optimistic-concurrency conflict.
 func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Application, error) {
 	var lastErr error
 
@@ -141,7 +150,8 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 
 		if !res.NoSpec {
 			live, _ := current.Object["spec"].(map[string]any)
-			spec := preserveLive(app.Spec, live, res.Preserve)
+			spec := dropSuperseded(keepUnmanaged(app.Spec, live, res.Managed), live, res.Superseded)
+			spec = preserveLive(spec, live, res.Preserve)
 
 			if res.Refuse != nil {
 				err = res.Refuse(spec)
@@ -167,6 +177,69 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 	}
 
 	return Application{}, errors.Wrapf(lastErr, "updating %s %s/%s after retry", res.Kind, app.Namespace, app.Name)
+}
+
+func keepUnmanaged(spec, live map[string]any, managed []string) map[string]any {
+	if managed == nil {
+		return spec
+	}
+
+	out := maps.Clone(spec)
+	if out == nil {
+		out = map[string]any{}
+	}
+
+	for key, value := range live {
+		if _, set := out[key]; !set && !slices.Contains(managed, key) {
+			out[key] = value
+		}
+	}
+
+	return out
+}
+
+func dropSuperseded(spec, live map[string]any, superseded map[string]string) map[string]any {
+	for path, replacement := range superseded {
+		if !sameSetting(spec[replacement], live[replacement]) {
+			spec = without(spec, strings.Split(path, "."))
+		}
+	}
+
+	return spec
+}
+
+// sameSetting reports whether two spec values ask for the same thing. A key
+// left out, an empty list and an empty map are one: a spec that omits the list
+// does not change a stored empty one.
+func sameSetting(a, b any) bool {
+	return reflect.DeepEqual(a, b) || (isUnset(a) && isUnset(b))
+}
+
+func isUnset(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case []any:
+		return len(typed) == 0
+	case map[string]any:
+		return len(typed) == 0
+	default:
+		return false
+	}
+}
+
+// without returns spec lacking the value at keys, copying the maps on the way
+// to it.
+func without(spec map[string]any, keys []string) map[string]any {
+	out := maps.Clone(spec)
+
+	if len(keys) == 1 {
+		delete(out, keys[0])
+	} else if child, ok := spec[keys[0]].(map[string]any); ok {
+		out[keys[0]] = without(child, keys[1:])
+	}
+
+	return out
 }
 
 // preserveLive returns spec with the live value of each path merged under it.

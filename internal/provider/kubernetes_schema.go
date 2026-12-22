@@ -320,7 +320,7 @@ func kubernetesSchema() rschema.Schema {
 			"platform instead of being pinned at apply time; a field that is set refreshes normally, so " +
 			"drift against it is still planned away. Read the effective values — including the ones " +
 			"nobody configured — through the `cozystack_kubernetes` data source. The flip side is that " +
-			"the provider replaces the whole spec on every update: a value set out of band inside one of " +
+			"a value set out of band inside one of " +
 			"those blocks — by `kubectl`, or by an import that never made it into the configuration — is " +
 			"dropped by the next in-place update unless the configuration names it.",
 		Attributes: attributes,

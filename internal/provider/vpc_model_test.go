@@ -106,6 +106,7 @@ func TestVPCExpandKeysMatchConfigSpec(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
+	assertManagedKeys(t, got.Spec, client.VPCResource())
 	assertSpecCoverage(t, got.Spec, vpc.ConfigSpec{})
 
 	subnets, _ := got.Spec["subnets"].([]any)

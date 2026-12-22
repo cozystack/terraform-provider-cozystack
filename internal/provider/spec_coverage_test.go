@@ -3,10 +3,13 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -22,6 +25,44 @@ func assertSpecCoverage(t *testing.T, emitted map[string]any, spec any, omit ...
 
 	for _, err := range specCoverageErrors(emitted, spec, omit...) {
 		t.Error(err)
+	}
+}
+
+func assertManagedKeys(t *testing.T, emitted map[string]any, res client.Resource) {
+	t.Helper()
+
+	if message := managedKeysError(emitted, res); message != "" {
+		t.Error(message)
+	}
+}
+
+func managedKeysError(emitted map[string]any, res client.Resource) string {
+	got, want := slices.Sorted(maps.Keys(emitted)), slices.Sorted(slices.Values(res.Managed))
+	if slices.Equal(got, want) {
+		return ""
+	}
+
+	return fmt.Sprintf("top-level keys of the full expand = %q, %s Managed = %q", got, res.Kind, want)
+}
+
+func TestManagedKeysCheckRefusesAMismatch(t *testing.T) {
+	t.Parallel()
+
+	emitted := map[string]any{"replicas": int64(1), "size": "1Gi"}
+
+	for name, tt := range map[string]struct {
+		managed   []string
+		wantError bool
+	}{
+		"the emitted keys": {managed: []string{"size", "replicas"}},
+		"a key missing":    {managed: []string{"replicas"}, wantError: true},
+		"an extra key":     {managed: []string{"replicas", "size", "storageClass"}, wantError: true},
+		"a key replaced":   {managed: []string{"replicas", "storageClass"}, wantError: true},
+	} {
+		got := managedKeysError(emitted, client.Resource{Kind: "Widget", Managed: tt.managed})
+		if (got != "") != tt.wantError {
+			t.Errorf("%s: error %q, want one: %v", name, got, tt.wantError)
+		}
 	}
 }
 
@@ -44,6 +85,10 @@ func specCoverageErrors(emitted map[string]any, spec any, omit ...string) []stri
 		})
 		if !keys[tag] && !omitted {
 			errors = append(errors, fmt.Sprintf("ConfigSpec has %q but expand does not emit it", tag))
+		}
+
+		if keys[tag] && omitted {
+			errors = append(errors, fmt.Sprintf("expand emits %q, which an omission covers", tag))
 		}
 	}
 
@@ -214,7 +259,10 @@ func TestSpecCoverageNestedPaths(t *testing.T) {
 				"bootstrap": map[string]any{"removed": true},
 			},
 			omit: []string{"bootstrap", "bootstrapExtra"},
-			want: []string{`expand emits "bootstrap.removed", which is not a ConfigSpec json tag`},
+			want: []string{
+				`expand emits "bootstrap", which an omission covers`,
+				`expand emits "bootstrap.removed", which is not a ConfigSpec json tag`,
+			},
 		},
 		{
 			name: "omission matching no field is reported",

@@ -30,7 +30,7 @@ func natsSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed NATS instance, deployed inside a tenant namespace. " +
-			"The jetstream and config blocks are not modelled and are left out of every request.",
+			"The jetstream and config blocks are not modelled.",
 		Attributes: attributes,
 	}
 }

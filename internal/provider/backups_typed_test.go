@@ -85,6 +85,7 @@ func TestBackupPlanGuard(t *testing.T) {
 
 	got, _ := model.expand(context.Background())
 
+	assertManagedKeys(t, got.Spec, client.PlanResource())
 	assertSpecCoverage(t, got.Spec, planSpecGuard{})
 }
 
@@ -109,5 +110,6 @@ func TestRestoreJobExpandGuard(t *testing.T) {
 		t.Errorf("backupRef.name = %v, want daily-20260602", backupRef["name"])
 	}
 
+	assertManagedKeys(t, got.Spec, client.RestoreJobResource())
 	assertSpecCoverage(t, got.Spec, restoreJobSpecGuard{})
 }

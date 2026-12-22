@@ -580,10 +580,10 @@ func clickhouseUsers(passwords map[string]types.String) types.Map {
 	return types.MapValueMust(types.ObjectType{AttrTypes: clickhouseUserObjectType()}, users)
 }
 
-// An update replaces the whole spec, so a password the configuration leaves
-// out is sent as stored. A user added without one has nothing stored: its
-// password stays unknown for the chart to generate, because a known null would
-// not match the empty string read back after the apply.
+// A password the configuration leaves out is sent as stored. A user added
+// without one has nothing stored: its password stays unknown for the chart to
+// generate, because a known null would not match the empty string read back
+// after the apply.
 func TestClickhousePasswordKeptWhenUnconfigured(t *testing.T) {
 	t.Parallel()
 

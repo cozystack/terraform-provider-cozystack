@@ -39,7 +39,7 @@ func tcpbalancerSchema() rschema.Schema {
 
 	return rschema.Schema{
 		MarkdownDescription: "A Cozystack managed TCP balancer, deployed inside a tenant namespace. " +
-			"The httpAndHttps block is not modelled and is left out of every request.",
+			"The httpAndHttps block is not modelled.",
 		Attributes: attributes,
 	}
 }
