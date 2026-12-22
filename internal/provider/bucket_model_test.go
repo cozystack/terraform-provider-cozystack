@@ -658,9 +658,11 @@ func TestBucketClaimClassChangeWarns(t *testing.T) {
 		rename   bool
 		changed  bool
 		unknown  bool
+		notReady bool
 		warnings int
 	}{
 		{name: "changed on an existing bucket", changed: true, warnings: 1},
+		{name: "changed on a bucket that is not ready", notReady: true, changed: true, warnings: 1},
 		{name: "unchanged", changed: false},
 		{name: "planned unknown", unknown: true},
 		{name: "set on create", create: true, changed: true},
@@ -673,6 +675,8 @@ func TestBucketClaimClassChangeWarns(t *testing.T) {
 				t.Parallel()
 
 				prior, config := bucketPlanFixture()
+				prior.Ready = types.BoolValue(!tc.notReady)
+
 				if tc.changed {
 					attr.change(&config)
 				}
@@ -716,6 +720,12 @@ func TestBucketClaimClassChangeWarns(t *testing.T) {
 
 					if !strings.Contains(warning.Summary, "bucket creation") {
 						t.Errorf("warning summary = %q, want it to name bucket creation", warning.Summary)
+					}
+
+					// A bucket never provisioned takes the new value, and state
+					// cannot tell it from a provisioned one that is not ready.
+					if !strings.Contains(warning.Detail, "already provisioned") {
+						t.Errorf("warning detail = %q, want it limited to a provisioned bucket", warning.Detail)
 					}
 				}
 
@@ -783,6 +793,11 @@ func TestBucketUserReadonlyChangeWarns(t *testing.T) {
 
 				if !strings.Contains(warning.Summary, "access is granted") {
 					t.Errorf("warning summary = %q, want it to name the grant", warning.Summary)
+				}
+
+				// A user of a bucket never provisioned has no access yet.
+				if !strings.Contains(warning.Detail, "does not change access that is already granted") {
+					t.Errorf("warning detail = %q, want it limited to a granted access", warning.Detail)
 				}
 			}
 		})
