@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -256,10 +257,11 @@ func TestWaitForDeletion(t *testing.T) {
 		wantGets         int32
 		wantTimeout      bool
 		wantErr          string
+		wantElapsed      time.Duration
 	}{
-		{name: "gone after terminating reads", terminatingReads: 3, wantGets: 4},
+		{name: "gone after terminating reads", terminatingReads: 3, wantGets: 4, wantElapsed: 3 * time.Millisecond},
 		{name: "already gone", wantGets: 1},
-		{name: "never gone", terminatingReads: 1 << 30, wantTimeout: true, wantErr: "Tenant tenant-root/dev still exists 100ms after the delete request: context deadline exceeded"},
+		{name: "never gone", terminatingReads: 1 << 30, wantTimeout: true, wantElapsed: 100 * time.Millisecond, wantErr: "Tenant tenant-root/dev still exists 100ms after the delete request: context deadline exceeded"},
 		{name: "read error stops the wait", getErr: errBoom, wantGets: 1, wantErr: "waiting for Tenant tenant-root/dev to be deleted: boom"},
 	}
 
@@ -267,32 +269,42 @@ func TestWaitForDeletion(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			api, requests := fakeTerminatingTenant(tt.terminatingReads, tt.getErr, nil)
+			// The bubble's clock advances only while every goroutine in it is
+			// blocked, so a loaded machine cannot spend the timeout.
+			synctest.Test(t, func(t *testing.T) {
+				api, requests := fakeTerminatingTenant(tt.terminatingReads, tt.getErr, nil)
 
-			err := waitForDeletion(
-				context.Background(), api, client.TenantResource(), "tenant-root", "dev",
-				100*time.Millisecond, time.Millisecond,
-			)
+				start := time.Now()
 
-			if tt.wantErr == "" {
-				if err != nil {
-					t.Fatalf("waitForDeletion() error = %v, want nil", err)
+				err := waitForDeletion(
+					context.Background(), api, client.TenantResource(), "tenant-root", "dev",
+					100*time.Millisecond, time.Millisecond,
+				)
+
+				if elapsed := time.Since(start); elapsed != tt.wantElapsed {
+					t.Errorf("waited %v, want %v", elapsed, tt.wantElapsed)
 				}
-			} else if err == nil || err.Error() != tt.wantErr {
-				t.Fatalf("waitForDeletion() error = %v, want %q", err, tt.wantErr)
-			}
 
-			if tt.getErr != nil && !errors.Is(err, tt.getErr) {
-				t.Errorf("errors.Is(err, getErr) = false for %v", err)
-			}
+				if tt.wantErr == "" {
+					if err != nil {
+						t.Fatalf("waitForDeletion() error = %v, want nil", err)
+					}
+				} else if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("waitForDeletion() error = %v, want %q", err, tt.wantErr)
+				}
 
-			if timedOut := errors.Is(err, context.DeadlineExceeded); timedOut != tt.wantTimeout {
-				t.Errorf("errors.Is(err, DeadlineExceeded) = %v, want %v", timedOut, tt.wantTimeout)
-			}
+				if tt.getErr != nil && !errors.Is(err, tt.getErr) {
+					t.Errorf("errors.Is(err, getErr) = false for %v", err)
+				}
 
-			if tt.wantGets != 0 && requests.gets.Load() != tt.wantGets {
-				t.Errorf("gets = %d, want %d", requests.gets.Load(), tt.wantGets)
-			}
+				if timedOut := errors.Is(err, context.DeadlineExceeded); timedOut != tt.wantTimeout {
+					t.Errorf("errors.Is(err, DeadlineExceeded) = %v, want %v", timedOut, tt.wantTimeout)
+				}
+
+				if tt.wantGets != 0 && requests.gets.Load() != tt.wantGets {
+					t.Errorf("gets = %d, want %d", requests.gets.Load(), tt.wantGets)
+				}
+			})
 		})
 	}
 }
