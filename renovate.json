@@ -29,6 +29,33 @@
       ],
       "depNameTemplate": "golang.org/x/vuln",
       "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "description": "Keep the pinned tfplugindocs version in the CI workflow and the contributing guide current",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci\\.yaml$/",
+        "/^CONTRIBUTING\\.md$/"
+      ],
+      "matchStrings": [
+        "github\\.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs@(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "github.com/hashicorp/terraform-plugin-docs",
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "description": "Keep the OpenTofu version in the contributing guide current; the github-actions manager updates the CI one",
+      "managerFilePatterns": [
+        "/^CONTRIBUTING\\.md$/"
+      ],
+      "matchStrings": [
+        "OpenTofu (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "opentofu",
+      "packageNameTemplate": "opentofu/opentofu",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
     }
   ],
   "packageRules": [

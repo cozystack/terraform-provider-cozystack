@@ -35,6 +35,14 @@ make docs    # regenerate registry docs from schema + examples
 
 Run `make help` to see all available targets.
 
+The output of `make docs` depends on the tool versions, and CI rejects a diff. Use OpenTofu 1.13.12, the version CI uses, and install the matching `tfplugindocs`:
+
+```bash
+go install github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs@v0.25.0
+```
+
+`make docs` looks for `tfplugindocs` under `$(go env GOPATH)/bin`. With a custom `GOBIN`, run `TFPLUGINDOCS="$(go env GOBIN)/tfplugindocs" make docs`.
+
 ### Local Testing with `dev_overrides`
 
 To exercise the provider with a real `tofu`/`terraform` configuration before it is published, install it into your `GOBIN` and point a CLI config at it:
