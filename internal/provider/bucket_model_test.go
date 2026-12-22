@@ -595,6 +595,10 @@ func TestBucketLockingDefaultRetentionChangeWarns(t *testing.T) {
 				if !strings.Contains(warning.Summary, "bucket creation") {
 					t.Errorf("warning summary = %q, want it to name bucket creation", warning.Summary)
 				}
+
+				if !strings.Contains(warning.Detail, "does not change a bucket whose provisioning has started") {
+					t.Errorf("warning detail = %q, want it limited to a bucket whose provisioning has started", warning.Detail)
+				}
 			}
 
 			raw, err := resp.PlannedState.Unmarshal(schema.Type().TerraformType(ctx))
@@ -722,10 +726,10 @@ func TestBucketClaimClassChangeWarns(t *testing.T) {
 						t.Errorf("warning summary = %q, want it to name bucket creation", warning.Summary)
 					}
 
-					// A bucket never provisioned takes the new value, and state
-					// cannot tell it from a provisioned one that is not ready.
-					if !strings.Contains(warning.Detail, "already provisioned") {
-						t.Errorf("warning detail = %q, want it limited to a provisioned bucket", warning.Detail)
+					// A bucket whose class was never found takes the new value, and
+					// state cannot tell it from one still being provisioned.
+					if !strings.Contains(warning.Detail, "does not change a bucket whose provisioning has started") {
+						t.Errorf("warning detail = %q, want it limited to a bucket whose provisioning has started", warning.Detail)
 					}
 				}
 

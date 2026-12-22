@@ -207,8 +207,9 @@ func bucketToggleAttributes() map[string]schema.Attribute {
 
 // creationOnlyChangeWarning warns when an in-place update changes a value the
 // API applies only once: the class a bucket claim is provisioned from, or the
-// access class of a user's grant. COSI returns early for a claim already
-// marked ready and for an access already granted, so the changed class name
+// access class of a user's grant. COSI copies the class parameters when it
+// creates the Bucket object for a claim, before the backend bucket is ready,
+// and returns early for an access already granted, so the changed class name
 // moves neither.
 type creationOnlyChangeWarning struct {
 	key string
@@ -281,7 +282,7 @@ func (m creationOnlyChangeWarning) warn(
 	diags.AddAttributeWarning(attrPath,
 		m.key+" is read only at bucket creation",
 		"The new value is written to the bucket's spec, but the API provisions a bucket from its claim only once, "+
-			"so an in-place update does not change a bucket that is already provisioned. "+bucketProvisionedOnceDescription)
+			"so an in-place update does not change a bucket whose provisioning has started. "+bucketProvisionedOnceDescription)
 }
 
 // bucketSchema returns the cozystack_bucket resource schema.
@@ -347,9 +348,9 @@ func bucketSchema() schema.Schema {
 // After an in-place update, the read-back follows the spec, not the provisioned bucket
 // or access, so later plans show no difference.
 const (
-	bucketProvisionedOnceDescription = "After an in-place update of a provisioned bucket, state and the data " +
-		"source report the new value while the bucket keeps the old one; only a new bucket, for example from " +
-		"`-replace`, gets it, and a new bucket starts empty."
+	bucketProvisionedOnceDescription = "After an in-place update of a bucket whose provisioning has started, " +
+		"state and the data source report the new value while the bucket keeps the old one; only a new bucket, for " +
+		"example from `-replace`, gets it, and a new bucket starts empty."
 	bucketUserGrantedOnceDescription = "After an in-place update of a user whose access is already granted, state " +
 		"and the data source report the new value while the user keeps the old access; removing the user and adding it back in a later apply, or renaming " +
 		"it, grants the access anew with new credentials."
