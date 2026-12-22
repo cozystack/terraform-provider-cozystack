@@ -214,7 +214,40 @@ func planUpdateReplacing(
 	ctx := context.Background()
 	objectType := schema.Type().TerraformType(ctx)
 
-	priorRaw := modelRaw(ctx, t, schema, prior)
+	resp := planResourceChange(t, typeName, schema, prior, config)
+
+	for _, diagnostic := range resp.Diagnostics {
+		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+			t.Fatalf("plan %s: %s: %s", typeName, diagnostic.Summary, diagnostic.Detail)
+		}
+	}
+
+	planned, err := resp.PlannedState.Unmarshal(objectType)
+	if err != nil {
+		t.Fatalf("decode planned %s: %v", typeName, err)
+	}
+
+	return tfsdk.Plan{Schema: schema, Raw: planned}, resp.RequiresReplace
+}
+
+// planResourceChange runs the provider's PlanResourceChange and returns the
+// raw response, diagnostics included. A nil prior plans a create.
+func planResourceChange(
+	t *testing.T,
+	typeName string,
+	schema rschema.Schema,
+	prior, config any,
+) *tfprotov6.PlanResourceChangeResponse {
+	t.Helper()
+
+	ctx := context.Background()
+	objectType := schema.Type().TerraformType(ctx)
+
+	priorRaw := tftypes.NewValue(objectType, nil)
+	if prior != nil {
+		priorRaw = modelRaw(ctx, t, schema, prior)
+	}
+
 	configRaw := modelRaw(ctx, t, schema, config)
 
 	proposedRaw := proposedNewState(ctx, t, schema, priorRaw, configRaw)
@@ -243,18 +276,7 @@ func planUpdateReplacing(
 		t.Fatalf("plan %s: %v", typeName, err)
 	}
 
-	for _, diagnostic := range resp.Diagnostics {
-		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
-			t.Fatalf("plan %s: %s: %s", typeName, diagnostic.Summary, diagnostic.Detail)
-		}
-	}
-
-	planned, err := resp.PlannedState.Unmarshal(objectType)
-	if err != nil {
-		t.Fatalf("decode planned %s: %v", typeName, err)
-	}
-
-	return tfsdk.Plan{Schema: schema, Raw: planned}, resp.RequiresReplace
+	return resp
 }
 
 // Harbor's host has no schema default, so a host the configuration leaves out
