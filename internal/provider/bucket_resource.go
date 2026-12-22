@@ -159,7 +159,7 @@ func bucketUsersResourceAttribute() schema.MapNestedAttribute {
 					Default:       booldefault.StaticBool(false),
 					PlanModifiers: []planmodifier.Bool{creationOnlyChangeWarning{key: "readonly", grant: true}},
 					MarkdownDescription: "Whether the user has read-only access, written to `readonly`. The API grants a user's " +
-						"access once, so a change on an existing user is written to the spec with a plan-time warning. " +
+						"access once; a change on an existing user is written to the spec with a plan-time warning. " +
 						bucketUserGrantedOnceDescription,
 				},
 			},
@@ -207,8 +207,9 @@ func bucketToggleAttributes() map[string]schema.Attribute {
 
 // creationOnlyChangeWarning warns when an in-place update changes a value the
 // API applies only once: the class a bucket claim is provisioned from, or the
-// access class of a user's grant. COSI returns early for a claim already
-// marked ready and for an access already granted, so the changed class name
+// access class of a user's grant. COSI copies the class parameters when it
+// creates the Bucket object for a claim, before the backend bucket is ready,
+// and returns early for an access already granted, so the changed class name
 // moves neither.
 type creationOnlyChangeWarning struct {
 	key string
@@ -273,7 +274,7 @@ func (m creationOnlyChangeWarning) warn(
 		diags.AddAttributeWarning(attrPath,
 			"readonly is read only when a user's access is granted",
 			"The new value is written to the bucket's spec, but the API grants a user's access once, "+
-				"so an in-place update does not change the access of an existing user. "+bucketUserGrantedOnceDescription)
+				"so an in-place update does not change access that is already granted. "+bucketUserGrantedOnceDescription)
 
 		return
 	}
@@ -281,7 +282,7 @@ func (m creationOnlyChangeWarning) warn(
 	diags.AddAttributeWarning(attrPath,
 		m.key+" is read only at bucket creation",
 		"The new value is written to the bucket's spec, but the API provisions a bucket from its claim only once, "+
-			"so an in-place update does not change this bucket. "+bucketProvisionedOnceDescription)
+			"so an in-place update does not change a bucket whose provisioning has started. "+bucketProvisionedOnceDescription)
 }
 
 // bucketSchema returns the cozystack_bucket resource schema.
@@ -308,8 +309,8 @@ func bucketSchema() schema.Schema {
 			Default:       booldefault.StaticBool(false),
 			PlanModifiers: []planmodifier.Bool{creationOnlyChangeWarning{key: "locking"}},
 			MarkdownDescription: "Provision the bucket with object lock enabled, written to `locking`. The API reads it " +
-				"at creation only, so a change on an existing bucket is written to the spec with a plan-time warning. " +
-				bucketProvisionedOnceDescription,
+				"when it provisions the bucket; a change on an existing bucket is written to the spec with a plan-time " +
+				"warning. " + bucketProvisionedOnceDescription,
 		},
 		"storage_pool": schema.StringAttribute{
 			Optional:      true,
@@ -317,7 +318,8 @@ func bucketSchema() schema.Schema {
 			Default:       stringdefault.StaticString(""),
 			PlanModifiers: []planmodifier.String{creationOnlyChangeWarning{key: "storagePool"}},
 			MarkdownDescription: "Selects a specific BucketClass by storage pool name, written to `storagePool`. The API " +
-				"reads it at creation only, so a change on an existing bucket is written to the spec with a plan-time warning. " +
+				"reads it when it provisions the bucket; a change on an existing bucket is written to the spec with a " +
+				"plan-time warning. " +
 				bucketProvisionedOnceDescription,
 		},
 		attrSchedulingClass: appSchedulingClassAttribute(),
@@ -346,11 +348,11 @@ func bucketSchema() schema.Schema {
 // After an in-place update, the read-back follows the spec, not the provisioned bucket
 // or access, so later plans show no difference.
 const (
-	bucketProvisionedOnceDescription = "After an in-place update, state and the data source report the new value " +
-		"while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new " +
-		"bucket starts empty."
-	bucketUserGrantedOnceDescription = "After an in-place update, state and the data source report the new value " +
-		"while the user keeps the old access; removing the user and adding it back in a later apply, or renaming " +
+	bucketProvisionedOnceDescription = "After an in-place update of a bucket whose provisioning has started, " +
+		"state and the data source report the new value while the bucket keeps the old one; only a new bucket, for " +
+		"example from `-replace`, gets it, and a new bucket starts empty."
+	bucketUserGrantedOnceDescription = "After an in-place update of a user whose access is already granted, state " +
+		"and the data source report the new value while the user keeps the old access; removing the user and adding it back in a later apply, or renaming " +
 		"it, grants the access anew with new credentials."
 )
 
