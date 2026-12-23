@@ -135,13 +135,24 @@ func baselineViolations(baseline, current map[string]map[string]baselineAttribut
 		}
 
 		for _, path := range slices.Sorted(maps.Keys(attributes)) {
-			_, existed := baseline[schema][path]
+			if _, existed := baseline[schema][path]; existed {
+				continue
+			}
+
 			parent := path[:max(0, strings.LastIndex(path, "."))]
 			_, parentExisted := baseline[schema][parent]
 
-			if !existed && attributes[path].mustBeSet() && (parent == "" || parentExisted) {
+			if attributes[path].mustBeSet() && (parent == "" || parentExisted) {
 				out = append(out, schema+" "+path+": added as required")
+			} else {
+				out = append(out, schema+" "+path+": not recorded")
 			}
+		}
+	}
+
+	for schema := range current {
+		if _, recorded := baseline[schema]; !recorded {
+			out = append(out, schema+": not recorded")
 		}
 	}
 
@@ -184,7 +195,7 @@ func TestSchemaKeepsTheBaseline(t *testing.T) {
 	}
 
 	if violations := baselineViolations(baseline, current); len(violations) > 0 {
-		t.Errorf("schema breaks the baseline:\n%s", strings.Join(violations, "\n"))
+		t.Errorf("schema breaks the baseline; run this test with -update-baseline after an addition or for a deliberate break:\n%s", strings.Join(violations, "\n"))
 	}
 }
 
@@ -249,11 +260,18 @@ func TestBaselineViolations(t *testing.T) {
 	}
 
 	want := []string{
+		"resource a added: not recorded",
 		"resource a block.gate: became required",
+		"resource a block.mid.deep: not recorded",
+		"resource a block.mid: not recorded",
 		"resource a block.must: added as required",
 		"resource a block.new: added as required",
+		"resource a block.opt: not recorded",
 		"resource a computed: no longer computed",
 		"resource a defaulted: became required",
+		"resource a fresh.must: not recorded",
+		"resource a fresh.new: not recorded",
+		"resource a fresh: not recorded",
 		"resource a hidden: became sensitive",
 		"resource a must: added as required",
 		"resource a pinned: no longer configurable",
@@ -264,9 +282,11 @@ func TestBaselineViolations(t *testing.T) {
 		"resource a secret: no longer write-only",
 		"resource a sensitive: no longer sensitive",
 		"resource a served: no longer computed",
+		"resource a strict.must: not recorded",
 		"resource a strict: added as required",
 		"resource a vanishing: became write-only",
 		"resource gone: removed",
+		"resource new: not recorded",
 	}
 
 	if got := baselineViolations(baseline, current); !slices.Equal(got, want) {

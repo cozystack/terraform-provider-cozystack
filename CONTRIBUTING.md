@@ -65,7 +65,7 @@ Most kinds are wired through the generic `appResource` / `newClusterResource` fa
 4. Add a unit test, including the reflection spec-coverage guard and `assertManagedKeys` where a typed model is used.
 5. Add `examples/resources/` and `examples/data-sources/` entries.
 6. For an application Kind, add an override file under `tools/schemagen/overrides/`, its type to `generatedTypeNames` and its models to `TestGeneratedSchemasFitTheModels`, make its resource and data source schema functions return `gen…Schema` and `gen…DataSourceSchema` called with the `replace` and `extra` attributes, and run `make schemas`. A Kind without an ApplicationDefinition goes into `notFromApplicationDefinitions` instead.
-7. Run `make docs` and `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump`.
+7. Run `make docs`, `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump` and `go test ./internal/provider/ -run TestSchemaKeepsTheBaseline -update-baseline`.
 
 ## Bumping the Cozystack API
 
@@ -73,7 +73,7 @@ The generated schemas follow the ApplicationDefinitions of the Cozystack release
 
 1. Bump `github.com/cozystack/cozystack/api/apps/v1alpha1` in `go.mod` to the new release tag.
 2. Run `make schemas`. When it fails on an override path the new definitions no longer have, fix the override files until it passes.
-3. Run `make docs`, `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump` and `make test`. When `TestGeneratedSchemasFitTheModels` fails because a new definition adds an attribute that a Kind's hand-written model lacks, add the attribute's spec path to the Kind's `skip` list and to the omissions of its `assertSpecCoverage` call. A Kind with `keepStored: true` gets the attribute in its generated model; give the attribute a value in the Kind's full-model test fixtures, and add its key to `Managed` in the Kind's `client.Resource` when it is a top-level one.
+3. Run `make docs`, `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump` and `make test`. When `TestGeneratedSchemasFitTheModels` fails because a new definition adds an attribute that a Kind's hand-written model lacks, add the attribute's spec path to the Kind's `skip` list and to the omissions of its `assertSpecCoverage` call. A Kind with `keepStored: true` gets the attribute in its generated model; give the attribute a value in the Kind's full-model test fixtures, and add its key to `Managed` in the Kind's `client.Resource` when it is a top-level one. When `TestSchemaKeepsTheBaseline` reports an added attribute as not recorded, run it with `-update-baseline`; any other line it prints is a breaking change to decide on first.
 4. Run `go run ./tools/schemagen changelog tools/schemagen/definitions/<old version> tools/schemagen/definitions/<new version>` and write the CHANGELOG entries from its output. A Removed line can name a path the old override files skipped or renamed, so check it against them.
 
 ## Commit Message Format
