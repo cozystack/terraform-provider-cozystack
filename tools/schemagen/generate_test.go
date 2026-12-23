@@ -322,6 +322,22 @@ func TestGenerateReportsBrokenInputs(t *testing.T) {
 	}
 }
 
+func TestGenerateReportsADefinitionWithoutAnOverride(t *testing.T) {
+	t.Parallel()
+
+	definitions, overridesDir := writeFixture(t, fixtureSchema, fixtureIdentity)
+
+	err := os.WriteFile(filepath.Join(definitions, "gadget.yaml"), []byte(definitionFile("Gadget", fixtureSchema)), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = generate(definitions, overridesDir, "fixture")
+	if want := filepath.Join(definitions, "gadget.yaml") + ": no override file names this definition"; err == nil || err.Error() != want {
+		t.Errorf("error = %v, want %q", err, want)
+	}
+}
+
 func TestGenerateReportsUnreadableOverrides(t *testing.T) {
 	t.Parallel()
 
