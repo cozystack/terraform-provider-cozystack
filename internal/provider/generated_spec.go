@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -25,6 +28,62 @@ func expandGeneratedSpec(ctx context.Context, model any, schema rschema.Schema, 
 	out, _ := spec.(map[string]any)
 
 	return out, diags
+}
+
+// keepLivePaths returns the spec paths of the values the plan holds as unknown
+// while state holds null, as over the state of a provider without the
+// attribute. Expand leaves such a value out, and the update keeps the live one.
+// It does not look into lists, whose elements the update writes whole. An
+// unknown value that state holds is not covered: there unknown clears it.
+func keepLivePaths(ctx context.Context, plan tfsdk.Plan, state tfsdk.State, keys map[string]string, diags *diag.Diagnostics) [][]string {
+	var paths [][]string
+
+	for name, key := range keys {
+		if strings.Contains(name, ".") {
+			continue
+		}
+
+		var planned, stored attr.Value
+
+		diags.Append(plan.GetAttribute(ctx, path.Root(name), &planned)...)
+		diags.Append(state.GetAttribute(ctx, path.Root(name), &stored)...)
+
+		if diags.HasError() {
+			return nil
+		}
+
+		paths = appendKeepLive(paths, planned, stored, name, []string{key}, keys)
+	}
+
+	return paths
+}
+
+// appendKeepLive adds the paths at and below planned; a nil stored value counts
+// as null.
+func appendKeepLive(paths [][]string, planned, stored attr.Value, dotted string, specPath []string, keys map[string]string) [][]string {
+	if planned.IsUnknown() {
+		if stored == nil || stored.IsNull() {
+			return append(paths, specPath)
+		}
+
+		return paths
+	}
+
+	switch typed := planned.(type) {
+	case types.Object:
+		block, _ := stored.(types.Object)
+		for name, child := range typed.Attributes() {
+			childDotted := childPath(dotted, name)
+			paths = appendKeepLive(paths, child, block.Attributes()[name], childDotted, append(slices.Clone(specPath), keys[childDotted]), keys)
+		}
+	case types.Map:
+		entries, _ := stored.(types.Map)
+		for name, entry := range typed.Elements() {
+			paths = appendKeepLive(paths, entry, entries.Elements()[name], dotted, append(slices.Clone(specPath), name), keys)
+		}
+	}
+
+	return paths
 }
 
 // flattenGeneratedSpec reads the spec attributes of a generated model from a

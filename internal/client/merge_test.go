@@ -117,6 +117,52 @@ func TestUpdate_MergesFromTheReadAfterAConflict(t *testing.T) {
 	}
 }
 
+func TestUpdate_FillsTheKeepLivePathsOnEveryAttempt(t *testing.T) {
+	t.Parallel()
+
+	stale := map[string]any{"size": "10Gi", "users": map[string]any{"a.b": map[string]any{"role": "reader", "password": "x"}}}
+	fresh := map[string]any{"size": "20Gi", "users": map[string]any{"a.b": map[string]any{"role": "admin", "password": "y"}}}
+	fake := newFake(seedPostgres(stale))
+
+	var updates int
+
+	fake.PrependReactor("update", "postgreses", func(_ k8stesting.Action) (bool, runtime.Object, error) {
+		updates++
+		if updates > 1 {
+			return false, nil, nil
+		}
+
+		if err := fake.Tracker().Update(postgresGVR, seedPostgres(fresh), "tenant-root"); err != nil {
+			t.Errorf("concurrent write: %v", err)
+		}
+
+		return true, nil, conflict()
+	})
+
+	var refused []map[string]any
+
+	res := managedPostgres()
+	res.KeepLive = [][]string{{"size"}, {"users", "a.b", "role"}, {"hosts"}}
+	res.Refuse = func(spec map[string]any) error {
+		refused = append(refused, spec)
+
+		return nil
+	}
+
+	got := updateManaged(t, client.New(fake), res, map[string]any{"users": map[string]any{"a.b": map[string]any{"password": "z"}}})
+
+	want := func(size, role string) map[string]any {
+		return map[string]any{"size": size, "users": map[string]any{"a.b": map[string]any{"role": role, "password": "z"}}}
+	}
+	if !reflect.DeepEqual(got, want("20Gi", "admin")) {
+		t.Errorf("spec after the retry = %v, want %v", got, want("20Gi", "admin"))
+	}
+
+	if attempts := []map[string]any{want("10Gi", "reader"), want("20Gi", "admin")}; !reflect.DeepEqual(refused, attempts) {
+		t.Errorf("Refuse saw %v, want %v", refused, attempts)
+	}
+}
+
 func TestUpdate_KeepsUnmanagedKeysForANilSpec(t *testing.T) {
 	t.Parallel()
 
@@ -153,6 +199,9 @@ func TestUpdate_DropsASupersededKeyWhenItsReplacementChanges(t *testing.T) {
 	legacyCluster := map[string]any{"version": "7.3.63", "redundancyMode": "triple"}
 	subnets := []any{map[string]any{"name": "vpc-a"}}
 	networks := []any{map[string]any{"name": "vpc-b"}}
+
+	keepNetworks := client.VMInstanceResource()
+	keepNetworks.KeepLive = [][]string{{"networks"}}
 
 	tests := []struct {
 		name             string
@@ -200,6 +249,13 @@ func TestUpdate_DropsASupersededKeyWhenItsReplacementChanges(t *testing.T) {
 			live: map[string]any{"networks": networks, "subnets": subnets},
 			spec: map[string]any{},
 			want: map[string]any{},
+		},
+		{
+			name: "VMInstance networks left out and kept live",
+			res:  keepNetworks,
+			live: map[string]any{"networks": networks, "subnets": subnets},
+			spec: map[string]any{},
+			want: map[string]any{"networks": networks, "subnets": subnets},
 		},
 	}
 

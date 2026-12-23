@@ -195,6 +195,11 @@ func createOrUpdate[M any, PM planModelPtr[M]](
 		return
 	}
 
+	if generated, ok := any(pm).(interface{ specKeys() map[string]string }); ok && !create {
+		// Until the result is set, state holds the prior state.
+		res.KeepLive = keepLivePaths(ctx, plan, *state, generated.specKeys(), diags)
+	}
+
 	waitFor, timeout := pm.waitConfig()
 
 	wait := waitFor.ValueBool()

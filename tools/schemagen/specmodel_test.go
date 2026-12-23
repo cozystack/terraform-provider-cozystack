@@ -92,6 +92,7 @@ func TestSpecModelIsEmittedForAKindThatOptsIn(t *testing.T) {
 		for _, pattern := range []string{
 			`type widgetSpec struct \{\s+WhitelistHTTP types\.Bool ` + "`" + `tfsdk:"whitelist_http"` + "`",
 			`var widgetSpecKeys = map\[string\]string\{\s+"whitelist_http": "whitelistHTTP",`,
+			`func \(\*widgetSpec\) specKeys\(\) map\[string\]string \{ return widgetSpecKeys \}`,
 			`func \(s \*widgetSpec\) expandSpec\(ctx context\.Context\) \(map\[string\]any, diag\.Diagnostics\) \{\s+` +
 				`return expandGeneratedSpec\(ctx, s, genWidgetSchema\(nil\), widgetSpecKeys\)`,
 			`func \(s \*widgetSpec\) flattenSpec\(ctx context\.Context, spec map\[string\]any\) diag\.Diagnostics \{\s+` +

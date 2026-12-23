@@ -92,6 +92,7 @@ func (e *emitter) specModel(overrides *kindOverrides, attrs []*attr) {
 	}
 
 	e.printf("}\n\n")
+	e.printf("func (*%s) specKeys() map[string]string { return %sKeys }\n\n", model, model)
 	e.printf("func (s *%s) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {\n"+
 		"return expandGeneratedSpec(ctx, s, gen%sSchema(nil), %sKeys)\n}\n\n", model, name, model)
 	e.printf("func (s *%s) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {\n"+
