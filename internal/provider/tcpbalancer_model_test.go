@@ -277,15 +277,15 @@ func TestTCPBalancerEmptyResourcesOverStoredNullsPlanNoChange(t *testing.T) {
 }
 
 // tcpbalancerMemoryDefaultClient serves TCPBalancers and fills resources.memory
-// on create, as an installation default for a nested field does.
-func tcpbalancerMemoryDefaultClient() *client.Client {
+// on the verb; an installation default for a nested field does so on create.
+func tcpbalancerMemoryDefaultClient(verb string) *client.Client {
 	res := client.TCPBalancerResource()
 	gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
 		runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: res.Kind + "List"},
 	)
 
-	dyn.PrependReactor("create", res.Resource, func(action k8stesting.Action) (bool, runtime.Object, error) {
+	dyn.PrependReactor(verb, res.Resource, func(action k8stesting.Action) (bool, runtime.Object, error) {
 		object, _ := action.(interface{ GetObject() runtime.Object }).GetObject().(*unstructured.Unstructured)
 		spec, _ := object.Object["spec"].(map[string]any)
 
@@ -311,10 +311,18 @@ func newBalancerServer(t *testing.T, api *client.Client) balancerServer {
 }
 
 func (h balancerServer) config(cpu types.String, waitForReady types.Bool, waitTimeout types.String) tftypes.Value {
+	return h.configWith(tcpbalancerBlock(map[string]attr.Value{"cpu": cpu}, "resources"), waitForReady, waitTimeout)
+}
+
+func (h balancerServer) withoutResources(waitTimeout types.String) tftypes.Value {
+	return h.configWith(types.Object{}, types.BoolNull(), waitTimeout)
+}
+
+func (h balancerServer) configWith(resources types.Object, waitForReady types.Bool, waitTimeout types.String) tftypes.Value {
 	config := tcpbalancerResourceModel{tcpbalancerModel: tcpbalancerModel{
 		Name: types.StringValue("lb"), Namespace: types.StringValue("tenant-root"),
 	}}
-	config.Resources = tcpbalancerBlock(map[string]attr.Value{"cpu": cpu}, "resources")
+	config.Resources = resources
 	withTypedNulls(context.Background(), &config.tcpbalancerModel)
 	config.WaitForReady, config.WaitTimeout = waitForReady, waitTimeout
 
@@ -338,7 +346,7 @@ func (h balancerServer) plannedResources(planned *tfprotov6.PlanResourceChangeRe
 func TestTCPBalancerKeepsAnInstallationDefaultAndClearsWhatTheUserSet(t *testing.T) {
 	t.Parallel()
 
-	h := newBalancerServer(t, tcpbalancerMemoryDefaultClient())
+	h := newBalancerServer(t, tcpbalancerMemoryDefaultClient("create"))
 	absent := tftypes.NewValue(h.objectType, nil)
 	config := h.config(types.StringValue("1"), types.BoolNull(), types.StringNull())
 
@@ -365,7 +373,7 @@ func TestTCPBalancerKeepsAnInstallationDefaultAndClearsWhatTheUserSet(t *testing
 func TestTCPBalancerRecordsTheConfigurationOfAnUpdateThatTimesOut(t *testing.T) {
 	t.Parallel()
 
-	h := newBalancerServer(t, tcpbalancerMemoryDefaultClient())
+	h := newBalancerServer(t, tcpbalancerMemoryDefaultClient("create"))
 	absent := tftypes.NewValue(h.objectType, nil)
 	empty := h.config(types.StringNull(), types.BoolNull(), types.StringNull())
 
@@ -437,6 +445,43 @@ func TestTCPBalancerUpdateWritesTheLiveSpec(t *testing.T) {
 			},
 			want: func(spec map[string]any) { spec["resources"].(map[string]any)["cpu"] = "1" },
 		},
+		"state holds empty resources, the configuration leaves them out": {
+			prior: func(prior *tcpbalancerResourceModel) {
+				prior.Resources = tcpbalancerBlock(nil, "resources")
+			},
+			config: func(config *tcpbalancerResourceModel) { config.Replicas = types.Int64Value(7) },
+			want:   func(spec map[string]any) { spec["replicas"] = int64(7) },
+		},
+		"state holds only cpu, the configuration leaves resources out": {
+			prior: func(prior *tcpbalancerResourceModel) {
+				prior.Resources = tcpbalancerBlock(map[string]attr.Value{"cpu": types.StringValue("1")}, "resources")
+			},
+			config: func(config *tcpbalancerResourceModel) { config.Replicas = types.Int64Value(7) },
+			want: func(spec map[string]any) {
+				spec["replicas"], spec["resources"].(map[string]any)["cpu"] = int64(7), "1"
+			},
+		},
+		"state holds the block without its ports, the configuration leaves it out": {
+			prior: func(prior *tcpbalancerResourceModel) {
+				prior.HTTPAndHTTPS = tcpbalancerBlock(map[string]attr.Value{"mode": types.StringValue("tcp")}, "http_and_https")
+			},
+			config: func(config *tcpbalancerResourceModel) { config.Replicas = types.Int64Value(7) },
+			want: func(spec map[string]any) {
+				spec["replicas"], spec["httpAndHttps"].(map[string]any)["mode"] = int64(7), "tcp"
+			},
+		},
+		"state holds the ports without https, the configuration sets mode": {
+			prior: func(prior *tcpbalancerResourceModel) {
+				prior.HTTPAndHTTPS = tcpbalancerBlock(map[string]attr.Value{
+					"mode":         types.StringValue("tcp-with-proxy"),
+					"target_ports": tcpbalancerBlock(map[string]attr.Value{"http": types.Int64Value(8080)}, "http_and_https", "target_ports"),
+				}, "http_and_https")
+			},
+			config: func(config *tcpbalancerResourceModel) {
+				config.HTTPAndHTTPS = tcpbalancerBlock(map[string]attr.Value{"mode": types.StringValue("tcp")}, "http_and_https")
+			},
+			want: func(spec map[string]any) { spec["httpAndHttps"].(map[string]any)["mode"] = "tcp" },
+		},
 		"state holds resources, the configuration empties them": {
 			prior:  func(*tcpbalancerResourceModel) {},
 			config: func(config *tcpbalancerResourceModel) { config.Resources = tcpbalancerBlock(nil, "resources") },
@@ -461,8 +506,12 @@ func TestTCPBalancerUpdateWritesTheLiveSpec(t *testing.T) {
 
 			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
 
-			applied, _ := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
+			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
 			h.failOn("apply", applied.Diagnostics)
+
+			if _, again := h.plannedResources(h.plan("plan again", state, configRaw, applied.Private)); !again.Equal(state) {
+				t.Errorf("the plan after the update changes %v to %v", state, again)
+			}
 
 			got, err := api.Get(ctx, client.TCPBalancerResource(), "tenant-root", "lb")
 			if err != nil {
@@ -497,5 +546,49 @@ func TestTCPBalancerImportRecordsNoConfiguredPaths(t *testing.T) {
 		if strings.Contains(string(imported.Private), configuredPathsKey) {
 			t.Errorf("import recorded private state %s", imported.Private)
 		}
+	}
+}
+
+func TestTCPBalancerWithoutResourcesInTheConfiguration(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		fillsOn string
+		created types.String
+		cleared bool
+	}{
+		"the server fills memory on an update": {fillsOn: "update"},
+		"a cleared cpu stays cleared":          {fillsOn: "create", created: types.StringValue("1"), cleared: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			h := newBalancerServer(t, tcpbalancerMemoryDefaultClient(tt.fillsOn))
+			step := func(name string, state, config tftypes.Value, private []byte) (tftypes.Value, []byte) {
+				applied, next := h.apply(state, config, h.plan("plan "+name, state, config, private))
+				h.failOn("apply "+name, applied.Diagnostics)
+
+				return next, applied.Private
+			}
+
+			state, private := step("create", tftypes.NewValue(h.objectType, nil), h.config(tt.created, types.BoolNull(), types.StringNull()), nil)
+			if tt.cleared {
+				state, private = step("clear", state, h.config(types.StringNull(), types.BoolNull(), types.StringNull()), private)
+			}
+
+			if _, planned := h.plannedResources(h.plan("plan no change", state, h.withoutResources(types.StringNull()), private)); !planned.Equal(state) {
+				t.Errorf("planned %v without a change, want %v", planned, state)
+			}
+
+			changed := h.withoutResources(types.StringValue("20m"))
+			state, private = step("change", state, changed, private)
+
+			want := tcpbalancerBlock(map[string]attr.Value{"memory": types.StringValue("1Gi")}, "resources")
+
+			resources, planned := h.plannedResources(h.plan("plan again", state, changed, private))
+			if !planned.Equal(state) || !resources.Equal(want) {
+				t.Errorf("planned %v after the update, want the state %v with resources %v", planned, state, want)
+			}
+		})
 	}
 }

@@ -115,6 +115,10 @@ func (r *appResource[M, PM]) ModifyPlan(ctx context.Context, req resource.Modify
 
 	var model M
 
+	if _, generated := any(PM(&model)).(interface{ specKeys() map[string]string }); generated && !resp.Diagnostics.HasError() {
+		markNullsOfLeftOutBlocks(ctx, req, resp)
+	}
+
 	validator, ok := any(PM(&model)).(planValidator)
 	if !ok || resp.Diagnostics.HasError() || resp.Plan.Raw.IsNull() {
 		return
@@ -135,12 +139,27 @@ func (r *appResource[M, PM]) ModifyPlan(ctx context.Context, req resource.Modify
 // computed attribute without a default that a configured object leaves null
 // and the plan holds as a known null.
 func markComputedUnknownOnUpdate(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.Plan.Raw.Equal(req.State.Raw) {
+	if !plansUpdate(req) {
 		return
 	}
 
 	if markKnownServerAttributes(ctx, req, resp) && !resp.Diagnostics.HasError() {
-		markKnownNulls(ctx, req, resp)
+		markKnownNulls(ctx, req, resp, false)
+	}
+}
+
+func plansUpdate(req resource.ModifyPlanRequest) bool {
+	return !req.State.Raw.IsNull() && !req.Plan.Raw.IsNull() && !req.Plan.Raw.Equal(req.State.Raw)
+}
+
+// markNullsOfLeftOutBlocks marks unknown, on an update, the known nulls of
+// computed attributes inside a block the configuration leaves out, which a plan
+// modifier takes from state whole. As a known null, such an attribute would
+// remove a live value state does not hold, and would conflict with a value the
+// server fills.
+func markNullsOfLeftOutBlocks(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if plansUpdate(req) {
+		markKnownNulls(ctx, req, resp, true)
 	}
 }
 
@@ -172,7 +191,10 @@ func markKnownServerAttributes(ctx context.Context, req resource.ModifyPlanReque
 	return missed
 }
 
-func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+// markKnownNulls marks unknown each known null the plan holds for a computed
+// attribute without a default, those inside a block the configuration leaves out
+// only with inLeftOutBlocks.
+func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse, inLeftOutBlocks bool) {
 	marked, err := tftypes.Transform(resp.Plan.Raw, func(attributePath *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
 		if !value.IsKnown() || !value.IsNull() || len(attributePath.Steps()) == 0 {
 			return value, nil
@@ -183,10 +205,8 @@ func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *r
 			return value, nil
 		}
 
-		configured, _, err := tftypes.WalkAttributePath(req.Config.Raw, attributePath)
-		configuredValue, ok := configured.(tftypes.Value)
-
-		if leftNull := err == nil && ok && configuredValue.IsNull(); !leftNull {
+		// The configuration has no value at a path below a null.
+		if _, _, err := tftypes.WalkAttributePath(req.Config.Raw, attributePath); err != nil && !inLeftOutBlocks {
 			return value, nil
 		}
 
