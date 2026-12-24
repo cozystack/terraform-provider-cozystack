@@ -1,0 +1,21 @@
+kind: VirtualPrivateCloud
+type: vpc
+definition: virtualprivatecloud.yaml
+resource:
+  description: "A Cozystack virtual private cloud (VPC), deployed inside a tenant namespace."
+  replace: ["peers", "routes", "subnets"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack VPC by name and namespace."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    peers: "VPC peering connections."
+    peers.tenantNamespace: "Namespace of the remote tenant."
+    peers.vpcName: "Logical name of the remote VPC."
+    routes: "Static routes for the VPC."
+    routes.cidr: "Destination CIDR."
+    routes.nextHopIP: "Next hop IP address."
+    subnets: "Subnets of the VPC."
+    subnets.allowSubnets: "Source CIDRs in the subnet's `allowSubnets`; null when unset."
+    subnets.cidr: "IP address range (CIDR), null when unset."
+    subnets.name: "Subnet name."

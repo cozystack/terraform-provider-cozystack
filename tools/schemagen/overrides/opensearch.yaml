@@ -1,0 +1,26 @@
+kind: OpenSearch
+type: opensearch
+definition: opensearch.yaml
+skip: ["dashboards", "nodeRoles"]
+resource:
+  description: "A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. The nodeRoles and dashboards blocks are not modelled."
+  replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "topologySpreadPolicy", "users", "version"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack OpenSearch instance by name and namespace."
+  replace: ["users"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    external: "The spec's `external`."
+    replicas: "Number of replicas."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    size: "Persistent volume size."
+    storageClass: "StorageClass used to store the data."
+    tls: "HTTP TLS settings. Null when the spec sets no issuer."
+    tls.issuer: "The spec's `tls.issuer`."
+    topologySpreadPolicy: "Pod topology spread policy."
+    version: "OpenSearch major version."

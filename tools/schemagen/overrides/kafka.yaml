@@ -1,0 +1,30 @@
+kind: Kafka
+type: kafka
+definition: kafka.yaml
+ignoreNameConstraints: true
+skip: ["kafka.controllerStorageSize", "topics.config", "version"]
+resource:
+  description: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace. Per-topic opaque tuning is not managed."
+  replace: ["external", "kafka", "schedulingClass", "tls", "topics", "users"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack Kafka cluster by name and namespace."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    external: "The spec's `external`."
+    kafka: "Kafka broker configuration."
+    kafka.replicas: "Number of replicas."
+    kafka.resources: "Explicit CPU and memory per replica, when set."
+    kafka.resources.cpu: "CPU available to each replica."
+    kafka.resources.memory: "Memory available to each replica."
+    kafka.resourcesPreset: "Sizing preset."
+    kafka.size: "Persistent volume size."
+    kafka.storageClass: "StorageClass used to store the data."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    tls: "TLS configuration for the external listener."
+    tls.enabled: "Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`."
+    topics: "Provisioned topics."
+    topics.name: "Topic name."
+    topics.partitions: "Number of partitions."
+    topics.replicas: "Number of replicas."
+    users: "SCRAM-SHA-512 users of the external listener, keyed by user name. Each user's password is in the `kafka-<name>.<user>` Secret."

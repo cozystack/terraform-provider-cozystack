@@ -169,6 +169,11 @@ linters:
       - linters:
           - noinlineerr
         path: internal/provider/
+      # The keys the generator decodes (openAPISchema, x-kubernetes-*) are
+      # fixed by the ApplicationDefinition and OpenAPI formats.
+      - linters:
+          - tagliatelle
+        path: tools/schemagen/openapi.go
 formatters:
   enable:
     - gofmt

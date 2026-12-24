@@ -1,0 +1,21 @@
+kind: Bucket
+type: bucket
+definition: bucket.yaml
+resource:
+  description: "A Cozystack S3-compatible bucket, provisioned inside a tenant namespace."
+  replace: ["locking", "lockingDefaultRetention", "publicRead", "schedulingClass", "storagePool", "users"]
+  extra: ["chart_version", "credentials", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    ui: "Whether to deploy the bucket's web UI (s3manager), written to `ui`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
+dataSource:
+  description: "Read an existing Cozystack bucket by name and namespace."
+  extra: ["chart_version", "credentials", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    locking: "The spec's `locking`, which selects object lock when the bucket is created."
+    lockingDefaultRetention: "The spec's `lockingDefaultRetention`, which with `locking` selects the `-lock` BucketClass over `-lock-noretention` when the bucket is created."
+    publicRead: "The spec's `publicRead`, which selects whether its objects are served without credentials."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    storagePool: "The spec's `storagePool`, which selects the BucketClass when the bucket is created."
+    ui: "The spec's `ui`, which selects whether its web UI is deployed."
+    users: "Bucket users keyed by user name."
+    users.readonly: "The user's `readonly`, which selects read-only access when the access is granted."

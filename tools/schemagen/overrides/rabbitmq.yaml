@@ -1,0 +1,32 @@
+kind: RabbitMQ
+type: rabbitmq
+definition: rabbitmq.yaml
+resource:
+  description: "A Cozystack managed RabbitMQ instance, deployed inside a tenant namespace."
+  replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "users", "version", "vhosts"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    affinity: "Pod affinity for the RabbitMQ pods, a Kubernetes `Affinity` object as JSON (for example `jsonencode({ podAntiAffinity = { ... } })`), written to the spec's `affinity`; the API default is `{}`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
+dataSource:
+  description: "Read an existing Cozystack RabbitMQ instance by name and namespace."
+  replace: ["users"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    affinity: "The spec's `affinity`, as JSON."
+    external: "The spec's `external`."
+    replicas: "Number of replicas."
+    resources: "Explicit CPU and memory per replica, when set."
+    resources.cpu: "CPU available to each replica."
+    resources.memory: "Memory available to each replica."
+    resourcesPreset: "Sizing preset."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    size: "Persistent volume size."
+    storageClass: "StorageClass used to store the data."
+    tls: "TLS settings. Null when neither flag is set."
+    tls.disableNonTLSListeners: "The spec's `tls.disableNonTLSListeners`; null when the spec does not set it."
+    tls.enabled: "The spec's `tls.enabled`; null when the spec does not set it."
+    version: "RabbitMQ major version."
+    vhosts: "Virtual hosts keyed by name."
+    vhosts.roles: "User roles for this entry."
+    vhosts.roles.admin: "Users with admin privileges."
+    vhosts.roles.readonly: "Users with read-only privileges."

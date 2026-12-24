@@ -1,0 +1,22 @@
+kind: Tenant
+type: tenant
+definition: tenant.yaml
+skip: ["computeplane", "gatewayClass"]
+resource:
+  description: "A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed."
+  replace: ["allowedSchedulingClasses", "etcd", "gateway", "host", "ingress", "monitoring", "resourceQuotas", "schedulingClass", "seaweedfs", "tracingCentral"]
+  extra: ["id", "name", "namespace", "ready", "status_namespace", "uid", "version", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack tenant by name and parent namespace."
+  extra: ["id", "name", "namespace", "ready", "status_namespace", "uid", "version"]
+  descriptions:
+    allowedSchedulingClasses: "The tenant's `allowedSchedulingClasses`; null when it is empty. Cozystack decides which list actually applies."
+    etcd: "The spec's `etcd`."
+    gateway: "The spec's `gateway`."
+    host: "Hostname used to access tenant services."
+    ingress: "The spec's `ingress`."
+    monitoring: "The spec's `monitoring`."
+    resourceQuotas: "Resource quotas for the tenant, as quantity strings."
+    schedulingClass: "The tenant's `schedulingClass`. Cozystack decides which class actually applies."
+    seaweedfs: "The spec's `seaweedfs`."
+    tracingCentral: "The spec's `tracingCentral`."

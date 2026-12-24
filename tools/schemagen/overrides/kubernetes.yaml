@@ -1,0 +1,35 @@
+kind: Kubernetes
+type: kubernetes
+definition: kubernetes.yaml
+ignoreNameConstraints: true
+skip: ["addons", "controlPlane.apiServer.admissionControllers", "controlPlane.apiServer.resources", "controlPlane.apiServer.resourcesPreset", "controlPlane.controllerManager", "controlPlane.konnectivity", "controlPlane.kubelet", "controlPlane.replicas", "controlPlane.scheduler", "proxmox", "substrate"]
+resource:
+  description: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.\n\nIn the `oidc` and `control_plane` blocks this resource tracks only what the configuration sets. A field left unset stays out of every request and out of state, so the platform's own default applies and keeps moving with the platform instead of being pinned at apply time; a field that is set refreshes normally, so drift against it is still planned away. Read the effective values \u2014 including the ones nobody configured \u2014 through the `cozystack_kubernetes` data source. The flip side is that a value set out of band inside one of those blocks \u2014 by `kubectl`, or by an import that never made it into the configuration \u2014 is dropped by the next in-place update unless the configuration names it."
+  replace: ["controlPlane", "etcd", "host", "network", "oidc", "schedulingClass", "storageClass", "version"]
+  extra: ["chart_version", "id", "kubeconfig", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+dataSource:
+  description: "Read an existing Cozystack Kubernetes cluster by name and namespace."
+  extra: ["chart_version", "id", "kubeconfig", "name", "namespace", "ready", "uid"]
+  descriptions:
+    controlPlane: "Tenant control-plane configuration."
+    controlPlane.apiServer: "API-server passthrough configuration."
+    controlPlane.apiServer.extraArgs: "Extra kube-apiserver command-line flags."
+    controlPlane.apiServer.extraVolumeMounts: "Extra kube-apiserver volume mounts, as JSON documents."
+    controlPlane.apiServer.extraVolumes: "Extra control-plane volumes, as JSON documents."
+    etcd: "The cluster's `etcd`. A cluster that runs on its tenant's shared etcd ignores it."
+    etcd.replicas: "Member count in the cluster's `etcd.replicas`."
+    host: "External hostname for the cluster."
+    network: "Cozyplane VPC named in the cluster's `network`, null when unset."
+    network.name: "VirtualPrivateCloud name."
+    oidc: "OIDC authentication and per-user RBAC for the tenant kube-apiserver."
+    oidc.customConfig: "Tenant-supplied AuthenticationConfiguration."
+    oidc.customConfig.config: "Inline AuthenticationConfiguration YAML."
+    oidc.customConfig.secretRef: "Secret holding the AuthenticationConfiguration."
+    oidc.customConfig.secretRef.name: "Secret name."
+    oidc.mode: "Identity mode."
+    oidc.users: "Users granted access to the tenant cluster."
+    oidc.users.email: "Email claim matched for this binding."
+    oidc.users.role: "Bound role."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    storageClass: "StorageClass used to store the data."
+    version: "Kubernetes version."
