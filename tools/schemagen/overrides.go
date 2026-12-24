@@ -80,7 +80,7 @@ func loadOverrides(path string) (*kindOverrides, error) {
 func (o *kindOverrides) apply(attrs []*attr) ([]*attr, error) {
 	index := indexAttributes(attrs)
 
-	err := o.joinProblems(o.referenceProblems(index))
+	err := o.joinProblems(slices.Concat(o.referenceProblems(index), o.validatorProblems(index), o.skipProblems()))
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +153,39 @@ func (o *kindOverrides) referenceProblems(index map[string]*attr) []string {
 	return problems
 }
 
+func (o *kindOverrides) validatorProblems(index map[string]*attr) []string {
+	var problems []string
+
+	for path, override := range o.Attributes {
+		field := index[path]
+		if field != nil && override.Validators != nil && slices.Contains(field.Validators, "requiredInConfig()") &&
+			!slices.Contains(override.Validators, "requiredInConfig()") {
+			problems = append(problems, path+": the validators drop requiredInConfig()")
+		}
+	}
+
+	return problems
+}
+
+func (o *kindOverrides) skipProblems() []string {
+	var problems []string
+
+	for _, path := range o.Skip {
+		key := topLevelKey(path)
+		if slices.Contains(o.Resource.Replace, key) && slices.Contains(o.DataSource.Replace, key) {
+			problems = append(problems, path+": skipped but replaced in both schemas")
+		}
+
+		for _, other := range o.Skip {
+			if strings.HasPrefix(path, other+".") {
+				problems = append(problems, path+": below the skipped path "+other)
+			}
+		}
+	}
+
+	return problems
+}
+
 func (o *kindOverrides) replaceProblems(attrs []*attr) []string {
 	var problems []string
 
@@ -161,7 +194,11 @@ func (o *kindOverrides) replaceProblems(attrs []*attr) []string {
 		override schemaOverride
 	}{{"resource", o.Resource}, {"dataSource", o.DataSource}} {
 		for _, field := range attrs {
-			if !slices.Contains(schema.override.Replace, field.SpecKey) && slices.Contains(schema.override.Extra, field.Name) {
+			switch {
+			case !slices.Contains(schema.override.Extra, field.Name):
+			case slices.Contains(schema.override.Replace, field.SpecKey):
+				problems = append(problems, schema.name+" extra "+field.Name+": repeats a replaced attribute")
+			default:
 				problems = append(problems, schema.name+" extra "+field.Name+": collides with a generated attribute")
 			}
 		}

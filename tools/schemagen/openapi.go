@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -86,7 +87,10 @@ func (n *node) UnmarshalJSON(data []byte) error {
 		return errors.Newf("unsupported schema keywords %s", strings.Join(unknown, ", "))
 	}
 
-	err = json.Unmarshal(data, (*plain)(n))
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+
+	err = decoder.Decode((*plain)(n))
 	if err != nil {
 		return errors.Wrap(err, "decode schema node")
 	}
@@ -122,6 +126,14 @@ func (n *node) shapeProblems(role string) []string {
 		out = append(out, "x-cozystack-name below the root")
 	}
 
+	if role == roleRoot && (n.Type != "object" || n.AdditionalProperties != nil) {
+		out = append(out, "a type other than object, or additionalProperties, on the root")
+	}
+
+	if role == roleElement && n.hasDefault() {
+		out = append(out, "a default")
+	}
+
 	if role == roleRoot && n.rootCarriesValueKeywords() {
 		out = append(out, "a default, preserve-unknown-fields, CEL rule, anyOf or constraint on the root")
 	}
@@ -138,6 +150,10 @@ func (n *node) structureProblems() []string {
 
 	if n.Type != "array" && n.Items != nil {
 		out = append(out, "items outside an array")
+	}
+
+	if len(n.Properties) > 0 && n.AdditionalProperties != nil {
+		out = append(out, "properties beside additionalProperties")
 	}
 
 	if n.PreserveUnknown && (len(n.Properties) > 0 || n.AdditionalProperties != nil) {

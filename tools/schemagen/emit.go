@@ -83,6 +83,22 @@ func generate(definitionsDir, overridesDir, source string) (map[string][]byte, e
 }
 
 func writeFiles(dir string, files map[string][]byte) error {
+	existing, err := filepath.Glob(filepath.Join(dir, "zz_*_gen.go"))
+	if err != nil {
+		return errors.Wrap(err, "list generated files")
+	}
+
+	for _, path := range existing {
+		if _, ok := files[filepath.Base(path)]; ok {
+			continue
+		}
+
+		err = os.Remove(path)
+		if err != nil {
+			return errors.Wrapf(err, "remove %s", filepath.Base(path))
+		}
+	}
+
 	for name, code := range files {
 		err := os.WriteFile(filepath.Join(dir, name), code, 0o600)
 		if err != nil {

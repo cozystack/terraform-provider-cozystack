@@ -25,6 +25,7 @@ func TestSnake(t *testing.T) {
 		"accessKeyIDKey":     "access_key_id_key",
 		"volumeSizeLimitMB":  "volume_size_limit_mb",
 		"deviceIDx":          "device_i_dx",
+		"externalIPsAllowed": "external_ips_allowed",
 	}
 
 	for key, want := range tests {
@@ -70,7 +71,10 @@ func TestBuildAttributesAppliesTheMappingRules(t *testing.T) {
 		"size":{"anyOf":[{"type":"integer"},{"type":"string"}],"x-kubernetes-int-or-string":true,"pattern":"^q$"},
 		"affinity":{"type":"object","x-kubernetes-preserve-unknown-fields":true},
 		"labels":{"type":"object","additionalProperties":{"type":"string"}},
-		"users":{"type":"array","default":[],"items":{"type":"object","required":["email"],"properties":{"email":{"type":"string"},"nick":{"type":"string"}}}},
+		"users":{"type":"array","default":[],"items":{"type":"object","required":["email","role"],"properties":{"email":{"type":"string"},"nick":{"type":"string"},"role":{"type":"string","default":"r"}}}},
+		"ratios":{"type":"array","items":{"type":"number"}},
+		"flags":{"type":"object","additionalProperties":{"type":"boolean"}},
+		"empty":{"type":"object","properties":{}},
 		"plain":{"type":"object","properties":{"x":{"type":"string"}}},
 		"quantity":{"x-kubernetes-int-or-string":true}
 	}}`))
@@ -101,6 +105,10 @@ func TestBuildAttributesAppliesTheMappingRules(t *testing.T) {
 		{path: "users", name: "users", kind: kindList, optional: true, computed: true},
 		{path: "users.email", name: "email", kind: kindString, optional: true, computed: true, validators: []string{"requiredInConfig()"}},
 		{path: "users.nick", name: "nick", kind: kindString, optional: true, computed: true},
+		{path: "users.role", name: "role", kind: kindString, optional: true, computed: true},
+		{path: "ratios", name: "ratios", kind: kindList, elem: kindNumber, optional: true},
+		{path: "flags", name: "flags", kind: kindMap, elem: kindBool, optional: true},
+		{path: "empty", name: "empty", kind: kindJSON, optional: true},
 		{path: "plain", name: "plain", kind: kindObject, optional: true},
 		{path: "plain.x", name: "x", kind: kindString, optional: true},
 		{path: "quantity", name: "quantity", kind: kindString, optional: true},
@@ -145,6 +153,8 @@ func TestBuildAttributesEmitsWhatTheSchemaPins(t *testing.T) {
 		"quantity":{"anyOf":[{"type":"integer"},{"type":"string"}],"x-kubernetes-int-or-string":true,"pattern":`+
 		strconv.Quote(quantityPattern)+`},
 		"intEnum":{"type":"integer","enum":[1,3]},
+		"bigIntEnum":{"type":"integer","enum":[1000000,2]},
+		"numericStringEnum":{"type":"string","enum":[1000000]},
 		"intMax":{"type":"integer","maximum":5},
 		"intBetween":{"type":"integer","minimum":1,"maximum":5},
 		"numberMin":{"type":"number","minimum":0.5},
@@ -170,31 +180,33 @@ func TestBuildAttributesEmitsWhatTheSchemaPins(t *testing.T) {
 	}}`))
 
 	tests := map[string]struct{ validators, planModifiers []string }{
-		"atLeast":       {validators: []string{"stringvalidator.LengthAtLeast(1)"}},
-		"atMost":        {validators: []string{"stringvalidator.LengthAtMost(3)"}},
-		"between":       {validators: []string{"stringvalidator.LengthBetween(1, 3)"}},
-		"quantity":      {validators: []string{`stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")`}},
-		"intEnum":       {validators: []string{"int64validator.OneOf(1, 3)"}},
-		"intMax":        {validators: []string{"int64validator.AtMost(5)"}},
-		"intBetween":    {validators: []string{"int64validator.Between(1, 5)"}},
-		"numberMin":     {validators: []string{"float64validator.AtLeast(0.5)"}},
-		"numberMax":     {validators: []string{"float64validator.AtMost(2)"}},
-		"listMin":       {validators: []string{"listvalidator.SizeAtLeast(1)"}},
-		"listMax":       {validators: []string{"listvalidator.SizeAtMost(2)"}},
-		"listEnum":      {validators: []string{`listvalidator.ValueStringsAre(stringvalidator.OneOf("a"))`}},
-		"mapPattern":    {validators: []string{"mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^v$`), \"must match `^v$`\"))"}},
-		"intFixed":      {planModifiers: []string{"int64planmodifier.RequiresReplaceIfConfigured()"}},
-		"objectFixed":   {planModifiers: []string{"objectplanmodifier.RequiresReplaceIfConfigured()"}},
-		"listFixed":     {planModifiers: []string{"listplanmodifier.RequiresReplaceIfConfigured()"}},
-		"stringFixed":   {planModifiers: []string{"stringplanmodifier.RequiresReplaceIfConfigured()"}},
-		"boolFixed":     {planModifiers: []string{"boolplanmodifier.RequiresReplaceIfConfigured()"}},
-		"numberFixed":   {planModifiers: []string{"float64planmodifier.RequiresReplaceIfConfigured()"}},
-		"mapFixed":      {planModifiers: []string{"mapplanmodifier.RequiresReplaceIfConfigured()"}},
-		"jsonFixed":     {planModifiers: []string{"stringplanmodifier.RequiresReplaceIfConfigured()"}},
-		"stringEnum":    {validators: []string{`stringvalidator.OneOf("a", "b")`}},
-		"pattern":       {validators: []string{"stringvalidator.RegexMatches(regexp.MustCompile(`^p$`), \"must match `^p$`\")"}},
-		"intMin":        {validators: []string{"int64validator.AtLeast(1)"}},
-		"numberBetween": {validators: []string{"float64validator.Between(0.5, 2)"}},
+		"atLeast":           {validators: []string{"stringvalidator.LengthAtLeast(1)"}},
+		"atMost":            {validators: []string{"stringvalidator.LengthAtMost(3)"}},
+		"between":           {validators: []string{"stringvalidator.LengthBetween(1, 3)"}},
+		"quantity":          {validators: []string{`stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")`}},
+		"intEnum":           {validators: []string{"int64validator.OneOf(1, 3)"}},
+		"bigIntEnum":        {validators: []string{"int64validator.OneOf(1000000, 2)"}},
+		"numericStringEnum": {validators: []string{`stringvalidator.OneOf("1000000")`}},
+		"intMax":            {validators: []string{"int64validator.AtMost(5)"}},
+		"intBetween":        {validators: []string{"int64validator.Between(1, 5)"}},
+		"numberMin":         {validators: []string{"float64validator.AtLeast(0.5)"}},
+		"numberMax":         {validators: []string{"float64validator.AtMost(2)"}},
+		"listMin":           {validators: []string{"listvalidator.SizeAtLeast(1)"}},
+		"listMax":           {validators: []string{"listvalidator.SizeAtMost(2)"}},
+		"listEnum":          {validators: []string{`listvalidator.ValueStringsAre(stringvalidator.OneOf("a"))`}},
+		"mapPattern":        {validators: []string{"mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^v$`), \"must match `^v$`\"))"}},
+		"intFixed":          {planModifiers: []string{"int64planmodifier.RequiresReplaceIfConfigured()"}},
+		"objectFixed":       {planModifiers: []string{"objectplanmodifier.RequiresReplaceIfConfigured()"}},
+		"listFixed":         {planModifiers: []string{"listplanmodifier.RequiresReplaceIfConfigured()"}},
+		"stringFixed":       {planModifiers: []string{"stringplanmodifier.RequiresReplaceIfConfigured()"}},
+		"boolFixed":         {planModifiers: []string{"boolplanmodifier.RequiresReplaceIfConfigured()"}},
+		"numberFixed":       {planModifiers: []string{"float64planmodifier.RequiresReplaceIfConfigured()"}},
+		"mapFixed":          {planModifiers: []string{"mapplanmodifier.RequiresReplaceIfConfigured()"}},
+		"jsonFixed":         {planModifiers: []string{"stringplanmodifier.RequiresReplaceIfConfigured()"}},
+		"stringEnum":        {validators: []string{`stringvalidator.OneOf("a", "b")`}},
+		"pattern":           {validators: []string{"stringvalidator.RegexMatches(regexp.MustCompile(`^p$`), \"must match `^p$`\")"}},
+		"intMin":            {validators: []string{"int64validator.AtLeast(1)"}},
+		"numberBetween":     {validators: []string{"float64validator.Between(0.5, 2)"}},
 		"quantities": {validators: []string{
 			`listvalidator.ValueStringsAre(stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity"))`,
 		}},
@@ -231,7 +243,8 @@ func TestDescribeStatesPathEnumAndDefault(t *testing.T) {
 		"listDefault":{"type":"array","default":[],"items":{"type":"string"}},
 		"unbalanced":{"type":"string","description":"Values 1) and 2) apply. Next."},
 		"unspaced":{"type":"string","description":"Reads config.YAML files. Next."},
-		"leading":{"type":"string","description":". Leading dot. Next."}
+		"leading":{"type":"string","description":". Leading dot. Next."},
+		"bigEnum":{"type":"integer","enum":[1000000],"default":1000000}
 	}}`))
 
 	tests := map[string]string{
@@ -252,6 +265,7 @@ func TestDescribeStatesPathEnumAndDefault(t *testing.T) {
 		"unbalanced":   "Values 1) and 2) apply. Written to `unbalanced`.",
 		"unspaced":     "Reads config.YAML files. Written to `unspaced`.",
 		"leading":      ". Written to `leading`.",
+		"bigEnum":      "Written to `bigEnum`; one of `1000000`. The chart default is `1000000`.",
 	}
 
 	for path, want := range tests {
@@ -267,6 +281,13 @@ func TestBuildAttributesRejectsUnmappedConstructs(t *testing.T) {
 	tests := map[string]struct{ schema, message string }{
 		"unknown keyword": {
 			`{"type":"object","properties":{"a":{"type":"string","oneOf":[]}}}`, "unsupported schema keywords oneOf",
+		},
+		"unknown keywords": {
+			`{"type":"object","properties":{"a":{"type":"string","oneOf":[],"allOf":[],"not":{}}}}`, "unsupported schema keywords allOf, not, oneOf",
+		},
+		"enum on an array": {
+			`{"type":"object","properties":{"a":{"type":"array","enum":[["x"]],"items":{"type":"string"}}}}`,
+			"a: enum on a list attribute has no mapping",
 		},
 		"anyOf beyond quantity": {
 			`{"type":"object","properties":{"a":{"type":"string","anyOf":[{"type":"string"},{"type":"boolean"}]}}}`,
@@ -363,6 +384,26 @@ func TestBuildAttributesRejectsUnmappedConstructs(t *testing.T) {
 			`{"type":"object","properties":{"a":{"type":"integer","maximum":-0.5}}}`,
 			"a: a fractional bound on an integer has no mapping",
 		},
+		"properties beside additionalProperties": {
+			`{"type":"object","properties":{"a":{"type":"object","properties":{"b":{"type":"string"}},"additionalProperties":{"type":"string"}}}}`,
+			"a: properties beside additionalProperties has no mapping",
+		},
+		"list element default": {
+			`{"type":"object","properties":{"a":{"type":"array","items":{"type":"string","default":"x"}}}}`,
+			"a: a default on a collection element has no mapping",
+		},
+		"map value default": {
+			`{"type":"object","properties":{"a":{"type":"object","additionalProperties":{"type":"object","default":{},"properties":{"b":{"type":"string"}}}}}}`,
+			"a: a default on a collection element has no mapping",
+		},
+		"fractional integer enum": {
+			`{"type":"object","properties":{"a":{"type":"integer","enum":[1,1.5]}}}`,
+			"a: an enum value that is not an integer on an integer has no mapping",
+		},
+		"string in an integer enum": {
+			`{"type":"object","properties":{"a":{"type":"integer","enum":["1"]}}}`,
+			"a: an enum value that is not an integer on an integer has no mapping",
+		},
 		"fractional integer bound": {
 			`{"type":"object","properties":{"a":{"type":"integer","minimum":0.5}}}`,
 			"a: a fractional bound on an integer has no mapping",
@@ -420,17 +461,30 @@ func TestBuildAttributesRejectsUnmappedConstructs(t *testing.T) {
 func TestBuildRootRejectsRootConstraints(t *testing.T) {
 	t.Parallel()
 
-	for name, schema := range map[string]string{
-		"CEL rule":       `{"type":"object","x-kubernetes-validations":[{"rule":"has(self.a)"}],"properties":{"a":{"type":"string"}}}`,
-		"pattern":        `{"type":"object","pattern":"^x$","properties":{"a":{"type":"string"}}}`,
-		"default":        `{"type":"object","default":{},"properties":{"a":{"type":"string"}}}`,
-		"preserve":       `{"type":"object","x-kubernetes-preserve-unknown-fields":true}`,
-		"anyOf":          `{"type":"object","anyOf":[{"type":"object"}],"properties":{"a":{"type":"string"}}}`,
-		"undeclared key": `{"type":"object","required":["b"],"properties":{"a":{"type":"string"}}}`,
+	const (
+		valueKeywords = "root: a default, preserve-unknown-fields, CEL rule, anyOf or constraint on the root has no mapping"
+		notAnObject   = "root: a type other than object, or additionalProperties, on the root has no mapping"
+	)
+
+	for name, tt := range map[string]struct{ schema, message string }{
+		"CEL rule": {`{"type":"object","x-kubernetes-validations":[{"rule":"has(self.a)"}],"properties":{"a":{"type":"string"}}}`, valueKeywords},
+		"pattern":  {`{"type":"object","pattern":"^x$","properties":{"a":{"type":"string"}}}`, valueKeywords},
+		"default":  {`{"type":"object","default":{},"properties":{"a":{"type":"string"}}}`, valueKeywords},
+		"preserve": {`{"type":"object","x-kubernetes-preserve-unknown-fields":true}`, valueKeywords},
+		"anyOf": {
+			`{"type":"object","anyOf":[{"type":"object"}],"properties":{"a":{"type":"string"}}}`,
+			"root: anyOf or x-kubernetes-int-or-string other than a bare int-or-string; " +
+				"a default, preserve-unknown-fields, CEL rule, anyOf or constraint on the root has no mapping",
+		},
+		"undeclared key":     {`{"type":"object","required":["b"],"properties":{"a":{"type":"string"}}}`, "root: required b that is not a property has no mapping"},
+		"string root":        {`{"type":"string"}`, notAnObject},
+		"array root":         {`{"type":"array","items":{"type":"string"}}`, notAnObject},
+		"map root":           {`{"type":"object","additionalProperties":{"type":"string"}}`, notAnObject},
+		"int-or-string root": {`{"x-kubernetes-int-or-string":true}`, notAnObject},
 	} {
-		_, err := buildRoot(mustSchema(t, schema))
-		if err == nil || !strings.HasPrefix(err.Error(), "root: ") || !strings.HasSuffix(err.Error(), " has no mapping") {
-			t.Errorf("%s: error = %v", name, err)
+		_, err := buildRoot(mustSchema(t, tt.schema))
+		if err == nil || err.Error() != tt.message {
+			t.Errorf("%s: error = %v, want %q", name, err, tt.message)
 		}
 	}
 
@@ -601,6 +655,38 @@ func TestGoName(t *testing.T) {
 	for suffix, want := range map[string]string{"redis": "Redis", "kubernetes_nodes": "KubernetesNodes", "vpc": "Vpc"} {
 		if got := goName(suffix); got != want {
 			t.Errorf("goName(%q) = %q, want %q", suffix, got, want)
+		}
+	}
+}
+
+func TestPropertyRulesOtherThanImmutabilityAreRecorded(t *testing.T) {
+	t.Parallel()
+
+	attrs := indexAttributes(mustBuild(t, `{"type":"object","properties":{
+		"floor":{"type":"integer","x-kubernetes-validations":[{"rule":"self >= oldSelf"}]},
+		"tls":{"type":"object","properties":{"key":{"type":"string","x-kubernetes-validations":[{"rule":"self != ''"}]}}}
+	}}`))
+
+	tests := map[string][]string{"floor": {"self >= oldSelf"}, "tls": nil, "tls.key": {"self != ''"}}
+
+	for path, want := range tests {
+		if got := attrs[path]; !slices.Equal(got.CrossFieldRules, want) || len(got.PlanModifiers) != 0 {
+			t.Errorf("%s: rules = %v, plan modifiers = %v, want rules %v and no plan modifiers", path, got.CrossFieldRules, got.PlanModifiers, want)
+		}
+	}
+}
+
+func TestElementTypes(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]string{
+		kindString: "types.StringType", kindInt64: "types.Int64Type", kindBool: "types.BoolType",
+		kindNumber: "types.Float64Type", kindJSON: "jsontypes.NormalizedType{}",
+	}
+
+	for kind, want := range tests {
+		if got := elemType(kind); got != want {
+			t.Errorf("elemType(%s) = %s, want %s", kind, got, want)
 		}
 	}
 }

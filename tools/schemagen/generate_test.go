@@ -174,6 +174,26 @@ func TestOverridesRejectWhatTheDefinitionLacks(t *testing.T) {
 			"attributes:\n  extra.one: {planModifiers: []}\nresource:\n  replace: [\"extra\"]\n",
 			"extra.one: validators or plan modifiers of an attribute the resource replaces",
 		},
+		"unknown data source replace key":   {"dataSource:\n  replace: [\"nope\"]\n", "nope: not in the definition"},
+		"nested data source replace key":    {"dataSource:\n  replace: [\"extra.one\"]\n", "extra.one: replace takes top-level keys only"},
+		"unknown resource description path": {"resource:\n  descriptions:\n    nope: \"x\"\n", "nope: not in the definition"},
+		"data source description of a skipped path": {
+			"skip: [\"extra\"]\ndataSource:\n  descriptions:\n    extra.one: \"x\"\n", "extra.one: overridden but skipped",
+		},
+		"data source extra named like a generated attribute": {
+			"dataSource:\n  extra: [\"mode\"]\n", "dataSource extra mode: collides with a generated attribute",
+		},
+		"description of an attribute the data source replaces": {
+			"dataSource:\n  replace: [\"extra\"]\n  descriptions:\n    extra.one: \"x\"\n", "dataSource description extra.one: the attribute is replaced",
+		},
+		"extra repeating a replaced attribute": {
+			"resource:\n  replace: [\"extra\"]\n  extra: [\"extra\"]\n", "resource extra extra: repeats a replaced attribute",
+		},
+		"skip below a skipped path": {"skip: [\"extra\", \"extra.one\"]\n", "extra.one: below the skipped path extra"},
+		"skip below a key replaced in both schemas": {
+			"skip: [\"extra.one\"]\nresource:\n  replace: [\"extra\"]\ndataSource:\n  replace: [\"extra\"]\n",
+			"extra.one: skipped but replaced in both schemas",
+		},
 		"attribute replaced in both schemas": {
 			"attributes:\n  size: {sensitive: true}\nresource:\n  replace: [\"size\"]\ndataSource:\n  replace: [\"size\"]\n",
 			"size: overridden but replaced in both schemas",
@@ -194,6 +214,7 @@ func TestOverridesRequireTheirIdentity(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct{ body, message string }{
+		"missing kind":       {"type: widget\ndefinition: widget.yaml\n", "kind, type and definition are required"},
 		"missing type":       {"kind: Widget\ndefinition: widget.yaml\n", "kind, type and definition are required"},
 		"missing definition": {"kind: Widget\ntype: widget\n", "kind, type and definition are required"},
 		"wrong kind":         {"kind: Gadget\ntype: widget\ndefinition: widget.yaml\n", "is Kind Widget, not Gadget"},
@@ -251,6 +272,9 @@ func TestCrossFieldRulesNeedAnOverride(t *testing.T) {
 		"generated": {"", "backup: carries a CEL rule no attribute validator checks: has(self.a)"},
 		"skipped":   {"skip: [\"backup\"]\n", ""},
 		"replaced":  {"resource:\n  replace: [\"backup\"]\n", ""},
+		"replaced by the data source only": {
+			"dataSource:\n  replace: [\"backup\"]\n", "backup: carries a CEL rule no attribute validator checks: has(self.a)",
+		},
 	}
 
 	for name, tt := range tests {
@@ -356,10 +380,17 @@ func TestGeneratedCodeImportsWhatItUses(t *testing.T) {
         "name":{"type":"string","pattern":"^n$"},
         "fixed":{"type":"string","x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
         "tags":{"type":"array","items":{"type":"string"}},
-        "free":{"type":"object","x-kubernetes-preserve-unknown-fields":true}
+        "free":{"type":"object","x-kubernetes-preserve-unknown-fields":true},
+        "count":{"type":"integer","minimum":1,"x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+        "ratio":{"type":"number","maximum":2,"x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+        "on":{"type":"boolean","x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+        "labels":{"type":"object","additionalProperties":{"type":"string","pattern":"^v$"},"x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+        "hosts":{"type":"array","minItems":1,"items":{"type":"string"},"x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
+        "block":{"type":"object","properties":{"x":{"type":"string"}},"x-kubernetes-validations":[{"rule":"self == oldSelf"}]}
       }}`
 
-	definitions, overridesDir := writeFixture(t, schema, fixtureIdentity)
+	definitions, overridesDir := writeFixture(t, schema,
+		fixtureIdentity+"attributes:\n  block: {validators: [\"objectvalidator.IsRequired()\"]}\n")
 
 	files, err := generate(definitions, overridesDir, "fixture")
 	if err != nil {
@@ -380,9 +411,20 @@ func TestGeneratedCodeImportsWhatItUses(t *testing.T) {
 
 	want := []string{
 		"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes",
+		"github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+		"github.com/hashicorp/terraform-plugin-framework-validators/int64validator",
+		"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator",
+		"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator",
+		"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator",
 		"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
 		"github.com/hashicorp/terraform-plugin-framework/datasource/schema",
 		"github.com/hashicorp/terraform-plugin-framework/resource/schema",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/float64planmodifier",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier",
+		"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier",
 		"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier",
 		"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier",
 		"github.com/hashicorp/terraform-plugin-framework/schema/validator",
@@ -400,9 +442,30 @@ func TestWriteFiles(t *testing.T) {
 
 	dir := t.TempDir()
 
+	for _, name := range []string{"zz_stale_gen.go", "zz_a_gen.go", "kept.go", "zz_kept.go"} {
+		err := os.WriteFile(filepath.Join(dir, name), []byte("package old\n"), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	err := writeFiles(dir, map[string][]byte{"zz_a_gen.go": []byte("package a\n"), "zz_b_gen.go": []byte("package b\n")})
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+
+	if want := []string{"kept.go", "zz_a_gen.go", "zz_b_gen.go", "zz_kept.go"}; !slices.Equal(names, want) {
+		t.Errorf("files = %v, want %v", names, want)
 	}
 
 	for name, want := range map[string]string{"zz_a_gen.go": "package a\n", "zz_b_gen.go": "package b\n"} {
@@ -415,5 +478,33 @@ func TestWriteFiles(t *testing.T) {
 	err = writeFiles(filepath.Join(dir, "missing"), map[string][]byte{"zz_a_gen.go": nil})
 	if err == nil || !strings.Contains(err.Error(), "write zz_a_gen.go") {
 		t.Errorf("error = %v, want the failed write reported", err)
+	}
+}
+
+func TestOverridesKeepRequiredInConfig(t *testing.T) {
+	t.Parallel()
+
+	schema := `{"type":"object","properties":{
+        "tls":{"type":"object","default":{},"required":["key"],"properties":{"key":{"type":"string"}}}
+      }}`
+
+	tests := map[string]struct{ body, message string }{
+		"kept":      {"attributes:\n  tls.key: {validators: [\"requiredInConfig()\", \"stringvalidator.LengthAtLeast(1)\"]}\n", ""},
+		"replaced":  {"attributes:\n  tls.key: {validators: [\"stringvalidator.LengthAtLeast(1)\"]}\n", "tls.key: the validators drop requiredInConfig()"},
+		"cleared":   {"attributes:\n  tls.key: {validators: []}\n", "tls.key: the validators drop requiredInConfig()"},
+		"untouched": {"attributes:\n  tls.key: {sensitive: true}\n", ""},
+	}
+
+	for name, tt := range tests {
+		definitions, overridesDir := writeFixture(t, schema, fixtureIdentity+tt.body)
+
+		_, err := generate(definitions, overridesDir, "fixture")
+
+		switch {
+		case tt.message == "" && err != nil:
+			t.Errorf("%s: unexpected error %v", name, err)
+		case tt.message != "" && (err == nil || !strings.Contains(err.Error(), tt.message)):
+			t.Errorf("%s: error = %v, want one containing %q", name, err, tt.message)
+		}
 	}
 }
