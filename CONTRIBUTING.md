@@ -71,16 +71,18 @@ Most kinds are wired through the generic `appResource` / `newClusterResource` fa
 2. Register the resource and data source in `internal/provider/provider.go`.
 3. Add a typed model only when the spec benefits from it; otherwise use the raw-JSON spec passthrough.
 4. Add a unit test, including the reflection spec-coverage guard and `assertManagedKeys` where a typed model is used.
-5. Add `examples/resources/` and `examples/data-sources/` entries, then run `make docs`.
-6. For an application Kind, add an override file under `tools/schemagen/overrides/` and its type to `generatedTypeNames`, then run `make schemas`, which downloads its ApplicationDefinition and regenerates the schemas. A Kind without an ApplicationDefinition goes into `notFromApplicationDefinitions` instead.
+5. Add `examples/resources/` and `examples/data-sources/` entries.
+6. For an application Kind, add an override file under `tools/schemagen/overrides/`, its type to `generatedTypeNames` and its models to `TestGeneratedSchemasFitTheModels`, make its resource and data source schema functions return `gen…Schema` and `gen…DataSourceSchema` called with the `replace` and `extra` attributes, and run `make schemas`. A Kind without an ApplicationDefinition goes into `notFromApplicationDefinitions` instead.
+7. Run `make docs` and `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump`.
 
 ## Bumping the Cozystack API
 
 The generated schemas follow the ApplicationDefinitions of the Cozystack release whose API module `go.mod` requires.
 
 1. Bump `github.com/cozystack/cozystack/api/apps/v1alpha1` in `go.mod` to the new release tag.
-2. Run `make schemas`. It downloads the definitions of that release into `tools/schemagen/definitions/<version>/` and regenerates the schemas. When it fails on an override path the new definitions no longer have, fix the override files and the hand-written schemas until `make schemas` and `make test` pass.
-3. Run `go run ./tools/schemagen changelog tools/schemagen/definitions/<old version> tools/schemagen/definitions/<new version>` for the attributes the new definitions add, change or remove, and write the CHANGELOG entries from it. A Removed line can name a path the old override files skipped or renamed, so check it against them.
+2. Run `make schemas`. When it fails on an override path the new definitions no longer have, fix the override files until it passes.
+3. Run `make docs`, `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump` and `make test`.
+4. Run `go run ./tools/schemagen changelog tools/schemagen/definitions/<old version> tools/schemagen/definitions/<new version>` and write the CHANGELOG entries from its output. A Removed line can name a path the old override files skipped or renamed, so check it against them.
 
 ## Commit Message Format
 
@@ -123,7 +125,7 @@ docs(examples): add a kubernetes tenant example
 
 ## Documentation
 
-- Registry docs under `docs/` are generated — do not edit them by hand. Edit the schema descriptions or `examples/`, then run `make docs`.
+- Registry docs under `docs/` are generated — do not edit them by hand. Edit the schema descriptions or `examples/`, then run `go run ./tools/schemagen`, `make docs` and `go test ./internal/provider/ -run TestSchemasMatchTheRecordedDump -update-dump`.
 - A pull request must not leave `make docs` producing a diff.
 
 ## Release Process

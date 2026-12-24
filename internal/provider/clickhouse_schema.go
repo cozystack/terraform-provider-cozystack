@@ -100,28 +100,13 @@ func clickhouseSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. " +
-			"The clickhouseKeeper block is not modelled.",
-		Attributes: attributes,
-	}
+	return genClickhouseSchema(attributes)
 }
 
 func clickhouseDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("ClickHouse instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas per shard."},
-		"shards":            dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of shards."},
-		attrResources:       resourcesDataSourceAttribute(),
-		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size for data."},
-		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		"log_storage_size":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size for logs."},
-		"log_ttl":           dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Log retention in days."},
-		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "ClickHouse major.minor version."},
-		specBackup:          backupDataSourceAttribute("Backup configuration, limited to the modelled flags."),
 		"users": dsschema.MapNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "ClickHouse users keyed by user name.",
@@ -135,8 +120,5 @@ func clickhouseDataSourceSchema() dsschema.Schema {
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack ClickHouse instance by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genClickhouseDataSourceSchema(attributes)
 }

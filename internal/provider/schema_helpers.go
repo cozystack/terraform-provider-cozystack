@@ -78,20 +78,6 @@ func tlsResourceAttribute(description string) rschema.SingleNestedAttribute {
 const tlsBlockDescription = "TLS settings, written to the spec's `tls`. Leaving the block out keeps `tls` out " +
 	"of every request."
 
-// tlsDataSourceAttribute returns the computed tls block.
-func tlsDataSourceAttribute(description string) dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: description,
-		Attributes: map[string]dsschema.Attribute{
-			attrEnabled: dsschema.BoolAttribute{
-				Computed:            true,
-				MarkdownDescription: "Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`.",
-			},
-		},
-	}
-}
-
 // backupResourceAttribute returns the backup block. Only the enabled and
 // system-bucket flags are modelled; upstream superseded the per-release S3
 // fields with the platform-managed default BackupClass, so they stay unmanaged
@@ -193,24 +179,6 @@ func (keepStoredTrue) PlanModifyBool(_ context.Context, req planmodifier.BoolReq
 	}
 }
 
-// backupDataSourceAttribute returns the computed backup block.
-func backupDataSourceAttribute(description string) dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: description,
-		Attributes: map[string]dsschema.Attribute{
-			attrUseSystemBucket: dsschema.BoolAttribute{
-				Computed:            true,
-				MarkdownDescription: "Value of `backup.useSystemBucket`.",
-			},
-			attrEnabled: dsschema.BoolAttribute{
-				Computed:            true,
-				MarkdownDescription: "Value of `backup.enabled`.",
-			},
-		},
-	}
-}
-
 // externalAttribute returns the optional/computed external attribute.
 func externalAttribute() rschema.BoolAttribute {
 	return rschema.BoolAttribute{
@@ -232,14 +200,6 @@ func appSchedulingClassAttribute() rschema.StringAttribute {
 			"`schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out " +
 			"of every request; without an installation default for it, the server's empty default reads back as " +
 			"null. Cozystack decides which class the pods actually get and may reject or override this value.",
-	}
-}
-
-func appSchedulingClassDataSourceAttribute() dsschema.StringAttribute {
-	return dsschema.StringAttribute{
-		Computed: true,
-		MarkdownDescription: "The application's `schedulingClass`; null when it is empty. Cozystack decides " +
-			"which class the pods actually get.",
 	}
 }
 
@@ -346,18 +306,6 @@ func statusDataSourceAttributes() map[string]dsschema.Attribute {
 	}
 }
 
-// resourcesDataSourceAttribute returns the computed resources{cpu,memory} block.
-func resourcesDataSourceAttribute() dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: "Explicit CPU and memory per replica, when set.",
-		Attributes: map[string]dsschema.Attribute{
-			attrCPU:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU available to each replica."},
-			attrMemory: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each replica."},
-		},
-	}
-}
-
 // passwordUsersResourceAttribute returns a map of {password} users.
 func passwordUsersResourceAttribute(description string) rschema.MapNestedAttribute {
 	return rschema.MapNestedAttribute{
@@ -404,25 +352,6 @@ func rolesMapResourceAttribute(description string) rschema.MapNestedAttribute {
 					Attributes: map[string]rschema.Attribute{
 						"admin":    rschema.ListAttribute{Optional: true, ElementType: types.StringType, MarkdownDescription: "Users with admin privileges."},
 						"readonly": rschema.ListAttribute{Optional: true, ElementType: types.StringType, MarkdownDescription: "Users with read-only privileges."},
-					},
-				},
-			},
-		},
-	}
-}
-
-func rolesMapDataSourceAttribute(description string) dsschema.MapNestedAttribute {
-	return dsschema.MapNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: description,
-		NestedObject: dsschema.NestedAttributeObject{
-			Attributes: map[string]dsschema.Attribute{
-				"roles": dsschema.SingleNestedAttribute{
-					Computed:            true,
-					MarkdownDescription: "User roles for this entry.",
-					Attributes: map[string]dsschema.Attribute{
-						"admin":    dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Users with admin privileges."},
-						"readonly": dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Users with read-only privileges."},
 					},
 				},
 			},

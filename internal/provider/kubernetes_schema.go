@@ -95,40 +95,6 @@ func k8sOIDCCustomConfigResourceAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
-func k8sOIDCDataSourceAttribute() dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: "OIDC authentication and per-user RBAC for the tenant kube-apiserver.",
-		Attributes: map[string]dsschema.Attribute{
-			"mode": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Identity mode."},
-			"users": dsschema.ListNestedAttribute{
-				Computed:            true,
-				MarkdownDescription: "Users granted access to the tenant cluster.",
-				NestedObject: dsschema.NestedAttributeObject{
-					Attributes: map[string]dsschema.Attribute{
-						"email": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Email claim matched for this binding."},
-						"role":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "Bound role."},
-					},
-				},
-			},
-			"custom_config": dsschema.SingleNestedAttribute{
-				Computed:            true,
-				MarkdownDescription: "Tenant-supplied AuthenticationConfiguration.",
-				Attributes: map[string]dsschema.Attribute{
-					"config": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Inline AuthenticationConfiguration YAML."},
-					"secret_ref": dsschema.SingleNestedAttribute{
-						Computed:            true,
-						MarkdownDescription: "Secret holding the AuthenticationConfiguration.",
-						Attributes: map[string]dsschema.Attribute{
-							attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Secret name."},
-						},
-					},
-				},
-			},
-		},
-	}
-}
-
 // k8sControlPlaneResourceAttribute returns the control-plane block. Only the
 // apiServer passthrough is modelled.
 func k8sControlPlaneResourceAttribute() rschema.SingleNestedAttribute {
@@ -170,33 +136,6 @@ func k8sAPIServerResourceAttribute() rschema.SingleNestedAttribute {
 				MarkdownDescription: "Extra volume mounts on the kube-apiserver container, each a core/v1 " +
 					"VolumeMount as JSON. Every `name` must reference a volume declared in `extra_volumes`; the " +
 					"chart-managed Talos secret volumes cannot be mounted.",
-			},
-		},
-	}
-}
-
-func k8sControlPlaneDataSourceAttribute() dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: "Tenant control-plane configuration.",
-		Attributes: map[string]dsschema.Attribute{
-			"api_server": dsschema.SingleNestedAttribute{
-				Computed:            true,
-				MarkdownDescription: "API-server passthrough configuration.",
-				Attributes: map[string]dsschema.Attribute{
-					"extra_args": dsschema.ListAttribute{
-						Computed: true, ElementType: types.StringType,
-						MarkdownDescription: "Extra kube-apiserver command-line flags.",
-					},
-					"extra_volumes": dsschema.ListAttribute{
-						Computed: true, ElementType: jsontypes.NormalizedType{},
-						MarkdownDescription: "Extra control-plane volumes, as JSON documents.",
-					},
-					"extra_volume_mounts": dsschema.ListAttribute{
-						Computed: true, ElementType: jsontypes.NormalizedType{},
-						MarkdownDescription: "Extra kube-apiserver volume mounts, as JSON documents.",
-					},
-				},
 			},
 		},
 	}
@@ -310,50 +249,13 @@ func kubernetesSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. " +
-			"Worker pools " +
-			"are separate `cozystack_kubernetes_nodes` resources.\n\n" +
-			"In the `oidc` and `control_plane` blocks this " +
-			"resource tracks only what the configuration sets. A field left unset stays out of every " +
-			"request and out of state, so the platform's own default applies and keeps moving with the " +
-			"platform instead of being pinned at apply time; a field that is set refreshes normally, so " +
-			"drift against it is still planned away. Read the effective values — including the ones " +
-			"nobody configured — through the `cozystack_kubernetes` data source. The flip side is that " +
-			"a value set out of band inside one of " +
-			"those blocks — by `kubectl`, or by an import that never made it into the configuration — is " +
-			"dropped by the next in-place update unless the configuration names it.",
-		Attributes: attributes,
-	}
+	return genKubernetesSchema(attributes)
 }
 
 func kubernetesDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Kubernetes cluster name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
 	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrStorageClass: dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrVersion:      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version."},
-		attrHost:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "External hostname for the cluster."},
-		attrOIDC:         k8sOIDCDataSourceAttribute(),
-		attrControlPlane: k8sControlPlaneDataSourceAttribute(),
-		attrNetwork: dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Cozyplane VPC named in the cluster's `network`, null when unset.",
-			Attributes: map[string]dsschema.Attribute{
-				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
-			},
-		},
-		attrEtcd: dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "The cluster's `etcd`. A cluster that runs on its tenant's shared etcd ignores it.",
-			Attributes: map[string]dsschema.Attribute{
-				attrReplicas: dsschema.Int64Attribute{
-					Computed:            true,
-					MarkdownDescription: "Member count in the cluster's `etcd.replicas`.",
-				},
-			},
-		},
 		"kubeconfig": dsschema.StringAttribute{
 			Computed:            true,
 			Sensitive:           true,
@@ -362,8 +264,5 @@ func kubernetesDataSourceSchema() dsschema.Schema {
 	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack Kubernetes cluster by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genKubernetesDataSourceSchema(attributes)
 }

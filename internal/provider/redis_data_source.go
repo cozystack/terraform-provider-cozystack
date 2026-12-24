@@ -44,47 +44,15 @@ func (d *redisDataSource) Schema(
 	_ datasource.SchemaRequest,
 	resp *datasource.SchemaResponse,
 ) {
-	resp.Schema = schema.Schema{
-		MarkdownDescription: "Read an existing Cozystack Redis instance by name and namespace.",
-		Attributes: map[string]schema.Attribute{
-			attrSchedulingClass: appSchedulingClassDataSourceAttribute(),
-			attrID:              schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
-			attrName:            schema.StringAttribute{Required: true, MarkdownDescription: "Redis instance name."},
-			attrNamespace:       schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
-			attrReplicas:        schema.Int64Attribute{Computed: true, MarkdownDescription: "Number of Redis replicas."},
-			attrSize:            schema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
-			attrStorageClass:    schema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-			attrExternal:        schema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-			attrVersion:         schema.StringAttribute{Computed: true, MarkdownDescription: "Redis major version."},
-			attrAuthEnabled:     schema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `authEnabled`."},
-			attrResourcesPreset: schema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-			attrResources: schema.SingleNestedAttribute{
-				Computed:            true,
-				MarkdownDescription: "Explicit CPU and memory per replica, when set.",
-				Attributes: map[string]schema.Attribute{
-					attrCPU:    schema.StringAttribute{Computed: true, MarkdownDescription: "CPU available to each replica."},
-					attrMemory: schema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each replica."},
-				},
-			},
-			specTLS: schema.SingleNestedAttribute{
-				Computed:            true,
-				MarkdownDescription: "TLS settings in the spec.",
-				Attributes: map[string]schema.Attribute{
-					attrEnabled: schema.BoolAttribute{
-						Computed:            true,
-						MarkdownDescription: "Value of `tls.enabled` in the spec; null when absent.",
-					},
-					attrAuthClients: schema.StringAttribute{
-						Computed:            true,
-						MarkdownDescription: "Value of `tls.authClients` in the spec; null when absent.",
-					},
-				},
-			},
-			attrReady:        schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the instance's `Ready` condition is true."},
-			attrUID:          schema.StringAttribute{Computed: true, MarkdownDescription: "Server-assigned object UID (`metadata.uid`)."},
-			attrChartVersion: schema.StringAttribute{Computed: true, MarkdownDescription: "Deployed chart version."},
-		},
-	}
+	resp.Schema = genRedisDataSourceSchema(map[string]schema.Attribute{
+		attrID:        schema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
+		attrName:      schema.StringAttribute{Required: true, MarkdownDescription: "Redis instance name."},
+		attrNamespace: schema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
+
+		attrReady:        schema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the instance's `Ready` condition is true."},
+		attrUID:          schema.StringAttribute{Computed: true, MarkdownDescription: "Server-assigned object UID (`metadata.uid`)."},
+		attrChartVersion: schema.StringAttribute{Computed: true, MarkdownDescription: "Deployed chart version."},
+	})
 }
 
 func (d *redisDataSource) Read(

@@ -71,38 +71,13 @@ func foundationdbSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. " +
-			"The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled. " +
-			"An update that changes `version` drops a stored `cluster.version`.",
-		Attributes: attributes,
-	}
+	return genFoundationdbSchema(attributes)
 }
 
 func foundationdbDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("FoundationDB instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
-	maps.Copy(attributes, map[string]dsschema.Attribute{
-		"storage": dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Persistent storage configuration.",
-			Attributes: map[string]dsschema.Attribute{
-				"size":          dsschema.StringAttribute{Computed: true, MarkdownDescription: "Size of persistent volumes."},
-				"storage_class": dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-			},
-		},
-		attrResources:            resourcesDataSourceAttribute(),
-		attrResourcesPreset:      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		"custom_parameters":      dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Custom parameters."},
-		"image_type":             dsschema.StringAttribute{Computed: true, MarkdownDescription: "Container image deployment type."},
-		"automatic_replacements": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `automaticReplacements`."},
-		attrVersion:              dsschema.StringAttribute{Computed: true, MarkdownDescription: "FoundationDB major.minor version in the spec."},
-	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack FoundationDB cluster by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genFoundationdbDataSourceSchema(attributes)
 }

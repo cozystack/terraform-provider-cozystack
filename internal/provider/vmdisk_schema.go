@@ -61,55 +61,13 @@ func vmdiskSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack VM disk, deployed inside a tenant namespace. " +
-			"The interactive upload source is not managed.",
-		Attributes: attributes,
-	}
-}
-
-func vmdiskSourceDataSourceAttribute() dsschema.SingleNestedAttribute {
-	nameObject := func(desc string) dsschema.SingleNestedAttribute {
-		return dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: desc,
-			Attributes: map[string]dsschema.Attribute{
-				"name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image or disk name."},
-			},
-		}
-	}
-
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: "Source image used to create the disk.",
-		Attributes: map[string]dsschema.Attribute{
-			"disk": nameObject("Cloned vm-disk source."),
-			"http": dsschema.SingleNestedAttribute{
-				Computed:            true,
-				MarkdownDescription: "HTTP download source.",
-				Attributes: map[string]dsschema.Attribute{
-					"url": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image download URL."},
-				},
-			},
-			"image": nameObject("Named image source."),
-		},
-	}
+	return genVmdiskSchema(attributes)
 }
 
 func vmdiskDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("VMDisk instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
-	maps.Copy(attributes, map[string]dsschema.Attribute{
-		"source":         vmdiskSourceDataSourceAttribute(),
-		"optical":        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `optical`."},
-		"storage":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Disk size."},
-		attrStorageClass: dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack VM disk by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genVmdiskDataSourceSchema(attributes)
 }

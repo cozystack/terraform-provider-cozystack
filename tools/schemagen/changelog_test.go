@@ -42,20 +42,24 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 		"old/widget.yaml": definitionFile("Widget", `{"type":"object","properties":{
 			"size":{"type":"string","default":"1Gi"},"mode":{"type":"string","enum":["a"]},"gone":{"type":"string"},
 			"provider":{"type":"string"},"skipped":{"type":"string"},"fixed":{"type":"string"},
-			"level":{"type":"string"},"label":{"type":"string","default":""}}}`),
+			"level":{"type":"string"},"label":{"type":"string","default":""},
+			"accounts":{"type":"object","additionalProperties":{"type":"object","properties":{"password":{"type":"string"}}}},
+			"mood":{"type":"string"}}}`),
 		"new/widget.yaml": definitionFile("Widget", `{"type":"object","required":["name"],"properties":{
 			"size":{"type":"string","default":"2Gi"},"mode":{"type":"string","enum":["a","b"]},"name":{"type":"string"},
 			"provider":{"type":"string","default":"x"},"skipped":{"type":"integer"},"code":{"type":"string","pattern":"^a$"},
 			"fixed":{"type":"string","x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
 			"tls":{"type":"object","properties":{"key":{"type":"string"}}},
-			"level":{"type":"integer"},"label":{"type":"string"},
+			"level":{"type":"integer"},"label":{"type":"string"},"vault":{"type":"string"},"mood":{"type":"integer"},
+			"accounts":{"type":"object","additionalProperties":{"type":"object","properties":{"password":{"type":"string"},"probeTag":{"type":"string"}}}},
 			"tlsConfig":{"type":"object","default":{},"required":["caCert"],
 				"properties":{"caCert":{"type":"string"},"port":{"type":"integer","default":443}}}}}`),
 		"old/same.yaml":   definitionFile("Same", `{"type":"object","properties":{"a":{"type":"string"}}}`),
 		"new/same.yaml":   definitionFile("Same", `{"type":"object","properties":{"a":{"type":"string"}}}`),
 		"new/gadget.yaml": definitionFile("Gadget", `{"type":"object","properties":{"count":{"type":"array","items":{"type":"integer"}}}}`),
 		"overrides/widget.yaml": "kind: Widget\ntype: widget\ndefinition: widget.yaml\nskip: [\"skipped\"]\n" +
-			"attributes:\n  provider: {name: dns_provider}\n",
+			"attributes:\n  provider: {name: dns_provider}\n" +
+			"resource:\n  replace: [\"accounts\", \"level\", \"vault\"]\ndataSource:\n  replace: [\"accounts\", \"mood\", \"vault\"]\n",
 		"overrides/same.yaml":   "kind: Same\ntype: same\ndefinition: same.yaml\n",
 		"overrides/gadget.yaml": "kind: Gadget\ntype: gadget\ndefinition: gadget.yaml\n",
 	})
@@ -83,6 +87,7 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 		"- Changed `label`: mode optional+computed became optional; default `\"\"` became none.\n" +
 		"- Changed `level`: type string became int64.\n" +
 		"- Changed `mode`: validators `stringvalidator.OneOf(\"a\")` became `stringvalidator.OneOf(\"a\", \"b\")`.\n" +
+		"- Changed `mood`: type string became int64.\n" +
 		"- Changed `size`: default `1Gi` became `2Gi`.\n" +
 		"- Removed `gone`.\n"
 

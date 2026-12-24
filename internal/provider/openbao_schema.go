@@ -60,42 +60,15 @@ func openbaoSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed OpenBAO (Vault-compatible) instance, deployed inside a tenant namespace.",
-		Attributes:          attributes,
-	}
+	return genOpenbaoSchema(attributes)
 }
 
 func openbaoDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("OpenBAO instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
-	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
-		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
-		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		"ui":                dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `ui`."},
-		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrResources:       resourcesDataSourceAttribute(),
-		"seal": dsschema.SingleNestedAttribute{
-			Computed: true, MarkdownDescription: "Seal configuration (`seal`).",
-			Attributes: map[string]dsschema.Attribute{
-				"type":                 dsschema.StringAttribute{Computed: true, MarkdownDescription: "Seal type."},
-				"secret_name":          dsschema.StringAttribute{Computed: true, MarkdownDescription: "Secret holding the current key."},
-				"key_id":               dsschema.StringAttribute{Computed: true, MarkdownDescription: "Identifier of the current key."},
-				"previous_secret_name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Secret holding the previous key."},
-				"previous_key_id":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Identifier of the previous key."},
-				"allow_migration":      dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `seal.allowMigration`."},
-			},
-		},
-	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack OpenBAO instance by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genOpenbaoDataSourceSchema(attributes)
 }
 
 // The API's name constraints for the seal Secrets and key identifiers.

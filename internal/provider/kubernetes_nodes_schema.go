@@ -2,11 +2,9 @@ package provider
 
 import (
 	"maps"
-	"math"
 	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
-	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
@@ -25,25 +23,6 @@ import (
 const k8sNodesNameDescription = "Node pool name (`metadata.name`). Must be `<cluster>-<pool>`, where `<cluster>` " +
 	"matches the `cluster` attribute and `<pool>` names the pool — `demo-md1` for pool `md1` of cluster `demo`. " +
 	"Immutable."
-
-const k8sNodesDescription = "A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to " +
-	"its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the " +
-	"pool itself must be named `<cluster>-<pool>`.\n\n" +
-	"Each `talos` and `kubelet` field is left out of the spec unless set, and an unset block stays out of " +
-	"state except after an import.\n\n" +
-	"An attribute whose description ends with its `Chart default:` is computed: a pool that never sets it reads the " +
-	"value the server applies back into state. Removing such an attribute from the configuration plans no " +
-	"change. The spec keeps the removed value until the pool's next update for another reason, which plans the " +
-	"attribute as `(known after apply)` and leaves the key out of the spec. Set the chart default explicitly to " +
-	"write it at once.\n\n" +
-	"An import reads the pool back as the server holds it, so the first plan shows a removal for each value of " +
-	"a non-computed attribute the configuration leaves out. Copy into the " +
-	"configuration the values the pool should keep: the value of an " +
-	"attribute the configuration leaves out is removed by the first apply that updates the pool. The plan " +
-	"shows that change, for " +
-	"some attributes only as `(known after apply)`, but only the configuration can prevent it."
-
-const k8sNodesTimerFormat = "A duration such as `30m` or `1h30m`."
 
 // k8sNodesSizingAttributes returns the pool sizing and placement attributes.
 func k8sNodesSizingAttributes() map[string]rschema.Attribute {
@@ -247,8 +226,6 @@ func k8sNodesWorkerOSAttributes() map[string]rschema.Attribute {
 	}
 }
 
-// k8sNodesHealthAttributes returns the machine health check and autoscaler
-// registration attributes.
 func k8sNodesHealthAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
 		"max_unhealthy": rschema.StringAttribute{
@@ -265,40 +242,11 @@ func k8sNodesHealthAttributes() map[string]rschema.Attribute {
 			MarkdownDescription: "How long a machine may take to reach `Ready` before it counts as unhealthy, " +
 				"written to `nodeStartupTimeout`. A duration such as `20m` or `1h30m`. Chart default: `20m`.",
 		},
-		"max_node_provision_time": rschema.StringAttribute{
-			Optional: true, Computed: true,
-			MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register as a node, " +
-				"written to `maxNodeProvisionTime`. " + k8sNodesTimerFormat + " Chart default: `30m`.",
-		},
-		"ready_unknown_timeout": rschema.StringAttribute{
-			Optional: true, Computed: true,
-			MarkdownDescription: "How long a worker node may report `Ready=Unknown` before its machine counts as " +
-				"unhealthy, written to `readyUnknownTimeout`. " + k8sNodesTimerFormat + " Chart default: `5m`.",
-		},
-		"ready_false_timeout": rschema.StringAttribute{
-			Optional: true, Computed: true,
-			MarkdownDescription: "How long a worker node may report `Ready=False` before its machine counts as " +
-				"unhealthy, written to `readyFalseTimeout`. " + k8sNodesTimerFormat + " Chart default: `10m`.",
-		},
 	}
 }
 
-// k8sNodesLifecycleAttributes returns the version, rollout, kubelet, Talos, and
-// serial console attributes.
 func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
 	return map[string]rschema.Attribute{
-		"max_unavailable": rschema.Int64Attribute{
-			Optional:   true,
-			Validators: []validator.Int64{int64validator.Between(0, math.MaxInt32)},
-			MarkdownDescription: "How many workers a rollout may remove before their replacements are up, written " +
-				"to `maxUnavailable`. Unset, the key is left out of the spec.",
-		},
-		"log_serial_console": rschema.BoolAttribute{
-			Optional: true, Computed: true,
-			MarkdownDescription: "Whether to stream each worker VM's guest serial console into a " +
-				"`guest-console-log` container readable with `kubectl logs`, written to `logSerialConsole`. " +
-				"Chart default: `false`.",
-		},
 		attrVersion: rschema.StringAttribute{
 			Optional: true, Computed: true,
 			Default:    stringdefault.StaticString("v1.35"),
@@ -381,123 +329,13 @@ func kubernetesNodesSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: k8sNodesDescription,
-		Attributes:          attributes,
-	}
-}
-
-func k8sNodesDataSourceAttributes() map[string]dsschema.Attribute {
-	return map[string]dsschema.Attribute{
-		"cluster":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Parent Kubernetes cluster the pool attaches to."},
-		attrStorageClass: dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `storageClass`."},
-		"min_replicas":   dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Minimum number of nodes."},
-		"max_replicas":   dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Maximum number of nodes."},
-		"instance_type":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "Instance type."},
-		"disk_size":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `diskSize`."},
-		"roles":          dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Node roles."},
-		attrResources: dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Explicit CPU and memory per node, when set.",
-			Attributes: map[string]dsschema.Attribute{
-				attrCPU:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU available to each node."},
-				attrMemory: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory available to each node."},
-			},
-		},
-		"gpus":                 vmNameListDataSourceAttribute("GPUs attached to each node."),
-		"max_unhealthy":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Unhealthy-node budget before remediation pauses."},
-		"node_startup_timeout": dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `nodeStartupTimeout`."},
-		attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes version the pool joins."},
-		"kubelet": dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Kubelet resource reservations.",
-			Attributes: map[string]dsschema.Attribute{
-				"eviction_hard_memory":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "Hard memory eviction threshold."},
-				"eviction_soft_memory":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "Soft memory eviction threshold."},
-				"kube_reserved_cpu":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU reserved for kubelet and the container runtime."},
-				"kube_reserved_memory":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory reserved for kubelet and the container runtime."},
-				"system_reserved_cpu":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "CPU reserved for the host OS."},
-				"system_reserved_memory": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Memory reserved for the host OS."},
-			},
-		},
-		"talos": dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Talos worker configuration for this pool.",
-			Attributes: map[string]dsschema.Attribute{
-				attrVersion:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release."},
-				"schematic_id":         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos image-factory schematic ID."},
-				"image_factory_url":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos Image Factory base URL."},
-				"installer_repository": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos installer image repository."},
-				"image_factory_ca":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "PEM CA bundle."},
-				"sysctls":              dsschema.MapAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Sysctl overrides on the workers."},
-				"registry_mirrors":     dsschema.StringAttribute{Computed: true, CustomType: jsontypes.NormalizedType{}, MarkdownDescription: "Registry mirrors as a JSON object."},
-			},
-		},
-	}
-}
-
-func k8sNodesPoolDataSourceAttributes() map[string]dsschema.Attribute {
-	return map[string]dsschema.Attribute{
-		"max_node_provision_time": dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `maxNodeProvisionTime`."},
-		"ready_unknown_timeout":   dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyUnknownTimeout`."},
-		"ready_false_timeout":     dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `readyFalseTimeout`."},
-		"network": dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "The spec's `network`, null when unset.",
-			Attributes: map[string]dsschema.Attribute{
-				attrName: dsschema.StringAttribute{Computed: true, MarkdownDescription: "VirtualPrivateCloud name."},
-			},
-		},
-		"os_image": dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Worker OS image source; null when unset.",
-			Attributes: map[string]dsschema.Attribute{
-				"builtin": dsschema.SingleNestedAttribute{
-					Computed:            true,
-					MarkdownDescription: "The spec's `osImage.builtin`, null when unset.",
-					Attributes: map[string]dsschema.Attribute{
-						"schematic_id": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos schematic."},
-						attrVersion:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release."},
-					},
-				},
-				"factory": dsschema.SingleNestedAttribute{
-					Computed:            true,
-					MarkdownDescription: "The spec's `osImage.factory`, null when unset.",
-					Attributes: map[string]dsschema.Attribute{
-						"image_factory_url": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Image Factory base URL."},
-						"schematic_id":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos schematic."},
-						attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "Talos release."},
-					},
-				},
-			},
-		},
-		"kernel_modules": dsschema.ListNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Kernel modules listed for every worker to load; null when unset.",
-			NestedObject: dsschema.NestedAttributeObject{
-				Attributes: map[string]dsschema.Attribute{
-					attrName:     dsschema.StringAttribute{Computed: true, MarkdownDescription: "Module name."},
-					"parameters": dsschema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Module parameters."},
-				},
-			},
-		},
-		"route_table":        dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `routeTable`."},
-		"max_unavailable":    dsschema.Int64Attribute{Computed: true, MarkdownDescription: "The spec's `maxUnavailable`, null when unset."},
-		"pod_cpu_limit":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuLimit`, null when unset."},
-		"pod_cpu_request":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `podCpuRequest`, null when unset."},
-		"log_serial_console": dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `logSerialConsole`."},
-	}
+	return genKubernetesNodesSchema(attributes)
 }
 
 func kubernetesNodesDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Node pool name (`<cluster>-<pool>`).")
 
-	maps.Copy(attributes, k8sNodesDataSourceAttributes())
-	maps.Copy(attributes, k8sNodesPoolDataSourceAttributes())
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack Kubernetes worker node pool by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genKubernetesNodesDataSourceSchema(attributes)
 }

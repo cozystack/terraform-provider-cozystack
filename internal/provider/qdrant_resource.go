@@ -134,10 +134,7 @@ func qdrantSchema() schema.Schema {
 	maps.Copy(attributes, qdrantStatusAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return schema.Schema{
-		MarkdownDescription: "A Cozystack managed Qdrant vector database, deployed inside a tenant namespace.",
-		Attributes:          attributes,
-	}
+	return genQdrantSchema(attributes)
 }
 
 func qdrantIdentityAttributes() map[string]schema.Attribute {

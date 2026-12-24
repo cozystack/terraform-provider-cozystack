@@ -3,3 +3,4 @@ docs/** linguist-generated
 internal/provider/zz_*_gen.go linguist-generated
 tools/schemagen/definitions/** linguist-generated
 internal/provider/testdata/schema-baseline.json linguist-generated
+internal/provider/testdata/schema-dump.json linguist-generated

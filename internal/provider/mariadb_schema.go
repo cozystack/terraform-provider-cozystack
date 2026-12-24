@@ -83,50 +83,15 @@ func mariadbSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed MariaDB instance, deployed inside a tenant namespace. " +
-			"The deprecated inline backup block is not managed; use the BackupClass / Plan flow instead.",
-		Attributes: attributes,
-	}
+	return genMariadbSchema(attributes)
 }
 
 func mariadbDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("MariaDB instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
-	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrReplicas:        dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
-		attrResources:       resourcesDataSourceAttribute(),
-		attrResourcesPreset: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-		attrSize:            dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
-		attrStorageClass:    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		attrExternal:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		attrVersion:         dsschema.StringAttribute{Computed: true, MarkdownDescription: "MariaDB version."},
-		"users": dsschema.MapNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "MariaDB users keyed by user name.",
-			NestedObject: dsschema.NestedAttributeObject{
-				Attributes: map[string]dsschema.Attribute{
-					"max_user_connections": dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Maximum connections."},
-				},
-			},
-		},
-		"databases": rolesMapDataSourceAttribute("Databases keyed by name."),
-		specTLS: dsschema.SingleNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "TLS settings.",
-			Attributes: map[string]dsschema.Attribute{
-				attrIssuer:   dsschema.StringAttribute{Computed: true, MarkdownDescription: "The spec's `tls.issuer`."},
-				attrRequired: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `tls.required`; null when the spec does not set it."},
-			},
-		},
-	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack MariaDB instance by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genMariadbDataSourceSchema(attributes)
 }
 
 const mariadbRemovalDescription = "Removing a configured value plans no change: the spec keeps it until an " +

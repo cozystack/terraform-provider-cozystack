@@ -127,57 +127,13 @@ func kafkaSchema() rschema.Schema {
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
-	return rschema.Schema{
-		MarkdownDescription: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace. " +
-			"Per-topic opaque tuning is not managed.",
-		Attributes: attributes,
-	}
-}
-
-func kafkaBrokerDataSourceAttribute(desc string) dsschema.SingleNestedAttribute {
-	return dsschema.SingleNestedAttribute{
-		Computed:            true,
-		MarkdownDescription: desc,
-		Attributes: map[string]dsschema.Attribute{
-			"replicas":         dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
-			"resources":        resourcesDataSourceAttribute(),
-			"resources_preset": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Sizing preset."},
-			"size":             dsschema.StringAttribute{Computed: true, MarkdownDescription: "Persistent volume size."},
-			"storage_class":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "StorageClass used to store the data."},
-		},
-	}
+	return genKafkaSchema(attributes)
 }
 
 func kafkaDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("Kafka instance name.")
-	attributes[attrSchedulingClass] = appSchedulingClassDataSourceAttribute()
 
-	maps.Copy(attributes, map[string]dsschema.Attribute{
-		attrExternal: dsschema.BoolAttribute{Computed: true, MarkdownDescription: "The spec's `external`."},
-		specTLS:      tlsDataSourceAttribute("TLS configuration for the external listener."),
-		"users": dsschema.MapNestedAttribute{
-			Computed: true,
-			MarkdownDescription: "SCRAM-SHA-512 users of the external listener, keyed by user name. Each user's " +
-				"password is in the `kafka-<name>.<user>` Secret.",
-			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{}},
-		},
-		"topics": dsschema.ListNestedAttribute{
-			Computed:            true,
-			MarkdownDescription: "Provisioned topics.",
-			NestedObject: dsschema.NestedAttributeObject{
-				Attributes: map[string]dsschema.Attribute{
-					"name":       dsschema.StringAttribute{Computed: true, MarkdownDescription: "Topic name."},
-					"partitions": dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of partitions."},
-					"replicas":   dsschema.Int64Attribute{Computed: true, MarkdownDescription: "Number of replicas."},
-				},
-			},
-		},
-		"kafka": kafkaBrokerDataSourceAttribute("Kafka broker configuration."),
-	})
 	maps.Copy(attributes, statusDataSourceAttributes())
 
-	return dsschema.Schema{
-		MarkdownDescription: "Read an existing Cozystack Kafka cluster by name and namespace.",
-		Attributes:          attributes,
-	}
+	return genKafkaDataSourceSchema(attributes)
 }
