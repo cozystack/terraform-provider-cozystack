@@ -3,14 +3,137 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genOpenbaoSchema(legacy map[string]rschema.Attribute) rschema.Schema {
-	attributes := map[string]rschema.Attribute{}
+	attributes := map[string]rschema.Attribute{
+		"external": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Enable external access from outside the cluster. Written to `external`. The chart default is `false`.",
+		},
+		"replicas": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Number of OpenBAO replicas. More than one runs in HA mode with Raft storage, one with file storage; switching between the two requires a data migration. Written to `replicas`. The chart default is `1`.",
+		},
+		"resources": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU available to each replica. Written to `resources.cpu`.",
+				},
+				"memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Memory (RAM) available to each replica. Written to `resources.memory`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Explicit CPU and memory configuration for each OpenBAO replica. Written to `resources`.",
+		},
+		"resources_preset": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Default sizing preset used when `resources` is omitted. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`.",
+		},
+		"seal": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"allow_migration": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
+					MarkdownDescription: "Acknowledges a seal migration: the chart refuses to change `type` on an existing instance unless this is `true`. Leaving it out of a configured `seal` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise; set `false` to end the acknowledgement in either case. Written to `seal.allowMigration`. The chart default is `false`.",
+				},
+				"key_id": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9._]*[a-z0-9])?)?$`), "must match `^([a-z0-9]([-a-z0-9._]*[a-z0-9])?)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Identifier of the current key; change it whenever the key material changes. The chart requires it when `type` is `static`. Written to `seal.keyId`. The chart default is an empty string.",
+				},
+				"previous_key_id": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9._]*[a-z0-9])?)?$`), "must match `^([a-z0-9]([-a-z0-9._]*[a-z0-9])?)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Identifier of the previous key during a key rotation. Set `\"\"` to remove a stored value. Written to `seal.previousKeyId`. The chart default is an empty string.",
+				},
+				"previous_secret_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(52), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Name of the Secret holding the previous key during a key rotation. Set `\"\"` to remove a stored value. Written to `seal.previousSecretName`. The chart default is an empty string.",
+				},
+				"secret_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(52), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Name of an existing Secret in the tenant namespace whose `key` entry holds the current key as the base64 text of 32 random bytes. The chart requires it when `type` is `static`. Written to `seal.secretName`. The chart default is an empty string.",
+				},
+				"type": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("shamir", "static")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Seal type. `shamir` uses Shamir key shares, `static` unseals with the key in `secret_name`. Written to `seal.type`; one of `shamir`, `static`. The chart default is `shamir`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Seal configuration. An in-place update keeps the stored value of a field the configuration leaves out, except a cleared `allow_migration`. Written to `seal`.",
+		},
+		"size": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Persistent Volume Claim size for data storage. Written to `size`. The chart default is `10Gi`.",
+		},
+		"storage_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.",
+		},
+		"ui": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Enable the OpenBAO web UI. Written to `ui`. The chart default is `true`.",
+		},
+	}
 
-	for _, name := range []string{"chart_version", "external", "id", "name", "namespace", "ready", "replicas", "resources", "resources_preset", "scheduling_class", "seal", "size", "storage_class", "ui", "uid", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
@@ -98,4 +221,44 @@ func genOpenbaoDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.S
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack OpenBAO instance by name and namespace.", Attributes: attributes}
+}
+
+type openbaoSpec struct {
+	External        types.Bool   `tfsdk:"external"`
+	Replicas        types.Int64  `tfsdk:"replicas"`
+	Resources       types.Object `tfsdk:"resources"`
+	ResourcesPreset types.String `tfsdk:"resources_preset"`
+	Seal            types.Object `tfsdk:"seal"`
+	Size            types.String `tfsdk:"size"`
+	StorageClass    types.String `tfsdk:"storage_class"`
+	UI              types.Bool   `tfsdk:"ui"`
+}
+
+var openbaoSpecKeys = map[string]string{
+	"external":                  "external",
+	"replicas":                  "replicas",
+	"resources":                 "resources",
+	"resources.cpu":             "cpu",
+	"resources.memory":          "memory",
+	"resources_preset":          "resourcesPreset",
+	"seal":                      "seal",
+	"seal.allow_migration":      "allowMigration",
+	"seal.key_id":               "keyId",
+	"seal.previous_key_id":      "previousKeyId",
+	"seal.previous_secret_name": "previousSecretName",
+	"seal.secret_name":          "secretName",
+	"seal.type":                 "type",
+	"size":                      "size",
+	"storage_class":             "storageClass",
+	"ui":                        "ui",
+}
+
+func (*openbaoSpec) specKeys() map[string]string { return openbaoSpecKeys }
+
+func (s *openbaoSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genOpenbaoSchema(nil), openbaoSpecKeys)
+}
+
+func (s *openbaoSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genOpenbaoSchema(nil), openbaoSpecKeys)
 }

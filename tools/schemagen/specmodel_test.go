@@ -67,7 +67,7 @@ func TestGoFieldName(t *testing.T) {
 
 	for name, want := range map[string]string{
 		"replicas": "Replicas", "resources_preset": "ResourcesPreset", "whitelist_http": "WhitelistHTTP",
-		"http_and_https": "HTTPAndHTTPS", "team_id": "TeamID", "tls": "TLS",
+		"http_and_https": "HTTPAndHTTPS", "team_id": "TeamID", "tls": "TLS", "ui": "UI",
 	} {
 		if got := goFieldName(name); got != want {
 			t.Errorf("goFieldName(%q) = %q, want %q", name, got, want)
