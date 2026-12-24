@@ -211,10 +211,22 @@ func planUpdateReplacing(
 ) (tfsdk.Plan, []*tftypes.AttributePath) {
 	t.Helper()
 
+	return planUpdateWithPrivate(t, typeName, schema, prior, config, nil)
+}
+
+func planUpdateWithPrivate(
+	t *testing.T,
+	typeName string,
+	schema rschema.Schema,
+	prior, config any,
+	private []byte,
+) (tfsdk.Plan, []*tftypes.AttributePath) {
+	t.Helper()
+
 	ctx := context.Background()
 	objectType := schema.Type().TerraformType(ctx)
 
-	resp := planResourceChange(t, typeName, schema, prior, config)
+	resp := planResourceChange(t, typeName, schema, prior, config, private)
 
 	for _, diagnostic := range resp.Diagnostics {
 		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
@@ -237,6 +249,7 @@ func planResourceChange(
 	typeName string,
 	schema rschema.Schema,
 	prior, config any,
+	private []byte,
 ) *tfprotov6.PlanResourceChangeResponse {
 	t.Helper()
 
@@ -271,6 +284,7 @@ func planResourceChange(
 		PriorState:       dynamic(priorRaw),
 		ProposedNewState: dynamic(proposedRaw),
 		Config:           dynamic(configRaw),
+		PriorPrivate:     private,
 	})
 	if err != nil {
 		t.Fatalf("plan %s: %v", typeName, err)

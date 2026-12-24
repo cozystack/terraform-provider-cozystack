@@ -568,7 +568,7 @@ func TestBucketLockingDefaultRetentionChangeWarns(t *testing.T) {
 				priorModel = nil
 			}
 
-			resp := planResourceChange(t, "cozystack_bucket", schema, priorModel, &config)
+			resp := planResourceChange(t, "cozystack_bucket", schema, priorModel, &config, nil)
 
 			var warnings []*tfprotov6.Diagnostic
 
@@ -698,7 +698,7 @@ func TestBucketClaimClassChangeWarns(t *testing.T) {
 					priorModel = nil
 				}
 
-				resp := planResourceChange(t, "cozystack_bucket", bucketSchema(), priorModel, &config)
+				resp := planResourceChange(t, "cozystack_bucket", bucketSchema(), priorModel, &config, nil)
 
 				var warnings []*tfprotov6.Diagnostic
 
@@ -770,7 +770,7 @@ func TestBucketUserReadonlyChangeWarns(t *testing.T) {
 			prior.Users = bucketUsersValue(t, map[string]bool{"reader": false})
 			config.Users = bucketUsersValue(t, tt.config)
 
-			resp := planResourceChange(t, "cozystack_bucket", bucketSchema(), &prior, &config)
+			resp := planResourceChange(t, "cozystack_bucket", bucketSchema(), &prior, &config, nil)
 
 			var warnings []*tfprotov6.Diagnostic
 

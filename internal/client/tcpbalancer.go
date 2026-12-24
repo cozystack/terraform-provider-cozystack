@@ -5,6 +5,6 @@ func TCPBalancerResource() Resource {
 	return Resource{
 		Resource: "tcpbalancers",
 		Kind:     "TCPBalancer",
-		Managed:  []string{"external", "replicas", "resources", "resourcesPreset", "schedulingClass", "whitelist", "whitelistHTTP"},
+		Managed:  []string{"external", "httpAndHttps", "replicas", "resources", "resourcesPreset", "schedulingClass", "whitelist", "whitelistHTTP"},
 	}
 }

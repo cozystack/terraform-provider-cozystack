@@ -154,6 +154,9 @@ var optionalComputedNested = []string{
 	"cozystack_postgres.audit",
 	"cozystack_postgres.backup",
 	"cozystack_redis.tls",
+	"cozystack_tcpbalancer.http_and_https",
+	"cozystack_tcpbalancer.http_and_https.target_ports",
+	"cozystack_tcpbalancer.resources",
 }
 
 // For an optional computed nested attribute that the configuration leaves null,

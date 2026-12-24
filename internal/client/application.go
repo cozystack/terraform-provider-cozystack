@@ -57,6 +57,9 @@ type Resource struct {
 	// Superseded maps a deprecated dotted spec path to the top-level key that
 	// replaces it. Update drops the path when it changes that key's value.
 	Superseded map[string]string
+	// KeepLive lists the spec paths, as keys from the top, that this one update
+	// fills from the live object wherever the expanded spec leaves them unset.
+	KeepLive [][]string
 }
 
 func (r Resource) group() string {
@@ -135,7 +138,8 @@ func (c *Client) Get(ctx context.Context, res Resource, namespace, name string) 
 }
 
 // Update writes the application spec, keeping the live values of the preserved
-// paths and of the spec keys the kind does not manage, except superseded ones.
+// and KeepLive paths and of the spec keys the kind does not manage, except
+// superseded ones.
 // It reads the current object for its resourceVersion and retries once on an
 // optimistic-concurrency conflict.
 func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Application, error) {
@@ -150,8 +154,9 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 
 		if !res.NoSpec {
 			live, _ := current.Object["spec"].(map[string]any)
-			spec := dropSuperseded(keepUnmanaged(app.Spec, live, res.Managed), live, res.Superseded)
-			spec = preserveLive(spec, live, res.Preserve)
+			spec := fillFromLive(keepUnmanaged(app.Spec, live, res.Managed), live, res.KeepLive)
+			spec = dropSuperseded(spec, live, res.Superseded)
+			spec = fillFromLive(spec, live, splitPaths(res.Preserve))
 
 			if res.Refuse != nil {
 				err = res.Refuse(spec)
@@ -242,13 +247,20 @@ func without(spec map[string]any, keys []string) map[string]any {
 	return out
 }
 
-// preserveLive returns spec with the live value of each path merged under it.
+func splitPaths(dotted []string) [][]string {
+	paths := make([][]string, 0, len(dotted))
+	for _, path := range dotted {
+		paths = append(paths, strings.Split(path, "."))
+	}
+
+	return paths
+}
+
+// fillFromLive returns spec with the live value of each path merged under it.
 // spec is returned as is when live holds none of the paths, and is never
 // modified: Update may call this again with the same spec after a conflict.
-func preserveLive(spec, live map[string]any, paths []string) map[string]any {
-	for _, path := range paths {
-		keys := strings.Split(path, ".")
-
+func fillFromLive(spec, live map[string]any, paths [][]string) map[string]any {
+	for _, keys := range paths {
 		value, found, err := unstructured.NestedFieldNoCopy(live, keys...)
 		if !found || err != nil {
 			continue
