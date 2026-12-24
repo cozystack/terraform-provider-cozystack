@@ -154,6 +154,8 @@ var optionalComputedNested = []string{
 	"cozystack_openbao.seal",
 	"cozystack_postgres.audit",
 	"cozystack_postgres.backup",
+	"cozystack_qdrant.resources",
+	"cozystack_qdrant.tls",
 	"cozystack_redis.tls",
 	"cozystack_tcpbalancer.http_and_https",
 	"cozystack_tcpbalancer.http_and_https.target_ports",
