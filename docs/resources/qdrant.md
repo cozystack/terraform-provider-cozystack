@@ -29,7 +29,7 @@ resource "cozystack_qdrant" "vectors" {
 ### Required
 
 - `name` (String) Qdrant instance name (`metadata.name`). Immutable.
-- `namespace` (String) Tenant namespace the instance is created in. Immutable.
+- `namespace` (String) Tenant namespace the application is created in. Immutable.
 
 ### Optional
 
@@ -48,8 +48,8 @@ resource "cozystack_qdrant" "vectors" {
 
 - `chart_version` (String) Deployed chart version (`status.version`).
 - `id` (String) Synthetic identifier in the form `namespace/name`.
-- `ready` (Boolean) Whether the instance's `Ready` condition is true.
-- `uid` (String) Server-assigned object UID (`metadata.uid`).
+- `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `uid` (String) Server-assigned object UID (`metadata.uid`). Stable across updates; changes on recreate.
 
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`

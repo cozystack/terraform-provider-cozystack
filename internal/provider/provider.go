@@ -230,7 +230,7 @@ func (p *CozystackProvider) Resources(_ context.Context) []func() resource.Resou
 	return []func() resource.Resource{
 		NewTenantResource,
 		NewRedisResource,
-		NewQdrantResource,
+		newAppResource[qdrantResourceModel, *qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema),
 		NewBucketResource,
 		newAppResource[openbaoResourceModel, *openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema),
 		newAppResource[vpnResourceModel, *vpnResourceModel](client.VPNResource(), "vpn", vpnSchema),
@@ -271,7 +271,7 @@ func (p *CozystackProvider) DataSources(_ context.Context) []func() datasource.D
 	return []func() datasource.DataSource{
 		NewTenantDataSource,
 		NewRedisDataSource,
-		NewQdrantDataSource,
+		newAppDataSource[qdrantModel, *qdrantModel](client.QdrantResource(), "qdrant", qdrantDataSourceSchema),
 		NewBucketDataSource,
 		newAppDataSource[openbaoModel, *openbaoModel](client.OpenBaoResource(), "openbao", openbaoDataSourceSchema),
 		newAppDataSource[vpnModel, *vpnModel](client.VPNResource(), "vpn", vpnDataSourceSchema),

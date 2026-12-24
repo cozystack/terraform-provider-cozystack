@@ -36,7 +36,7 @@ output "vectors_ready" {
 - `chart_version` (String) Deployed chart version.
 - `external` (Boolean) The spec's `external`.
 - `id` (String) Synthetic identifier `namespace/name`.
-- `ready` (Boolean) Whether the instance's `Ready` condition is true.
+- `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `replicas` (Number) Number of Qdrant replicas.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.

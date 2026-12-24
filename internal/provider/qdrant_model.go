@@ -28,6 +28,18 @@ type qdrantModel struct {
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
+// qdrantResourceModel is the resource model with wait behaviour.
+type qdrantResourceModel struct {
+	qdrantModel
+
+	WaitForReady types.Bool   `tfsdk:"wait_for_ready"`
+	WaitTimeout  types.String `tfsdk:"wait_timeout"`
+}
+
+func (m *qdrantResourceModel) waitConfig() (types.Bool, types.String) {
+	return m.WaitForReady, m.WaitTimeout
+}
+
 // identity returns the qdrant instance's namespace and name.
 func (m *qdrantModel) identity() (string, string) {
 	return m.Namespace.ValueString(), m.Name.ValueString()
