@@ -1,21 +1,25 @@
 kind: VPN
 type: vpn
 definition: vpn.yaml
+keepStored: true
+attributes:
+  users:
+    planModifiers: ['emptyWhenLeftOut()']
+  users.password:
+    sensitive: true
+    planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]
 resource:
   description: "A Cozystack managed VPN server, deployed inside a tenant namespace."
-  replace: ["external", "externalIPs", "host", "replicas", "resources", "resourcesPreset", "schedulingClass", "users"]
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    externalIPs: "External IPs for the service. With none, the chart creates a LoadBalancer service. Written to `externalIPs`."
+    users: "VPN users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`."
+    users.password: "Password for the user. While the spec holds none, the chart generates one. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
 dataSource:
   description: "Read an existing Cozystack VPN by name and namespace."
-  replace: ["users"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
-    external: "The spec's `external`."
-    externalIPs: "External IPs for the service."
-    host: "Host used in generated URLs."
-    replicas: "Number of replicas."
-    resources: "Explicit CPU and memory per replica, when set."
-    resources.cpu: "CPU available to each replica."
-    resources.memory: "Memory available to each replica."
-    resourcesPreset: "Sizing preset."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    users: "VPN users keyed by user name. Read from `users`."
+    users.password: "Password stored in the spec; null when the spec holds none. Read from `users.password`."
