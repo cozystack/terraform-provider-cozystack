@@ -735,6 +735,21 @@ func TestVMInstanceUpdateWritesTheLiveSpec(t *testing.T) {
 			config: func(config *vminstanceResourceModel) { config.RunStrategy = types.StringValue("Manual") },
 			want:   func(spec map[string]any) { spec["runStrategy"] = "Manual" },
 		},
+		"state holds empty firmware and resources, the configuration leaves them out": {
+			prior: func(prior *vminstanceResourceModel) {
+				prior.Firmware, prior.Resources = vminstanceBlock(nil, "firmware"), vminstanceBlock(nil, "resources")
+			},
+			config: func(config *vminstanceResourceModel) { config.RunStrategy = types.StringValue("Manual") },
+			want:   func(spec map[string]any) { spec["runStrategy"] = "Manual" },
+		},
+		"state holds a disk without bus and boot_order, the configuration leaves disks out": {
+			live: func(spec map[string]any) { spec["disks"] = []any{map[string]any{"name": "os"}} },
+			prior: func(prior *vminstanceResourceModel) {
+				prior.Disks = vminstanceNames("disks", "os")
+			},
+			config: func(config *vminstanceResourceModel) { config.RunStrategy = types.StringValue("Manual") },
+			want:   func(spec map[string]any) { spec["runStrategy"] = "Manual" },
+		},
 		"state holds firmware, the configuration empties it": {
 			prior:  func(*vminstanceResourceModel) {},
 			config: func(config *vminstanceResourceModel) { config.Firmware = vminstanceBlock(nil, "firmware") },

@@ -106,6 +106,8 @@ func (h *kindServer) plan(step string, prior, config tftypes.Value, private []by
 	return planned
 }
 
+// apply also fails on what Terraform reports as an inconsistent result: a value
+// the plan knows that the new state does not hold.
 func (h *kindServer) apply(prior, config tftypes.Value, planned *tfprotov6.PlanResourceChangeResponse) (*tfprotov6.ApplyResourceChangeResponse, tftypes.Value) {
 	applied, err := h.server.ApplyResourceChange(context.Background(), &tfprotov6.ApplyResourceChangeRequest{
 		TypeName: h.typeName, PriorState: h.dynamic(prior), PlannedState: planned.PlannedState,
@@ -118,6 +120,22 @@ func (h *kindServer) apply(prior, config tftypes.Value, planned *tfprotov6.PlanR
 	state, err := applied.NewState.Unmarshal(h.objectType)
 	if err != nil {
 		h.t.Fatal(err)
+	}
+
+	expected, err := planned.PlannedState.Unmarshal(h.objectType)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+
+	differences, err := expected.Diff(state)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+
+	for _, difference := range differences {
+		if len(applied.Diagnostics) == 0 && difference.Value1 != nil && difference.Value1.IsFullyKnown() {
+			h.t.Errorf("inconsistent result after apply: %s", difference)
+		}
 	}
 
 	return applied, state
