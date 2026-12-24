@@ -137,6 +137,18 @@ func TestKeepStoredElementsByKey(t *testing.T) {
 			state:  stored,
 			want:   types.ListUnknown(diskType),
 		},
+		"list left out with nothing stored": {
+			config: types.ListNull(diskType),
+			plan:   types.ListUnknown(diskType),
+			state:  types.ListNull(diskType),
+			want:   types.ListUnknown(diskType),
+		},
+		"list planned null": {
+			config: types.ListNull(diskType),
+			plan:   types.ListNull(diskType),
+			state:  stored,
+			want:   types.ListNull(diskType),
+		},
 		"nothing stored": {
 			config: disks(disk(str("a"), null, null, noResources)),
 			plan:   disks(disk(str("a"), unknown, unknown, noResources)),

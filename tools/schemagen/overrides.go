@@ -51,6 +51,8 @@ type attributeOverride struct {
 	KeepWhole     bool     `json:"keepWhole"`
 }
 
+func (a attributeOverride) keepsList() bool { return len(a.Key) > 0 || a.KeepWhole }
+
 // schemaOverride holds what differs between the resource and the data source.
 type schemaOverride struct {
 	Description string `json:"description"`
@@ -223,8 +225,8 @@ func (o *kindOverrides) replaceProblems(attrs []*attr) []string {
 		switch {
 		case slices.Contains(o.Resource.Replace, key) && slices.Contains(o.DataSource.Replace, key):
 			problems = append(problems, path+": overridden but replaced in both schemas")
-		case slices.Contains(o.Resource.Replace, key) && (override.Validators != nil || override.PlanModifiers != nil):
-			problems = append(problems, path+": validators or plan modifiers of an attribute the resource replaces")
+		case slices.Contains(o.Resource.Replace, key) && (override.Validators != nil || override.PlanModifiers != nil || override.keepsList()):
+			problems = append(problems, path+": validators, plan modifiers, key or keepWhole of an attribute the resource replaces")
 		}
 	}
 
@@ -326,7 +328,7 @@ func (o *kindOverrides) keepStored(attrs []*attr, belowList bool) []string {
 }
 
 func (o *kindOverrides) declarationProblems(field *attr, override attributeOverride, belowList, listOfObjects bool) []string {
-	if len(override.Key) == 0 && !override.KeepWhole {
+	if !override.keepsList() {
 		return nil
 	}
 
@@ -346,6 +348,10 @@ func addKeepStored(field *attr, override attributeOverride, listOfObjects bool) 
 	modifier := typeNames(field).planPackage + ".UseNonNullStateForUnknown()"
 
 	switch {
+	case override.keepsList() && listOfObjects && (override.PlanModifiers != nil || field.Computed && field.Default == ""):
+		return field.SpecPath + ": key or keepWhole on a list that gets another plan modifier"
+	case override.PlanModifiers != nil:
+		return ""
 	case field.Computed && field.Default == "":
 		modifier = "clearWhenLeftOut()"
 	case listOfObjects:
@@ -359,9 +365,7 @@ func addKeepStored(field *attr, override attributeOverride, listOfObjects bool) 
 		return ""
 	}
 
-	if override.PlanModifiers == nil {
-		field.PlanModifiers = append(field.PlanModifiers, modifier)
-	}
+	field.PlanModifiers = append(field.PlanModifiers, modifier)
 
 	return ""
 }
