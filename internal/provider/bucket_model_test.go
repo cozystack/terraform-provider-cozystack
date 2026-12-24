@@ -8,7 +8,6 @@ import (
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/bucket"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -243,10 +242,7 @@ func TestBucketModelFitsBothSchemas(t *testing.T) {
 
 	ctx := context.Background()
 
-	var dataSource datasource.SchemaResponse
-
-	(&bucketDataSource{}).Schema(ctx, datasource.SchemaRequest{}, &dataSource)
-
+	dataSource := bucketDataSourceSchema()
 	model := bucketModel{
 		Name:      types.StringValue("assets"),
 		Namespace: types.StringValue("tenant-root"),
@@ -261,8 +257,8 @@ func TestBucketModelFitsBothSchemas(t *testing.T) {
 	}
 
 	dataSourceState := tfsdk.State{
-		Schema: dataSource.Schema,
-		Raw:    tftypes.NewValue(dataSource.Schema.Type().TerraformType(ctx), nil),
+		Schema: dataSource,
+		Raw:    tftypes.NewValue(dataSource.Type().TerraformType(ctx), nil),
 	}
 
 	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {

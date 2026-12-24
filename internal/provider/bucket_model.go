@@ -32,6 +32,17 @@ type bucketModel struct {
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
+type bucketResourceModel struct {
+	bucketModel
+
+	WaitForReady types.Bool   `tfsdk:"wait_for_ready"`
+	WaitTimeout  types.String `tfsdk:"wait_timeout"`
+}
+
+func (m *bucketResourceModel) waitConfig() (types.Bool, types.String) {
+	return m.WaitForReady, m.WaitTimeout
+}
+
 func bucketCredentialsObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
 		"bucket_name": types.StringType,

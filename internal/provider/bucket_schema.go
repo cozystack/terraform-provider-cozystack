@@ -4,10 +4,9 @@ import (
 	"context"
 	"maps"
 
-	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -17,115 +16,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
-
-var (
-	_ resource.Resource                = (*bucketResource)(nil)
-	_ resource.ResourceWithConfigure   = (*bucketResource)(nil)
-	_ resource.ResourceWithImportState = (*bucketResource)(nil)
-)
-
-// bucketResource implements the cozystack_bucket managed resource.
-type bucketResource struct {
-	client *client.Client
-}
-
-// bucketResourceModel is the resource model: the shared bucket attributes plus
-// the optional create/update wait behaviour.
-type bucketResourceModel struct {
-	bucketModel
-
-	WaitForReady types.Bool   `tfsdk:"wait_for_ready"`
-	WaitTimeout  types.String `tfsdk:"wait_timeout"`
-}
-
-// waitConfig exposes the wait-for-ready settings to the shared CRUD helpers.
-func (m *bucketResourceModel) waitConfig() (types.Bool, types.String) {
-	return m.WaitForReady, m.WaitTimeout
-}
-
-// NewBucketResource is the resource factory registered with the provider.
-func NewBucketResource() resource.Resource {
-	return &bucketResource{}
-}
-
-func (r *bucketResource) Metadata(
-	_ context.Context,
-	req resource.MetadataRequest,
-	resp *resource.MetadataResponse,
-) {
-	resp.TypeName = req.ProviderTypeName + "_bucket"
-}
-
-func (r *bucketResource) Schema(
-	_ context.Context,
-	_ resource.SchemaRequest,
-	resp *resource.SchemaResponse,
-) {
-	resp.Schema = bucketSchema()
-}
-
-func (r *bucketResource) Configure(
-	_ context.Context,
-	req resource.ConfigureRequest,
-	resp *resource.ConfigureResponse,
-) {
-	r.client = providerClient(req.ProviderData, &resp.Diagnostics)
-}
-
-func (r *bucketResource) Create(
-	ctx context.Context,
-	req resource.CreateRequest,
-	resp *resource.CreateResponse,
-) {
-	createOrUpdate[bucketResourceModel](
-		ctx, r.client, client.BucketResource(), true, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics,
-	)
-}
-
-func (r *bucketResource) Update(
-	ctx context.Context,
-	req resource.UpdateRequest,
-	resp *resource.UpdateResponse,
-) {
-	createOrUpdate[bucketResourceModel](
-		ctx, r.client, client.BucketResource(), false, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics,
-	)
-}
-
-func (r *bucketResource) Read(
-	ctx context.Context,
-	_ resource.ReadRequest,
-	resp *resource.ReadResponse,
-) {
-	readResource[bucketResourceModel](ctx, r.client, client.BucketResource(), &resp.State, &resp.Diagnostics)
-}
-
-func (r *bucketResource) Delete(
-	ctx context.Context,
-	_ resource.DeleteRequest,
-	resp *resource.DeleteResponse,
-) {
-	deleteResource[bucketResourceModel](ctx, r.client, client.BucketResource(), &resp.State, &resp.Diagnostics)
-}
-
-func (r *bucketResource) ImportState(
-	ctx context.Context,
-	req resource.ImportStateRequest,
-	resp *resource.ImportStateResponse,
-) {
-	namespace, name, ok := parseImportID(req.ID)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Invalid import ID",
-			`expected "namespace/name", for example "tenant-root/assets"`,
-		)
-
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(attrNamespace), namespace)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(attrName), name)...)
-}
 
 // bucketCredentialsResourceAttribute is the computed, sensitive per-user S3
 // credentials map surfaced from each user's BucketInfo Secret.
@@ -346,3 +236,29 @@ const (
 		"and the data source report the new value while the user keeps the old access; removing the user and adding it back in a later apply, or renaming " +
 		"it, grants the access anew with new credentials."
 )
+
+func bucketDataSourceSchema() dsschema.Schema {
+	return genBucketDataSourceSchema(map[string]dsschema.Attribute{
+		attrID:        dsschema.StringAttribute{Computed: true, MarkdownDescription: "Synthetic identifier `namespace/name`."},
+		attrName:      dsschema.StringAttribute{Required: true, MarkdownDescription: "Bucket name."},
+		attrNamespace: dsschema.StringAttribute{Required: true, MarkdownDescription: "Tenant namespace."},
+
+		"credentials": dsschema.MapNestedAttribute{
+			Computed:            true,
+			Sensitive:           true,
+			MarkdownDescription: "S3 credentials per user.",
+			NestedObject: dsschema.NestedAttributeObject{
+				Attributes: map[string]dsschema.Attribute{
+					"bucket_name": dsschema.StringAttribute{Computed: true, MarkdownDescription: "Backing bucket name."},
+					"endpoint":    dsschema.StringAttribute{Computed: true, MarkdownDescription: "S3 endpoint URL."},
+					"region":      dsschema.StringAttribute{Computed: true, MarkdownDescription: "S3 region."},
+					"access_key":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "S3 access key ID."},
+					"secret_key":  dsschema.StringAttribute{Computed: true, MarkdownDescription: "S3 secret access key."},
+				},
+			},
+		},
+		attrReady:        dsschema.BoolAttribute{Computed: true, MarkdownDescription: "Whether the bucket's `Ready` condition is true."},
+		attrUID:          dsschema.StringAttribute{Computed: true, MarkdownDescription: "Server-assigned object UID (`metadata.uid`)."},
+		attrChartVersion: dsschema.StringAttribute{Computed: true, MarkdownDescription: "Deployed chart version."},
+	})
+}
