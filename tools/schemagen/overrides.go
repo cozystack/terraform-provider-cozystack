@@ -343,20 +343,19 @@ func (o *kindOverrides) declarationProblems(field *attr, override attributeOverr
 }
 
 func addKeepStored(field *attr, override attributeOverride, listOfObjects bool) string {
-	if field.Computed && field.Default == "" {
-		return ""
-	}
-
 	modifier := typeNames(field).planPackage + ".UseNonNullStateForUnknown()"
 
-	if listOfObjects {
+	switch {
+	case field.Computed && field.Default == "":
+		modifier = "clearWhenLeftOut()"
+	case listOfObjects:
 		var problem string
 
 		modifier, problem = listModifier(field, override)
 		if problem != "" {
 			return problem
 		}
-	} else if !field.Optional || !field.Computed {
+	case !field.Optional || !field.Computed:
 		return ""
 	}
 

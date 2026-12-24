@@ -2,14 +2,17 @@ package provider
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 // appResource is the generic managed-resource implementation shared by every
@@ -97,12 +100,114 @@ func (r *appResource[M, PM]) ValidateConfig(
 	}
 }
 
+func (r *appResource[M, PM]) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	markComputedUnknownOnUpdate(ctx, req, resp)
+}
+
+// markComputedUnknownOnUpdate covers an update that only a plan modifier
+// makes. The framework marks the computed attributes the configuration leaves
+// null unknown before the plan modifiers run, and only when the plan already
+// differs from state. When such a top-level attribute without a default or a
+// plan modifier is still known on an update, this marks it unknown, and every
+// computed attribute without a default that a configured object leaves null
+// and the plan holds as a known null.
+func markComputedUnknownOnUpdate(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.Plan.Raw.Equal(req.State.Raw) {
+		return
+	}
+
+	if markKnownServerAttributes(ctx, req, resp) && !resp.Diagnostics.HasError() {
+		markKnownNulls(ctx, req, resp)
+	}
+}
+
+// markKnownServerAttributes marks unknown each top-level computed attribute
+// without a default or a plan modifier that the configuration leaves null and
+// the plan still holds as known, and reports whether it found one.
+func markKnownServerAttributes(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) bool {
+	missed := false
+
+	for name, attribute := range req.Plan.Schema.GetAttributes() {
+		if !attribute.IsComputed() || hasField(attribute, "Default") || hasField(attribute, "PlanModifiers") {
+			continue
+		}
+
+		var configured, planned attr.Value
+
+		resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(name), &configured)...)
+		resp.Diagnostics.Append(resp.Plan.GetAttribute(ctx, path.Root(name), &planned)...)
+
+		if configured == nil || !configured.IsNull() || planned == nil || planned.IsUnknown() {
+			continue
+		}
+
+		missed = true
+
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root(name), unknownOf(ctx, attribute.GetType(), &resp.Diagnostics))...)
+	}
+
+	return missed
+}
+
+func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	marked, err := tftypes.Transform(resp.Plan.Raw, func(attributePath *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
+		if !value.IsKnown() || !value.IsNull() || len(attributePath.Steps()) == 0 {
+			return value, nil
+		}
+
+		attribute, err := req.Plan.Schema.AttributeAtTerraformPath(ctx, attributePath)
+		if computed := err == nil && attribute.IsComputed() && !hasField(attribute, "Default"); !computed {
+			return value, nil
+		}
+
+		configured, _, err := tftypes.WalkAttributePath(req.Config.Raw, attributePath)
+		configuredValue, ok := configured.(tftypes.Value)
+
+		if leftNull := err == nil && ok && configuredValue.IsNull(); !leftNull {
+			return value, nil
+		}
+
+		return tftypes.NewValue(value.Type(), tftypes.UnknownValue), nil
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Unknown values", err.Error())
+
+		return
+	}
+
+	resp.Plan.Raw = marked
+}
+
+func unknownOf(ctx context.Context, attributeType attr.Type, diags *diag.Diagnostics) attr.Value {
+	unknown, err := attributeType.ValueFromTerraform(ctx, tftypes.NewValue(attributeType.TerraformType(ctx), tftypes.UnknownValue))
+	if err != nil {
+		diags.AddError("Unknown value", err.Error())
+	}
+
+	return unknown
+}
+
+// hasField reports whether a schema attribute sets the named field, which is
+// a slice or an interface on every attribute type that has it.
+func hasField(attribute any, name string) bool {
+	field := reflect.ValueOf(attribute).FieldByName(name)
+	if !field.IsValid() {
+		return false
+	}
+
+	if field.Kind() == reflect.Slice {
+		return field.Len() > 0
+	}
+
+	return !field.IsZero()
+}
+
 func (r *appResource[M, PM]) Create(
 	ctx context.Context,
 	req resource.CreateRequest,
 	resp *resource.CreateResponse,
 ) {
-	createOrUpdate[M, PM](ctx, r.client, r.res, true, req.Plan, &resp.State, &resp.Diagnostics)
+	createOrUpdate[M, PM](ctx, r.client, r.res, true, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics)
 }
 
 func (r *appResource[M, PM]) Update(
@@ -110,7 +215,7 @@ func (r *appResource[M, PM]) Update(
 	req resource.UpdateRequest,
 	resp *resource.UpdateResponse,
 ) {
-	createOrUpdate[M, PM](ctx, r.client, r.res, false, req.Plan, &resp.State, &resp.Diagnostics)
+	createOrUpdate[M, PM](ctx, r.client, r.res, false, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics)
 }
 
 func (r *appResource[M, PM]) Read(

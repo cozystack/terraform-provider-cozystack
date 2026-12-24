@@ -78,7 +78,7 @@ func (r *bucketResource) Create(
 	resp *resource.CreateResponse,
 ) {
 	createOrUpdate[bucketResourceModel](
-		ctx, r.client, client.BucketResource(), true, req.Plan, &resp.State, &resp.Diagnostics,
+		ctx, r.client, client.BucketResource(), true, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics,
 	)
 }
 
@@ -88,7 +88,7 @@ func (r *bucketResource) Update(
 	resp *resource.UpdateResponse,
 ) {
 	createOrUpdate[bucketResourceModel](
-		ctx, r.client, client.BucketResource(), false, req.Plan, &resp.State, &resp.Diagnostics,
+		ctx, r.client, client.BucketResource(), false, req.Config, req.Plan, &resp.State, resp.Private, &resp.Diagnostics,
 	)
 }
 
