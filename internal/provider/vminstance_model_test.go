@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	clienttesting "k8s.io/client-go/testing"
 )
 
 func vminstanceBlock(values map[string]attr.Value, names ...string) types.Object {
@@ -818,6 +819,40 @@ func TestVMInstanceUpdateWritesTheLiveSpec(t *testing.T) {
 				t.Errorf("spec after update = %v, want %v", got.Spec, want)
 			}
 		})
+	}
+}
+
+func TestVMInstanceDiskTheServerAddsIsInconsistent(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	res := client.VMInstanceResource()
+
+	fake := applicationAPI(res, "vm", fullVMInstanceSpec())
+	fake.PrependReactor("update", res.Resource, func(action clienttesting.Action) (bool, runtime.Object, error) {
+		updated := action.(clienttesting.UpdateAction).GetObject().(*unstructured.Unstructured)
+		spec := updated.Object["spec"].(map[string]any)
+		spec["disks"] = append(spec["disks"].([]any), map[string]any{"name": "added"})
+
+		return true, updated, nil
+	})
+
+	h := newKindServer(t, "cozystack_vminstance", vminstanceSchema(), client.New(fake),
+		newAppResource[vminstanceResourceModel, *vminstanceResourceModel](res, "vminstance", vminstanceSchema))
+
+	prior := storedVMInstance()
+	config := withoutVMInstanceSpecValues(prior)
+	config.Disks = vminstanceNames("disks", "os", "iso")
+	config.RunStrategy = types.StringValue("Manual")
+
+	priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
+
+	applied, _, inconsistent := h.applyUnchecked(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, nil))
+	h.failOn("apply", applied.Diagnostics)
+
+	disks := tftypes.NewAttributePath().WithAttributeName("disks")
+	if len(inconsistent) != 1 || !inconsistent[0].Path.Equal(disks) {
+		t.Errorf("inconsistent = %v, want one at %s", inconsistent, disks)
 	}
 }
 
