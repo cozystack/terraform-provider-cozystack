@@ -49,13 +49,13 @@ func genVminstanceSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Optional:            true,
 					Computed:            true,
 					Validators:          []validator.Int64{int64validator.AtLeast(1)},
-					MarkdownDescription: "Boot priority of the disk, 1 being tried first. Unset falls back to the disk's position in `disks` (the first disk gets 1), so set it to boot from a disk other than the first, such as an attached installer or rescue ISO, without reordering the list. Effective boot orders must be unique across disks: when one disk is given a value that another takes from its position, set both. Written to `disks.bootOrder`.",
+					MarkdownDescription: "Boot priority of the disk, 1 being tried first. Unset falls back to the disk's position in `disks` (the first disk gets 1), so set it to boot from a disk other than the first, such as an attached installer or rescue ISO, without reordering the list. Effective boot orders must be unique across disks: when one disk is given a value that another takes from its position, set both. Once the value is removed from a configured `disks` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `resources` or `firmware` values does not. Written to `disks.bootOrder`.",
 				},
 				"bus": rschema.StringAttribute{
 					Optional:            true,
 					Computed:            true,
 					Validators:          []validator.String{stringvalidator.LengthAtMost(16), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]*$`), "must match `^[a-z0-9]*$`")},
-					MarkdownDescription: "Disk bus type (e.g. \"sata\"). Written to `disks.bus`.",
+					MarkdownDescription: "Disk bus type (e.g. `sata`). Once the value is removed from a configured `disks` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `resources` or `firmware` values does not. Written to `disks.bus`.",
 				},
 				"name": rschema.StringAttribute{
 					Optional:            true,
@@ -107,13 +107,13 @@ func genVminstanceSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Optional:            true,
 					Computed:            true,
 					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
-					MarkdownDescription: "Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Written to `firmware.efiPersistent`.",
+					MarkdownDescription: "Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Only applies when `bootloader` is `uefi`. Written to `firmware.efiPersistent`.",
 				},
 				"secure_boot": rschema.BoolAttribute{
 					Optional:            true,
 					Computed:            true,
 					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
-					MarkdownDescription: "Enable UEFI Secure Boot. Written to `firmware.secureBoot`.",
+					MarkdownDescription: "Enable UEFI Secure Boot. Only applies when `bootloader` is `uefi`. Written to `firmware.secureBoot`.",
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
@@ -145,7 +145,7 @@ func genVminstanceSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 			Computed:            true,
 			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Virtual Machine instance type. Written to `instanceType`. The chart default is `u1.medium`.",
+			MarkdownDescription: "Virtual Machine instance type. Ignored while `resources` sizes the VM, with whole-number `cpu` and `sockets` and a `memory`, stored `resources` that the configuration leaves out included. Written to `instanceType`. The chart default is `u1.medium`.",
 		},
 		"netplan_dhcp": rschema.BoolAttribute{
 			Optional:            true,
@@ -194,7 +194,7 @@ func genVminstanceSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Resource configuration for the virtual machine. Written to `resources`.",
+			MarkdownDescription: "Resource configuration for the virtual machine. Whole-number `cpu` and `sockets` together with `memory` size the VM and override `instance_type`. `resources = {}` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported VM, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. Written to `resources`.",
 		},
 		"route_table": rschema.StringAttribute{
 			Optional:            true,
@@ -284,11 +284,11 @@ func genVminstanceDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 				},
 				"efi_persistent": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Read from `firmware.efiPersistent`.",
+					MarkdownDescription: "Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Only applies when `bootloader` is `uefi`. Read from `firmware.efiPersistent`.",
 				},
 				"secure_boot": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "Enable UEFI Secure Boot. Read from `firmware.secureBoot`.",
+					MarkdownDescription: "Enable UEFI Secure Boot. Only applies when `bootloader` is `uefi`. Read from `firmware.secureBoot`.",
 				},
 			},
 			MarkdownDescription: "Firmware and boot configuration (UEFI/BIOS selection, Secure Boot, persistent EFI NVRAM). Read from `firmware`.",
@@ -309,7 +309,7 @@ func genVminstanceDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 		},
 		"instance_type": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Virtual Machine instance type. Read from `instanceType`. The chart default is `u1.medium`.",
+			MarkdownDescription: "Virtual Machine instance type. Ignored while `resources` sizes the VM, with whole-number `cpu` and `sockets` and a `memory`. Read from `instanceType`. The chart default is `u1.medium`.",
 		},
 		"netplan_dhcp": dsschema.BoolAttribute{
 			Computed:            true,

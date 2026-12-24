@@ -331,6 +331,44 @@ func TestVMInstanceEmptyBlocksOverStoredNullsPlanNoChange(t *testing.T) {
 	}
 }
 
+func TestVMInstanceEmptyResourcesKeepValuesNoApplyRecorded(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	prior := storedVMInstance()
+	config := withoutVMInstanceSpecValues(prior)
+	config.InstanceType = types.StringValue("u1.medium")
+	config.Resources = vminstanceBlock(nil, "resources")
+
+	for name, tt := range map[string]struct {
+		private []byte
+		want    types.Object
+	}{
+		"no record":      {nil, prior.Resources},
+		"values applied": {recordedConfiguration(t, vminstanceSchema(), prior), unknownBlock(ctx, prior.Resources)},
+	} {
+		plan, _ := planUpdateWithPrivate(t, "cozystack_vminstance", vminstanceSchema(), prior, config, tt.private)
+
+		var planned vminstanceResourceModel
+		if diags := plan.Get(ctx, &planned); diags.HasError() {
+			t.Fatalf("%s: plan.Get: %v", name, diags)
+		}
+
+		if !planned.Resources.Equal(tt.want) {
+			t.Errorf("%s: planned resources %v, want %v", name, planned.Resources, tt.want)
+		}
+	}
+}
+
+func unknownBlock(ctx context.Context, block types.Object) types.Object {
+	values := map[string]attr.Value{}
+	for name := range block.AttributeTypes(ctx) {
+		values[name] = types.StringUnknown()
+	}
+
+	return types.ObjectValueMust(block.AttributeTypes(ctx), values)
+}
+
 func TestVMInstanceConfiguredDisksReplaceTheStoredElements(t *testing.T) {
 	t.Parallel()
 
@@ -375,7 +413,21 @@ func plannedVMInstanceDisks(ctx context.Context, t *testing.T, config *vminstanc
 func TestVMInstanceDiskValueRemovedFromAnEntry(t *testing.T) {
 	t.Parallel()
 
-	for name, otherChange := range map[string]bool{"nothing else changes": false, "another attribute changes": true} {
+	unchanged := func(*vminstanceResourceModel) {}
+
+	for name, tt := range map[string]struct {
+		change      func(config *vminstanceResourceModel)
+		plansUpdate bool
+		dropsValue  bool
+	}{
+		"nothing else changes": {unchanged, false, false},
+		"another attribute changes": {
+			func(config *vminstanceResourceModel) { config.WaitTimeout = types.StringValue("20m") }, true, true,
+		},
+		"an empty block clears its values": {
+			func(config *vminstanceResourceModel) { config.Firmware = vminstanceBlock(nil, "firmware") }, true, false,
+		},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -387,18 +439,13 @@ func TestVMInstanceDiskValueRemovedFromAnEntry(t *testing.T) {
 				map[string]attr.Value{"name": types.StringValue("iso"), "bus": types.StringValue("sata"), "boot_order": types.Int64Value(1)},
 			)
 
-			if otherChange {
-				config.WaitTimeout = types.StringValue("20m")
-			}
+			tt.change(config)
 
-			plan := planUpdate(t, "cozystack_vminstance", vminstanceSchema(), prior, config)
+			private := recordedConfiguration(t, vminstanceSchema(), prior)
+			plan, _ := planUpdateWithPrivate(t, "cozystack_vminstance", vminstanceSchema(), prior, config, private)
 
-			if !otherChange {
-				if want := modelRaw(ctx, t, vminstanceSchema(), prior); !plan.Raw.Equal(want) {
-					t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
-				}
-
-				return
+			if changed := !plan.Raw.Equal(modelRaw(ctx, t, vminstanceSchema(), prior)); changed != tt.plansUpdate {
+				t.Errorf("update planned: %t, want %t", changed, tt.plansUpdate)
 			}
 
 			var planned vminstanceResourceModel
@@ -411,7 +458,12 @@ func TestVMInstanceDiskValueRemovedFromAnEntry(t *testing.T) {
 				t.Fatalf("expand: %v", diags)
 			}
 
-			if want := plannedVMInstanceDisks(ctx, t, config); !reflect.DeepEqual(app.Spec["disks"], want) {
+			want := fullVMInstanceSpec()["disks"]
+			if tt.dropsValue {
+				want = plannedVMInstanceDisks(ctx, t, config)
+			}
+
+			if !reflect.DeepEqual(app.Spec["disks"], want) {
 				t.Errorf("disks = %#v, want %#v", app.Spec["disks"], want)
 			}
 		})
