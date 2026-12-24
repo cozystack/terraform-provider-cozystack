@@ -43,7 +43,7 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 			"size":{"type":"string","default":"1Gi"},"mode":{"type":"string","enum":["a"]},"gone":{"type":"string"},
 			"provider":{"type":"string"},"skipped":{"type":"string"},"fixed":{"type":"string"},
 			"level":{"type":"string"},"label":{"type":"string","default":""},
-			"accounts":{"type":"object","additionalProperties":{"type":"object","properties":{"password":{"type":"string"}}}},
+			"accounts":{"type":"object","additionalProperties":{"type":"object","properties":{"password":{"type":"string"},"level":{"type":"string"},"oldTag":{"type":"string"}}}},
 			"mood":{"type":"string"},"quota":{"type":"string","x-kubernetes-validations":[{"rule":"self != ''"}]}}}`),
 		"new/widget.yaml": definitionFile("Widget", `{"type":"object","required":["name"],"properties":{
 			"size":{"type":"string","default":"2Gi"},"mode":{"type":"string","enum":["a","b"]},"name":{"type":"string"},
@@ -53,7 +53,7 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 			"level":{"type":"integer","x-kubernetes-validations":[{"rule":"self >= oldSelf"}]},
 			"quota":{"type":"string","x-kubernetes-validations":[{"rule":"self != '0'"},{"rule":"self.size() < 9"}]},
 			"tags":{"type":"array","items":{"type":"string","x-kubernetes-validations":[{"rule":"self != ''"}]}},"label":{"type":"string"},"vault":{"type":"string"},"mood":{"type":"integer"},
-			"accounts":{"type":"object","additionalProperties":{"type":"object","properties":{"password":{"type":"string"},"probeTag":{"type":"string"}}}},
+			"accounts":{"type":"object","additionalProperties":{"type":"object","properties":{"password":{"type":"string"},"level":{"type":"integer"},"probeTag":{"type":"string"}}}},
 			"tlsConfig":{"type":"object","default":{},"required":["caCert"],
 				"properties":{"caCert":{"type":"string"},"port":{"type":"integer","default":443}}}}}`),
 		"old/named.yaml":   definitionFile("Named", `{"type":"object","x-cozystack-name":{"type":"string","maxLength":44},"properties":{"a":{"type":"string"}}}`),
@@ -98,6 +98,7 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 		"## cozystack_named\n\n" +
 		"- Changed the limits on the object name: `stringvalidator.LengthAtMost(44)` became `stringvalidator.LengthAtMost(32)`.\n\n" +
 		"## cozystack_widget\n\n" +
+		"- Added `accounts.probe_tag`: string, optional; check the hand-written schema.\n" +
 		"- Added `code`: string, optional, validators `` stringvalidator.RegexMatches(regexp.MustCompile(`^a$`), \"must match `^a$`\") ``.\n" +
 		"- Added `name`: string, required.\n" +
 		"- Added `tags`: list of string, optional, CEL rules `element: self != ''`.\n" +
@@ -106,6 +107,8 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 		"- Added `tls_config`: object, optional+computed, default `{}`.\n" +
 		"- Added `tls_config.ca_cert`: string, optional+computed, validators `requiredInConfig()`.\n" +
 		"- Added `tls_config.port`: int64, optional+computed, default `443`.\n" +
+		"- Added `vault`: string, optional; check the hand-written schema.\n" +
+		"- Changed `accounts.level`: type string became int64; check the hand-written schema.\n" +
 		"- Changed `dns_provider`: mode optional became optional+computed; default none became `x`.\n" +
 		"- Changed `fixed`: plan modifiers none became `stringplanmodifier.RequiresReplaceIfConfigured()`.\n" +
 		"- Changed `label`: mode optional+computed became optional; default `\"\"` became none.\n" +
@@ -114,6 +117,7 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 		"- Changed `mood`: type string became int64.\n" +
 		"- Changed `quota`: CEL rules `self != ''` became `self != '0'; self.size() < 9`.\n" +
 		"- Changed `size`: default `1Gi` became `2Gi`.\n" +
+		"- Removed `accounts.old_tag`; check the hand-written schema.\n" +
 		"- Removed `gone`.\n"
 
 	if got := out.String(); got != want {

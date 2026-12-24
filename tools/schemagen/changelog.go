@@ -15,6 +15,8 @@ import (
 
 type changelogEntry struct {
 	shape, mode, defaultValue, validators, planModifiers, rules string
+
+	handWritten bool
 }
 
 type changelogKind struct {
@@ -175,16 +177,12 @@ func newChangelogKind(def *appDefinition, overrides *kindOverrides) (changelogKi
 		}
 	}
 
-	hidden := slices.Clone(overrides.Skip)
-
-	for _, key := range overrides.Resource.Replace {
-		if slices.Contains(overrides.DataSource.Replace, key) {
-			hidden = append(hidden, key)
-		}
-	}
-
 	kind := changelogKind{attributes: map[string]changelogEntry{}, nameLimits: nameLimits(def.schema.CozyName)}
-	addEntries(prune(attrs, hidden), "", kind.attributes)
+
+	for _, field := range prune(attrs, overrides.Skip) {
+		handWritten := slices.Contains(overrides.Resource.Replace, field.SpecKey) && slices.Contains(overrides.DataSource.Replace, field.SpecKey)
+		addEntries([]*attr{field}, "", handWritten, kind.attributes)
+	}
 
 	return kind, nil
 }
@@ -202,7 +200,7 @@ func nameLimits(name *node) string {
 	return strings.Join(limits, ", ")
 }
 
-func addEntries(attrs []*attr, prefix string, out map[string]changelogEntry) {
+func addEntries(attrs []*attr, prefix string, handWritten bool, out map[string]changelogEntry) {
 	for _, field := range attrs {
 		shape := field.Kind
 		if field.Kind == kindList || field.Kind == kindMap {
@@ -221,10 +219,10 @@ func addEntries(attrs []*attr, prefix string, out map[string]changelogEntry) {
 		out[prefix+field.Name] = changelogEntry{
 			shape: shape, mode: mode, defaultValue: field.Default,
 			validators: strings.Join(field.Validators, ", "), planModifiers: strings.Join(field.PlanModifiers, ", "),
-			rules: strings.Join(field.CrossFieldRules, "; "),
+			rules: strings.Join(field.CrossFieldRules, "; "), handWritten: handWritten,
 		}
 
-		addEntries(field.Children, prefix+field.Name+".", out)
+		addEntries(field.Children, prefix+field.Name+".", handWritten, out)
 	}
 }
 
@@ -246,23 +244,32 @@ func compareEntries(before, after map[string]changelogEntry) []string {
 
 		was, ok := before[path]
 		if !ok {
-			added = append(added, "- Added `"+path+"`: "+strings.Join(now.details(), ", ")+".")
+			added = append(added, "- Added `"+path+"`: "+strings.Join(now.details(), ", ")+now.lineEnd())
 
 			continue
 		}
 
 		if differences := entryDifferences(was, now); len(differences) > 0 {
-			changed = append(changed, "- Changed `"+path+"`: "+strings.Join(differences, "; ")+".")
+			changed = append(changed, "- Changed `"+path+"`: "+strings.Join(differences, "; ")+now.lineEnd())
 		}
 	}
 
 	for _, path := range slices.Sorted(maps.Keys(before)) {
 		if _, ok := after[path]; !ok {
-			removed = append(removed, "- Removed `"+path+"`.")
+			removed = append(removed, "- Removed `"+path+"`"+before[path].lineEnd())
 		}
 	}
 
 	return slices.Concat(added, changed, removed)
+}
+
+// lineEnd marks an attribute no generated schema has.
+func (e changelogEntry) lineEnd() string {
+	if e.handWritten {
+		return "; check the hand-written schema."
+	}
+
+	return "."
 }
 
 func (e changelogEntry) details() []string {
