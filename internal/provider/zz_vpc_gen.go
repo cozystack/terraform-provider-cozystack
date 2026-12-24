@@ -3,15 +3,91 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genVpcSchema(legacy map[string]rschema.Attribute) rschema.Schema {
-	attributes := map[string]rschema.Attribute{}
+	attributes := map[string]rschema.Attribute{
+		"peers": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"tenant_namespace": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`")},
+					MarkdownDescription: "Namespace of the remote tenant. Written to `peers.tenantNamespace`. Required when the enclosing object is configured.",
+				},
+				"vpc_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`")},
+					MarkdownDescription: "Logical name of the remote VPC (without \"virtualprivatecloud-\" prefix). Written to `peers.vpcName`. Required when the enclosing object is configured.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"tenant_namespace", "vpc_name"})},
+			MarkdownDescription: "VPC peering connections (bidirectional declaration required). Written to `peers`.",
+		},
+		"routes": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"cidr": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.RegexMatches(regexp.MustCompile(`^[0-9A-Fa-f.:/,]*$`), "must match `^[0-9A-Fa-f.:/,]*$`")},
+					MarkdownDescription: "Destination CIDR. Written to `routes.cidr`. Required when the enclosing object is configured.",
+				},
+				"next_hop_ip": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.RegexMatches(regexp.MustCompile(`^[0-9A-Fa-f.:]*$`), "must match `^[0-9A-Fa-f.:]*$`")},
+					MarkdownDescription: "Next hop IP address. Written to `routes.nextHopIP`. Required when the enclosing object is configured.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"cidr", "next_hop_ip"})},
+			MarkdownDescription: "Static routes for the VPC. Written to `routes`.",
+		},
+		"subnets": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"allow_subnets": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues()},
+					MarkdownDescription: "Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.allowSubnets`.",
+				},
+				"cidr": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[0-9A-Fa-f.:/,]*$`), "must match `^[0-9A-Fa-f.:/,]*$`")},
+					MarkdownDescription: "IP address range (CIDR). Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.cidr`.",
+				},
+				"name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`), "must match `^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`")},
+					MarkdownDescription: "Subnet name. Written to `subnets.name`. Required when the enclosing object is configured.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"name"})},
+			MarkdownDescription: "Subnets of a VPC. Written to `subnets`.",
+		},
+	}
 
-	for _, name := range []string{"chart_version", "id", "name", "namespace", "peers", "ready", "routes", "subnets", "uid", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
@@ -25,28 +101,28 @@ func genVpcDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schem
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
 				"tenant_namespace": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Namespace of the remote tenant.",
+					MarkdownDescription: "Namespace of the remote tenant. Read from `peers.tenantNamespace`.",
 				},
 				"vpc_name": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Logical name of the remote VPC.",
+					MarkdownDescription: "Logical name of the remote VPC (without \"virtualprivatecloud-\" prefix). Read from `peers.vpcName`.",
 				},
 			}},
-			MarkdownDescription: "VPC peering connections.",
+			MarkdownDescription: "VPC peering connections (bidirectional declaration required). Read from `peers`.",
 		},
 		"routes": dsschema.ListNestedAttribute{
 			Computed: true,
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
 				"cidr": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Destination CIDR.",
+					MarkdownDescription: "Destination CIDR. Read from `routes.cidr`.",
 				},
 				"next_hop_ip": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Next hop IP address.",
+					MarkdownDescription: "Next hop IP address. Read from `routes.nextHopIP`.",
 				},
 			}},
-			MarkdownDescription: "Static routes for the VPC.",
+			MarkdownDescription: "Static routes for the VPC. Read from `routes`.",
 		},
 		"subnets": dsschema.ListNestedAttribute{
 			Computed: true,
@@ -54,18 +130,18 @@ func genVpcDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schem
 				"allow_subnets": dsschema.ListAttribute{
 					Computed:            true,
 					ElementType:         types.StringType,
-					MarkdownDescription: "Source CIDRs in the subnet's `allowSubnets`; null when unset.",
+					MarkdownDescription: "Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Read from `subnets.allowSubnets`.",
 				},
 				"cidr": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "IP address range (CIDR), null when unset.",
+					MarkdownDescription: "IP address range (CIDR). Read from `subnets.cidr`.",
 				},
 				"name": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Subnet name.",
+					MarkdownDescription: "Subnet name. Read from `subnets.name`.",
 				},
 			}},
-			MarkdownDescription: "Subnets of the VPC.",
+			MarkdownDescription: "Subnets of a VPC. Read from `subnets`.",
 		},
 	}
 
@@ -74,4 +150,33 @@ func genVpcDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schem
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack VPC by name and namespace.", Attributes: attributes}
+}
+
+type vpcSpec struct {
+	Peers   types.List `tfsdk:"peers"`
+	Routes  types.List `tfsdk:"routes"`
+	Subnets types.List `tfsdk:"subnets"`
+}
+
+var vpcSpecKeys = map[string]string{
+	"peers":                  "peers",
+	"peers.tenant_namespace": "tenantNamespace",
+	"peers.vpc_name":         "vpcName",
+	"routes":                 "routes",
+	"routes.cidr":            "cidr",
+	"routes.next_hop_ip":     "nextHopIP",
+	"subnets":                "subnets",
+	"subnets.allow_subnets":  "allowSubnets",
+	"subnets.cidr":           "cidr",
+	"subnets.name":           "name",
+}
+
+func (*vpcSpec) specKeys() map[string]string { return vpcSpecKeys }
+
+func (s *vpcSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genVpcSchema(nil), vpcSpecKeys)
+}
+
+func (s *vpcSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genVpcSchema(nil), vpcSpecKeys)
 }

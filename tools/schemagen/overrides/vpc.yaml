@@ -1,21 +1,24 @@
 kind: VirtualPrivateCloud
 type: vpc
 definition: virtualprivatecloud.yaml
+keepStored: true
+attributes:
+  peers:
+    key: ["tenantNamespace", "vpcName"]
+  routes:
+    key: ["cidr", "nextHopIP"]
+  subnets:
+    key: ["name"]
+  subnets.allowSubnets:
+    validators: ["listvalidator.NoNullValues()"]
 resource:
   description: "A Cozystack virtual private cloud (VPC), deployed inside a tenant namespace."
-  replace: ["peers", "routes", "subnets"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    subnets.allowSubnets: "Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.allowSubnets`."
+    subnets.cidr: "IP address range (CIDR). Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.cidr`."
 dataSource:
   description: "Read an existing Cozystack VPC by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
-    peers: "VPC peering connections."
-    peers.tenantNamespace: "Namespace of the remote tenant."
-    peers.vpcName: "Logical name of the remote VPC."
-    routes: "Static routes for the VPC."
-    routes.cidr: "Destination CIDR."
-    routes.nextHopIP: "Next hop IP address."
-    subnets: "Subnets of the VPC."
-    subnets.allowSubnets: "Source CIDRs in the subnet's `allowSubnets`; null when unset."
-    subnets.cidr: "IP address range (CIDR), null when unset."
-    subnets.name: "Subnet name."
+    subnets.cidr: "IP address range (CIDR). Read from `subnets.cidr`."

@@ -38,9 +38,9 @@ resource "cozystack_vpc" "net" {
 
 ### Optional
 
-- `peers` (Attributes List) VPC peering connections (bidirectional declaration required). (see [below for nested schema](#nestedatt--peers))
-- `routes` (Attributes List) Static routes for the VPC. (see [below for nested schema](#nestedatt--routes))
-- `subnets` (Attributes List) Subnets of the VPC. (see [below for nested schema](#nestedatt--subnets))
+- `peers` (Attributes List) VPC peering connections (bidirectional declaration required). Written to `peers`. (see [below for nested schema](#nestedatt--peers))
+- `routes` (Attributes List) Static routes for the VPC. Written to `routes`. (see [below for nested schema](#nestedatt--routes))
+- `subnets` (Attributes List) Subnets of a VPC. Written to `subnets`. (see [below for nested schema](#nestedatt--subnets))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -54,32 +54,29 @@ resource "cozystack_vpc" "net" {
 <a id="nestedatt--peers"></a>
 ### Nested Schema for `peers`
 
-Required:
+Optional:
 
-- `tenant_namespace` (String) Namespace of the remote tenant.
-- `vpc_name` (String) Logical name of the remote VPC.
+- `tenant_namespace` (String) Namespace of the remote tenant. Written to `peers.tenantNamespace`. Required when the enclosing object is configured.
+- `vpc_name` (String) Logical name of the remote VPC (without "virtualprivatecloud-" prefix). Written to `peers.vpcName`. Required when the enclosing object is configured.
 
 
 <a id="nestedatt--routes"></a>
 ### Nested Schema for `routes`
 
-Required:
+Optional:
 
-- `cidr` (String) Destination CIDR.
-- `next_hop_ip` (String) Next hop IP address.
+- `cidr` (String) Destination CIDR. Written to `routes.cidr`. Required when the enclosing object is configured.
+- `next_hop_ip` (String) Next hop IP address. Written to `routes.nextHopIP`. Required when the enclosing object is configured.
 
 
 <a id="nestedatt--subnets"></a>
 ### Nested Schema for `subnets`
 
-Required:
-
-- `name` (String) Subnet name.
-
 Optional:
 
-- `allow_subnets` (List of String) Source CIDRs written to the subnet's `allowSubnets`. While unset, the key is left out of the subnet.
-- `cidr` (String) IP address range (CIDR). While unset, the key is left out of the subnet.
+- `allow_subnets` (List of String) Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.allowSubnets`.
+- `cidr` (String) IP address range (CIDR). Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.cidr`.
+- `name` (String) Subnet name. Written to `subnets.name`. Required when the enclosing object is configured.
 
 ## Import
 

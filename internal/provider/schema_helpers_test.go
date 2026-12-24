@@ -162,6 +162,9 @@ var optionalComputedNested = []string{
 	"cozystack_vminstance.gpus",
 	"cozystack_vminstance.networks",
 	"cozystack_vminstance.resources",
+	"cozystack_vpc.peers",
+	"cozystack_vpc.routes",
+	"cozystack_vpc.subnets",
 }
 
 // For an optional computed nested attribute that the configuration leaves null,
