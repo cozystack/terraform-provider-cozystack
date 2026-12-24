@@ -16,16 +16,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-// schemaBlock is the value of the block at names in schema, with values where
-// given and null elsewhere.
-func schemaBlock(schema rschema.Schema, values map[string]attr.Value, names ...string) types.Object {
+// objectWithNulls is an object of typ with values where given and null
+// elsewhere.
+func objectWithNulls(typ types.ObjectType, values map[string]attr.Value) types.Object {
 	ctx := context.Background()
-	typ, _ := schema.Attributes[names[0]].GetType().(types.ObjectType)
-
-	for _, name := range names[1:] {
-		typ, _ = typ.AttrTypes[name].(types.ObjectType)
-	}
-
 	attributes := map[string]attr.Value{}
 
 	for name, attributeType := range typ.AttrTypes {
@@ -40,30 +34,43 @@ func schemaBlock(schema rschema.Schema, values map[string]attr.Value, names ...s
 	return types.ObjectValueMust(typ.AttrTypes, attributes)
 }
 
+// schemaBlock is the value of the block at names in schema, with values where
+// given and null elsewhere.
+func schemaBlock(schema rschema.Schema, values map[string]attr.Value, names ...string) types.Object {
+	typ, _ := schema.Attributes[names[0]].GetType().(types.ObjectType)
+
+	for _, name := range names[1:] {
+		typ, _ = typ.AttrTypes[name].(types.ObjectType)
+	}
+
+	return objectWithNulls(typ, values)
+}
+
 // schemaObjects is the value of the top-level list of objects name in schema,
 // one element per map, with values where given and null elsewhere.
 func schemaObjects(schema rschema.Schema, name string, elements ...map[string]attr.Value) types.List {
-	ctx := context.Background()
 	listType, _ := schema.Attributes[name].GetType().(types.ListType)
 	elementType, _ := listType.ElemType.(types.ObjectType)
 	values := make([]attr.Value, 0, len(elements))
 
 	for _, element := range elements {
-		attributes := map[string]attr.Value{}
-
-		for key, attributeType := range elementType.AttrTypes {
-			value, set := element[key]
-			if !set {
-				value, _ = attributeType.ValueFromTerraform(ctx, tftypes.NewValue(attributeType.TerraformType(ctx), nil))
-			}
-
-			attributes[key] = value
-		}
-
-		values = append(values, types.ObjectValueMust(elementType.AttrTypes, attributes))
+		values = append(values, objectWithNulls(elementType, element))
 	}
 
 	return types.ListValueMust(elementType, values)
+}
+
+// schemaEntries is schemaObjects for a map of objects.
+func schemaEntries(schema rschema.Schema, name string, entries map[string]map[string]attr.Value) types.Map {
+	mapType, _ := schema.Attributes[name].GetType().(types.MapType)
+	elementType, _ := mapType.ElemType.(types.ObjectType)
+	values := make(map[string]attr.Value, len(entries))
+
+	for key, entry := range entries {
+		values[key] = objectWithNulls(elementType, entry)
+	}
+
+	return types.MapValueMust(elementType, values)
 }
 
 // storedBlockWithout is the top-level block name of stored with the attributes

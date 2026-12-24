@@ -2,137 +2,148 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/bucket"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/path"
-	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-func bucketUsersValue(t *testing.T, users map[string]bool) types.Map {
-	t.Helper()
-
-	elementType := types.ObjectType{AttrTypes: bucketUserObjectType()}
-	elements := make(map[string]attr.Value, len(users))
-
-	for name, readonly := range users {
-		elements[name] = types.ObjectValueMust(bucketUserObjectType(), map[string]attr.Value{
-			"readonly": types.BoolValue(readonly),
-		})
+func bucketUsers(readonly map[string]types.Bool) types.Map {
+	entries := map[string]map[string]attr.Value{}
+	for name, value := range readonly {
+		entries[name] = map[string]attr.Value{"readonly": value}
 	}
 
-	return types.MapValueMust(elementType, elements)
+	return schemaEntries(bucketSchema(), "users", entries)
 }
 
-func TestBucketExpand_Users(t *testing.T) {
+func fullBucketUsers() map[string]map[string]attr.Value {
+	return map[string]map[string]attr.Value{
+		"reader": {"readonly": types.BoolValue(true)},
+		"writer": {"readonly": types.BoolValue(false)},
+	}
+}
+
+func fullBucketModel() bucketModel {
+	yes, no := types.BoolValue(true), types.BoolValue(false)
+
+	return bucketModel{
+		Name:            types.StringValue("assets"),
+		Namespace:       types.StringValue("tenant-root"),
+		Credentials:     types.MapNull(types.ObjectType{AttrTypes: bucketCredentialsObjectType()}),
+		PublicRead:      yes,
+		SchedulingClass: types.StringValue("gpu-west"),
+		bucketSpec: bucketSpec{
+			Locking:                 yes,
+			LockingDefaultRetention: no,
+			StoragePool:             types.StringValue("fast"),
+			UI:                      no,
+			Users:                   schemaEntries(bucketSchema(), "users", fullBucketUsers()),
+		},
+	}
+}
+
+func fullBucketSpec() map[string]any {
+	return map[string]any{
+		"locking":                 true,
+		"lockingDefaultRetention": false,
+		"storagePool":             "fast",
+		"ui":                      false,
+		"users": map[string]any{
+			"reader": map[string]any{"readonly": true},
+			"writer": map[string]any{"readonly": false},
+		},
+		"publicRead":      true,
+		"schedulingClass": "gpu-west",
+	}
+}
+
+func TestBucketExpand(t *testing.T) {
 	t.Parallel()
 
-	model := bucketModel{
-		Name:        types.StringValue("assets"),
-		Namespace:   types.StringValue("tenant-root"),
-		Locking:     types.BoolValue(true),
-		StoragePool: types.StringValue(""),
-		Users:       bucketUsersValue(t, map[string]bool{"reader": true, "writer": false}),
-	}
+	model := fullBucketModel()
 
 	got, diags := model.expand(context.Background())
 	if diags.HasError() {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	if got.Spec["locking"] != true {
-		t.Errorf("spec.locking = %v, want true", got.Spec["locking"])
-	}
-
-	users, ok := got.Spec["users"].(map[string]any)
-	if !ok {
-		t.Fatalf("spec.users type = %T, want map", got.Spec["users"])
-	}
-
-	reader, _ := users["reader"].(map[string]any)
-	if reader["readonly"] != true {
-		t.Errorf("users.reader.readonly = %v, want true", reader["readonly"])
-	}
-
-	writer, _ := users["writer"].(map[string]any)
-	if writer["readonly"] != false {
-		t.Errorf("users.writer.readonly = %v, want false", writer["readonly"])
+	if want := fullBucketSpec(); !reflect.DeepEqual(got.Spec, want) {
+		t.Errorf("spec = %#v, want %#v", got.Spec, want)
 	}
 }
 
 func TestBucketFlatten_RoundTrip(t *testing.T) {
 	t.Parallel()
 
-	app := &client.Application{
-		Name:      "assets",
-		Namespace: "tenant-root",
-		Spec: map[string]any{
-			"locking":     false,
-			"storagePool": "pool-a",
-			"users":       map[string]any{"reader": map[string]any{"readonly": true}},
-		},
-		Status: client.ApplicationStatus{Version: "1.0.0", Ready: true},
-	}
-
 	var model bucketModel
 
+	app := &client.Application{Name: "assets", Namespace: "tenant-root", Spec: fullBucketSpec()}
 	if diags := model.flatten(app); diags.HasError() {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	if model.StoragePool.ValueString() != "pool-a" {
-		t.Errorf("storage_pool = %q, want pool-a", model.StoragePool.ValueString())
-	}
-
-	users := model.Users.Elements()
-	if _, ok := users["reader"]; !ok {
-		t.Errorf("users missing reader: %v", users)
+	want := fullBucketModel()
+	if !reflect.DeepEqual(model.bucketSpec, want.bucketSpec) || !model.PublicRead.Equal(want.PublicRead) ||
+		!model.SchedulingClass.Equal(want.SchedulingClass) {
+		t.Errorf("model = %v, want %v", model, want)
 	}
 }
 
-func TestBucketFlatten_EmptyUsersIsNull(t *testing.T) {
+func TestBucketFlattenReadsAnAbsentPublicReadAsNull(t *testing.T) {
 	t.Parallel()
 
-	app := &client.Application{
-		Name:      "assets",
-		Namespace: "tenant-root",
-		Spec:      map[string]any{"users": map[string]any{}},
-	}
-
 	var model bucketModel
 
-	if diags := model.flatten(app); diags.HasError() {
+	if diags := model.flatten(&client.Application{Spec: map[string]any{}}); diags.HasError() {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	if !model.Users.IsNull() {
-		t.Errorf("empty users should flatten to null")
+	if !model.PublicRead.IsNull() {
+		t.Errorf("public_read = %v for an absent key, want null", model.PublicRead)
 	}
 }
 
-// TestBucketExpandKeysMatchConfigSpec guards against field-name drift.
+func TestBucketFlattenReportsAValueOfAnotherType(t *testing.T) {
+	t.Parallel()
+
+	var model bucketModel
+
+	if diags := model.flatten(&client.Application{Spec: map[string]any{"users": "reader"}}); !diags.HasError() {
+		t.Error("no error for users that are not an object")
+	}
+}
+
+func TestBucketFlattenReadsEmptyUsers(t *testing.T) {
+	t.Parallel()
+
+	var model bucketModel
+
+	spec := emptyCollectionsSpec(bucketSchema(), bucketSpecKeys, &model.bucketSpec)
+	if diags := model.flatten(&client.Application{Spec: spec}); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if want := bucketUsers(nil); !model.Users.Equal(want) {
+		t.Errorf("users = %v, want %v", model.Users, want)
+	}
+}
+
+// TestBucketExpandKeysMatchConfigSpec guards a user's keys too, because
+// ConfigSpec checks only collection names.
 func TestBucketExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
-	model := bucketModel{
-		Name:       types.StringValue("assets"),
-		Namespace:  types.StringValue("tenant-root"),
-		Users:      types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
-		UI:         types.BoolValue(false),
-		PublicRead: types.BoolValue(true),
-
-		LockingDefaultRetention: types.BoolValue(false),
-
-		SchedulingClass: types.StringValue("gpu-west"),
-	}
+	model := fullBucketModel()
 
 	got, diags := model.expand(context.Background())
 	if diags.HasError() {
@@ -141,255 +152,30 @@ func TestBucketExpandKeysMatchConfigSpec(t *testing.T) {
 
 	assertManagedKeys(t, got.Spec, client.BucketResource())
 	assertSpecCoverage(t, got.Spec, bucket.ConfigSpec{})
-}
 
-func TestBucketExpand_ServerDefaultedTogglesOnlyWhenSet(t *testing.T) {
-	t.Parallel()
-
-	toggles := map[string]func(*bucketModel) *types.Bool{
-		"ui":         func(m *bucketModel) *types.Bool { return &m.UI },
-		"publicRead": func(m *bucketModel) *types.Bool { return &m.PublicRead },
-		"lockingDefaultRetention": func(m *bucketModel) *types.Bool {
-			return &m.LockingDefaultRetention
-		},
-	}
-
-	for key, field := range toggles {
-		for name, value := range map[string]types.Bool{"null": types.BoolNull(), "unknown": types.BoolUnknown()} {
-			model := bucketModel{Users: types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()})}
-			*field(&model) = value
-
-			got, diags := model.expand(context.Background())
-			if diags.HasError() {
-				t.Fatalf("%s %s: expand diagnostics: %v", key, name, diags)
-			}
-
-			if _, ok := got.Spec[key]; ok {
-				t.Errorf("%s present for a %s attribute, want omitted", key, name)
-			}
-		}
-
-		for _, configured := range []bool{false, true} {
-			model := bucketModel{Users: types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()})}
-			*field(&model) = types.BoolValue(configured)
-
-			got, diags := model.expand(context.Background())
-			if diags.HasError() {
-				t.Fatalf("%s %v: expand diagnostics: %v", key, configured, diags)
-			}
-
-			if value, ok := got.Spec[key]; !ok || value != configured {
-				t.Errorf("%s = %#v for a configured %v, want %v", key, got.Spec[key], configured, configured)
-			}
-		}
-	}
-}
-
-func TestBucketFlatten_ServerDefaultedToggles(t *testing.T) {
-	t.Parallel()
-
-	toggles := map[string]func(*bucketModel) types.Bool{
-		"ui":         func(m *bucketModel) types.Bool { return m.UI },
-		"publicRead": func(m *bucketModel) types.Bool { return m.PublicRead },
-		"lockingDefaultRetention": func(m *bucketModel) types.Bool {
-			return m.LockingDefaultRetention
-		},
-	}
-
-	for key, field := range toggles {
-		var absent bucketModel
-
-		if diags := absent.flatten(&client.Application{Spec: map[string]any{}}); diags.HasError() {
-			t.Fatalf("%s: flatten diagnostics: %v", key, diags)
-		}
-
-		if !field(&absent).IsNull() {
-			t.Errorf("%s = %v for an absent key, want null", key, field(&absent))
-		}
-
-		for _, want := range []bool{true, false} {
-			var model bucketModel
-
-			if diags := model.flatten(&client.Application{Spec: map[string]any{key: want}}); diags.HasError() {
-				t.Fatalf("%s: flatten diagnostics: %v", key, diags)
-			}
-
-			if got := field(&model); !got.Equal(types.BoolValue(want)) {
-				t.Errorf("%s = %v, want %v", key, got, want)
-			}
-		}
-	}
-}
-
-func TestBucketSchema_ServerDefaultedToggles(t *testing.T) {
-	t.Parallel()
-
-	for _, name := range []string{"ui", "locking_default_retention"} {
-		attribute, ok := bucketSchema().Attributes[name].(rschema.BoolAttribute)
-		if !ok {
-			t.Fatalf("%s is not a bool attribute", name)
-		}
-
-		if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
-			t.Errorf("%s optional=%v computed=%v default=%v, want optional and computed with no default",
-				name, attribute.Optional, attribute.Computed, attribute.Default)
-		}
-	}
+	users, _ := got.Spec["users"].(map[string]any)
+	reader, _ := users["reader"].(map[string]any)
+	assertSpecCoverage(t, reader, bucket.User{})
 }
 
 func TestBucketModelFitsBothSchemas(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
+	model := fullBucketModel()
 
 	dataSource := bucketDataSourceSchema()
-	model := bucketModel{
-		Name:      types.StringValue("assets"),
-		Namespace: types.StringValue("tenant-root"),
-		Users:     types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
-		Credentials: types.MapNull(types.ObjectType{
-			AttrTypes: bucketCredentialsObjectType(),
-		}),
-		UI:         types.BoolValue(false),
-		PublicRead: types.BoolValue(true),
-
-		LockingDefaultRetention: types.BoolValue(false),
-	}
-
-	dataSourceState := tfsdk.State{
-		Schema: dataSource,
-		Raw:    tftypes.NewValue(dataSource.Type().TerraformType(ctx), nil),
-	}
+	dataSourceState := tfsdk.State{Schema: dataSource, Raw: tftypes.NewValue(dataSource.Type().TerraformType(ctx), nil)}
 
 	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {
 		t.Fatalf("data source state.Set: %v", diags)
 	}
 
-	resourceModel := bucketResourceModel{bucketModel: model}
-	resourceState := tfsdk.State{
-		Schema: bucketSchema(),
-		Raw:    tftypes.NewValue(bucketSchema().Type().TerraformType(ctx), nil),
-	}
+	resource := bucketSchema()
+	resourceState := tfsdk.State{Schema: resource, Raw: tftypes.NewValue(resource.Type().TerraformType(ctx), nil)}
 
-	if diags := resourceState.Set(ctx, &resourceModel); diags.HasError() {
+	if diags := resourceState.Set(ctx, &bucketResourceModel{bucketModel: model}); diags.HasError() {
 		t.Fatalf("resource state.Set: %v", diags)
-	}
-}
-
-func bucketRaw(ctx context.Context, t *testing.T, model bucketModel) tftypes.Value {
-	t.Helper()
-
-	schema := bucketSchema()
-	state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
-
-	resourceModel := bucketResourceModel{
-		bucketModel:  model,
-		WaitForReady: types.BoolValue(false),
-		WaitTimeout:  types.StringValue("10m"),
-	}
-
-	if diags := state.Set(ctx, &resourceModel); diags.HasError() {
-		t.Fatalf("state.Set: %v", diags)
-	}
-
-	return state.Raw
-}
-
-func TestBucketLockingDefaultRetentionKeptOnUnrelatedUpdate(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	schema := bucketSchema()
-
-	attribute, ok := schema.Attributes["locking_default_retention"].(rschema.BoolAttribute)
-	if !ok {
-		t.Fatalf("locking_default_retention is not a bool attribute")
-	}
-
-	before := bucketModel{
-		Name:        types.StringValue("archive"),
-		Namespace:   types.StringValue("tenant-root"),
-		Locking:     types.BoolValue(true),
-		StoragePool: types.StringValue(""),
-		Users:       types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
-		Credentials: types.MapNull(types.ObjectType{AttrTypes: bucketCredentialsObjectType()}),
-		UI:          types.BoolValue(true),
-		PublicRead:  types.BoolValue(false),
-
-		LockingDefaultRetention: types.BoolValue(false),
-	}
-
-	plan := before
-	plan.UI = types.BoolValue(false)
-	plan.LockingDefaultRetention = types.BoolUnknown()
-
-	config := plan
-	config.LockingDefaultRetention = types.BoolNull()
-
-	request := planmodifier.BoolRequest{
-		Path:        path.Root("locking_default_retention"),
-		State:       tfsdk.State{Schema: schema, Raw: bucketRaw(ctx, t, before)},
-		StateValue:  before.LockingDefaultRetention,
-		Plan:        tfsdk.Plan{Schema: schema, Raw: bucketRaw(ctx, t, plan)},
-		PlanValue:   plan.LockingDefaultRetention,
-		Config:      tfsdk.Config{Schema: schema, Raw: bucketRaw(ctx, t, config)},
-		ConfigValue: config.LockingDefaultRetention,
-	}
-
-	response := &planmodifier.BoolResponse{PlanValue: request.PlanValue}
-
-	for _, modifier := range attribute.PlanModifiers {
-		modifier.PlanModifyBool(ctx, request, response)
-		request.PlanValue = response.PlanValue
-	}
-
-	plan.LockingDefaultRetention = response.PlanValue
-
-	app, diags := plan.expand(ctx)
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if got, ok := app.Spec["lockingDefaultRetention"]; !ok || got != false {
-		t.Errorf("lockingDefaultRetention on the wire = %#v, want the stored false", app.Spec["lockingDefaultRetention"])
-	}
-
-	request.State = tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
-	request.StateValue = types.BoolNull()
-	request.PlanValue = types.BoolUnknown()
-	response = &planmodifier.BoolResponse{PlanValue: request.PlanValue}
-
-	for _, modifier := range attribute.PlanModifiers {
-		modifier.PlanModifyBool(ctx, request, response)
-		request.PlanValue = response.PlanValue
-	}
-
-	plan.LockingDefaultRetention = response.PlanValue
-
-	app, diags = plan.expand(ctx)
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if got, ok := app.Spec["lockingDefaultRetention"]; ok {
-		t.Errorf("lockingDefaultRetention on a create = %#v, want omitted", got)
-	}
-
-	unread := before
-	unread.LockingDefaultRetention = types.BoolNull()
-
-	request.State = tfsdk.State{Schema: schema, Raw: bucketRaw(ctx, t, unread)}
-	request.StateValue = unread.LockingDefaultRetention
-	request.PlanValue = types.BoolUnknown()
-	response = &planmodifier.BoolResponse{PlanValue: request.PlanValue}
-
-	for _, modifier := range attribute.PlanModifiers {
-		modifier.PlanModifyBool(ctx, request, response)
-		request.PlanValue = response.PlanValue
-	}
-
-	if !response.PlanValue.IsUnknown() {
-		t.Errorf("planned lockingDefaultRetention with a null stored value = %v, want unknown", response.PlanValue)
 	}
 }
 
@@ -397,33 +183,231 @@ func TestBucketLockingDefaultRetentionKeptOnUnrelatedUpdate(t *testing.T) {
 // optional attribute to its stored value.
 func bucketPlanFixture() (bucketResourceModel, bucketResourceModel) {
 	prior := bucketResourceModel{
-		bucketModel: bucketModel{
-			ID:          types.StringValue("tenant-root/assets"),
-			Name:        types.StringValue("assets"),
-			Namespace:   types.StringValue("tenant-root"),
-			Locking:     types.BoolValue(true),
-			StoragePool: types.StringValue(""),
-			UI:          types.BoolValue(true),
-			PublicRead:  types.BoolValue(true),
-			Users:       types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
-			Credentials: types.MapNull(types.ObjectType{AttrTypes: bucketCredentialsObjectType()}),
-
-			LockingDefaultRetention: types.BoolValue(true),
-
-			SchedulingClass: types.StringNull(),
-			Ready:           types.BoolValue(true),
-			ChartVersion:    types.StringValue("1.0.0"),
-			UID:             types.StringValue("uid-1"),
-		},
+		bucketModel:  fullBucketModel(),
 		WaitForReady: types.BoolValue(false),
 		WaitTimeout:  types.StringValue("10m"),
 	}
+	prior.ID = types.StringValue("tenant-root/assets")
+	prior.Ready = types.BoolValue(true)
+	prior.ChartVersion = types.StringValue("1.0.0")
+	prior.UID = types.StringValue("uid-1")
 
 	config := prior
 	config.ID, config.ChartVersion, config.UID = types.StringNull(), types.StringNull(), types.StringNull()
 	config.Ready = types.BoolNull()
 
 	return prior, config
+}
+
+// withoutBucketSpecValues removes every computed generated spec attribute from
+// config.
+func withoutBucketSpecValues(config *bucketResourceModel) {
+	withoutComputedValues(bucketSchema(), &config.bucketSpec)
+	withTypedNullsIn(context.Background(), bucketSchema(), &config.bucketModel)
+}
+
+func TestBucketRemovedValuesPlanNoChange(t *testing.T) {
+	t.Parallel()
+
+	prior, config := bucketPlanFixture()
+	withoutBucketSpecValues(&config)
+	config.Users = prior.Users
+
+	plan, replace := planUpdateReplacing(t, "cozystack_bucket", bucketSchema(), &prior, &config)
+	if want := modelRaw(context.Background(), t, bucketSchema(), &prior); !plan.Raw.Equal(want) {
+		t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
+	}
+
+	if len(replace) > 0 {
+		t.Errorf("replacement planned for %v", replace)
+	}
+}
+
+func newBucketServer(t *testing.T, api *client.Client) *kindServer {
+	t.Helper()
+
+	return newKindServer(t, "cozystack_bucket", bucketSchema(), api,
+		newAppResource[bucketResourceModel, *bucketResourceModel](client.BucketResource(), "bucket", bucketSchema))
+}
+
+func TestBucketUpdateWritesTheLiveSpec(t *testing.T) {
+	t.Parallel()
+
+	unchanged := func(*bucketResourceModel) {}
+	users := func(change func(map[string]map[string]attr.Value)) func(*bucketResourceModel) {
+		return func(config *bucketResourceModel) {
+			entries := fullBucketUsers()
+			change(entries)
+			config.Users = schemaEntries(bucketSchema(), "users", entries)
+		}
+	}
+	otherChange := func(config *bucketResourceModel) { config.WaitTimeout = types.StringValue("20m") }
+
+	for name, tt := range map[string]struct {
+		prior, config func(*bucketResourceModel)
+		want          func(spec map[string]any)
+	}{
+		"the configuration leaves everything out": {
+			unchanged, unchanged, func(spec map[string]any) { spec["users"] = map[string]any{} },
+		},
+		"the configuration leaves everything but the users out": {
+			unchanged,
+			func(config *bucketResourceModel) {
+				users(func(map[string]map[string]attr.Value) {})(config)
+				otherChange(config)
+			},
+			func(map[string]any) {},
+		},
+		"state lacks the spec, the configuration has only the users": {
+			withoutBucketSpecValues, users(func(map[string]map[string]attr.Value) {}), func(map[string]any) {},
+		},
+		"the configuration removes one user": {
+			unchanged,
+			users(func(entries map[string]map[string]attr.Value) { delete(entries, "writer") }),
+			func(spec map[string]any) { delete(spec["users"].(map[string]any), "writer") },
+		},
+		"the configuration adds a user without readonly": {
+			unchanged,
+			users(func(entries map[string]map[string]attr.Value) { entries["backup"] = nil }),
+			func(spec map[string]any) { spec["users"].(map[string]any)["backup"] = map[string]any{} },
+		},
+		"the configuration empties users": {
+			unchanged,
+			func(config *bucketResourceModel) { config.Users = bucketUsers(nil) },
+			func(spec map[string]any) { spec["users"] = map[string]any{} },
+		},
+		"the configuration drops readonly from both users": {
+			unchanged,
+			users(func(entries map[string]map[string]attr.Value) {
+				delete(entries["reader"], "readonly")
+				delete(entries["writer"], "readonly")
+			}),
+			func(spec map[string]any) {
+				for _, user := range spec["users"].(map[string]any) {
+					delete(user.(map[string]any), "readonly")
+				}
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+			api := applicationClient(client.BucketResource(), "assets", fullBucketSpec())
+			h := newBucketServer(t, api)
+
+			prior, config := bucketPlanFixture()
+			private := recordedConfiguration(t, bucketSchema(), &prior)
+
+			tt.prior(&prior)
+			withoutBucketSpecValues(&config)
+			tt.config(&config)
+
+			priorRaw, configRaw := modelRaw(ctx, t, h.schema, &prior), modelRaw(ctx, t, h.schema, &config)
+
+			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
+			h.failOn("apply", applied.Diagnostics)
+
+			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !again.Equal(state) {
+				t.Errorf("the plan after the update changes %v to %v", state, again)
+			}
+
+			got, err := api.Get(ctx, client.BucketResource(), "tenant-root", "assets")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			want := fullBucketSpec()
+			tt.want(want)
+
+			if !reflect.DeepEqual(got.Spec, want) {
+				t.Errorf("spec after update = %v, want %v", got.Spec, want)
+			}
+		})
+	}
+}
+
+// Create and Update both record the readonly flags the configuration sets, so
+// a later plan can tell them from ones set outside Terraform.
+func TestBucketRecordsTheConfiguredReadonly(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	h := newBucketServer(t, applicationClient(client.BucketResource(), "other", map[string]any{}))
+
+	_, first := bucketPlanFixture()
+	first.Users = bucketUsers(map[string]types.Bool{"reader": types.BoolValue(true), "writer": types.BoolNull()})
+	second := first
+	second.Users = bucketUsers(map[string]types.Bool{"reader": types.BoolNull(), "writer": types.BoolValue(true)})
+
+	state := tftypes.NewValue(h.objectType, nil)
+
+	var private []byte
+
+	for _, step := range []struct {
+		name   string
+		config bucketResourceModel
+		want   []string
+	}{
+		{"create", first, []string{`users["reader"].readonly`}},
+		{"update", second, []string{`users["writer"].readonly`}},
+	} {
+		config := modelRaw(ctx, t, h.schema, &step.config)
+		applied, next := h.apply(state, config, h.plan("plan "+step.name, state, config, private))
+		h.failOn("apply "+step.name, applied.Diagnostics)
+
+		state, private = next, applied.Private
+
+		var (
+			entries  map[string][]byte
+			recorded []string
+		)
+
+		if err := json.Unmarshal(private, &entries); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := json.Unmarshal(entries[configuredPathsKey], &recorded); err != nil {
+			t.Fatal(err)
+		}
+
+		if !slices.Equal(recorded, step.want) {
+			t.Errorf("%s recorded %v, want %v", step.name, recorded, step.want)
+		}
+	}
+}
+
+// Clearing readonly is an update that only a plan modifier makes, so the
+// framework itself leaves the server-set attributes known.
+func TestBucketClearedReadonlyPlansServerAttributesUnknown(t *testing.T) {
+	t.Parallel()
+
+	prior, config := bucketPlanFixture()
+	config.Users = bucketUsers(map[string]types.Bool{"reader": types.BoolNull(), "writer": types.BoolValue(false)})
+
+	plan, _ := planUpdateWithPrivate(t, "cozystack_bucket", bucketSchema(), &prior, &config, recordedConfiguration(t, bucketSchema(), &prior))
+
+	var planned bucketResourceModel
+	if diags := plan.Get(context.Background(), &planned); diags.HasError() {
+		t.Fatalf("plan.Get: %v", diags)
+	}
+
+	for name, want := range map[string]types.Bool{"reader": types.BoolUnknown(), "writer": types.BoolValue(false)} {
+		user, _ := planned.Users.Elements()[name].(types.Object)
+		if got := user.Attributes()["readonly"]; !want.Equal(got) {
+			t.Errorf("planned readonly of %s = %v, want %v", name, got, want)
+		}
+	}
+
+	if !planned.Ready.IsUnknown() || !planned.ChartVersion.IsUnknown() || !planned.Credentials.IsUnknown() {
+		t.Errorf("planned ready %v, chart_version %v and credentials %v, want all unknown",
+			planned.Ready, planned.ChartVersion, planned.Credentials)
+	}
 }
 
 // Removing public_read = true from the configuration must plan false rather
@@ -493,22 +477,22 @@ func TestBucketLockingDefaultRetentionChangeWarns(t *testing.T) {
 	}{
 		{
 			name:     "changed on an existing bucket",
-			edit:     func(_, config *bucketResourceModel) { config.LockingDefaultRetention = types.BoolValue(false) },
+			edit:     func(_, config *bucketResourceModel) { config.LockingDefaultRetention = types.BoolValue(true) },
 			warnings: 1,
-			planned:  types.BoolValue(false),
+			planned:  types.BoolValue(true),
 		},
 		{
 			name:    "unchanged",
 			edit:    func(_, _ *bucketResourceModel) {},
-			planned: types.BoolValue(true),
+			planned: types.BoolValue(false),
 		},
 		{
 			name: "left out of the configuration while another attribute changes",
 			edit: func(_, config *bucketResourceModel) {
-				config.UI = types.BoolValue(false)
+				config.UI = types.BoolValue(true)
 				config.LockingDefaultRetention = types.BoolNull()
 			},
-			planned: types.BoolValue(true),
+			planned: types.BoolValue(false),
 		},
 		{
 			name:    "planned unknown",
@@ -519,32 +503,32 @@ func TestBucketLockingDefaultRetentionChangeWarns(t *testing.T) {
 			name: "nothing stored",
 			edit: func(prior, config *bucketResourceModel) {
 				prior.LockingDefaultRetention = types.BoolNull()
-				config.LockingDefaultRetention = types.BoolValue(false)
+				config.LockingDefaultRetention = types.BoolValue(true)
 			},
-			planned: types.BoolValue(false),
+			planned: types.BoolValue(true),
 		},
 		{
 			name:    "set on create",
 			create:  true,
-			edit:    func(_, config *bucketResourceModel) { config.LockingDefaultRetention = types.BoolValue(false) },
-			planned: types.BoolValue(false),
+			edit:    func(_, config *bucketResourceModel) { config.LockingDefaultRetention = types.BoolValue(true) },
+			planned: types.BoolValue(true),
 		},
 		{
 			name: "changed together with a new name",
 			edit: func(_, config *bucketResourceModel) {
 				config.Name = types.StringValue("archive")
-				config.LockingDefaultRetention = types.BoolValue(false)
+				config.LockingDefaultRetention = types.BoolValue(true)
 			},
-			planned: types.BoolValue(false),
+			planned: types.BoolValue(true),
 			replace: attrName,
 		},
 		{
 			name: "changed together with a new namespace",
 			edit: func(_, config *bucketResourceModel) {
 				config.Namespace = types.StringValue("tenant-other")
-				config.LockingDefaultRetention = types.BoolValue(false)
+				config.LockingDefaultRetention = types.BoolValue(true)
 			},
-			planned: types.BoolValue(false),
+			planned: types.BoolValue(true),
 			replace: attrNamespace,
 		},
 	}
@@ -647,7 +631,7 @@ func TestBucketClaimClassChangeWarns(t *testing.T) {
 		},
 		{
 			"storage_pool",
-			func(config *bucketResourceModel) { config.StoragePool = types.StringValue("fast") },
+			func(config *bucketResourceModel) { config.StoragePool = types.StringValue("slow") },
 			func(config *bucketResourceModel) { config.StoragePool = types.StringUnknown() },
 		},
 	}
@@ -659,6 +643,7 @@ func TestBucketClaimClassChangeWarns(t *testing.T) {
 		changed  bool
 		unknown  bool
 		notReady bool
+		unstored bool
 		warnings int
 	}{
 		{name: "changed on an existing bucket", changed: true, warnings: 1},
@@ -667,6 +652,7 @@ func TestBucketClaimClassChangeWarns(t *testing.T) {
 		{name: "planned unknown", unknown: true},
 		{name: "set on create", create: true, changed: true},
 		{name: "changed together with a new name", rename: true, changed: true},
+		{name: "nothing stored", unstored: true, changed: true},
 	}
 
 	for _, attr := range attributes {
@@ -676,6 +662,10 @@ func TestBucketClaimClassChangeWarns(t *testing.T) {
 
 				prior, config := bucketPlanFixture()
 				prior.Ready = types.BoolValue(!tc.notReady)
+
+				if tc.unstored {
+					prior.Locking, prior.StoragePool = types.BoolNull(), types.StringNull()
+				}
 
 				if tc.changed {
 					attr.change(&config)
@@ -747,17 +737,29 @@ func TestBucketClaimClassChangeWarns(t *testing.T) {
 func TestBucketUserReadonlyChangeWarns(t *testing.T) {
 	t.Parallel()
 
+	yes, no, null, unknown := types.BoolValue(true), types.BoolValue(false), types.BoolNull(), types.BoolUnknown()
+
 	tests := []struct {
 		name     string
-		config   map[string]bool
+		stored   types.Bool
+		config   map[string]types.Bool
+		recorded bool
 		notReady bool
+		rename   bool
 		warnings int
 	}{
-		{name: "changed on an existing user", config: map[string]bool{"reader": true}, warnings: 1},
-		{name: "changed on a bucket that is not ready", config: map[string]bool{"reader": true}, notReady: true, warnings: 1},
-		{name: "unchanged", config: map[string]bool{"reader": false}},
-		{name: "user added", config: map[string]bool{"reader": false, "writer": true}},
-		{name: "user removed", config: map[string]bool{}},
+		{name: "changed on an existing user", stored: no, config: map[string]types.Bool{"reader": yes}, warnings: 1},
+		{name: "changed on a bucket that is not ready", stored: no, config: map[string]types.Bool{"reader": yes}, notReady: true, warnings: 1},
+		{name: "changed together with a new name", stored: no, config: map[string]types.Bool{"reader": yes}, rename: true},
+		{name: "unchanged", stored: no, config: map[string]types.Bool{"reader": no}},
+		{name: "user added", stored: no, config: map[string]types.Bool{"reader": no, "writer": yes}},
+		{name: "user removed", stored: no, config: map[string]types.Bool{}},
+		{name: "set where none was stored", stored: null, config: map[string]types.Bool{"reader": yes}, warnings: 1},
+		{name: "false where none was stored", stored: null, config: map[string]types.Bool{"reader": no}},
+		{name: "true cleared", stored: yes, config: map[string]types.Bool{"reader": null}, recorded: true, warnings: 1},
+		{name: "false cleared", stored: no, config: map[string]types.Bool{"reader": null}, recorded: true},
+		{name: "true kept", stored: yes, config: map[string]types.Bool{"reader": null}},
+		{name: "known after apply", stored: yes, config: map[string]types.Bool{"reader": unknown}},
 	}
 
 	for _, tt := range tests {
@@ -766,10 +768,19 @@ func TestBucketUserReadonlyChangeWarns(t *testing.T) {
 
 			prior, config := bucketPlanFixture()
 			prior.Ready = types.BoolValue(!tt.notReady)
-			prior.Users = bucketUsersValue(t, map[string]bool{"reader": false})
-			config.Users = bucketUsersValue(t, tt.config)
+			prior.Users = bucketUsers(map[string]types.Bool{"reader": tt.stored})
+			config.Users = bucketUsers(tt.config)
 
-			resp := planResourceChange(t, "cozystack_bucket", bucketSchema(), &prior, &config, nil)
+			if tt.rename {
+				config.Name = types.StringValue("archive")
+			}
+
+			var private []byte
+			if tt.recorded {
+				private = recordedConfiguration(t, bucketSchema(), &prior)
+			}
+
+			resp := planResourceChange(t, "cozystack_bucket", bucketSchema(), &prior, &config, private)
 
 			var warnings []*tfprotov6.Diagnostic
 

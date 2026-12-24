@@ -23,13 +23,7 @@ type expandableModel interface {
 // schedulingClassKinds lists every modelled Kind whose API carries an
 // application-level schedulingClass, keyed by the Terraform type-name suffix.
 var schedulingClassKinds = map[string]func() expandableModel{
-	"bucket": func() expandableModel {
-		return &bucketModel{
-			Name:      types.StringValue("assets"),
-			Namespace: types.StringValue("tenant-root"),
-			Users:     types.MapNull(types.ObjectType{AttrTypes: bucketUserObjectType()}),
-		}
-	},
+	"bucket":       func() expandableModel { m := fullBucketModel(); return &m },
 	"clickhouse":   func() expandableModel { m := fullClickhouseModel(); return &m },
 	"foundationdb": func() expandableModel { m := fullFoundationDBModel(); return &m },
 	"harbor":       func() expandableModel { m := fullHarborModel(); return &m },

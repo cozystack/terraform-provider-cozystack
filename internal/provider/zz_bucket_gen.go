@@ -3,20 +3,64 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genBucketSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 	attributes := map[string]rschema.Attribute{
+		"locking": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown(), creationOnlyChangeWarning{key: "locking"}},
+			MarkdownDescription: "Whether to provision the bucket with object lock enabled. The API reads it when it provisions the bucket; a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty. Written to `locking`. The chart default is `false`.",
+		},
+		"locking_default_retention": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown(), creationOnlyChangeWarning{key: "lockingDefaultRetention"}},
+			MarkdownDescription: "With `locking = true`, whether to provision the bucket from the `-lock` BucketClass rather than from `-lock-noretention`. The API documents it as read at creation only, so a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty. Written to `lockingDefaultRetention`. The chart default is `true`.",
+		},
+		"storage_pool": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown(), creationOnlyChangeWarning{key: "storagePool"}},
+			MarkdownDescription: "Selects a specific BucketClass by storage pool name. The API reads it when it provisions the bucket; a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty. Written to `storagePool`. The chart default is an empty string.",
+		},
 		"ui": rschema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "Whether to deploy the bucket's web UI (s3manager), written to `ui`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.",
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Deploys the web UI (s3manager) with its Service and its Ingress or HTTPRoute at `<bucket>.<tenant host>`. Written to `ui`. The chart default is `true`.",
+		},
+		"users": rschema.MapNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"readonly": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut(), creationOnlyChangeWarning{key: "readonly", grant: true}},
+					MarkdownDescription: "Whether the user has read-only access; unset gives the user full access. Leaving it out of a configured entry clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise. The API grants a user's access once; a change on an existing user is written to the spec with a plan-time warning. After an in-place update of a user whose access is already granted, state and the data source report the new value while the user keeps the old access; removing the user and adding it back in a later apply, or renaming it, grants the access anew with new credentials. Written to `users.readonly`.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.Map{emptyWhenLeftOut()},
+			MarkdownDescription: "Bucket users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`.",
 		},
 	}
 
-	for _, name := range []string{"chart_version", "credentials", "id", "locking", "locking_default_retention", "name", "namespace", "public_read", "ready", "scheduling_class", "storage_pool", "uid", "users", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "credentials", "id", "name", "namespace", "public_read", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
@@ -54,7 +98,7 @@ func genBucketDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sc
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
 				"readonly": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "The user's `readonly`, which selects read-only access when the access is granted.",
+					MarkdownDescription: "The user's `readonly`, which selects read-only access when the access is granted; null when the spec does not hold it.",
 				},
 			}},
 			MarkdownDescription: "Bucket users keyed by user name.",
@@ -66,4 +110,31 @@ func genBucketDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sc
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack bucket by name and namespace.", Attributes: attributes}
+}
+
+type bucketSpec struct {
+	Locking                 types.Bool   `tfsdk:"locking"`
+	LockingDefaultRetention types.Bool   `tfsdk:"locking_default_retention"`
+	StoragePool             types.String `tfsdk:"storage_pool"`
+	UI                      types.Bool   `tfsdk:"ui"`
+	Users                   types.Map    `tfsdk:"users"`
+}
+
+var bucketSpecKeys = map[string]string{
+	"locking":                   "locking",
+	"locking_default_retention": "lockingDefaultRetention",
+	"storage_pool":              "storagePool",
+	"ui":                        "ui",
+	"users":                     "users",
+	"users.readonly":            "readonly",
+}
+
+func (*bucketSpec) specKeys() map[string]string { return bucketSpecKeys }
+
+func (s *bucketSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genBucketSchema(nil), bucketSpecKeys)
+}
+
+func (s *bucketSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genBucketSchema(nil), bucketSpecKeys)
 }

@@ -10,25 +10,19 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// bucketModel maps the cozystack_bucket schema to Go types. The spec attributes
-// mirror the json tags of the pinned bucket.ConfigSpec one-to-one.
+// bucketModel maps the cozystack_bucket schema to Go types.
 type bucketModel struct {
-	ID        types.String `tfsdk:"id"`
-	Name      types.String `tfsdk:"name"`
-	Namespace types.String `tfsdk:"namespace"`
-	Locking   types.Bool   `tfsdk:"locking"`
+	bucketSpec
 
-	LockingDefaultRetention types.Bool `tfsdk:"locking_default_retention"`
-
-	StoragePool  types.String `tfsdk:"storage_pool"`
-	UI           types.Bool   `tfsdk:"ui"`
-	PublicRead   types.Bool   `tfsdk:"public_read"`
-	Users        types.Map    `tfsdk:"users"`
+	ID           types.String `tfsdk:"id"`
+	Name         types.String `tfsdk:"name"`
+	Namespace    types.String `tfsdk:"namespace"`
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
 	UID          types.String `tfsdk:"uid"`
 	Credentials  types.Map    `tfsdk:"credentials"`
 
+	PublicRead      types.Bool   `tfsdk:"public_read"`
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
 
@@ -129,40 +123,18 @@ func (m *bucketModel) outputsPending() bool {
 	return len(m.Credentials.Elements()) < len(m.Users.Elements())
 }
 
-type bucketUserModel struct {
-	Readonly types.Bool `tfsdk:"readonly"`
-}
-
-func bucketUserObjectType() map[string]attr.Type {
-	return map[string]attr.Type{"readonly": types.BoolType}
-}
-
-// identity returns the bucket's namespace and name.
 func (m *bucketModel) identity() (string, string) {
 	return m.Namespace.ValueString(), m.Name.ValueString()
 }
 
-// expand converts the Terraform model into a client.Application ready to send.
 func (m *bucketModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	users, uDiags := expandBucketUsers(ctx, m.Users)
-	diags.Append(uDiags...)
-
+	spec, diags := m.expandSpec(ctx)
 	if diags.HasError() {
 		return nil, diags
 	}
 
-	spec := map[string]any{
-		"locking":     m.Locking.ValueBool(),
-		"storagePool": m.StoragePool.ValueString(),
-		"users":       users,
-	}
-
+	setPgBool(spec, "publicRead", m.PublicRead)
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
-	setBucketToggle(spec, "ui", m.UI)
-	setBucketToggle(spec, "publicRead", m.PublicRead)
-	setBucketToggle(spec, "lockingDefaultRetention", m.LockingDefaultRetention)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -171,80 +143,17 @@ func (m *bucketModel) expand(ctx context.Context) (*client.Application, diag.Dia
 	}, diags
 }
 
-// flatten populates the Terraform model from the server view of a bucket.
 func (m *bucketModel) flatten(app *client.Application) diag.Diagnostics {
-	var diags diag.Diagnostics
+	diags := m.flattenSpec(context.Background(), app.Spec)
 
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
+	m.PublicRead = pgBoolOrNull(app.Spec, "publicRead")
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
-	m.Locking = types.BoolValue(specBool(app.Spec, "locking"))
-	m.StoragePool = types.StringValue(specString(app.Spec, "storagePool"))
-	m.UI = bucketToggleOrNull(app.Spec, "ui")
-	m.PublicRead = bucketToggleOrNull(app.Spec, "publicRead")
-	m.LockingDefaultRetention = bucketToggleOrNull(app.Spec, "lockingDefaultRetention")
-
-	users, uDiags := flattenBucketUsers(app.Spec["users"])
-	diags.Append(uDiags...)
-
-	m.Users = users
-
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
 
 	return diags
-}
-
-// expandBucketUsers renders the users map into a spec submap.
-func expandBucketUsers(ctx context.Context, value types.Map) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	out := map[string]any{}
-
-	if value.IsNull() || value.IsUnknown() {
-		return out, diags
-	}
-
-	elements := map[string]bucketUserModel{}
-	diags.Append(value.ElementsAs(ctx, &elements, false)...)
-
-	if diags.HasError() {
-		return out, diags
-	}
-
-	for name, user := range elements {
-		out[name] = map[string]any{"readonly": user.Readonly.ValueBool()}
-	}
-
-	return out, diags
-}
-
-// flattenBucketUsers builds the users map from a spec submap.
-func flattenBucketUsers(raw any) (types.Map, diag.Diagnostics) {
-	return flattenObjectMap(raw, bucketUserObjectType(), func(user map[string]any) map[string]attr.Value {
-		readonly, _ := user["readonly"].(bool)
-
-		return map[string]attr.Value{"readonly": types.BoolValue(readonly)}
-	})
-}
-
-func setBucketToggle(spec map[string]any, key string, value types.Bool) {
-	if value.IsNull() || value.IsUnknown() {
-		return
-	}
-
-	spec[key] = value.ValueBool()
-}
-
-// bucketToggleOrNull reads a boolean back as null when the key is absent, so a
-// toggle that defaults to true never reads as false.
-func bucketToggleOrNull(spec map[string]any, key string) types.Bool {
-	value, ok := spec[key].(bool)
-	if !ok {
-		return types.BoolNull()
-	}
-
-	return types.BoolValue(value)
 }

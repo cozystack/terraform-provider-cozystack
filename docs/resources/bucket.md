@@ -55,17 +55,17 @@ resource "cozystack_bucket" "archive" {
 ### Required
 
 - `name` (String) Bucket name (`metadata.name`). Immutable.
-- `namespace` (String) Tenant namespace the bucket is created in. Immutable.
+- `namespace` (String) Tenant namespace the application is created in. Immutable.
 
 ### Optional
 
-- `locking` (Boolean) Provision the bucket with object lock enabled, written to `locking`. The API reads it when it provisions the bucket; a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty.
-- `locking_default_retention` (Boolean) With `locking = true`, whether to provision the bucket from the `-lock` BucketClass rather than from `-lock-noretention`, written to `lockingDefaultRetention`. The API documents it as read at creation only, so a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty. Unset, the key is left out on create and the value the server applies is read back; while it stays unset, every later in-place update writes the value last read.
+- `locking` (Boolean) Whether to provision the bucket with object lock enabled. The API reads it when it provisions the bucket; a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty. Written to `locking`. The chart default is `false`.
+- `locking_default_retention` (Boolean) With `locking = true`, whether to provision the bucket from the `-lock` BucketClass rather than from `-lock-noretention`. The API documents it as read at creation only, so a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty. Written to `lockingDefaultRetention`. The chart default is `true`.
 - `public_read` (Boolean) Whether to serve the bucket's objects to anyone without credentials, written to `publicRead`. The chart refuses to render `true` while `users` has an entry named `public-read`. Defaults to `false`, so removing the attribute from the configuration plans `false`.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `storage_pool` (String) Selects a specific BucketClass by storage pool name, written to `storagePool`. The API reads it when it provisions the bucket; a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty.
-- `ui` (Boolean) Whether to deploy the bucket's web UI (s3manager), written to `ui`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
-- `users` (Attributes Map) Bucket users keyed by user name. (see [below for nested schema](#nestedatt--users))
+- `storage_pool` (String) Selects a specific BucketClass by storage pool name. The API reads it when it provisions the bucket; a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty. Written to `storagePool`. The chart default is an empty string.
+- `ui` (Boolean) Deploys the web UI (s3manager) with its Service and its Ingress or HTTPRoute at `<bucket>.<tenant host>`. Written to `ui`. The chart default is `true`.
+- `users` (Attributes Map) Bucket users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`. (see [below for nested schema](#nestedatt--users))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -74,15 +74,15 @@ resource "cozystack_bucket" "archive" {
 - `chart_version` (String) Deployed chart version (`status.version`).
 - `credentials` (Attributes Map, Sensitive) S3 credentials per user (from the `bucket-<name>-<user>` Secret). Populated once the bucket claim is bound. (see [below for nested schema](#nestedatt--credentials))
 - `id` (String) Synthetic identifier in the form `namespace/name`.
-- `ready` (Boolean) Whether the bucket's `Ready` condition is true.
-- `uid` (String) Server-assigned object UID (`metadata.uid`).
+- `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `uid` (String) Server-assigned object UID (`metadata.uid`). Stable across updates; changes on recreate.
 
 <a id="nestedatt--users"></a>
 ### Nested Schema for `users`
 
 Optional:
 
-- `readonly` (Boolean) Whether the user has read-only access, written to `readonly`. The API grants a user's access once; a change on an existing user is written to the spec with a plan-time warning. After an in-place update of a user whose access is already granted, state and the data source report the new value while the user keeps the old access; removing the user and adding it back in a later apply, or renaming it, grants the access anew with new credentials.
+- `readonly` (Boolean) Whether the user has read-only access; unset gives the user full access. Leaving it out of a configured entry clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise. The API grants a user's access once; a change on an existing user is written to the spec with a plan-time warning. After an in-place update of a user whose access is already granted, state and the data source report the new value while the user keeps the old access; removing the user and adding it back in a later apply, or renaming it, grants the access anew with new credentials. Written to `users.readonly`.
 
 
 <a id="nestedatt--credentials"></a>
