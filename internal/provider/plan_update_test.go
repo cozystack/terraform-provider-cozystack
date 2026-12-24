@@ -242,6 +242,22 @@ func planUpdateWithPrivate(
 	return tfsdk.Plan{Schema: schema, Raw: planned}, resp.RequiresReplace
 }
 
+// planErrors plans an update like planUpdate and returns the summaries of the
+// errors it reports.
+func planErrors(t *testing.T, typeName string, schema rschema.Schema, prior, config any) []string {
+	t.Helper()
+
+	var summaries []string
+
+	for _, diagnostic := range planResourceChange(t, typeName, schema, prior, config, nil).Diagnostics {
+		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+			summaries = append(summaries, diagnostic.Summary)
+		}
+	}
+
+	return summaries
+}
+
 // planResourceChange runs the provider's PlanResourceChange and returns the
 // raw response, diagnostics included. A nil prior plans a create.
 func planResourceChange(

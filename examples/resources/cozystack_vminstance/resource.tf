@@ -17,6 +17,11 @@ resource "cozystack_vminstance" "vm" {
     { name = cozystack_vmdisk.os.name },
   ]
 
+  firmware = {
+    bootloader  = "uefi"
+    secure_boot = true
+  }
+
   external       = true
   external_ports = [22]
   ssh_keys       = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA user@example.com"]

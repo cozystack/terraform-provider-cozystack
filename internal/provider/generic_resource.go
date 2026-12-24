@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
@@ -100,8 +101,30 @@ func (r *appResource[M, PM]) ValidateConfig(
 	}
 }
 
+// planValidator is an optional behaviour: a kind whose attributes constrain
+// each other checks them on the planned values, which plan modifiers can take
+// from state where the configuration leaves an attribute out. The
+// configuration tells an unknown planned value the server fills apart from
+// one the configuration does not know yet.
+type planValidator interface {
+	validatePlan(ctx context.Context, config tfsdk.Config) diag.Diagnostics
+}
+
 func (r *appResource[M, PM]) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	markComputedUnknownOnUpdate(ctx, req, resp)
+
+	var model M
+
+	validator, ok := any(PM(&model)).(planValidator)
+	if !ok || resp.Diagnostics.HasError() || resp.Plan.Raw.IsNull() {
+		return
+	}
+
+	resp.Diagnostics.Append(resp.Plan.Get(ctx, &model)...)
+
+	if !resp.Diagnostics.HasError() {
+		resp.Diagnostics.Append(validator.validatePlan(ctx, req.Config)...)
+	}
 }
 
 // markComputedUnknownOnUpdate covers an update that only a plan modifier

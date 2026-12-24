@@ -32,6 +32,11 @@ resource "cozystack_vminstance" "vm" {
     { name = cozystack_vmdisk.os.name },
   ]
 
+  firmware = {
+    bootloader  = "uefi"
+    secure_boot = true
+  }
+
   external       = true
   external_ports = [22]
   ssh_keys       = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA user@example.com"]
@@ -83,24 +88,25 @@ resource "cozystack_vminstance" "in_vpc" {
 
 ### Optional
 
-- `cloud_init` (String) Cloud-init user data.
-- `cloud_init_seed` (String) Seed string used to generate the SMBIOS UUID for the VM.
-- `cpu_model` (String) CPU model exposed inside the VM.
-- `disks` (Attributes List) Disks to attach. (see [below for nested schema](#nestedatt--disks))
-- `external` (Boolean) Enable external access from outside the cluster.
-- `external_allow_icmp` (Boolean) Accept ICMP traffic to the VM in PortList mode (preserves ping and PMTU discovery).
-- `external_method` (String) Method to pass through traffic to the VM (`PortList` or `WholeIP`).
-- `external_ports` (List of Number) Ports to forward from outside the cluster.
-- `gpus` (Attributes List) GPUs to attach (NVIDIA driver requires at least 4 GiB RAM). (see [below for nested schema](#nestedatt--gpus))
-- `instance_profile` (String) Virtual machine preferences profile.
-- `instance_type` (String) Virtual machine instance type.
-- `netplan_dhcp` (Boolean) Whether to supply cloud-init network-data that requests DHCP on every `en*` and `eth*` interface, written to `netplanDhcp`; leave it off for a guest not rendered by netplan. On a VM with neither `cloud_init` nor `ssh_keys`, `true` adds a cloud-init disk. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
-- `networks` (Attributes List) Networks to attach the VM to. (see [below for nested schema](#nestedatt--networks))
-- `resources` (Attributes) Explicit CPU, memory, and socket configuration. (see [below for nested schema](#nestedatt--resources))
-- `route_table` (String) Name of a cozyplane RouteTable in the VM's namespace, written to `routeTable`. The plan refuses a named table unless `networks` has an entry, and the chart refuses to render one without the cozyplane networking variant. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
-- `run_strategy` (String) Requested running state of the VM instance. `wait_for_ready` waits for an address under the strategies that start a guest themselves (`Always`, `RerunOnFailure`, `Once`); a guest that exits before its address is read keeps the wait going until `wait_timeout`.
+- `cloud_init` (String) Cloud-init user data. Written to `cloudInit`. The chart default is an empty string.
+- `cloud_init_seed` (String) Seed string to generate SMBIOS UUID for the VM. Written to `cloudInitSeed`. The chart default is an empty string.
+- `cpu_model` (String) Model specifies the CPU model inside the VMI. Written to `cpuModel`. The chart default is an empty string.
+- `disks` (Attributes List) List of disks to attach. Written to `disks`. (see [below for nested schema](#nestedatt--disks))
+- `external` (Boolean) Enable external access from outside the cluster. Written to `external`. The chart default is `false`.
+- `external_allow_icmp` (Boolean) Whether to accept ICMP traffic to the VM in PortList mode (preserves ping and PMTU discovery). Written to `externalAllowICMP`. The chart default is `true`.
+- `external_method` (String) Method to pass through traffic to the VM. Written to `externalMethod`; one of `PortList`, `WholeIP`. The chart default is `PortList`.
+- `external_ports` (List of Number) Ports to forward from outside the cluster. Written to `externalPorts`. The chart default is `[22]`.
+- `firmware` (Attributes) Firmware and boot configuration (UEFI/BIOS selection, Secure Boot, persistent EFI NVRAM). Written to `firmware`. (see [below for nested schema](#nestedatt--firmware))
+- `gpus` (Attributes List) List of GPUs to attach (NVIDIA driver requires at least 4 GiB RAM). Written to `gpus`. (see [below for nested schema](#nestedatt--gpus))
+- `instance_profile` (String) Virtual Machine preferences profile. Written to `instanceProfile`. The chart default is `ubuntu`.
+- `instance_type` (String) Virtual Machine instance type. Written to `instanceType`. The chart default is `u1.medium`.
+- `netplan_dhcp` (Boolean) Supply cloud-init network-data that requests DHCP on every `en*` and `eth*` interface and keeps the DNS search domains DHCP offers. Needed for a netplan guest (Ubuntu, Debian) to address a secondary network such as a VPC subnet. Leave it off for a guest rendered by anything other than netplan, which would lose DHCP on every interface, and for a guest that configures an interface statically through netplan, which this configuration would shadow. Turning it on for a VM that has neither `cloud_init` nor `ssh_keys` adds a cloud-init disk, and the guest's next boot is then treated as a first boot. Written to `netplanDhcp`. The chart default is `false`.
+- `networks` (Attributes List) Networks to attach the VM to. Written to `networks`. (see [below for nested schema](#nestedatt--networks))
+- `resources` (Attributes) Resource configuration for the virtual machine. Written to `resources`. (see [below for nested schema](#nestedatt--resources))
+- `route_table` (String) Name of a cozyplane RouteTable in the VM's namespace that routes the VM's traffic. Empty uses the VPC's default table. Requires the cozyplane networking variant and a VPC in `networks`. Written to `routeTable`. The chart default is an empty string.
+- `run_strategy` (String) Requested running state of the VirtualMachineInstance. Written to `runStrategy`; one of `Always`, `Halted`, `Manual`, `RerunOnFailure`, `Once`. The chart default is `Always`. `wait_for_ready` waits for an address only under `Always`, `RerunOnFailure` and `Once`; a guest that exits before its address is read keeps the wait going until `wait_timeout`.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `ssh_keys` (List of String) SSH public keys for authentication.
+- `ssh_keys` (List of String) List of SSH public keys for authentication. Written to `sshKeys`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -116,30 +122,37 @@ resource "cozystack_vminstance" "in_vpc" {
 <a id="nestedatt--disks"></a>
 ### Nested Schema for `disks`
 
-Required:
+Optional:
 
-- `name` (String) Disk name (references a `cozystack_vmdisk`).
+- `boot_order` (Number) Boot priority of the disk, 1 being tried first. Unset falls back to the disk's position in `disks` (the first disk gets 1), so set it to boot from a disk other than the first, such as an attached installer or rescue ISO, without reordering the list. Effective boot orders must be unique across disks: when one disk is given a value that another takes from its position, set both. Written to `disks.bootOrder`.
+- `bus` (String) Disk bus type (e.g. "sata"). Written to `disks.bus`.
+- `name` (String) Disk name. Written to `disks.name`. Required when the enclosing object is configured.
+
+
+<a id="nestedatt--firmware"></a>
+### Nested Schema for `firmware`
 
 Optional:
 
-- `boot_order` (Number) Boot priority of the disk, `1` tried first, written to `bootOrder`. Unset, the key is not sent and the chart uses the disk's position in `disks`, the first disk getting `1`. The chart refuses to render two disks with the same effective boot order.
-- `bus` (String) Disk bus type (e.g. `sata`, `virtio`).
+- `bootloader` (String) Bootloader to boot the VM with: "uefi" (OVMF) or "bios" (SeaBIOS). Written to `firmware.bootloader`.
+- `efi_persistent` (Boolean) Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Written to `firmware.efiPersistent`.
+- `secure_boot` (Boolean) Enable UEFI Secure Boot. Written to `firmware.secureBoot`.
 
 
 <a id="nestedatt--gpus"></a>
 ### Nested Schema for `gpus`
 
-Required:
+Optional:
 
-- `name` (String) GPU resource name.
+- `name` (String) The name of the GPU resource to attach. Written to `gpus.name`. Required when the enclosing object is configured.
 
 
 <a id="nestedatt--networks"></a>
 ### Nested Schema for `networks`
 
-Required:
+Optional:
 
-- `name` (String) Network attachment name.
+- `name` (String) Network attachment name. Written to `networks.name`. Required when the enclosing object is configured.
 
 
 <a id="nestedatt--resources"></a>
@@ -147,9 +160,9 @@ Required:
 
 Optional:
 
-- `cpu` (String) Number of CPU cores allocated.
-- `memory` (String) Amount of memory allocated.
-- `sockets` (String) Number of CPU sockets (vCPU topology).
+- `cpu` (String) Number of CPU cores allocated, as a positive whole number such as `2`. Written to `resources.cpu`.
+- `memory` (String) Amount of memory allocated, as a quantity of at least `1M` such as `8Gi`. Written to `resources.memory`.
+- `sockets` (String) Number of CPU sockets (vCPU topology), as a positive whole number such as `1`. Written to `resources.sockets`.
 
 ## Import
 

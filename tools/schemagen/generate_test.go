@@ -529,3 +529,38 @@ func TestDataSourceDescriptionsSayWhereAValueIsRead(t *testing.T) {
 		}
 	}
 }
+
+func TestRequiredInConfigIsDescribed(t *testing.T) {
+	t.Parallel()
+
+	schema := `{"type":"object","properties":{"tls":{"type":"object","default":{},"required":["key"],"properties":{` +
+		`"key":{"type":"string","description":"Key name."},"cert":{"type":"string","description":"Cert name."}}}}}`
+
+	for name, tt := range map[string]struct {
+		overrides string
+		want      []string
+	}{
+		"generated description": {overrides: fixtureIdentity, want: []string{
+			"MarkdownDescription: \"Key name. Written to `tls.key`. Required when the enclosing object is configured.\",",
+			"MarkdownDescription: \"Cert name. Written to `tls.cert`.\",",
+			"MarkdownDescription: \"Key name. Read from `tls.key`.\",",
+		}},
+		"overlay": {overrides: fixtureIdentity + "resource:\n  descriptions:\n    tls.key: \"The key.\"\n", want: []string{
+			"MarkdownDescription: \"The key. Required when the enclosing object is configured.\",",
+		}},
+	} {
+		definitions, overridesDir := writeFixture(t, schema, tt.overrides)
+
+		files, err := generate(definitions, overridesDir, "fixture")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+
+		code := string(files["zz_widget_gen.go"])
+		for _, want := range tt.want {
+			if !strings.Contains(code, want) {
+				t.Errorf("%s: generated code lacks %s", name, want)
+			}
+		}
+	}
+}

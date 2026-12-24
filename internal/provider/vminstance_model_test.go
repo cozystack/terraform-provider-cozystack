@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,43 +23,89 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 )
 
+func vminstanceBlock(values map[string]attr.Value, names ...string) types.Object {
+	return schemaBlock(vminstanceSchema(), values, names...)
+}
+
+func vminstanceObjects(name string, elements ...map[string]attr.Value) types.List {
+	return schemaObjects(vminstanceSchema(), name, elements...)
+}
+
+func vminstanceNames(name string, values ...string) types.List {
+	elements := make([]map[string]attr.Value, 0, len(values))
+	for _, value := range values {
+		elements = append(elements, map[string]attr.Value{"name": types.StringValue(value)})
+	}
+
+	return vminstanceObjects(name, elements...)
+}
+
 func fullVMInstanceModel() vminstanceModel {
-	disk := types.ObjectValueMust(vmDiskObjectType(), map[string]attr.Value{
-		"name":       types.StringValue("os"),
-		"bus":        types.StringNull(),
-		"boot_order": types.Int64Null(),
-	})
-
-	return vminstanceModel{
-		Name:              types.StringValue("vm"),
-		Namespace:         types.StringValue("tenant-root"),
-		External:          types.BoolValue(false),
-		ExternalMethod:    types.StringValue("PortList"),
-		ExternalPorts:     types.ListValueMust(types.Int64Type, []attr.Value{types.Int64Value(22)}),
-		ExternalAllowICMP: types.BoolValue(true),
-		RunStrategy:       types.StringValue("Always"),
-		InstanceType:      types.StringValue("u1.medium"),
-		InstanceProfile:   types.StringValue("ubuntu"),
-		Disks:             types.ListValueMust(types.ObjectType{AttrTypes: vmDiskObjectType()}, []attr.Value{disk}),
-		Networks:          types.ListNull(types.ObjectType{AttrTypes: vmNetworkObjectType()}),
-		Gpus:              types.ListNull(types.ObjectType{AttrTypes: vmGpuObjectType()}),
-		CPUModel:          types.StringValue(""),
-		Resources: types.ObjectValueMust(vmResourcesObjectType(), map[string]attr.Value{
-			"cpu":     types.StringValue("2"),
-			"memory":  types.StringValue("4Gi"),
-			"sockets": types.StringValue("1"),
-		}),
-		SSHKeys:       types.ListNull(types.StringType),
-		CloudInit:     types.StringValue(""),
-		CloudInitSeed: types.StringValue(""),
-		NetplanDHCP:   types.BoolValue(true),
-		RouteTable:    types.StringValue("workers"),
-
+	model := vminstanceModel{
+		Name:            types.StringValue("vm"),
+		Namespace:       types.StringValue("tenant-root"),
 		SchedulingClass: types.StringValue("gpu-west"),
+		vminstanceSpec: vminstanceSpec{
+			CloudInit:     types.StringValue("#cloud-config"),
+			CloudInitSeed: types.StringValue("seed-1"),
+			CPUModel:      types.StringValue("host-model"),
+			Disks: vminstanceObjects("disks",
+				map[string]attr.Value{"name": types.StringValue("os"), "bus": types.StringValue("virtio"), "boot_order": types.Int64Value(2)},
+				map[string]attr.Value{"name": types.StringValue("iso"), "bus": types.StringValue("sata"), "boot_order": types.Int64Value(1)},
+			),
+			External:          types.BoolValue(true),
+			ExternalAllowIcmp: types.BoolValue(false),
+			ExternalMethod:    types.StringValue("WholeIP"),
+			ExternalPorts:     types.ListValueMust(types.Int64Type, []attr.Value{types.Int64Value(22), types.Int64Value(443)}),
+			Firmware: vminstanceBlock(map[string]attr.Value{
+				"bootloader": types.StringValue("uefi"), "efi_persistent": types.BoolValue(true), "secure_boot": types.BoolValue(true),
+			}, "firmware"),
+			Gpus:            vminstanceNames("gpus", "nvidia.com/A10", "nvidia.com/L4"),
+			InstanceProfile: types.StringValue("ubuntu"),
+			InstanceType:    types.StringValue("u1.large"),
+			NetplanDhcp:     types.BoolValue(true),
+			Networks:        vminstanceNames("networks", "vpc-a", "vpc-b"),
+			Resources: vminstanceBlock(map[string]attr.Value{
+				"cpu": types.StringValue("2"), "memory": types.StringValue("4Gi"), "sockets": types.StringValue("1"),
+			}, "resources"),
+			RouteTable:  types.StringValue("workers"),
+			RunStrategy: types.StringValue("Halted"),
+			SSHKeys:     types.ListValueMust(types.StringType, []attr.Value{types.StringValue("ssh-ed25519 AAAA1"), types.StringValue("ssh-ed25519 AAAA2")}),
+		},
+	}
+	withTypedNullsIn(context.Background(), vminstanceSchema(), &model)
+
+	return model
+}
+
+func fullVMInstanceSpec() map[string]any {
+	return map[string]any{
+		"cloudInit":     "#cloud-config",
+		"cloudInitSeed": "seed-1",
+		"cpuModel":      "host-model",
+		"disks": []any{
+			map[string]any{"name": "os", "bus": "virtio", "bootOrder": int64(2)},
+			map[string]any{"name": "iso", "bus": "sata", "bootOrder": int64(1)},
+		},
+		"external":          true,
+		"externalAllowICMP": false,
+		"externalMethod":    "WholeIP",
+		"externalPorts":     []any{int64(22), int64(443)},
+		"firmware":          map[string]any{"bootloader": "uefi", "efiPersistent": true, "secureBoot": true},
+		"gpus":              []any{map[string]any{"name": "nvidia.com/A10"}, map[string]any{"name": "nvidia.com/L4"}},
+		"instanceProfile":   "ubuntu",
+		"instanceType":      "u1.large",
+		"netplanDhcp":       true,
+		"networks":          []any{map[string]any{"name": "vpc-a"}, map[string]any{"name": "vpc-b"}},
+		"resources":         map[string]any{"cpu": "2", "memory": "4Gi", "sockets": "1"},
+		"routeTable":        "workers",
+		"runStrategy":       "Halted",
+		"sshKeys":           []any{"ssh-ed25519 AAAA1", "ssh-ed25519 AAAA2"},
+		"schedulingClass":   "gpu-west",
 	}
 }
 
-func TestVMInstanceExpand_PortsAndDisks(t *testing.T) {
+func TestVMInstanceExpand(t *testing.T) {
 	t.Parallel()
 
 	model := fullVMInstanceModel()
@@ -68,69 +115,49 @@ func TestVMInstanceExpand_PortsAndDisks(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	ports, _ := got.Spec["externalPorts"].([]any)
-	if len(ports) != 1 || ports[0] != int64(22) {
-		t.Errorf("externalPorts = %v, want [22]", ports)
-	}
-
-	disks, _ := got.Spec["disks"].([]any)
-	disk, _ := disks[0].(map[string]any)
-	if disk["name"] != "os" {
-		t.Errorf("disk = %v, want name=os", disk)
-	}
-
-	if _, ok := disk["bus"]; ok {
-		t.Errorf("disk has bus for unset bus: %v", disk)
+	if want := fullVMInstanceSpec(); !reflect.DeepEqual(got.Spec, want) {
+		t.Errorf("spec = %#v, want %#v", got.Spec, want)
 	}
 }
 
 func TestVMInstanceFlatten_RoundTrip(t *testing.T) {
 	t.Parallel()
 
-	app := &client.Application{
-		Name:      "vm",
-		Namespace: "tenant-root",
-		Spec: map[string]any{
-			"external":        true,
-			"externalMethod":  "WholeIP",
-			"externalPorts":   []any{int64(22), int64(443)},
-			"runStrategy":     "Always",
-			"instanceType":    "u1.large",
-			"instanceProfile": "ubuntu",
-			"disks":           []any{map[string]any{"name": "os", "bus": "virtio"}},
-			"resources":       map[string]any{"cpu": "2", "memory": "4Gi"},
-			"sshKeys":         []any{"ssh-ed25519 AAAA"},
-			"cloudInit":       "#cloud-config",
-		},
-		Status: client.ApplicationStatus{Version: "1.0.0", Ready: true},
-	}
+	ctx := context.Background()
+	want := fullVMInstanceModel()
 
 	var model vminstanceModel
 
+	app := &client.Application{Name: "vm", Namespace: "tenant-root", Spec: fullVMInstanceSpec()}
 	if diags := model.flatten(app); diags.HasError() {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	if model.InstanceType.ValueString() != "u1.large" {
-		t.Errorf("instance_type = %q, want u1.large", model.InstanceType.ValueString())
+	if !model.SchedulingClass.Equal(want.SchedulingClass) {
+		t.Errorf("scheduling_class = %v, want %v", model.SchedulingClass, want.SchedulingClass)
 	}
 
-	if len(model.ExternalPorts.Elements()) != 2 {
-		t.Errorf("external_ports = %v, want two elements", model.ExternalPorts.Elements())
+	got, diags := model.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	resources := model.Resources.Attributes()
-	if resources["cpu"].(types.String).ValueString() != "2" {
-		t.Errorf("resources.cpu = %v, want 2", resources["cpu"])
-	}
-
-	if !resources["sockets"].IsNull() {
-		t.Errorf("resources.sockets populated, want null")
+	if !reflect.DeepEqual(got.Spec, app.Spec) {
+		t.Errorf("spec after a round trip = %#v, want %#v", got.Spec, app.Spec)
 	}
 }
 
-// TestVMInstanceExpandKeysMatchConfigSpec populates CPU, memory, and sockets for
-// resource-block coverage; subnets and firmware remain unmodelled.
+func TestVMInstanceFlattenReportsAValueOfAnotherType(t *testing.T) {
+	t.Parallel()
+
+	var model vminstanceModel
+
+	app := &client.Application{Name: "vm", Namespace: "tenant-root", Spec: map[string]any{"externalPorts": []any{"22"}}}
+	if diags := model.flatten(app); !diags.HasError() {
+		t.Errorf("no error for externalPorts %v", app.Spec["externalPorts"])
+	}
+}
+
 func TestVMInstanceExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -142,196 +169,348 @@ func TestVMInstanceExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertManagedKeys(t, got.Spec, client.VMInstanceResource())
-	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets", "firmware")
-}
+	assertSpecCoverage(t, got.Spec, vminstance.ConfigSpec{}, "subnets")
 
-func vmDisksValue(disks ...map[string]attr.Value) types.List {
-	elements := make([]attr.Value, 0, len(disks))
-
-	for _, disk := range disks {
-		elements = append(elements, types.ObjectValueMust(vmDiskObjectType(), disk))
+	for key, element := range map[string]any{"disks": vminstance.Disk{}, "networks": vminstance.Network{}, "gpus": vminstance.GPU{}} {
+		entries, _ := got.Spec[key].([]any)
+		for _, entry := range entries {
+			fields, _ := entry.(map[string]any)
+			assertSpecCoverage(t, fields, element)
+		}
 	}
-
-	return types.ListValueMust(types.ObjectType{AttrTypes: vmDiskObjectType()}, elements)
 }
 
-// The coverage guard stops at the disks slice.
-func TestVMInstanceExpandDiskKeysMatchDiskSpec(t *testing.T) {
+func storedVMInstance() *vminstanceResourceModel {
+	prior := &vminstanceResourceModel{
+		vminstanceModel: fullVMInstanceModel(),
+		WaitForReady:    types.BoolValue(false),
+		WaitTimeout:     types.StringValue("10m"),
+	}
+	prior.ID = types.StringValue("tenant-root/vm")
+	prior.Ready = types.BoolValue(true)
+	prior.ChartVersion = types.StringValue("1.0.0")
+	prior.UID = types.StringValue("uid-1")
+
+	return prior
+}
+
+// withoutVMInstanceSpecValues is the stored object's configuration after every
+// computed generated spec attribute is removed from it.
+func withoutVMInstanceSpecValues(prior *vminstanceResourceModel) *vminstanceResourceModel {
+	config := *prior
+	config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+	config.Ready = types.BoolNull()
+	config.IPAddress, config.IPAddresses = types.StringNull(), types.ListNull(types.StringType)
+
+	withoutComputedValues(vminstanceSchema(), &config.vminstanceSpec)
+	withTypedNullsIn(context.Background(), vminstanceSchema(), &config.vminstanceModel)
+
+	return &config
+}
+
+func TestVMInstanceRemovedValuesPlanNoChange(t *testing.T) {
 	t.Parallel()
 
-	model := fullVMInstanceModel()
-	model.Disks = vmDisksValue(map[string]attr.Value{
-		"name":       types.StringValue("installer"),
-		"bus":        types.StringValue("sata"),
-		"boot_order": types.Int64Value(1),
-	})
+	for name, prior := range map[string]*vminstanceResourceModel{
+		"every value set":                 storedVMInstance(),
+		"the old provider's defaults set": storedVMInstanceWithOldDefaults(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
+			plan, replace := planUpdateReplacing(t, "cozystack_vminstance", vminstanceSchema(), prior, withoutVMInstanceSpecValues(prior))
+
+			if want := modelRaw(context.Background(), t, vminstanceSchema(), prior); !plan.Raw.Equal(want) {
+				t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
+			}
+
+			if len(replace) > 0 {
+				t.Errorf("replacement planned for %v", replace)
+			}
+		})
 	}
-
-	disks, _ := got.Spec["disks"].([]any)
-	if len(disks) != 1 {
-		t.Fatalf("disks = %v, want one entry", got.Spec["disks"])
-	}
-
-	disk, _ := disks[0].(map[string]any)
-
-	assertSpecCoverage(t, disk, vminstance.Disk{})
 }
 
-func TestVMInstanceDiskBootOrder(t *testing.T) {
+// storedVMInstanceWithOldDefaults is an object the previous provider created
+// with every attribute it defaulted left unset, after a refresh.
+func storedVMInstanceWithOldDefaults() *vminstanceResourceModel {
+	prior := storedVMInstance()
+	prior.CloudInit, prior.CloudInitSeed, prior.CPUModel = types.StringValue(""), types.StringValue(""), types.StringValue("")
+	prior.External, prior.ExternalAllowIcmp = types.BoolValue(false), types.BoolValue(true)
+	prior.ExternalMethod = types.StringValue("PortList")
+	prior.ExternalPorts = types.ListValueMust(types.Int64Type, []attr.Value{types.Int64Value(22)})
+	prior.InstanceProfile, prior.InstanceType = types.StringValue("ubuntu"), types.StringValue("u1.medium")
+	prior.RunStrategy = types.StringValue("Always")
+
+	return prior
+}
+
+func TestVMInstanceUpdateSendsTheStoredValues(t *testing.T) {
 	t.Parallel()
 
-	model := fullVMInstanceModel()
-	model.Disks = vmDisksValue(
-		map[string]attr.Value{"name": types.StringValue("os"), "bus": types.StringNull(), "boot_order": types.Int64Value(2)},
-		map[string]attr.Value{"name": types.StringValue("iso"), "bus": types.StringNull(), "boot_order": types.Int64Value(1)},
-		map[string]attr.Value{"name": types.StringValue("data"), "bus": types.StringNull(), "boot_order": types.Int64Null()},
-	)
+	ctx := context.Background()
+	prior := storedVMInstance()
+	config := withoutVMInstanceSpecValues(prior)
+	config.WaitTimeout = types.StringValue("20m")
 
-	got, diags := model.expand(context.Background())
+	var planned vminstanceResourceModel
+	if diags := planUpdate(t, "cozystack_vminstance", vminstanceSchema(), prior, config).Get(ctx, &planned); diags.HasError() {
+		t.Fatalf("plan.Get: %v", diags)
+	}
+
+	app, diags := planned.expand(ctx)
 	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
+		t.Fatalf("expand: %v", diags)
 	}
 
-	disks, _ := got.Spec["disks"].([]any)
-	first, _ := disks[0].(map[string]any)
-	second, _ := disks[1].(map[string]any)
-	third, _ := disks[2].(map[string]any)
+	if want := fullVMInstanceSpec(); !reflect.DeepEqual(app.Spec, want) {
+		t.Errorf("spec = %#v, want the stored values %#v", app.Spec, want)
+	}
+}
 
-	if first["bootOrder"] != int64(2) {
-		t.Errorf("disks[0].bootOrder = %#v, want 2", first["bootOrder"])
+func TestVMInstanceConfiguredBlocksOnUpdate(t *testing.T) {
+	t.Parallel()
+
+	for name, otherChange := range map[string]bool{"nothing else changes": false, "another attribute changes": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+			prior := storedVMInstance()
+			config := withoutVMInstanceSpecValues(prior)
+			withBlocksLeftOut(vminstanceSchema(), &config.vminstanceSpec, &prior.vminstanceSpec)
+
+			if otherChange {
+				config.WaitTimeout = types.StringValue("20m")
+			}
+
+			private := recordedConfiguration(t, vminstanceSchema(), prior)
+
+			plan, _ := planUpdateWithPrivate(t, "cozystack_vminstance", vminstanceSchema(), prior, config, private)
+			if plan.Raw.Equal(modelRaw(ctx, t, vminstanceSchema(), prior)) {
+				t.Fatal("no update planned")
+			}
+
+			var planned vminstanceResourceModel
+			if diags := plan.Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			if !planned.Ready.IsUnknown() || !planned.ChartVersion.IsUnknown() {
+				t.Errorf("planned ready %v and chart_version %v, want both unknown", planned.Ready, planned.ChartVersion)
+			}
+
+			app, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand: %v", diags)
+			}
+
+			want := fullVMInstanceSpec()
+			withoutClearedKeys(vminstanceSchema(), vminstanceSpecKeys, want)
+
+			if !reflect.DeepEqual(app.Spec, want) {
+				t.Errorf("spec = %#v, want %#v", app.Spec, want)
+			}
+		})
+	}
+}
+
+func TestVMInstanceEmptyBlocksOverStoredNullsPlanNoChange(t *testing.T) {
+	t.Parallel()
+
+	prior := storedVMInstance()
+	withNullClearedBlocks(vminstanceSchema(), &prior.vminstanceSpec)
+
+	config := withoutVMInstanceSpecValues(prior)
+	withBlocksLeftOut(vminstanceSchema(), &config.vminstanceSpec, &prior.vminstanceSpec)
+
+	plan := planUpdate(t, "cozystack_vminstance", vminstanceSchema(), prior, config)
+	if want := modelRaw(context.Background(), t, vminstanceSchema(), prior); !plan.Raw.Equal(want) {
+		t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
+	}
+}
+
+func TestVMInstanceConfiguredDisksReplaceTheStoredElements(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	prior := storedVMInstance()
+	config := withoutVMInstanceSpecValues(prior)
+	config.Disks = vminstanceNames("disks", "iso", "os")
+
+	var planned vminstanceResourceModel
+	if diags := planUpdate(t, "cozystack_vminstance", vminstanceSchema(), prior, config).Get(ctx, &planned); diags.HasError() {
+		t.Fatalf("plan.Get: %v", diags)
 	}
 
-	if second["bootOrder"] != int64(1) {
-		t.Errorf("disks[1].bootOrder = %#v, want 1", second["bootOrder"])
+	app, diags := planned.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand: %v", diags)
 	}
 
-	if _, ok := third["bootOrder"]; ok {
-		t.Errorf("disks[2].bootOrder = %v for an unset boot_order, want omitted", third["bootOrder"])
+	if want := plannedVMInstanceDisks(ctx, t, config); !reflect.DeepEqual(app.Spec["disks"], want) {
+		t.Errorf("disks = %#v, want %#v", app.Spec["disks"], want)
+	}
+}
+
+// plannedVMInstanceDisks is the disks an update for another reason writes for
+// config: each configured entry with the values the list modifier keeps from
+// the stored one.
+func plannedVMInstanceDisks(ctx context.Context, t *testing.T, config *vminstanceResourceModel) []any {
+	t.Helper()
+
+	configured, diags := config.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand the configuration: %v", diags)
 	}
 
-	var back vminstanceModel
+	disks, _ := configured.Spec["disks"].([]any)
+	stored, _ := fullVMInstanceSpec()["disks"].([]any)
+	withKeptElementValues(vminstanceSchema(), vminstanceSpecKeys, "disks", disks, stored)
 
-	if diags := back.flatten(&client.Application{Spec: map[string]any{"disks": []any{
-		map[string]any{"name": "os", "bootOrder": float64(2)},
-		map[string]any{"name": "iso", "bootOrder": float64(1)},
-		map[string]any{"name": "data"},
-		map[string]any{"name": "scratch", "bootOrder": nil},
-	}}}); diags.HasError() {
+	return disks
+}
+
+func TestVMInstanceDiskValueRemovedFromAnEntry(t *testing.T) {
+	t.Parallel()
+
+	for name, otherChange := range map[string]bool{"nothing else changes": false, "another attribute changes": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+			prior := storedVMInstance()
+			config := withoutVMInstanceSpecValues(prior)
+			config.Disks = vminstanceObjects("disks",
+				map[string]attr.Value{"name": types.StringValue("os"), "boot_order": types.Int64Value(2)},
+				map[string]attr.Value{"name": types.StringValue("iso"), "bus": types.StringValue("sata"), "boot_order": types.Int64Value(1)},
+			)
+
+			if otherChange {
+				config.WaitTimeout = types.StringValue("20m")
+			}
+
+			plan := planUpdate(t, "cozystack_vminstance", vminstanceSchema(), prior, config)
+
+			if !otherChange {
+				if want := modelRaw(ctx, t, vminstanceSchema(), prior); !plan.Raw.Equal(want) {
+					t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
+				}
+
+				return
+			}
+
+			var planned vminstanceResourceModel
+			if diags := plan.Get(ctx, &planned); diags.HasError() {
+				t.Fatalf("plan.Get: %v", diags)
+			}
+
+			app, diags := planned.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand: %v", diags)
+			}
+
+			if want := plannedVMInstanceDisks(ctx, t, config); !reflect.DeepEqual(app.Spec["disks"], want) {
+				t.Errorf("disks = %#v, want %#v", app.Spec["disks"], want)
+			}
+		})
+	}
+}
+
+func TestVMInstanceFlattenReadsEmptyCollections(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	schema := vminstanceSchema()
+
+	var model vminstanceModel
+
+	spec := emptyCollectionsSpec(schema, vminstanceSpecKeys, &model.vminstanceSpec)
+	if diags := model.flatten(&client.Application{Name: "vm", Namespace: "tenant-root", Spec: spec}); diags.HasError() {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	elements := back.Disks.Elements()
-	if len(elements) != 4 {
-		t.Fatalf("disks = %v, want four entries", back.Disks)
-	}
-
-	for i, want := range []types.Int64{types.Int64Value(2), types.Int64Value(1), types.Int64Null(), types.Int64Null()} {
-		disk, _ := elements[i].(types.Object)
-		if got := disk.Attributes()["boot_order"]; !got.Equal(want) {
-			t.Errorf("disks[%d].boot_order = %v, want %v", i, got, want)
-		}
-	}
-}
-
-func TestVMInstanceDiskBootOrderValidator(t *testing.T) {
-	t.Parallel()
-
-	disks, ok := vminstanceSchema().Attributes["disks"].(rschema.ListNestedAttribute)
-	if !ok {
-		t.Fatalf("disks is not a list nested attribute")
-	}
-
-	attribute, ok := disks.NestedObject.Attributes["boot_order"].(rschema.Int64Attribute)
-	if !ok {
-		t.Fatalf("disks.boot_order is not an int64 attribute")
-	}
-
-	if !attribute.Optional || attribute.Computed || attribute.Default != nil {
-		t.Errorf("disks.boot_order optional=%v computed=%v default=%v, want plain optional",
-			attribute.Optional, attribute.Computed, attribute.Default)
-	}
-
-	for value, wantError := range map[int64]bool{0: true, 1: false, 7: false} {
-		failed := false
-
-		for _, check := range attribute.Validators {
-			response := &validator.Int64Response{}
-			check.ValidateInt64(context.Background(), validator.Int64Request{
-				Path:        path.Root("disks").AtListIndex(0).AtName("boot_order"),
-				ConfigValue: types.Int64Value(value),
-			}, response)
-
-			if response.Diagnostics.HasError() {
-				failed = true
+	for name, field := range specFields(&model.vminstanceSpec) {
+		switch value := field.Interface().(type) {
+		case types.List:
+			if value.IsNull() || value.IsUnknown() || len(value.Elements()) != 0 {
+				t.Errorf("%s = %v, want an empty list", name, value)
+			}
+		case types.Object:
+			if want := schemaBlock(schema, nil, name); !value.Equal(want) {
+				t.Errorf("%s = %v, want %v", name, value, want)
 			}
 		}
+	}
 
-		if failed != wantError {
-			t.Errorf("boot_order %d rejected = %v, want %v", value, failed, wantError)
-		}
+	app, diags := model.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if !reflect.DeepEqual(app.Spec, spec) {
+		t.Errorf("spec after a round trip = %#v, want %#v", app.Spec, spec)
 	}
 }
 
-func TestVMInstanceNetplanDHCP(t *testing.T) {
+func TestVMInstanceEmptyDiskBusRoundTrips(t *testing.T) {
 	t.Parallel()
 
-	for name, value := range map[string]types.Bool{"null": types.BoolNull(), "unknown": types.BoolUnknown()} {
-		model := fullVMInstanceModel()
-		model.NetplanDHCP = value
+	ctx := context.Background()
+	model := fullVMInstanceModel()
+	model.Disks = vminstanceObjects("disks", map[string]attr.Value{"name": types.StringValue("os"), "bus": types.StringValue("")})
 
-		got, diags := model.expand(context.Background())
-		if diags.HasError() {
-			t.Fatalf("%s: expand diagnostics: %v", name, diags)
-		}
-
-		if _, ok := got.Spec["netplanDhcp"]; ok {
-			t.Errorf("netplanDhcp present for a %s attribute, want omitted", name)
-		}
+	app, diags := model.expand(ctx)
+	if diags.HasError() {
+		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	for _, configured := range []bool{false, true} {
-		model := fullVMInstanceModel()
-		model.NetplanDHCP = types.BoolValue(configured)
-
-		got, diags := model.expand(context.Background())
-		if diags.HasError() {
-			t.Fatalf("%v: expand diagnostics: %v", configured, diags)
-		}
-
-		if value, ok := got.Spec["netplanDhcp"]; !ok || value != configured {
-			t.Errorf("netplanDhcp = %#v for a configured %v, want %v", got.Spec["netplanDhcp"], configured, configured)
-		}
+	if want := []any{map[string]any{"name": "os", "bus": ""}}; !reflect.DeepEqual(app.Spec["disks"], want) {
+		t.Errorf("disks = %#v, want %#v", app.Spec["disks"], want)
 	}
 
-	for raw, want := range map[any]types.Bool{nil: types.BoolNull(), true: types.BoolValue(true), false: types.BoolValue(false)} {
-		spec := map[string]any{}
-		if raw != nil {
-			spec["netplanDhcp"] = raw
-		}
-
-		var back vminstanceModel
-
-		if diags := back.flatten(&client.Application{Spec: spec}); diags.HasError() {
-			t.Fatalf("flatten diagnostics: %v", diags)
-		}
-
-		if !back.NetplanDHCP.Equal(want) {
-			t.Errorf("netplan_dhcp = %v for spec %v, want %v", back.NetplanDHCP, spec, want)
-		}
+	var back vminstanceModel
+	if diags := back.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	attribute, ok := vminstanceSchema().Attributes["netplan_dhcp"].(rschema.BoolAttribute)
+	if !back.Disks.Equal(model.Disks) {
+		t.Errorf("disks read back as %v, want %v", back.Disks, model.Disks)
+	}
+}
+
+func TestVMInstanceNetworkNameIsRequired(t *testing.T) {
+	t.Parallel()
+
+	networks, ok := vminstanceSchema().Attributes["networks"].(rschema.ListNestedAttribute)
 	if !ok {
-		t.Fatalf("netplan_dhcp is not a bool attribute")
+		t.Fatalf("networks is not a list nested attribute")
 	}
 
-	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
-		t.Errorf("netplan_dhcp optional=%v computed=%v default=%v, want optional and computed with no default",
-			attribute.Optional, attribute.Computed, attribute.Default)
+	attribute, ok := networks.NestedObject.Attributes["name"].(rschema.StringAttribute)
+	if !ok {
+		t.Fatalf("networks.name is not a string attribute")
+	}
+
+	for value, wantError := range map[types.String]bool{
+		types.StringNull(): true, types.StringValue("vpc-a"): false, types.StringValue(""): false,
+		types.StringValue(strings.Repeat("a", 253)): false, types.StringValue(strings.Repeat("a", 254)): true,
+		types.StringValue("-a"): true,
+	} {
+		var diags diag.Diagnostics
+
+		for _, check := range attribute.Validators {
+			response := &validator.StringResponse{}
+			check.ValidateString(context.Background(), validator.StringRequest{
+				Path:        path.Root("networks").AtListIndex(0).AtName("name"),
+				ConfigValue: value,
+			}, response)
+			diags.Append(response.Diagnostics...)
+		}
+
+		if diags.HasError() != wantError {
+			t.Errorf("networks.name %v rejected = %v, want %v", value, diags.HasError(), wantError)
+		}
 	}
 }
 
@@ -341,7 +520,6 @@ func TestVMInstanceModelFitsBothSchemas(t *testing.T) {
 	ctx := context.Background()
 
 	model := fullVMInstanceModel()
-	model.IPAddresses = types.ListNull(types.StringType)
 
 	resourceSchema := vminstanceSchema()
 	resourceState := tfsdk.State{
@@ -364,161 +542,265 @@ func TestVMInstanceModelFitsBothSchemas(t *testing.T) {
 	}
 }
 
-func TestVMInstanceRouteTable(t *testing.T) {
-	t.Parallel()
-
-	for name, value := range map[string]types.String{"null": types.StringNull(), "unknown": types.StringUnknown()} {
-		model := fullVMInstanceModel()
-		model.RouteTable = value
-
-		got, diags := model.expand(context.Background())
-		if diags.HasError() {
-			t.Fatalf("%s: expand diagnostics: %v", name, diags)
-		}
-
-		if _, ok := got.Spec["routeTable"]; ok {
-			t.Errorf("routeTable present for a %s attribute, want omitted", name)
-		}
-	}
-
-	model := fullVMInstanceModel()
-	model.RouteTable = types.StringValue("")
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if value, ok := got.Spec["routeTable"]; !ok || value != "" {
-		t.Errorf("routeTable = %#v for a configured empty string, want empty", got.Spec["routeTable"])
-	}
-
-	for raw, want := range map[any]types.String{nil: types.StringNull(), "": types.StringValue(""), "workers": types.StringValue("workers")} {
-		spec := map[string]any{}
-		if raw != nil {
-			spec["routeTable"] = raw
-		}
-
-		var back vminstanceModel
-
-		if diags := back.flatten(&client.Application{Spec: spec}); diags.HasError() {
-			t.Fatalf("flatten diagnostics: %v", diags)
-		}
-
-		if !back.RouteTable.Equal(want) {
-			t.Errorf("route_table = %v for spec %v, want %v", back.RouteTable, spec, want)
-		}
-	}
-}
-
 func TestVMInstanceRouteTableValidators(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	schema := vminstanceSchema()
 
-	attribute, ok := schema.Attributes["route_table"].(rschema.StringAttribute)
+	attribute, ok := vminstanceSchema().Attributes["route_table"].(rschema.StringAttribute)
 	if !ok {
 		t.Fatalf("route_table is not a string attribute")
 	}
 
-	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
-		t.Errorf("route_table optional=%v computed=%v default=%v, want optional and computed with no default",
-			attribute.Optional, attribute.Computed, attribute.Default)
-	}
-
-	withNetwork := fullVMInstanceModel()
-	withNetwork.Networks = types.ListValueMust(types.ObjectType{AttrTypes: vmNetworkObjectType()}, []attr.Value{
-		types.ObjectValueMust(vmNetworkObjectType(), map[string]attr.Value{"name": types.StringValue("vpc-a")}),
-	})
-
-	withoutNetwork := fullVMInstanceModel()
-
-	withNoNetworks := fullVMInstanceModel()
-	withNoNetworks.Networks = types.ListValueMust(types.ObjectType{AttrTypes: vmNetworkObjectType()}, []attr.Value{})
-
-	withUnknownNetworks := fullVMInstanceModel()
-	withUnknownNetworks.Networks = types.ListUnknown(types.ObjectType{AttrTypes: vmNetworkObjectType()})
-
 	tests := []struct {
-		name      string
-		model     vminstanceModel
 		value     string
 		wantError bool
 	}{
-		{name: "named table with a network", model: withNetwork, value: "workers"},
-		{name: "dotted name", model: withNetwork, value: "rt.workers"},
-		{name: "dashes and digits", model: withNetwork, value: "rt-01.workers-2"},
-		{name: "leading dash", model: withNetwork, value: "-workers", wantError: true},
-		{name: "trailing dash", model: withNetwork, value: "workers-", wantError: true},
-		{name: "label with a leading dash", model: withNetwork, value: "rt.-workers", wantError: true},
-		{name: "underscore", model: withNetwork, value: "rt_workers", wantError: true},
-		{name: "accepts a", model: withNetwork, value: "a"},
-		{name: "accepts 0rt", model: withNetwork, value: "0rt"},
-		{name: "accepts ab", model: withNetwork, value: "ab"},
-		{name: "accepts rt.a", model: withNetwork, value: "rt.a"},
-		{name: "accepts rt.ab", model: withNetwork, value: "rt.ab"},
-		{name: "accepts a.b.c", model: withNetwork, value: "a.b.c"},
-		{name: "accepts rt.0w1-x", model: withNetwork, value: "rt.0w1-x"},
-		{name: "refuses rt.workers-", model: withNetwork, value: "rt.workers-", wantError: true},
-		{name: "refuses rt.Workers", model: withNetwork, value: "rt.Workers", wantError: true},
-		{name: "refuses wOrkers", model: withNetwork, value: "wOrkers", wantError: true},
-		{name: "refuses rt.wOx", model: withNetwork, value: "rt.wOx", wantError: true},
-		{name: "refuses rt.w_x", model: withNetwork, value: "rt.w_x", wantError: true},
-		{name: "refuses rt.a.-b", model: withNetwork, value: "rt.a.-b", wantError: true},
-		{name: "refuses _rt", model: withNetwork, value: "_rt", wantError: true},
-		{name: "refuses rT", model: withNetwork, value: "rT", wantError: true},
-		{name: "refuses rt_", model: withNetwork, value: "rt_", wantError: true},
-		{name: "refuses rt.wX", model: withNetwork, value: "rt.wX", wantError: true},
-		{name: "refuses rt.w_", model: withNetwork, value: "rt.w_", wantError: true},
-		{name: "refuses rt._w", model: withNetwork, value: "rt._w", wantError: true},
-		{name: "refuses rt.", model: withNetwork, value: "rt.", wantError: true},
-		{name: "refuses .rt", model: withNetwork, value: ".rt", wantError: true},
-		{name: "refuses rt.w.", model: withNetwork, value: "rt.w.", wantError: true},
-		{name: "refuses rt..w", model: withNetwork, value: "rt..w", wantError: true},
-		{name: "empty without a network", model: withoutNetwork, value: ""},
-		{name: "named table without a network", model: withoutNetwork, value: "workers", wantError: true},
-		{name: "named table with no network entries", model: withNoNetworks, value: "workers", wantError: true},
-		{name: "empty with no network entries", model: withNoNetworks, value: ""},
-		{name: "named table with networks unknown", model: withUnknownNetworks, value: "workers"},
-		{name: "uppercase", model: withNetwork, value: "Workers", wantError: true},
-		{name: "longest name", model: withNetwork, value: strings.Repeat("a", 253)},
-		{name: "too long", model: withNetwork, value: strings.Repeat("a", 254), wantError: true},
+		{value: ""},
+		{value: "workers"},
+		{value: "rt.workers"},
+		{value: "rt-01.workers-2"},
+		{value: "-workers", wantError: true},
+		{value: "workers-", wantError: true},
+		{value: "rt.-workers", wantError: true},
+		{value: "rt_workers", wantError: true},
+		{value: "a"},
+		{value: "0rt"},
+		{value: "ab"},
+		{value: "rt.a"},
+		{value: "rt.ab"},
+		{value: "a.b.c"},
+		{value: "rt.0w1-x"},
+		{value: "rt.workers-", wantError: true},
+		{value: "rt.Workers", wantError: true},
+		{value: "wOrkers", wantError: true},
+		{value: "rt.wOx", wantError: true},
+		{value: "rt.w_x", wantError: true},
+		{value: "rt.a.-b", wantError: true},
+		{value: "_rt", wantError: true},
+		{value: "rT", wantError: true},
+		{value: "rt_", wantError: true},
+		{value: "rt.wX", wantError: true},
+		{value: "rt.w_", wantError: true},
+		{value: "rt._w", wantError: true},
+		{value: "rt.", wantError: true},
+		{value: ".rt", wantError: true},
+		{value: "rt.w.", wantError: true},
+		{value: "rt..w", wantError: true},
+		{value: "Workers", wantError: true},
+		{value: strings.Repeat("a", 253)},
+		{value: strings.Repeat("a", 254), wantError: true},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		var diags diag.Diagnostics
+
+		for _, check := range attribute.Validators {
+			response := &validator.StringResponse{}
+			check.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root("route_table"),
+				ConfigValue: types.StringValue(tt.value),
+			}, response)
+			diags.Append(response.Diagnostics...)
+		}
+
+		if diags.HasError() != tt.wantError {
+			t.Errorf("route_table %q rejected = %v, want %v: %v", tt.value, diags.HasError(), tt.wantError, diags)
+		}
+	}
+}
+
+func TestVMInstanceRouteTableNeedsPlannedNetworks(t *testing.T) {
+	t.Parallel()
+
+	base := fullVMInstanceModel()
+	ctx := context.Background()
+	schema := vminstanceSchema()
+	elementType := base.Networks.ElementType(ctx)
+	none, one := vminstanceObjects("networks"), vminstanceNames("networks", "vpc-a")
+
+	tests := map[string]struct {
+		route               types.String
+		planned, configured types.List
+		wantError           bool
+	}{
+		"a named table with a planned network": {route: types.StringValue("workers"), planned: one, configured: one},
+		"a named table with no planned network": {
+			route: types.StringValue("workers"), planned: none, configured: none, wantError: true,
+		},
+		"a named table with networks the configuration leaves out": {
+			route: types.StringValue("workers"), planned: types.ListUnknown(elementType), configured: types.ListNull(elementType),
+			wantError: true,
+		},
+		"a named table with networks not known yet": {
+			route: types.StringValue("workers"), planned: types.ListUnknown(elementType), configured: types.ListUnknown(elementType),
+		},
+		"an empty table with no network": {route: types.StringValue(""), planned: none, configured: none},
+		"a table not known yet":          {route: types.StringUnknown(), planned: none, configured: none},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			model := tt.model
-			model.RouteTable = types.StringValue(tt.value)
-			model.IPAddresses = types.ListNull(types.StringType)
+			planned := base
+			planned.RouteTable, planned.Networks = tt.route, tt.planned
 
-			state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}
-			if diags := state.Set(ctx, &vminstanceResourceModel{
-				vminstanceModel: model,
-				WaitForReady:    types.BoolValue(false),
-				WaitTimeout:     types.StringValue("10m"),
-			}); diags.HasError() {
-				t.Fatalf("state.Set: %v", diags)
+			configured := base
+			configured.RouteTable, configured.Networks = tt.route, tt.configured
+
+			config := tfsdk.Config{Schema: schema, Raw: modelRaw(ctx, t, schema, &vminstanceResourceModel{vminstanceModel: configured})}
+
+			if diags := planned.validatePlan(ctx, config); diags.HasError() != tt.wantError {
+				t.Errorf("error = %v, want %v: %v", diags.HasError(), tt.wantError, diags)
+			}
+		})
+	}
+}
+
+func TestVMInstanceRouteTableChecksThePlannedNetworks(t *testing.T) {
+	t.Parallel()
+
+	keptNetworks := withoutVMInstanceSpecValues(storedVMInstance())
+	keptNetworks.RouteTable = types.StringValue("workers")
+
+	keptTable := withoutVMInstanceSpecValues(storedVMInstance())
+	keptTable.Networks = vminstanceObjects("networks")
+
+	// The chart also accepts a table over the deprecated subnets.
+	onSubnets := storedVMInstance()
+	onSubnets.Networks = vminstanceObjects("networks")
+
+	setsTable := withoutVMInstanceSpecValues(onSubnets)
+	setsTable.RouteTable = types.StringValue("other")
+
+	for name, tt := range map[string]struct {
+		prior, config *vminstanceResourceModel
+		want          []string
+	}{
+		"a configured table over stored networks":          {prior: storedVMInstance(), config: keptNetworks},
+		"a stored table over networks configured as empty": {prior: storedVMInstance(), config: keptTable, want: []string{"Missing networks"}},
+		"a stored table over no stored networks":           {prior: onSubnets, config: withoutVMInstanceSpecValues(onSubnets)},
+		"a configured table over no stored networks":       {prior: onSubnets, config: setsTable, want: []string{"Missing networks"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := planErrors(t, "cozystack_vminstance", vminstanceSchema(), tt.prior, tt.config); !slices.Equal(got, tt.want) {
+				t.Errorf("plan errors = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestVMInstanceUpdateWritesTheLiveSpec(t *testing.T) {
+	t.Parallel()
+
+	// State the previous provider wrote, planned without a refresh.
+	withoutFirmware := func(prior *vminstanceResourceModel) {
+		prior.Firmware = types.ObjectNull(prior.Firmware.AttributeTypes(context.Background()))
+	}
+
+	for name, tt := range map[string]struct {
+		live          func(spec map[string]any)
+		prior, config func(*vminstanceResourceModel)
+		want          func(spec map[string]any)
+	}{
+		"state lacks firmware, the configuration too": {
+			prior:  withoutFirmware,
+			config: func(config *vminstanceResourceModel) { config.RunStrategy = types.StringValue("Manual") },
+			want:   func(spec map[string]any) { spec["runStrategy"] = "Manual" },
+		},
+		"state lacks firmware, the configuration sets one attribute": {
+			prior: withoutFirmware,
+			config: func(config *vminstanceResourceModel) {
+				config.Firmware = vminstanceBlock(map[string]attr.Value{"secure_boot": types.BoolValue(false)}, "firmware")
+			},
+			want: func(spec map[string]any) { spec["firmware"].(map[string]any)["secureBoot"] = false },
+		},
+		"state lacks networks, the configuration too": {
+			prior: func(prior *vminstanceResourceModel) {
+				prior.Networks = types.ListNull(prior.Networks.ElementType(context.Background()))
+				prior.RouteTable = types.StringNull()
+			},
+			config: func(config *vminstanceResourceModel) { config.RunStrategy = types.StringValue("Manual") },
+			want:   func(spec map[string]any) { spec["runStrategy"] = "Manual" },
+		},
+		"state lacks networks, the live table is on subnets": {
+			live: func(spec map[string]any) { spec["networks"] = []any{} },
+			prior: func(prior *vminstanceResourceModel) {
+				prior.Networks = types.ListNull(prior.Networks.ElementType(context.Background()))
+				prior.RouteTable = types.StringNull()
+			},
+			config: func(config *vminstanceResourceModel) { config.RunStrategy = types.StringValue("Manual") },
+			want:   func(spec map[string]any) { spec["runStrategy"] = "Manual" },
+		},
+		"state holds firmware, the configuration empties it": {
+			prior:  func(*vminstanceResourceModel) {},
+			config: func(config *vminstanceResourceModel) { config.Firmware = vminstanceBlock(nil, "firmware") },
+			want:   func(spec map[string]any) { spec["firmware"] = map[string]any{} },
+		},
+		"the configuration empties networks": {
+			prior: func(*vminstanceResourceModel) {},
+			config: func(config *vminstanceResourceModel) {
+				config.Networks, config.RouteTable = vminstanceNames("networks"), types.StringValue("")
+			},
+			want: func(spec map[string]any) {
+				spec["networks"], spec["routeTable"] = []any{}, ""
+				delete(spec, "subnets")
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+			res := client.VMInstanceResource()
+			spec := func() map[string]any {
+				spec := fullVMInstanceSpec()
+				spec["subnets"] = []any{map[string]any{"name": "vpc-c"}}
+				if tt.live != nil {
+					tt.live(spec)
+				}
+
+				return spec
+			}
+			api := applicationClient(res, "vm", spec())
+			h := newKindServer(t, "cozystack_vminstance", vminstanceSchema(), api,
+				newAppResource[vminstanceResourceModel, *vminstanceResourceModel](res, "vminstance", vminstanceSchema))
+
+			prior := storedVMInstance()
+			tt.prior(prior)
+
+			config := withoutVMInstanceSpecValues(prior)
+			config.SchedulingClass = types.StringNull()
+			tt.config(config)
+
+			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
+
+			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, recordedConfiguration(t, h.schema, prior)))
+			h.failOn("apply", applied.Diagnostics)
+
+			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			// The framework gives each validator its own response.
-			var diags diag.Diagnostics
-
-			for _, check := range attribute.Validators {
-				response := &validator.StringResponse{}
-				check.ValidateString(ctx, validator.StringRequest{
-					Path:           path.Root("route_table"),
-					PathExpression: path.Root("route_table").Expression(),
-					Config:         tfsdk.Config{Schema: schema, Raw: state.Raw},
-					ConfigValue:    types.StringValue(tt.value),
-				}, response)
-				diags.Append(response.Diagnostics...)
+			if !again.Equal(state) {
+				t.Errorf("the plan after the update changes %v to %v", state, again)
 			}
 
-			if diags.HasError() != tt.wantError {
-				t.Errorf("route_table %q rejected = %v, want %v: %v", tt.value, diags.HasError(), tt.wantError, diags)
+			got, err := api.Get(ctx, res, "tenant-root", "vm")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			want := spec()
+			delete(want, "schedulingClass")
+			tt.want(want)
+
+			if !reflect.DeepEqual(got.Spec, want) {
+				t.Errorf("spec after update = %v, want %v", got.Spec, want)
 			}
 		})
 	}
@@ -542,6 +824,8 @@ func TestVMInstanceUpdateKeepsSubnetsWithoutNetworks(t *testing.T) {
 		runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: res.Kind + "List"}, live))
 
 	model := fullVMInstanceModel()
+	model.Networks = types.ListNull(model.Networks.ElementType(ctx))
+	model.RouteTable = types.StringNull()
 	model.RunStrategy = types.StringValue("Halted")
 
 	app, diags := model.expand(ctx)

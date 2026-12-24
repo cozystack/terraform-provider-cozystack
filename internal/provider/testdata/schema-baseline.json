@@ -2336,6 +2336,22 @@
       "type": "ListAttribute of basetypes.Int64Type",
       "mode": "computed"
     },
+    "firmware": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "firmware.bootloader": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "firmware.efi_persistent": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "firmware.secure_boot": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
     "gpus": {
       "type": "ListNestedAttribute",
       "mode": "computed"
@@ -5127,19 +5143,20 @@
     },
     "disks": {
       "type": "ListNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "disks.boot_order": {
       "type": "Int64Attribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "disks.bus": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "disks.name": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "external": {
       "type": "BoolAttribute",
@@ -5157,13 +5174,30 @@
       "type": "ListAttribute of basetypes.Int64Type",
       "mode": "optional+computed"
     },
+    "firmware": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "firmware.bootloader": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "firmware.efi_persistent": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "firmware.secure_boot": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
     "gpus": {
       "type": "ListNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "gpus.name": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "id": {
       "type": "StringAttribute",
@@ -5199,11 +5233,12 @@
     },
     "networks": {
       "type": "ListNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "networks.name": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "ready": {
       "type": "BoolAttribute",
@@ -5211,19 +5246,19 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.sockets": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "route_table": {
       "type": "StringAttribute",
@@ -5239,7 +5274,7 @@
     },
     "ssh_keys": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "uid": {
       "type": "StringAttribute",

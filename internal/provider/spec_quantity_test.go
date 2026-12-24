@@ -141,14 +141,18 @@ func TestFlattenResources_ReadsNumbers(t *testing.T) {
 	}
 }
 
-func TestFlattenVMResources_ReadsNumbers(t *testing.T) {
+func TestVMInstanceFlattenReadsResourceNumbers(t *testing.T) {
 	t.Parallel()
 
-	resources := flattenVMResources(map[string]any{attrCPU: int64(4), attrMemory: int64(1073741824), "sockets": int64(2)})
+	var model vminstanceModel
+
+	diags := model.flatten(&client.Application{Name: "vm", Namespace: "tenant-root", Spec: map[string]any{
+		attrResources: map[string]any{attrCPU: int64(4), attrMemory: int64(1073741824), "sockets": int64(2)},
+	}})
 
 	want := map[string]string{attrCPU: "4", attrMemory: "1073741824", "sockets": "2"}
 	for key, value := range want {
-		if got := objectString(t, resources, nil, key); got != value {
+		if got := objectString(t, model.Resources, diags, key); got != value {
 			t.Errorf("%s = %q, want %q", key, got, value)
 		}
 	}
