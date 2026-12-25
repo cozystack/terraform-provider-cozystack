@@ -1,10 +1,16 @@
 kind: Qdrant
 type: qdrant
 definition: qdrant.yaml
+keepStored: true
 resource:
   description: "A Cozystack managed Qdrant vector database, deployed inside a tenant namespace."
-  replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls"]
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    replicas: "Number of Qdrant replicas. More than one enables cluster mode. Written to `replicas`. The chart default is `1`."
+    storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
+    tls: "TLS settings. Leaving the block out keeps the stored setting. Written to `tls`."
+    tls.enabled: "Whether TLS is enabled; while the spec does not hold it, TLS follows `external`. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise. Written to `tls.enabled`."
 dataSource:
   description: "Read an existing Cozystack Qdrant instance by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
