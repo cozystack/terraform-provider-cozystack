@@ -1,12 +1,28 @@
 kind: Bucket
 type: bucket
 definition: bucket.yaml
+keepStored: true
+attributes:
+  locking:
+    planModifiers: ['boolplanmodifier.UseNonNullStateForUnknown()', 'creationOnlyChangeWarning{key: "locking"}']
+  lockingDefaultRetention:
+    planModifiers: ['boolplanmodifier.UseNonNullStateForUnknown()', 'creationOnlyChangeWarning{key: "lockingDefaultRetention"}']
+  storagePool:
+    planModifiers: ['stringplanmodifier.UseNonNullStateForUnknown()', 'creationOnlyChangeWarning{key: "storagePool"}']
+  users:
+    planModifiers: ['emptyWhenLeftOut()']
+  users.readonly:
+    planModifiers: ['clearWhenLeftOut()', 'creationOnlyChangeWarning{key: "readonly", grant: true}']
 resource:
   description: "A Cozystack S3-compatible bucket, provisioned inside a tenant namespace."
-  replace: ["locking", "lockingDefaultRetention", "publicRead", "schedulingClass", "storagePool", "users"]
+  replace: ["publicRead", "schedulingClass"]
   extra: ["chart_version", "credentials", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
-    ui: "Whether to deploy the bucket's web UI (s3manager), written to `ui`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
+    locking: "Whether to provision the bucket with object lock enabled. The API reads it when it provisions the bucket; a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty. Written to `locking`. The chart default is `false`."
+    lockingDefaultRetention: "With `locking = true`, whether to provision the bucket from the `-lock` BucketClass rather than from `-lock-noretention`. The API documents it as read at creation only, so a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty. Written to `lockingDefaultRetention`. The chart default is `true`."
+    storagePool: "Selects a specific BucketClass by storage pool name. The API reads it when it provisions the bucket; a change on an existing bucket is written to the spec with a plan-time warning. After an in-place update of a bucket whose provisioning has started, state and the data source report the new value while the bucket keeps the old one; only a new bucket, for example from `-replace`, gets it, and a new bucket starts empty. Written to `storagePool`. The chart default is an empty string."
+    users: "Bucket users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`."
+    users.readonly: "Whether the user has read-only access; unset gives the user full access. Leaving it out of a configured entry clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise. The API grants a user's access once; a change on an existing user is written to the spec with a plan-time warning. After an in-place update of a user whose access is already granted, state and the data source report the new value while the user keeps the old access; removing the user and adding it back in a later apply, or renaming it, grants the access anew with new credentials. Written to `users.readonly`."
 dataSource:
   description: "Read an existing Cozystack bucket by name and namespace."
   extra: ["chart_version", "credentials", "id", "name", "namespace", "ready", "uid"]
@@ -18,4 +34,4 @@ dataSource:
     storagePool: "The spec's `storagePool`, which selects the BucketClass when the bucket is created."
     ui: "The spec's `ui`, which selects whether its web UI is deployed."
     users: "Bucket users keyed by user name."
-    users.readonly: "The user's `readonly`, which selects read-only access when the access is granted."
+    users.readonly: "The user's `readonly`, which selects read-only access when the access is granted; null when the spec does not hold it."

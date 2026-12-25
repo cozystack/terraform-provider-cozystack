@@ -38,11 +38,9 @@ func testSecretsGVR() schema.GroupVersionResource {
 // bucketWithUser is a bucket model expecting credentials for a single user.
 func bucketWithUser() *bucketModel {
 	return &bucketModel{
-		Name:      types.StringValue("assets"),
-		Namespace: types.StringValue("tenant-root"),
-		Users: types.MapValueMust(types.ObjectType{AttrTypes: bucketUserObjectType()}, map[string]attr.Value{
-			"reader": types.ObjectValueMust(bucketUserObjectType(), map[string]attr.Value{"readonly": types.BoolValue(true)}),
-		}),
+		Name:       types.StringValue("assets"),
+		Namespace:  types.StringValue("tenant-root"),
+		bucketSpec: bucketSpec{Users: bucketUsers(map[string]types.Bool{"reader": types.BoolValue(true)})},
 	}
 }
 
@@ -296,10 +294,7 @@ func TestPollOutputs_UpdateWaitsForAddedUser(t *testing.T) {
 	}))
 
 	model := bucketWithUser()
-	model.Users = types.MapValueMust(types.ObjectType{AttrTypes: bucketUserObjectType()}, map[string]attr.Value{
-		"reader": types.ObjectValueMust(bucketUserObjectType(), map[string]attr.Value{"readonly": types.BoolValue(true)}),
-		"writer": types.ObjectValueMust(bucketUserObjectType(), map[string]attr.Value{"readonly": types.BoolValue(false)}),
-	})
+	model.Users = bucketUsers(map[string]types.Bool{"reader": types.BoolValue(true), "writer": types.BoolValue(false)})
 
 	created := make(chan error, 1)
 
@@ -468,8 +463,8 @@ func TestPersistApplication_ReadinessTimeoutKeepsTheObject(t *testing.T) {
 }
 
 // installationDefaultsClient answers every create by filling each top-level key
-// of defaults that the request's spec leaves out, and each key missing inside an
-// object the request sends, as the API completes objects.
+// of defaults that the request's spec leaves out, and each key missing inside a
+// non-empty object the request sends, as the API completes objects.
 func installationDefaultsClient(res client.Resource, defaults map[string]any) *client.Client {
 	gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
@@ -491,7 +486,7 @@ func installationDefaultsClient(res client.Resource, defaults map[string]any) *c
 			sentObject, sentIsObject := sent.(map[string]any)
 			defaultObject, defaultIsObject := value.(map[string]any)
 
-			if sentIsObject && defaultIsObject {
+			if sentIsObject && len(sentObject) > 0 && defaultIsObject {
 				for nested, nestedValue := range defaultObject {
 					if _, nestedSet := sentObject[nested]; !nestedSet {
 						sentObject[nested] = nestedValue

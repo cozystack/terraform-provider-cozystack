@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -174,11 +173,9 @@ func TestBucketReadOutputs_Credentials(t *testing.T) {
 	}))
 
 	model := bucketModel{
-		Name:      types.StringValue("assets"),
-		Namespace: types.StringValue("tenant-root"),
-		Users: types.MapValueMust(types.ObjectType{AttrTypes: bucketUserObjectType()}, map[string]attr.Value{
-			"reader": types.ObjectValueMust(bucketUserObjectType(), map[string]attr.Value{"readonly": types.BoolValue(true)}),
-		}),
+		Name:       types.StringValue("assets"),
+		Namespace:  types.StringValue("tenant-root"),
+		bucketSpec: bucketSpec{Users: bucketUsers(map[string]types.Bool{"reader": types.BoolValue(true)})},
 	}
 
 	if diags := model.readOutputs(context.Background(), api); diags.HasError() {
@@ -210,11 +207,9 @@ func TestBucketReadOutputs_SecretWithoutBucketInfo(t *testing.T) {
 	api := fakeOutputsClient(fakeSecret("tenant-root", "bucket-assets-reader", map[string]string{}))
 
 	model := bucketModel{
-		Name:      types.StringValue("assets"),
-		Namespace: types.StringValue("tenant-root"),
-		Users: types.MapValueMust(types.ObjectType{AttrTypes: bucketUserObjectType()}, map[string]attr.Value{
-			"reader": types.ObjectValueMust(bucketUserObjectType(), map[string]attr.Value{"readonly": types.BoolValue(true)}),
-		}),
+		Name:       types.StringValue("assets"),
+		Namespace:  types.StringValue("tenant-root"),
+		bucketSpec: bucketSpec{Users: bucketUsers(map[string]types.Bool{"reader": types.BoolValue(true)})},
 	}
 
 	if diags := model.readOutputs(context.Background(), api); diags.HasError() {

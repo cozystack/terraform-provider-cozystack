@@ -39,7 +39,7 @@ output "assets_ready" {
 - `locking` (Boolean) The spec's `locking`, which selects object lock when the bucket is created.
 - `locking_default_retention` (Boolean) The spec's `lockingDefaultRetention`, which with `locking` selects the `-lock` BucketClass over `-lock-noretention` when the bucket is created.
 - `public_read` (Boolean) The spec's `publicRead`, which selects whether its objects are served without credentials.
-- `ready` (Boolean) Whether the bucket's `Ready` condition is true.
+- `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `storage_pool` (String) The spec's `storagePool`, which selects the BucketClass when the bucket is created.
 - `ui` (Boolean) The spec's `ui`, which selects whether its web UI is deployed.
@@ -63,4 +63,4 @@ Read-Only:
 
 Read-Only:
 
-- `readonly` (Boolean) The user's `readonly`, which selects read-only access when the access is granted.
+- `readonly` (Boolean) The user's `readonly`, which selects read-only access when the access is granted; null when the spec does not hold it.

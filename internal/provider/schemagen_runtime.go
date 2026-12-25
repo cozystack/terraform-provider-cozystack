@@ -333,6 +333,29 @@ func (m clearWhenLeftOutModifier) PlanModifyObject(ctx context.Context, req plan
 	}
 }
 
+// emptyWhenLeftOut is for an optional and computed map whose entries grant
+// access: left out of the configuration, it plans an empty map, so a create
+// sends one that the installation defaults do not fill, and an update shows
+// whose access it revokes. A null in the state of an existing object stays
+// alone, because a plan over it cannot show the live entries.
+func emptyWhenLeftOut() emptyWhenLeftOutModifier { return emptyWhenLeftOutModifier{} }
+
+type emptyWhenLeftOutModifier struct{}
+
+func (emptyWhenLeftOutModifier) Description(context.Context) string {
+	return "plans an empty map when the configuration leaves the map out"
+}
+
+func (m emptyWhenLeftOutModifier) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (emptyWhenLeftOutModifier) PlanModifyMap(ctx context.Context, req planmodifier.MapRequest, resp *planmodifier.MapResponse) {
+	if req.ConfigValue.IsNull() && (req.State.Raw.IsNull() || !req.StateValue.IsNull()) {
+		resp.PlanValue = types.MapValueMust(req.StateValue.ElementType(ctx), map[string]attr.Value{})
+	}
+}
+
 // configuredPathsKey names the private state entry in which Create and Update
 // record the clearWhenLeftOut attributes the configuration sets.
 const configuredPathsKey = "configured"

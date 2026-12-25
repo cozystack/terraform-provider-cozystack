@@ -138,6 +138,7 @@ func namedAttributes(t *testing.T, name string) map[string]map[string]schema.Att
 // optionalComputedNested lists every optional computed nested attribute of the
 // resource schemas as type.dotted.path, sorted.
 var optionalComputedNested = []string{
+	"cozystack_bucket.users",
 	"cozystack_clickhouse.backup",
 	"cozystack_foundationdb.storage",
 	"cozystack_harbor.core",
