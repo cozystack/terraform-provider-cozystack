@@ -37,7 +37,7 @@ func genValkeySchema(legacy map[string]rschema.Attribute) rschema.Schema {
 			Optional:            true,
 			Computed:            true,
 			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Number of Valkey replicas. Written to `replicas`. The chart default is `2`.",
+			MarkdownDescription: "Number of Valkey replicas. With `0`, the operator of Cozystack v1.8.0 runs three. Written to `replicas`. The chart default is `2`.",
 		},
 		"resources": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -59,7 +59,7 @@ func genValkeySchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Explicit CPU and memory configuration for each Valkey replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+			MarkdownDescription: "Explicit CPU and memory configuration for each Valkey replica and each Sentinel pod; `resources_preset` applies to both as well. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 		},
 		"resources_preset": rschema.StringAttribute{
 			Optional:            true,

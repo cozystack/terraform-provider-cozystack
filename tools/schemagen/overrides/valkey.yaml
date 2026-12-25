@@ -9,6 +9,8 @@ resource:
   descriptions:
     authEnabled: "Whether clients need a password. The chart generates it and stores it under the key `password` of the Secret `valkey-<name>-auth`; turning this off removes the Secret, and turning it on again generates a new password. Written to `authEnabled`. The chart default is `true`."
     external: "Whether to expose the primary outside the cluster through the LoadBalancer Service `valkey-<name>-external-lb`. Written to `external`. The chart default is `false`."
+    replicas: "Number of Valkey replicas. With `0`, the operator of Cozystack v1.8.0 runs three. Written to `replicas`. The chart default is `2`."
+    resources: "Explicit CPU and memory configuration for each Valkey replica and each Sentinel pod; `resources_preset` applies to both as well. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields."
     resources.cpu: "CPU available to each replica and each Sentinel pod. Written to `resources.cpu`."
     resources.memory: "Memory (RAM) available to each replica and each Sentinel pod. Written to `resources.memory`."
     storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
