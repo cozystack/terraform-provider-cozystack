@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cockroachdb/errors"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -219,6 +220,69 @@ func (m keepStoredElements) keepStoredParts(
 	}
 
 	return planned
+}
+
+// jsonObject refuses JSON other than an object, null included, and an object
+// with a number that would not read back as written, which fails the apply.
+func jsonObject() jsonObjectValidator { return jsonObjectValidator{} }
+
+type jsonObjectValidator struct{}
+
+func (jsonObjectValidator) Description(context.Context) string { return "must be a JSON object" }
+
+func (v jsonObjectValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v jsonObjectValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	text := req.ConfigValue.ValueString()
+	decoded, err := decodeSpecJSON(text)
+
+	object, _ := decoded.(map[string]any)
+	if err != nil || object == nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid JSON object", "The value "+v.Description(ctx)+".")
+
+		return
+	}
+
+	encoded, err := asServerReturns(object)
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid JSON object", err.Error())
+
+		return
+	}
+
+	same, diags := jsontypes.NewNormalizedValue(text).StringSemanticEquals(ctx, jsontypes.NewNormalizedValue(string(encoded)))
+	resp.Diagnostics.Append(diags...)
+
+	if !same {
+		resp.Diagnostics.AddAttributeError(req.Path, "Unsupported JSON number",
+			"The value holds a number the server would return in another form, which fails the apply. Write 1000000 instead "+
+				"of 1e6 or 1000000.0. Write 1e-7 instead of 0.0000001, in JSON text, because jsonencode writes the long "+
+				"form. Only a string keeps a whole number that the server rounds, such as 9007199254740993.")
+	}
+}
+
+// asServerReturns encodes value the way the API server does: it decodes the
+// spec it returns with encoding/json, which reads every number as a float64.
+func asServerReturns(value any) ([]byte, error) {
+	sent, err := json.Marshal(value)
+	if err != nil {
+		return nil, errors.Wrap(err, "encode JSON")
+	}
+
+	var held any
+	if err := json.Unmarshal(sent, &held); err != nil {
+		return nil, errors.Wrap(err, "decode JSON")
+	}
+
+	returned, err := json.Marshal(held)
+
+	return returned, errors.Wrap(err, "encode JSON")
 }
 
 // clearWhenLeftOut is for an attribute without a schema default that is

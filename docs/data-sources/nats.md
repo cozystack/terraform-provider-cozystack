@@ -30,8 +30,10 @@ data "cozystack_nats" "bus" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
+- `config` (Attributes) Additional NATS configuration, each attribute a JSON object. Read from `config`. (see [below for nested schema](#nestedatt--config))
 - `external` (Boolean) The spec's `external`.
 - `id` (String) Synthetic identifier `namespace/name`.
+- `jetstream` (Attributes) JetStream configuration. Read from `jetstream`. (see [below for nested schema](#nestedatt--jetstream))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `replicas` (Number) Number of replicas.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
@@ -40,7 +42,25 @@ data "cozystack_nats" "bus" {
 - `storage_class` (String) StorageClass used to store the data.
 - `tls` (Attributes) TLS configuration. (see [below for nested schema](#nestedatt--tls))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
-- `users` (Attributes Map) NATS users keyed by user name. (see [below for nested schema](#nestedatt--users))
+- `users` (Attributes Map) NATS users keyed by user name. Read from `users`. (see [below for nested schema](#nestedatt--users))
+
+<a id="nestedatt--config"></a>
+### Nested Schema for `config`
+
+Read-Only:
+
+- `merge` (String, Sensitive) JSON object merged into the NATS server configuration. Read from `config.merge`.
+- `resolver` (String) JSON object with the settings of the NATS account resolver. Read from `config.resolver`.
+
+
+<a id="nestedatt--jetstream"></a>
+### Nested Schema for `jetstream`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether JetStream keeps messages in persistent storage.
+- `size` (String) Size of the JetStream persistent volume.
+
 
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
@@ -64,4 +84,4 @@ Read-Only:
 
 Read-Only:
 
-- `password` (String, Sensitive) User password.
+- `password` (String, Sensitive) Password stored in the spec; null when the spec holds none. Read from `users.password`.

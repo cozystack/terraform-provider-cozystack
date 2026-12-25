@@ -3,12 +3,12 @@
 page_title: "cozystack_nats Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed NATS instance, deployed inside a tenant namespace. The jetstream and config blocks are not modelled.
+  A Cozystack managed NATS instance, deployed inside a tenant namespace.
 ---
 
 # cozystack_nats (Resource)
 
-A Cozystack managed NATS instance, deployed inside a tenant namespace. The jetstream and config blocks are not modelled.
+A Cozystack managed NATS instance, deployed inside a tenant namespace.
 
 ## Example Usage
 
@@ -20,6 +20,10 @@ resource "cozystack_nats" "bus" {
   replicas = 3
   tls      = { enabled = true }
   users    = { app = { password = "change-me" } }
+
+  config = {
+    merge = jsonencode({ max_payload = 2097152 })
+  }
 }
 ```
 
@@ -33,14 +37,16 @@ resource "cozystack_nats" "bus" {
 
 ### Optional
 
-- `external` (Boolean) Enable external access from outside the cluster.
-- `replicas` (Number) Number of NATS replicas.
-- `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset applied when `resources` is omitted.
+- `config` (Attributes) Additional NATS configuration, each attribute a JSON object. Written to `config`. (see [below for nested schema](#nestedatt--config))
+- `external` (Boolean) Enable external access from outside the cluster. Written to `external`. The chart default is `false`.
+- `jetstream` (Attributes) JetStream configuration. Written to `jetstream`. (see [below for nested schema](#nestedatt--jetstream))
+- `replicas` (Number) Number of NATS replicas. Written to `replicas`. The chart default is `2`.
+- `resources` (Attributes) Explicit CPU and memory configuration for each NATS replica. Written to `resources`. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Default sizing preset used when `resources` is omitted. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
-- `tls` (Attributes) TLS settings, written to the spec's `tls`. Leaving the block out keeps `tls` out of every request. (see [below for nested schema](#nestedatt--tls))
-- `users` (Attributes Map) NATS users keyed by user name. (see [below for nested schema](#nestedatt--users))
+- `storage_class` (String) StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.
+- `tls` (Attributes) TLS settings. Leaving the block out keeps the stored setting. Written to `tls`. (see [below for nested schema](#nestedatt--tls))
+- `users` (Attributes Map) NATS users keyed by user name. Leaving the attribute out removes every user from the spec, as `users = {}` does; a refreshed plan shows the removal. Written to `users`. (see [below for nested schema](#nestedatt--users))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -51,21 +57,39 @@ resource "cozystack_nats" "bus" {
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `uid` (String) Server-assigned object UID (`metadata.uid`). Stable across updates; changes on recreate.
 
+<a id="nestedatt--config"></a>
+### Nested Schema for `config`
+
+Optional:
+
+- `merge` (String, Sensitive) JSON object merged into the NATS server configuration, for example `jsonencode({ max_payload = 2097152 })`. Written to `config.merge`.
+- `resolver` (String) JSON object with the settings of the NATS account resolver. Written to `config.resolver`.
+
+
+<a id="nestedatt--jetstream"></a>
+### Nested Schema for `jetstream`
+
+Optional:
+
+- `enabled` (Boolean) Whether JetStream keeps messages in persistent storage. Written to `jetstream.enabled`. The chart default is `true`.
+- `size` (String) Size of the JetStream persistent volume. Written to `jetstream.size`. The chart default is `10Gi`.
+
+
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
 
 Optional:
 
-- `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
-- `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+- `cpu` (String) CPU available to each replica. Written to `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each replica. Written to `resources.memory`.
 
 
 <a id="nestedatt--tls"></a>
 ### Nested Schema for `tls`
 
-Required:
+Optional:
 
-- `enabled` (Boolean) Written to `tls.enabled`: whether TLS is enabled.
+- `enabled` (Boolean) Whether TLS is enabled; while the spec does not hold it, TLS follows `external`. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise. Written to `tls.enabled`.
 
 
 <a id="nestedatt--users"></a>
@@ -73,7 +97,7 @@ Required:
 
 Optional:
 
-- `password` (String, Sensitive) Password for the user (autogenerated when omitted). Removing it from the configuration keeps the password stored in the spec on an in-place update.
+- `password` (String, Sensitive) Password for the user. While the spec holds none, the chart generates one. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.
 
 ## Import
 

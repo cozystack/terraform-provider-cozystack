@@ -446,25 +446,6 @@ func tlsCases() map[string]blockCase {
 				return model.TLS
 			},
 		},
-		"nats": {
-			expand: func(t *testing.T, value types.Object) map[string]any {
-				t.Helper()
-
-				model := fullNatsModel()
-				model.TLS = value
-
-				return expandSpec(t, &model)
-			},
-			flatten: func(t *testing.T, spec map[string]any) types.Object {
-				t.Helper()
-
-				var model natsModel
-
-				flattenSpec(t, &model, spec)
-
-				return model.TLS
-			},
-		},
 		"postgresql": {
 			expand: func(t *testing.T, value types.Object) map[string]any {
 				t.Helper()

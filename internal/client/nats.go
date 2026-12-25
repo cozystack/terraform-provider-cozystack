@@ -5,6 +5,6 @@ func NATSResource() Resource {
 	return Resource{
 		Resource: "natses",
 		Kind:     "NATS",
-		Managed:  []string{"external", "replicas", "resources", "resourcesPreset", "schedulingClass", "storageClass", "tls", "users"},
+		Managed:  []string{"config", "external", "jetstream", "replicas", "resources", "resourcesPreset", "schedulingClass", "storageClass", "tls", "users"},
 	}
 }

@@ -5,4 +5,8 @@ resource "cozystack_nats" "bus" {
   replicas = 3
   tls      = { enabled = true }
   users    = { app = { password = "change-me" } }
+
+  config = {
+    merge = jsonencode({ max_payload = 2097152 })
+  }
 }

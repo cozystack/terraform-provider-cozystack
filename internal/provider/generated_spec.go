@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cockroachdb/errors"
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -16,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	utiljson "k8s.io/apimachinery/pkg/util/json"
 )
 
 func expandGeneratedSpec(ctx context.Context, model any, schema rschema.Schema, keys map[string]string) (map[string]any, diag.Diagnostics) {
@@ -182,12 +184,9 @@ func expandSpecElement(ctx context.Context, element attr.Value, dotted string, k
 func expandSpecScalar(value attr.Value, dotted string, diags *diag.Diagnostics) (any, bool) {
 	switch typed := value.(type) {
 	case jsontypes.Normalized:
-		var decoded any
-		if err := json.Unmarshal([]byte(typed.ValueString()), &decoded); err != nil {
-			diags.AddError("Invalid JSON", dotted+": "+err.Error())
-		}
-
-		return decoded, true
+		return expandSpecJSON(typed, dotted, diags), true
+	case sensitiveJSON:
+		return expandSpecJSON(typed.Normalized, dotted, diags), true
 	case types.String:
 		return typed.ValueString(), true
 	case types.Int64:
@@ -199,6 +198,25 @@ func expandSpecScalar(value attr.Value, dotted string, diags *diag.Diagnostics) 
 	}
 
 	return nil, false
+}
+
+func expandSpecJSON(value jsontypes.Normalized, dotted string, diags *diag.Diagnostics) any {
+	decoded, err := decodeSpecJSON(value.ValueString())
+	if err != nil {
+		diags.AddError("Invalid JSON", dotted+": "+err.Error())
+	}
+
+	return decoded
+}
+
+// decodeSpecJSON reads JSON the way the Kubernetes client does: a number that
+// fits an int64 as one, which a float64 would round.
+func decodeSpecJSON(text string) (any, error) {
+	var decoded any
+
+	err := utiljson.Unmarshal([]byte(text), &decoded)
+
+	return decoded, errors.Wrap(err, "decode JSON")
 }
 
 func flattenSpecValue(ctx context.Context, raw any, typ attr.Type, dotted string, keys map[string]string, diags *diag.Diagnostics) attr.Value {
@@ -229,6 +247,10 @@ func flattenSpecScalar(raw any, typ attr.Type) (attr.Value, bool) {
 		encoded, err := json.Marshal(raw)
 
 		return jsontypes.NewNormalizedValue(string(encoded)), err == nil
+	case sensitiveJSONType:
+		encoded, err := json.Marshal(raw)
+
+		return sensitiveJSON{jsontypes.NewNormalizedValue(string(encoded))}, err == nil
 	case basetypes.StringType:
 		text, ok := quantityString(raw)
 
