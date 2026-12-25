@@ -78,7 +78,7 @@ func genTenantSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 			Optional:            true,
 			Computed:            true,
 			ElementType:         types.StringType,
-			Validators:          []validator.Map{mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity"))},
+			Validators:          []validator.Map{mapvalidator.NoNullValues(), mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity"))},
 			PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseNonNullStateForUnknown()},
 			MarkdownDescription: "Resource quotas for the tenant, as quantity strings (for example `{ cpu = \"4\" }`). Removing the attribute from the configuration keeps the stored quotas; `{}` removes them. Written to `resourceQuotas`.",
 		},

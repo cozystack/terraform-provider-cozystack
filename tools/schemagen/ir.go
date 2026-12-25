@@ -411,7 +411,7 @@ func elementValidators(pkg string, item *node) []string {
 		return nil
 	}
 
-	return []string{pkg + ".ValueStringsAre(" + strings.Join(inner, ", ") + ")"}
+	return []string{pkg + ".NoNullValues()", pkg + ".ValueStringsAre(" + strings.Join(inner, ", ") + ")"}
 }
 
 const presetKey = "resourcesPreset"
