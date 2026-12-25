@@ -1,0 +1,14 @@
+kind: SeaweedFS
+type: seaweedfs
+definition: seaweedfs.yaml
+dataSourceOnly: true
+attributes:
+  lifecycle: {name: bucket_lifecycle}
+dataSource:
+  description: "Read the SeaweedFS object storage of a tenant. The tenant chart creates it under the name `seaweedfs` while `seaweedfs = true` on `cozystack_tenant`."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    filer.whitelist: "Source address list that the chart writes to the ingress of the filer. Read from `filer.whitelist`."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    volume.zones.nodeSelector: "Node selector of the zone as YAML text. Read from `volume.zones.nodeSelector`."
+    volume.zones.size: "Persistent Volume size of a volume server in the zone; a pool can set its own. Read from `volume.zones.size`."

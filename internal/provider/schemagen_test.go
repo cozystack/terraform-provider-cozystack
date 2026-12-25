@@ -37,7 +37,7 @@ var generatedTypeNames = []string{
 
 // dataSourceOnlyTypeNames lists the generated Kinds that must not have a
 // resource, because the platform creates and deletes their objects.
-var dataSourceOnlyTypeNames = []string{"bootbox", "computeplane", "etcd", "info", "ingress"}
+var dataSourceOnlyTypeNames = []string{"bootbox", "computeplane", "etcd", "info", "ingress", "monitoring", "seaweedfs"}
 
 func registeredSchemas(t *testing.T) (map[string]rschema.Schema, map[string]dsschema.Schema) {
 	t.Helper()

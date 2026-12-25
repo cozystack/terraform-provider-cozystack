@@ -11,6 +11,7 @@ import (
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -22,6 +23,87 @@ type moduleKind struct {
 	res  client.Resource
 	keys map[string]string
 	spec map[string]any
+}
+
+func moduleLimits(lower, upper string) map[string]any {
+	return map[string]any{
+		lower: map[string]any{"cpu": "100m", "memory": "256Mi"},
+		upper: map[string]any{"cpu": "1", "memory": "1Gi"},
+	}
+}
+
+func fullMonitoringSpec() map[string]any {
+	storage := func(more map[string]any) []any {
+		out := map[string]any{"name": "generic", "retentionPeriod": "14d", "storage": "10Gi", "storageClassName": "local"}
+		maps.Copy(out, more)
+
+		return []any{out}
+	}
+	allowed := moduleLimits("minAllowed", "maxAllowed")
+	resources := moduleLimits("requests", "limits")
+
+	return map[string]any{
+		"alerta": map[string]any{
+			"alerts": map[string]any{
+				"email": map[string]any{
+					"alertnames": []any{"KubeAPIDown"}, "authUsername": "alerts", "from": "alerts@example.com", "repeatInterval": "12h",
+					"severities": []any{"critical"}, "smarthost": "smtp.example.com:465", "template": "text", "to": "oncall@example.com",
+				},
+				"slack":    map[string]any{"disabledSeverity": []any{"warning"}, "url": "https://hooks.example.com/secret-slack"},
+				"telegram": map[string]any{"chatID": "1", "disabledSeverity": []any{"warning"}, "token": "1:secret-telegram"},
+			},
+			"resources": resources, "storage": "10Gi", "storageClassName": "local",
+		},
+		"grafana":         map[string]any{"db": map[string]any{"size": "10Gi"}, "resources": resources},
+		"host":            "grafana.example.com",
+		"logsStorages":    storage(nil),
+		"metricsStorages": storage(map[string]any{"deduplicationInterval": "15s", "vminsert": allowed, "vmselect": allowed, "vmstorage": allowed}),
+		"oidc": map[string]any{
+			"customConfig": map[string]any{
+				"config": map[string]any{"client_secret": "secret-oidc"}, "secretRef": map[string]any{"name": "grafana-oidc"},
+			},
+			"mode": "CustomConfig", "users": []any{map[string]any{"email": "admin@example.com", "role": "Admin"}},
+		},
+		"schedulingClass":    "gpu-west",
+		"tracingCentralHost": true,
+		"tracingCollector": map[string]any{
+			"enabled": true, "redactAttributes": []any{"db.statement"}, "replicas": int64(1), "resources": resources, "samplingPercentage": int64(10),
+		},
+		"tracingStorages": storage(map[string]any{"mode": "cluster", "retentionDiskUsageBytes": "8GB"}),
+		"vmagent": map[string]any{
+			"externalLabels": map[string]any{"cluster": "cozystack"},
+			"remoteWrite":    map[string]any{"urls": []any{"https://user:secret-write@metrics.example.com/write"}},
+		},
+	}
+}
+
+func fullSeaweedFSSpec() map[string]any {
+	component := func(more map[string]any) map[string]any {
+		out := map[string]any{"replicas": int64(2), "resources": map[string]any{"cpu": "1", "memory": "1Gi"}, "resourcesPreset": "t1.small"}
+		maps.Copy(out, more)
+
+		return out
+	}
+	pools := map[string]any{"fast": component(map[string]any{"diskType": "ssd", "size": "10Gi", "storageClass": "local"})}
+
+	return map[string]any{
+		"cosi":              map[string]any{"orphanIdentities": "auto"},
+		"db":                component(map[string]any{"size": "10Gi", "storageClass": "local"}),
+		"filer":             component(map[string]any{"grpcHost": "filer.example.com", "grpcPort": int64(443), "whitelist": []any{"192.0.2.0/24"}}),
+		"host":              "s3.example.com",
+		"lifecycle":         map[string]any{"enabled": true, "storageClass": "local"},
+		"master":            component(map[string]any{"topologySpreadPolicy": "hard", "volumeSizeLimitMB": int64(400)}),
+		"replicationFactor": int64(2),
+		"s3":                component(nil),
+		"schedulingClass":   "gpu-west",
+		"topology":          "MultiZone",
+		"volume": component(map[string]any{
+			"diskType": "hdd", "pools": pools, "size": "10Gi", "storageClass": "local",
+			"zones": map[string]any{"a": map[string]any{
+				"dataCenter": "dc1", "nodeSelector": "zone: a", "pools": pools, "replicas": int64(2), "size": "10Gi", "storageClass": "local",
+			}},
+		}),
+	}
 }
 
 // moduleKinds holds a spec with a value for every key of the Kind.
@@ -53,7 +135,9 @@ func moduleKinds() map[string]moduleKind {
 			}},
 			"schedulingClass": "gpu-west", "whitelist": []any{"192.0.2.0/24"}, "whitelistHTTP": true,
 		}},
-		"info": {client.InfoResource(), infoSpecKeys, map[string]any{}},
+		"monitoring": {client.MonitoringResource(), monitoringSpecKeys, fullMonitoringSpec()},
+		"seaweedfs":  {client.SeaweedFSResource(), seaweedfsSpecKeys, fullSeaweedFSSpec()},
+		"info":       {client.InfoResource(), infoSpecKeys, map[string]any{}},
 	}
 }
 
@@ -200,5 +284,63 @@ func TestModuleDataSourcesReadAnEmptySchedulingClassAsNull(t *testing.T) {
 		if got := values[attrSchedulingClass]; !got.IsNull() {
 			t.Errorf("%s: scheduling_class = %v, want null", name, got)
 		}
+	}
+}
+
+// Terraform prints a diagnostic of a sensitive attribute as it is.
+func TestMonitoringKeepsCredentialsOutOfErrors(t *testing.T) {
+	t.Parallel()
+
+	secret := map[string]any{"value": "secret-value"}
+
+	for name, spec := range map[string]map[string]any{
+		"alerta.alerts.slack.url":      {"alerta": map[string]any{"alerts": map[string]any{"slack": map[string]any{"url": secret}}}},
+		"alerta.alerts.telegram.token": {"alerta": map[string]any{"alerts": map[string]any{"telegram": map[string]any{"token": secret}}}},
+		"oidc.custom_config":           {"oidc": map[string]any{"customConfig": []any{secret}}},
+		"vmagent":                      {"vmagent": []any{secret}},
+	} {
+		var model monitoringModel
+
+		diags := model.flatten(&client.Application{Spec: spec})
+		if !diags.HasError() {
+			t.Errorf("%s: no error for a value of another type", name)
+		}
+
+		for _, diagnostic := range diags {
+			if strings.Contains(diagnostic.Summary()+diagnostic.Detail(), "secret-value") {
+				t.Errorf("%s: the error holds the value: %s", name, diagnostic.Detail())
+			}
+		}
+	}
+}
+
+func TestMonitoringMarksCredentialsSensitive(t *testing.T) {
+	t.Parallel()
+
+	var sensitive []string
+
+	for dotted := range monitoringSpecKeys {
+		parts := strings.Split(dotted, ".")
+
+		attribute := genMonitoringDataSourceSchema(nil).Attributes[parts[0]]
+		for _, part := range parts[1:] {
+			nested, ok := attribute.(dsschema.NestedAttribute)
+			if !ok {
+				t.Fatalf("%s: the parent of %s has no attributes", dotted, part)
+			}
+
+			attribute = nested.GetNestedObject().GetAttributes()[part]
+		}
+
+		if attribute.IsSensitive() {
+			sensitive = append(sensitive, dotted)
+		}
+	}
+
+	slices.Sort(sensitive)
+
+	want := []string{"alerta.alerts.slack.url", "alerta.alerts.telegram.token", "oidc.custom_config.config", "vmagent.remote_write"}
+	if !slices.Equal(sensitive, want) {
+		t.Errorf("sensitive attributes = %v, want %v", sensitive, want)
 	}
 }

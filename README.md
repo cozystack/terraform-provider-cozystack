@@ -42,6 +42,8 @@ Cozystack creates these objects itself: BootBox comes with a platform package, a
 | --- | --- |
 | Etcd | [`cozystack_etcd`](docs/data-sources/etcd.md) |
 | Ingress controller | [`cozystack_ingress`](docs/data-sources/ingress.md) |
+| Monitoring | [`cozystack_monitoring`](docs/data-sources/monitoring.md) |
+| SeaweedFS object storage | [`cozystack_seaweedfs`](docs/data-sources/seaweedfs.md) |
 | ComputePlane | [`cozystack_computeplane`](docs/data-sources/computeplane.md) |
 | Info | [`cozystack_info`](docs/data-sources/info.md) |
 | BootBox | [`cozystack_bootbox`](docs/data-sources/bootbox.md) |
