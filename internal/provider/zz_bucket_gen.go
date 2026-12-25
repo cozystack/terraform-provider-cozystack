@@ -42,7 +42,7 @@ func genBucketSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 			Optional:            true,
 			Computed:            true,
 			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Deploys the web UI (s3manager) with its Service and its Ingress or HTTPRoute at `<bucket>.<tenant host>`. Written to `ui`. The chart default is `true`.",
+			MarkdownDescription: "Deploys the web UI (s3manager) with its Service and its Ingress or HTTPRoute at `bucket-<name>.<tenant host>`. Written to `ui`. The chart default is `true`.",
 		},
 		"users": rschema.MapNestedAttribute{
 			Optional: true,
