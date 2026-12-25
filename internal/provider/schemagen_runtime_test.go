@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	fwprovider "github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -317,5 +318,36 @@ func TestJSONAttributesRefuseNumbersTheServerRewrites(t *testing.T) {
 
 	if found == 0 {
 		t.Error("no JSON attribute found")
+	}
+}
+
+func TestSensitiveJSONComparesTheValue(t *testing.T) {
+	t.Parallel()
+
+	one := sensitiveJSON{jsontypes.NewNormalizedValue(`{"a":1}`)}
+
+	for name, tt := range map[string]struct {
+		other attr.Value
+		equal bool
+	}{
+		"same value":    {sensitiveJSON{jsontypes.NewNormalizedValue(`{"a":1}`)}, true},
+		"another value": {sensitiveJSON{jsontypes.NewNormalizedValue(`{"a":2}`)}, false},
+		"null":          {sensitiveJSON{jsontypes.NewNormalizedNull()}, false},
+	} {
+		if got := one.Equal(tt.other); got != tt.equal {
+			t.Errorf("%s: Equal = %v, want %v", name, got, tt.equal)
+		}
+	}
+}
+
+func TestExpandSpecJSONReportsMalformedJSON(t *testing.T) {
+	t.Parallel()
+
+	var diags diag.Diagnostics
+
+	expandSpecJSON(jsontypes.NewNormalizedValue(`{`), "config.merge", &diags)
+
+	if !diags.HasError() {
+		t.Error("malformed JSON expanded without an error")
 	}
 }
