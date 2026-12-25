@@ -14,7 +14,7 @@ A Cozystack tenant: an isolated namespace under a parent tenant in which other C
 
 ```terraform
 resource "cozystack_tenant" "team_a" {
-  name      = "team-a"
+  name      = "teama"
   namespace = "tenant-root"
 
   monitoring = true
@@ -28,7 +28,7 @@ resource "cozystack_tenant" "team_a" {
 
 # Optionally block until the tenant is reconciled and Ready.
 resource "cozystack_tenant" "team_b" {
-  name      = "team-b"
+  name      = "teamb"
   namespace = "tenant-root"
 
   wait_for_ready = true
@@ -40,10 +40,10 @@ resource "cozystack_tenant" "team_b" {
 # with a custom apex has to do, because the ancestor's certificate does not
 # cover that apex.
 resource "cozystack_tenant" "team_c" {
-  name      = "team-c"
+  name      = "teamc"
   namespace = "tenant-root"
 
-  host    = "team-c.example.com"
+  host    = "teamc.example.com"
   gateway = true
 }
 
@@ -51,7 +51,7 @@ resource "cozystack_tenant" "team_c" {
 # store of its own. It needs the tenant's own monitoring, and tenant-root must
 # host the store.
 resource "cozystack_tenant" "team_d" {
-  name      = "team-d"
+  name      = "teamd"
   namespace = "tenant-root"
 
   monitoring      = true
@@ -61,7 +61,7 @@ resource "cozystack_tenant" "team_d" {
 # SchedulingClasses this tenant's applications may select through their own
 # scheduling_class.
 resource "cozystack_tenant" "team_e" {
-  name      = "team-e"
+  name      = "teame"
   namespace = "tenant-root"
 
   allowed_scheduling_classes = ["fast-nodes"]
@@ -107,5 +107,5 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 
 ```shell
 # Tenants are imported as "<namespace>/<name>".
-terraform import cozystack_tenant.team_a tenant-root/team-a
+terraform import cozystack_tenant.team_a tenant-root/teama
 ```

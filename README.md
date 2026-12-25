@@ -137,7 +137,7 @@ provider "cozystack" {
 }
 
 resource "cozystack_tenant" "team_a" {
-  name      = "team-a"
+  name      = "teama"
   namespace = "tenant-root"
 
   monitoring = true
