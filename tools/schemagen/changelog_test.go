@@ -112,7 +112,7 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 		"- Changed `dns_provider`: mode optional became optional+computed; default none became `x`.\n" +
 		"- Changed `fixed`: plan modifiers none became `stringplanmodifier.RequiresReplaceIfConfigured()`.\n" +
 		"- Changed `label`: mode optional+computed became optional; default `\"\"` became none.\n" +
-		"- Changed `level`: type string became int64; CEL rules none became `self >= oldSelf`.\n" +
+		"- Changed `level`: type string became int64; CEL rules none became `self >= oldSelf`; check the hand-written resource schema.\n" +
 		"- Changed `mode`: validators `stringvalidator.OneOf(\"a\")` became `stringvalidator.OneOf(\"a\", \"b\")`.\n" +
 		"- Changed `mood`: type string became int64.\n" +
 		"- Changed `quota`: CEL rules `self != ''` became `self != '0'; self.size() < 9`.\n" +
