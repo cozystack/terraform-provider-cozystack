@@ -45,6 +45,8 @@ type kindOverrides struct {
 // a list of objects; KeepWhole keeps such a list as one value instead.
 // Required marks a top-level attribute that the definition leaves optional,
 // although the default, or the lack of one, gives nothing that works.
+// FieldsFromDefault lists the keys of an object that accepts unknown fields,
+// to generate typed attributes instead of a JSON string.
 type attributeOverride struct {
 	Name          string   `json:"name"`
 	Sensitive     bool     `json:"sensitive"`
@@ -53,6 +55,8 @@ type attributeOverride struct {
 	Key           []string `json:"key"`
 	KeepWhole     bool     `json:"keepWhole"`
 	Required      bool     `json:"required"`
+
+	FieldsFromDefault []string `json:"fieldsFromDefault"`
 }
 
 func (a attributeOverride) keepsList() bool { return len(a.Key) > 0 || a.KeepWhole }
@@ -105,6 +109,21 @@ func loadOverrides(path string) (*kindOverrides, error) {
 	return &out, nil
 }
 
+// build maps a definition's schema to attributes with the overrides applied.
+func (o *kindOverrides) build(root *node) ([]*attr, error) {
+	err := o.typeOpenObjects(root)
+	if err != nil {
+		return nil, err
+	}
+
+	attrs, err := buildRoot(root)
+	if err != nil {
+		return nil, errors.Wrapf(err, "%s", o.Definition)
+	}
+
+	return o.apply(attrs)
+}
+
 func (o *kindOverrides) apply(attrs []*attr) ([]*attr, error) {
 	index := indexAttributes(attrs)
 
@@ -113,8 +132,8 @@ func (o *kindOverrides) apply(attrs []*attr) ([]*attr, error) {
 		return nil, err
 	}
 
-	for path, override := range o.Attributes {
-		field := index[path]
+	for path := range o.Attributes {
+		field, override := index[path], o.Attributes[path]
 		if override.Name != "" {
 			field.Name = override.Name
 		}
@@ -188,8 +207,8 @@ func (o *kindOverrides) referenceProblems(index map[string]*attr) []string {
 func (o *kindOverrides) constraintProblems(index map[string]*attr) []string {
 	var problems []string
 
-	for path, override := range o.Attributes {
-		field := index[path]
+	for path := range o.Attributes {
+		field, override := index[path], o.Attributes[path]
 		if override.Required && path != topLevelKey(path) {
 			problems = append(problems, path+": required takes top-level keys only")
 		}
@@ -246,7 +265,8 @@ func (o *kindOverrides) replaceProblems(attrs []*attr) []string {
 		}
 	}
 
-	for path, override := range o.Attributes {
+	for path := range o.Attributes {
+		override := o.Attributes[path]
 		key := topLevelKey(path)
 
 		switch {
