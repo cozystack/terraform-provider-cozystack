@@ -30,25 +30,25 @@ data "cozystack_vpn" "gateway" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
-- `external` (Boolean) The spec's `external`.
-- `external_ips` (List of String) External IPs for the service.
-- `host` (String) Host used in generated URLs.
+- `external` (Boolean) Enable external access from outside the cluster. Read from `external`. The chart default is `false`.
+- `external_ips` (List of String) List of externalIPs for service. Read from `externalIPs`.
+- `host` (String) Host used to substitute into generated URLs: a DNS name, an IPv4 address or an IPv6 address. Read from `host`. The chart default is an empty string.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
-- `replicas` (Number) Number of replicas.
-- `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset.
+- `replicas` (Number) Number of VPN server replicas. Read from `replicas`. The chart default is `2`.
+- `resources` (Attributes) Explicit CPU and memory configuration for each VPN server replica. Read from `resources`. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Default sizing preset used when `resources` is omitted. Read from `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
-- `users` (Attributes Map) VPN users keyed by user name. (see [below for nested schema](#nestedatt--users))
+- `users` (Attributes Map) VPN users keyed by user name. Read from `users`. (see [below for nested schema](#nestedatt--users))
 
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
 
 Read-Only:
 
-- `cpu` (String) CPU available to each replica.
-- `memory` (String) Memory available to each replica.
+- `cpu` (String) CPU available to each replica. Read from `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each replica. Read from `resources.memory`.
 
 
 <a id="nestedatt--users"></a>
@@ -56,4 +56,4 @@ Read-Only:
 
 Read-Only:
 
-- `password` (String, Sensitive) User password.
+- `password` (String, Sensitive) Password stored in the spec; null when the spec holds none. Read from `users.password`.

@@ -169,6 +169,8 @@ var optionalComputedNested = []string{
 	"cozystack_vpc.peers",
 	"cozystack_vpc.routes",
 	"cozystack_vpc.subnets",
+	"cozystack_vpn.resources",
+	"cozystack_vpn.users",
 }
 
 // For an optional computed nested attribute that the configuration leaves null,

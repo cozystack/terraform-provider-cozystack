@@ -27,6 +27,11 @@ var usersKinds = map[string]usersKind{
 		newAppResource[bucketResourceModel, *bucketResourceModel](client.BucketResource(), "bucket", bucketSchema),
 		fullBucketSpec,
 	},
+	"cozystack_vpn": {
+		client.VPNResource(), vpnSchema,
+		newAppResource[vpnResourceModel, *vpnResourceModel](client.VPNResource(), "vpn", vpnSchema),
+		fullVPNSpec,
+	},
 }
 
 // usersServer serves one Kind against a fake API that holds the object "app".
