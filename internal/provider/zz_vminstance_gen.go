@@ -194,7 +194,7 @@ func genVminstanceSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Resource configuration for the virtual machine. Whole-number `cpu` and `sockets` together with `memory` size the VM and override `instance_type`. `resources = {}` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported VM, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. Written to `resources`.",
+			MarkdownDescription: "Resource configuration for the virtual machine. Whole-number `cpu` and `sockets` together with `memory` size the VM and override `instance_type`. On an in-place update, `resources = {}` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object. A replacement writes only the configured fields. On an upgraded or imported VM, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. Written to `resources`.",
 		},
 		"route_table": rschema.StringAttribute{
 			Optional:            true,
