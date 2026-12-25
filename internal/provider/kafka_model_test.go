@@ -7,49 +7,94 @@ import (
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/kafka"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
+func kafkaBlock(values map[string]attr.Value, names ...string) types.Object {
+	return schemaBlock(kafkaSchema(), values, names...)
+}
+
 func kafkaUsers(names ...string) types.Map {
-	elements := make(map[string]attr.Value, len(names))
+	entries := map[string]map[string]attr.Value{}
 	for _, name := range names {
-		elements[name] = types.ObjectValueMust(kafkaUserObjectType(), map[string]attr.Value{})
+		entries[name] = nil
 	}
 
-	return types.MapValueMust(types.ObjectType{AttrTypes: kafkaUserObjectType()}, elements)
+	return schemaEntries(kafkaSchema(), "users", entries)
+}
+
+func kafkaTopic(name string, partitions, replicas int64) map[string]attr.Value {
+	return map[string]attr.Value{
+		"name": types.StringValue(name), "partitions": types.Int64Value(partitions), "replicas": types.Int64Value(replicas),
+	}
+}
+
+func kafkaTopics(topics ...map[string]attr.Value) types.List {
+	return schemaObjects(kafkaSchema(), "topics", topics...)
 }
 
 func fullKafkaModel() kafkaModel {
-	topic := types.ObjectValueMust(kafkaTopicObjectType(), map[string]attr.Value{
-		"name":       types.StringValue("events"),
-		"partitions": types.Int64Value(3),
-		"replicas":   types.Int64Value(2),
-	})
+	str, number := types.StringValue, types.Int64Value
 
-	broker := kafkaBrokerDefault("10Gi").Attributes()
-	broker["resources"] = resourcesBlock()
+	events, payments := kafkaTopic("events", 3, 2), kafkaTopic("payments", 6, 1)
+	events["config"] = jsontypes.NewNormalizedValue(`{"cleanup.policy":"compact","min.insync.replicas":2}`)
+	payments["config"] = jsontypes.NewNormalizedValue(`{}`)
 
 	return kafkaModel{
-		Name:      types.StringValue("queue"),
-		Namespace: types.StringValue("tenant-root"),
-		External:  types.BoolValue(false),
-		TLS:       tlsBlock(true),
-		Topics:    types.ListValueMust(types.ObjectType{AttrTypes: kafkaTopicObjectType()}, []attr.Value{topic}),
-		Kafka:     types.ObjectValueMust(kafkaBrokerObjectType(), broker),
-		Users:     kafkaUsers("app"),
-
-		SchedulingClass: types.StringValue("gpu-west"),
+		Name:            str("queue"),
+		Namespace:       str("tenant-root"),
+		SchedulingClass: str("gpu-west"),
+		kafkaSpec: kafkaSpec{
+			External: types.BoolValue(true),
+			Kafka: kafkaBlock(map[string]attr.Value{
+				"controller_storage_size": str("7Gi"),
+				"replicas":                number(5),
+				"resources":               kafkaBlock(map[string]attr.Value{"cpu": str("500m"), "memory": str("512Mi")}, "kafka", "resources"),
+				"resources_preset":        str("t1.medium"),
+				"size":                    str("20Gi"),
+				"storage_class":           str("local"),
+			}, "kafka"),
+			TLS:     kafkaBlock(map[string]attr.Value{"enabled": types.BoolValue(false)}, "tls"),
+			Topics:  kafkaTopics(events, payments),
+			Users:   kafkaUsers("app", "analytics"),
+			Version: str("v4.2"),
+		},
 	}
 }
 
-// TestKafkaExpand_TopicsAndBrokers guards a topic explicitly because slices stop
-// recursive ConfigSpec traversal; only the unexposed topic config is omitted.
-func TestKafkaExpand_TopicsAndBrokers(t *testing.T) {
+func fullKafkaSpec() map[string]any {
+	return map[string]any{
+		"external": true,
+		"kafka": map[string]any{
+			"controllerStorageSize": "7Gi",
+			"replicas":              int64(5),
+			"resources":             map[string]any{"cpu": "500m", "memory": "512Mi"},
+			"resourcesPreset":       "t1.medium",
+			"size":                  "20Gi",
+			"storageClass":          "local",
+		},
+		"tls": map[string]any{"enabled": false},
+		"topics": []any{
+			map[string]any{
+				"name": "events", "partitions": int64(3), "replicas": int64(2),
+				"config": map[string]any{"cleanup.policy": "compact", "min.insync.replicas": int64(2)},
+			},
+			map[string]any{"name": "payments", "partitions": int64(6), "replicas": int64(1), "config": map[string]any{}},
+		},
+		"users":           map[string]any{"app": map[string]any{}, "analytics": map[string]any{}},
+		"version":         "v4.2",
+		"schedulingClass": "gpu-west",
+	}
+}
+
+func TestKafkaExpand(t *testing.T) {
 	t.Parallel()
 
 	model := fullKafkaModel()
@@ -59,61 +104,60 @@ func TestKafkaExpand_TopicsAndBrokers(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	topics, _ := got.Spec["topics"].([]any)
-	if len(topics) != 1 {
-		t.Fatalf("topics = %v, want one element", topics)
-	}
-
-	topic, _ := topics[0].(map[string]any)
-	if topic["name"] != "events" || topic["partitions"] != int64(3) {
-		t.Errorf("topic = %v, want {name:events, partitions:3}", topic)
-	}
-	assertSpecCoverage(t, topic, kafka.Topic{}, "config")
-
-	kafkaSpec, _ := got.Spec["kafka"].(map[string]any)
-	if kafkaSpec["size"] != "10Gi" {
-		t.Errorf("kafka.size = %v, want 10Gi", kafkaSpec["size"])
+	if want := fullKafkaSpec(); !reflect.DeepEqual(got.Spec, want) {
+		t.Errorf("spec = %#v, want %#v", got.Spec, want)
 	}
 }
 
 func TestKafkaFlatten_RoundTrip(t *testing.T) {
 	t.Parallel()
 
-	app := &client.Application{
-		Name:      "queue",
-		Namespace: "tenant-root",
-		Spec: map[string]any{
-			"external": true,
-			"topics":   []any{map[string]any{"name": "events", "partitions": int64(3), "replicas": int64(2)}},
-			"kafka": map[string]any{
-				"replicas": int64(3), "resourcesPreset": "c1.small", "size": "10Gi", "storageClass": "", "resources": map[string]any{},
-			},
-		},
-		Status: client.ApplicationStatus{Version: "1.0.0", Ready: true},
-	}
-
 	var model kafkaModel
 
+	app := &client.Application{Name: "queue", Namespace: "tenant-root", Spec: fullKafkaSpec()}
 	if diags := model.flatten(app); diags.HasError() {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	if !model.External.ValueBool() {
-		t.Errorf("external = false, want true")
-	}
-
-	if len(model.Topics.Elements()) != 1 {
-		t.Errorf("topics = %v, want one element", model.Topics.Elements())
-	}
-
-	kafkaAttrs := model.Kafka.Attributes()
-	if kafkaAttrs["size"].(types.String).ValueString() != "10Gi" {
-		t.Errorf("kafka.size = %v, want 10Gi", kafkaAttrs["size"])
+	want := fullKafkaModel()
+	if !reflect.DeepEqual(model.kafkaSpec, want.kafkaSpec) || !model.SchedulingClass.Equal(want.SchedulingClass) {
+		t.Errorf("model = %v, want %v", model, want)
 	}
 }
 
-// TestKafkaExpandKeysMatchConfigSpec populates broker resources for nested
-// coverage; version and controller storage remain unmodelled.
+func TestKafkaFlattenReportsAValueOfAnotherType(t *testing.T) {
+	t.Parallel()
+
+	var model kafkaModel
+
+	if diags := model.flatten(&client.Application{Spec: map[string]any{"topics": "events"}}); !diags.HasError() {
+		t.Error("no error for topics that are not a list")
+	}
+}
+
+func TestKafkaFlattenReadsAbsentValuesAsNull(t *testing.T) {
+	t.Parallel()
+
+	var model kafkaModel
+
+	app := &client.Application{Spec: map[string]any{
+		"tls":    map[string]any{},
+		"topics": []any{map[string]any{"name": "events", "partitions": int64(3), "replicas": int64(2)}},
+		"users":  map[string]any{},
+	}}
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if want := kafkaTopics(kafkaTopic("events", 3, 2)); !model.Topics.Equal(want) {
+		t.Errorf("topics = %v, want %v", model.Topics, want)
+	}
+
+	if !model.TLS.Equal(kafkaBlock(nil, "tls")) || !model.Users.Equal(kafkaUsers()) || !model.Version.IsNull() {
+		t.Errorf("tls = %v, users = %v and version = %v, want an object with a null flag, an empty map and null", model.TLS, model.Users, model.Version)
+	}
+}
+
 func TestKafkaExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -125,168 +169,266 @@ func TestKafkaExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertManagedKeys(t, got.Spec, client.KafkaResource())
-	assertSpecCoverage(t, got.Spec, kafka.ConfigSpec{}, "version", "kafka.controllerStorageSize")
+	assertSpecCoverage(t, got.Spec, kafka.ConfigSpec{})
 	assertSpecCoverage(t, nestedSpec(t, got.Spec, "users", "app"), kafka.User{})
+
+	topics, _ := got.Spec["topics"].([]any)
+	topic, _ := topics[0].(map[string]any)
+	assertSpecCoverage(t, topic, kafka.Topic{})
 }
 
-func TestKafkaExpand_Users(t *testing.T) {
+func TestKafkaModelFitsBothSchemas(t *testing.T) {
 	t.Parallel()
 
-	userType := types.ObjectType{AttrTypes: kafkaUserObjectType()}
+	ctx := context.Background()
+	model := fullKafkaModel()
 
-	tests := []struct {
-		name  string
-		users types.Map
-		want  any
-	}{
-		{name: "null leaves the key to the server", users: types.MapNull(userType), want: nil},
-		{name: "unknown leaves the key to the server", users: types.MapUnknown(userType), want: nil},
-		{name: "explicit empty map is written", users: kafkaUsers(), want: map[string]any{}},
-		{
-			name:  "each user is an empty object",
-			users: kafkaUsers("app", "analytics"),
-			want:  map[string]any{"app": map[string]any{}, "analytics": map[string]any{}},
-		},
+	dataSource := kafkaDataSourceSchema()
+	dataSourceState := tfsdk.State{Schema: dataSource, Raw: tftypes.NewValue(dataSource.Type().TerraformType(ctx), nil)}
+
+	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {
+		t.Fatalf("data source state.Set: %v", diags)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+	resource := kafkaSchema()
+	resourceState := tfsdk.State{Schema: resource, Raw: tftypes.NewValue(resource.Type().TerraformType(ctx), nil)}
 
-			model := fullKafkaModel()
-			model.Users = tt.users
-
-			got := expandSpec(t, &model)
-
-			value, present := got["users"]
-
-			switch {
-			case tt.want == nil && present:
-				t.Errorf("spec.users = %v, want the key left out", value)
-			case tt.want != nil && !reflect.DeepEqual(value, tt.want):
-				t.Errorf("spec.users = %#v, want %#v", value, tt.want)
-			}
-		})
+	if diags := resourceState.Set(ctx, &kafkaResourceModel{kafkaModel: model}); diags.HasError() {
+		t.Fatalf("resource state.Set: %v", diags)
 	}
 }
 
-// The server fills the `users: {}` schema default on every read, so the empty
-// map must survive as an empty map: flattening it to null breaks an explicit
-// `users = {}` with an inconsistent result after apply.
-func TestKafkaFlatten_Users(t *testing.T) {
+func storedKafka() *kafkaResourceModel {
+	prior := &kafkaResourceModel{
+		kafkaModel:   fullKafkaModel(),
+		WaitForReady: types.BoolValue(false),
+		WaitTimeout:  types.StringValue("10m"),
+	}
+	prior.ID = types.StringValue("tenant-root/queue")
+	prior.Ready = types.BoolValue(true)
+	prior.ChartVersion = types.StringValue("1.0.0")
+	prior.UID = types.StringValue("uid-1")
+
+	return prior
+}
+
+func withoutKafkaSpec(model *kafkaResourceModel) {
+	withoutComputedValues(kafkaSchema(), &model.kafkaSpec)
+	withTypedNullsIn(context.Background(), kafkaSchema(), &model.kafkaModel)
+}
+
+// withoutKafkaSpecValues is the stored object's configuration after every
+// computed generated spec attribute but the users is removed from it.
+func withoutKafkaSpecValues(prior *kafkaResourceModel) *kafkaResourceModel {
+	config := *prior
+	config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+	config.Ready = types.BoolNull()
+	withoutKafkaSpec(&config)
+	config.Users = prior.Users
+
+	return &config
+}
+
+func TestKafkaRemovedValuesPlanNoChange(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name string
-		spec map[string]any
-		want types.Map
-	}{
-		{name: "absent key is null", spec: map[string]any{}, want: types.MapNull(types.ObjectType{AttrTypes: kafkaUserObjectType()})},
-		{name: "schema default is an empty map", spec: map[string]any{"users": map[string]any{}}, want: kafkaUsers()},
-		{
-			name: "declared users are kept",
-			spec: map[string]any{"users": map[string]any{"app": map[string]any{}, "analytics": map[string]any{}}},
-			want: kafkaUsers("app", "analytics"),
-		},
+	prior := storedKafka()
+
+	plan, replace := planUpdateReplacing(t, "cozystack_kafka", kafkaSchema(), prior, withoutKafkaSpecValues(prior))
+	if want := modelRaw(context.Background(), t, kafkaSchema(), prior); !plan.Raw.Equal(want) {
+		t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			var model kafkaModel
-
-			flattenSpec(t, &model, tt.spec)
-
-			if !model.Users.Equal(tt.want) {
-				t.Errorf("users = %v, want %v", model.Users, tt.want)
-			}
-		})
+	if len(replace) > 0 {
+		t.Errorf("replacement planned for %v", replace)
 	}
 }
 
-// plannedKafkaUsers replays the framework's plan for `users`: a configured value
-// is kept, an unconfigured one is unknown, and the plan modifiers run last.
-func plannedKafkaUsers(ctx context.Context, t *testing.T, stateValue, configValue types.Map) types.Map {
-	t.Helper()
-
-	attribute, ok := kafkaSchema().Attributes["users"].(rschema.MapNestedAttribute)
-	if !ok {
-		t.Fatalf("users is not a map nested attribute")
-	}
-
-	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
-		t.Fatalf("users must be Optional and Computed without a provider default")
-	}
-
-	planValue := configValue
-	if configValue.IsNull() {
-		planValue = types.MapUnknown(configValue.ElementType(ctx))
-	}
-
-	request := planmodifier.MapRequest{StateValue: stateValue, PlanValue: planValue, ConfigValue: configValue}
-	response := &planmodifier.MapResponse{PlanValue: planValue}
-
-	for _, modifier := range attribute.PlanModifiers {
-		modifier.PlanModifyMap(ctx, request, response)
-	}
-
-	return response.PlanValue
-}
-
-// An unconfigured users map must carry the users the instance already has
-// instead of falling back to the empty server default.
-func TestKafkaUsersPlannedIntoSpec(t *testing.T) {
+func TestKafkaUpdateWritesTheLiveSpec(t *testing.T) {
 	t.Parallel()
 
-	userType := types.ObjectType{AttrTypes: kafkaUserObjectType()}
-
-	tests := []struct {
-		name        string
-		stateValue  types.Map
-		configValue types.Map
-		want        any
-	}{
-		{
-			name:        "unset users without a prior value are left to the server",
-			stateValue:  types.MapNull(userType),
-			configValue: types.MapNull(userType),
-			want:        nil,
-		},
-		{
-			name:        "unset users keep the users the instance has",
-			stateValue:  kafkaUsers("app"),
-			configValue: types.MapNull(userType),
-			want:        map[string]any{"app": map[string]any{}},
-		},
-		{
-			name:        "explicit empty map removes every user",
-			stateValue:  kafkaUsers("app"),
-			configValue: kafkaUsers(),
-			want:        map[string]any{},
-		},
+	unchanged := func(*kafkaResourceModel) {}
+	otherChange := func(config *kafkaResourceModel) { config.WaitTimeout = types.StringValue("20m") }
+	topicOf := func(spec map[string]any, index int) map[string]any {
+		return spec["topics"].([]any)[index].(map[string]any)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for name, tt := range map[string]struct {
+		prior, config func(*kafkaResourceModel)
+		unrecorded    bool
+		want          func(spec map[string]any)
+	}{
+		"the configuration leaves everything out of an imported object": {unchanged, otherChange, true, func(map[string]any) {}},
+		"the configuration leaves everything out":                       {unchanged, otherChange, false, func(map[string]any) {}},
+		"state lacks the spec": {
+			func(prior *kafkaResourceModel) {
+				withoutKafkaSpec(prior)
+				prior.Users = types.MapNull(prior.Users.ElementType(context.Background()))
+			},
+			func(config *kafkaResourceModel) {
+				otherChange(config)
+				config.Users = types.MapNull(config.Users.ElementType(context.Background()))
+			}, true, func(map[string]any) {},
+		},
+		"state lacks the version and the controller storage, the configuration sets another value": {
+			func(prior *kafkaResourceModel) {
+				prior.Version = types.StringNull()
+				prior.Kafka = storedBlockWithout(kafkaSchema(), prior.Kafka, "kafka", "controller_storage_size")
+			},
+			func(config *kafkaResourceModel) {
+				config.Kafka = kafkaBlock(map[string]attr.Value{"replicas": types.Int64Value(7)}, "kafka")
+			}, true,
+			func(spec map[string]any) { spec["kafka"].(map[string]any)["replicas"] = int64(7) },
+		},
+		"the configuration empties the resources and the tls block": {
+			unchanged,
+			func(config *kafkaResourceModel) {
+				config.Kafka = kafkaBlock(map[string]attr.Value{"resources": kafkaBlock(nil, "kafka", "resources")}, "kafka")
+				config.TLS = kafkaBlock(nil, "tls")
+			}, false,
+			func(spec map[string]any) {
+				spec["kafka"].(map[string]any)["resources"] = map[string]any{}
+				spec["tls"] = map[string]any{}
+			},
+		},
+		"the configuration empties the resources and leaves out the topic settings": {
+			unchanged,
+			func(config *kafkaResourceModel) {
+				config.Kafka = kafkaBlock(map[string]attr.Value{"resources": kafkaBlock(nil, "kafka", "resources")}, "kafka")
+				config.Topics = kafkaTopics(kafkaTopic("events", 3, 2), kafkaTopic("payments", 6, 1))
+			}, false,
+			func(spec map[string]any) { spec["kafka"].(map[string]any)["resources"] = map[string]any{} },
+		},
+		"the configuration replaces the resources with a preset": {
+			unchanged,
+			func(config *kafkaResourceModel) {
+				config.Kafka = kafkaBlock(map[string]attr.Value{"resources_preset": types.StringValue("t1.large")}, "kafka")
+			}, false,
+			func(spec map[string]any) { spec["kafka"].(map[string]any)["resourcesPreset"] = "t1.large" },
+		},
+		"the configuration empties the blocks of an imported object": {
+			unchanged,
+			func(config *kafkaResourceModel) {
+				otherChange(config)
+				config.Kafka = kafkaBlock(map[string]attr.Value{"resources": kafkaBlock(nil, "kafka", "resources")}, "kafka")
+				config.TLS = kafkaBlock(nil, "tls")
+			}, true, func(map[string]any) {},
+		},
+		"the configuration reorders the topics, changes one and leaves out their settings": {
+			unchanged,
+			func(config *kafkaResourceModel) {
+				config.Topics = kafkaTopics(kafkaTopic("payments", 6, 1), kafkaTopic("events", 9, 2))
+			},
+			true,
+			func(spec map[string]any) {
+				events, payments := topicOf(spec, 0), topicOf(spec, 1)
+				events["partitions"] = int64(9)
+				delete(events, "config")
+				delete(payments, "config")
+				spec["topics"] = []any{payments, events}
+			},
+		},
+		"the configuration drops one topic and changes the settings of the other": {
+			unchanged,
+			func(config *kafkaResourceModel) {
+				events := kafkaTopic("events", 3, 2)
+				events["config"] = jsontypes.NewNormalizedValue(`{"retention.ms":604800000}`)
+				config.Topics = kafkaTopics(events)
+			}, true,
+			func(spec map[string]any) {
+				topicOf(spec, 0)["config"] = map[string]any{"retention.ms": int64(604800000)}
+				spec["topics"] = spec["topics"].([]any)[:1]
+			},
+		},
+		"the configuration empties the topics": {
+			unchanged, func(config *kafkaResourceModel) { config.Topics = kafkaTopics() }, true,
+			func(spec map[string]any) { spec["topics"] = []any{} },
+		},
+		"the configuration adds one user and drops another": {
+			unchanged, func(config *kafkaResourceModel) { config.Users = kafkaUsers("app", "billing") }, true,
+			func(spec map[string]any) {
+				spec["users"] = map[string]any{"app": map[string]any{}, "billing": map[string]any{}}
+			},
+		},
+		"the configuration closes the external listener": {
+			unchanged, func(config *kafkaResourceModel) { config.External = types.BoolValue(false) }, true,
+			func(spec map[string]any) { spec["external"] = false },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			ctx := context.Background()
+			res := client.KafkaResource()
 
-			model := fullKafkaModel()
-			model.Users = plannedKafkaUsers(ctx, t, tt.stateValue, tt.configValue)
+			api := applicationClient(res, "queue", fullKafkaSpec())
+			h := newKindServer(t, "cozystack_kafka", kafkaSchema(), api,
+				newAppResource[kafkaResourceModel, *kafkaResourceModel](res, "kafka", kafkaSchema))
 
-			got := expandSpec(t, &model)
+			prior := storedKafka()
+			config := withoutKafkaSpecValues(prior)
 
-			value, present := got["users"]
+			var private []byte
+			if !tt.unrecorded {
+				private = recordedConfiguration(t, kafkaSchema(), prior)
+			}
 
-			switch {
-			case tt.want == nil && present:
-				t.Errorf("spec.users = %v, want the key left out", value)
-			case tt.want != nil && !reflect.DeepEqual(value, tt.want):
-				t.Errorf("spec.users = %#v, want %#v", value, tt.want)
+			tt.prior(prior)
+			tt.config(config)
+
+			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
+
+			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
+			h.failOn("apply", applied.Diagnostics)
+
+			got, err := api.Get(ctx, res, "tenant-root", "queue")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			want := fullKafkaSpec()
+			tt.want(want)
+
+			if !reflect.DeepEqual(got.Spec, want) {
+				t.Errorf("spec after update = %v, want %v", got.Spec, want)
+			}
+
+			// Users left out over a state without them are planned for removal next.
+			if config.Users.IsNull() {
+				return
+			}
+
+			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !again.Equal(state) {
+				t.Errorf("the plan after the update changes %v to %v", state, again)
 			}
 		})
+	}
+}
+
+func TestKafkaStorageClassReplaces(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		configured types.String
+		replaces   bool
+	}{
+		"another class": {types.StringValue("replicated"), true},
+		"empty":         {types.StringValue(""), true},
+		"the same":      {types.StringValue("local"), false},
+		"left out":      {types.StringNull(), false},
+	} {
+		prior := storedKafka()
+		config := withoutKafkaSpecValues(prior)
+		config.Kafka = kafkaBlock(map[string]attr.Value{"storage_class": tt.configured}, "kafka")
+
+		if _, replace := planUpdateReplacing(t, "cozystack_kafka", kafkaSchema(), prior, config); (len(replace) > 0) != tt.replaces {
+			t.Errorf("%s: replacement planned for %v, want %v", name, replace, tt.replaces)
+		}
 	}
 }
 

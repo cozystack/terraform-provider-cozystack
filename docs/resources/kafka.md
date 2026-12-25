@@ -3,12 +3,12 @@
 page_title: "cozystack_kafka Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed Kafka cluster, deployed inside a tenant namespace. Per-topic opaque tuning is not managed.
+  A Cozystack managed Kafka cluster, deployed inside a tenant namespace.
 ---
 
 # cozystack_kafka (Resource)
 
-A Cozystack managed Kafka cluster, deployed inside a tenant namespace. Per-topic opaque tuning is not managed.
+A Cozystack managed Kafka cluster, deployed inside a tenant namespace.
 
 ## Example Usage
 
@@ -17,6 +17,7 @@ resource "cozystack_kafka" "events" {
   name      = "events"
   namespace = "tenant-root"
 
+  version  = "v4.3"
   external = true
   tls      = { enabled = true }
 
@@ -26,7 +27,12 @@ resource "cozystack_kafka" "events" {
   kafka = { replicas = 3, size = "10Gi" }
 
   topics = [
-    { name = "orders", partitions = 6, replicas = 3 },
+    {
+      name       = "orders"
+      partitions = 6
+      replicas   = 3
+      config     = jsonencode({ "cleanup.policy" = "compact" })
+    },
     { name = "payments", partitions = 3, replicas = 3 },
   ]
 }
@@ -42,12 +48,13 @@ resource "cozystack_kafka" "events" {
 
 ### Optional
 
-- `external` (Boolean) Enable external access from outside the cluster. The external listener on port 9094 accepts only the SCRAM-SHA-512 users declared in `users`.
-- `kafka` (Attributes) Kafka broker configuration. (see [below for nested schema](#nestedatt--kafka))
+- `external` (Boolean) Enable external access from outside the cluster. The external listener on port 9094 accepts only the SCRAM-SHA-512 users declared in `users`. Removing the attribute from the configuration keeps the access; set `external = false` to close it. Written to `external`. The chart default is `false`.
+- `kafka` (Attributes) Kafka broker configuration. Written to `kafka`. (see [below for nested schema](#nestedatt--kafka))
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `tls` (Attributes) TLS settings for the external listener on port 9094, written to the spec's `tls`. The internal listener on 9093 is always TLS, and Strimzi manages the cluster PKI itself. Leaving the block out keeps `tls` out of every request. Disabling TLS while `external` is true serves the external listener in plaintext. (see [below for nested schema](#nestedatt--tls))
-- `topics` (Attributes List) Topics to provision. (see [below for nested schema](#nestedatt--topics))
-- `users` (Attributes Map) SCRAM-SHA-512 users of the external listener, keyed by user name, each with an empty object as its value (`users = { app = {} }`). A user name may contain only lowercase letters, digits and `-`, and must start and end with a letter or a digit. Each user logs in as `kafka-<name>.<user>`, where `<name>` is this instance's name; the Strimzi User Operator generates its password into the Secret of that name (keys `password` and `sasl.jaas.config`), and it cannot be set here. Every user can read and write every topic. Leaving the attribute unset keeps the users the instance already has; set `users = {}` to remove them all. (see [below for nested schema](#nestedatt--users))
+- `tls` (Attributes) TLS settings of the external listener on port 9094. The internal listener on port 9093 always uses TLS, and the one on port 9092 never does. Leaving the block out keeps the stored setting. Written to `tls`. (see [below for nested schema](#nestedatt--tls))
+- `topics` (Attributes List) Topics to provision. Written to `topics`. (see [below for nested schema](#nestedatt--topics))
+- `users` (Attributes Map) SCRAM-SHA-512 users of the external listener, keyed by user name, each with an empty object as its value (`users = { app = {} }`). A user name may contain only lowercase letters, digits and `-`, and must start and end with a letter or a digit. Each user logs in as `kafka-<name>.<user>`, where `<name>` is this instance's name. The Strimzi User Operator generates the password into the Secret of that name (keys `password` and `sasl.jaas.config`), and it cannot be set here. Every user can read and write every topic. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) Kafka version, `v4.3` or `v4.2`. Only raise it: Strimzi refuses to lower the version of a running cluster. Written to `version`. The chart default is `v4.3`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -63,38 +70,40 @@ resource "cozystack_kafka" "events" {
 
 Optional:
 
-- `replicas` (Number) Number of replicas.
-- `resources` (Attributes) Explicit CPU and memory configuration. When omitted, the preset is applied. (see [below for nested schema](#nestedatt--kafka--resources))
-- `resources_preset` (String) Default sizing preset used when `resources` is omitted.
-- `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
+- `controller_storage_size` (String) Persistent Volume size for the metadata of each KRaft controller. Written to `kafka.controllerStorageSize`. The chart default is `5Gi`.
+- `replicas` (Number) Number of Kafka brokers. A cluster created with one broker gets one KRaft controller, any other gets three, and a later change does not alter that count. Written to `kafka.replicas`. The chart default is `3`.
+- `resources` (Attributes) Explicit CPU and memory configuration. Written to `kafka.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--kafka--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `kafka.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `c1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
+- `size` (String) Persistent Volume size for each broker. Written to `kafka.size`. The chart default is `10Gi`.
+- `storage_class` (String) StorageClass for the volumes of the brokers and the controllers. A configured value that differs from the stored one replaces the instance. Cozystack keeps the volumes of a destroyed Kafka instance, and a new one with the same name does not start on them: delete them before you create it again. Written to `kafka.storageClass`. The chart default is an empty string.
 
 <a id="nestedatt--kafka--resources"></a>
 ### Nested Schema for `kafka.resources`
 
 Optional:
 
-- `cpu` (String) CPU available to each replica.
-- `memory` (String) Memory available to each replica.
+- `cpu` (String) CPU available to each broker and each KRaft controller. Written to `kafka.resources.cpu`.
+- `memory` (String) Memory available to each broker and each KRaft controller. Written to `kafka.resources.memory`.
 
 
 
 <a id="nestedatt--tls"></a>
 ### Nested Schema for `tls`
 
-Required:
+Optional:
 
-- `enabled` (Boolean) Written to `tls.enabled`: whether TLS is enabled.
+- `enabled` (Boolean) Whether the external listener uses TLS; while the spec does not hold it, TLS follows `external`. `false` with `external = true` sends all data unencrypted. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `tls.enabled`.
 
 
 <a id="nestedatt--topics"></a>
 ### Nested Schema for `topics`
 
-Required:
+Optional:
 
-- `name` (String) Topic name.
-- `partitions` (Number) Number of partitions.
-- `replicas` (Number) Number of replicas.
+- `config` (String) Topic settings as a JSON object, for example `jsonencode({ "retention.ms" = 604800000 })`. The chart refuses the settings that Kafka 4 removed (`message.downconversion.enable`, `message.format.version`, `message.timestamp.difference.max.ms`) and a `segment.bytes` below 1048576. Once the value is removed from a configured `topics` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `resources` or `tls` values, or removes the users of a left-out `users`, does not. Written to `topics.config`.
+- `name` (String) Topic name. Written to `topics.name`. Required when the enclosing object is configured.
+- `partitions` (Number) Number of partitions. Written to `topics.partitions`. Required when the enclosing object is configured.
+- `replicas` (Number) Number of replicas. Written to `topics.replicas`. Required when the enclosing object is configured.
 
 
 <a id="nestedatt--users"></a>

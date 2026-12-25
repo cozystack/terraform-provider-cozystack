@@ -424,28 +424,9 @@ type blockCase struct {
 	flatten func(t *testing.T, spec map[string]any) types.Object
 }
 
-// tlsCases covers every kind carrying the v1.6 tls block.
+// tlsCases covers every kind with a hand-written model that carries the v1.6 tls block.
 func tlsCases() map[string]blockCase {
 	return map[string]blockCase{
-		"kafka": {
-			expand: func(t *testing.T, value types.Object) map[string]any {
-				t.Helper()
-
-				model := fullKafkaModel()
-				model.TLS = value
-
-				return expandSpec(t, &model)
-			},
-			flatten: func(t *testing.T, spec map[string]any) types.Object {
-				t.Helper()
-
-				var model kafkaModel
-
-				flattenSpec(t, &model, spec)
-
-				return model.TLS
-			},
-		},
 		"postgresql": {
 			expand: func(t *testing.T, value types.Object) map[string]any {
 				t.Helper()

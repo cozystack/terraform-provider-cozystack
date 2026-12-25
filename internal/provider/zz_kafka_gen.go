@@ -3,63 +3,213 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genKafkaSchema(legacy map[string]rschema.Attribute) rschema.Schema {
-	attributes := map[string]rschema.Attribute{}
+	attributes := map[string]rschema.Attribute{
+		"external": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Enable external access from outside the cluster. The external listener on port 9094 accepts only the SCRAM-SHA-512 users declared in `users`. Removing the attribute from the configuration keeps the access; set `external = false` to close it. Written to `external`. The chart default is `false`.",
+		},
+		"kafka": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"controller_storage_size": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Persistent Volume size for the metadata of each KRaft controller. Written to `kafka.controllerStorageSize`. The chart default is `5Gi`.",
+				},
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of Kafka brokers. A cluster created with one broker gets one KRaft controller, any other gets three, and a later change does not alter that count. Written to `kafka.replicas`. The chart default is `3`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "CPU available to each broker and each KRaft controller. Written to `kafka.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Memory available to each broker and each KRaft controller. Written to `kafka.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `kafka.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `kafka.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `c1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+				},
+				"size": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Persistent Volume size for each broker. Written to `kafka.size`. The chart default is `10Gi`.",
+				},
+				"storage_class": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "StorageClass for the volumes of the brokers and the controllers. A configured value that differs from the stored one replaces the instance. Cozystack keeps the volumes of a destroyed Kafka instance, and a new one with the same name does not start on them: delete them before you create it again. Written to `kafka.storageClass`. The chart default is an empty string.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Kafka broker configuration. Written to `kafka`.",
+		},
+		"tls": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
+					MarkdownDescription: "Whether the external listener uses TLS; while the spec does not hold it, TLS follows `external`. `false` with `external = true` sends all data unencrypted. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `tls.enabled`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "TLS settings of the external listener on port 9094. The internal listener on port 9093 always uses TLS, and the one on port 9092 never does. Leaving the block out keeps the stored setting. Written to `tls`.",
+		},
+		"topics": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"config": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					CustomType:          jsontypes.NormalizedType{},
+					Validators:          []validator.String{jsonObject()},
+					MarkdownDescription: "Topic settings as a JSON object, for example `jsonencode({ \"retention.ms\" = 604800000 })`. The chart refuses the settings that Kafka 4 removed (`message.downconversion.enable`, `message.format.version`, `message.timestamp.difference.max.ms`) and a `segment.bytes` below 1048576. Once the value is removed from a configured `topics` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `resources` or `tls` values, or removes the users of a left-out `users`, does not. Written to `topics.config`.",
+				},
+				"name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(249), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-zA-Z0-9._-]+$`), "must match `^[a-zA-Z0-9._-]+$`")},
+					MarkdownDescription: "Topic name. Written to `topics.name`. Required when the enclosing object is configured.",
+				},
+				"partitions": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.Int64{requiredInConfig()},
+					MarkdownDescription: "Number of partitions. Written to `topics.partitions`. Required when the enclosing object is configured.",
+				},
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.Int64{requiredInConfig()},
+					MarkdownDescription: "Number of replicas. Written to `topics.replicas`. Required when the enclosing object is configured.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"name"})},
+			MarkdownDescription: "Topics to provision. Written to `topics`.",
+		},
+		"users": rschema.MapNestedAttribute{
+			Optional:            true,
+			Computed:            true,
+			NestedObject:        rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{}},
+			Validators:          []validator.Map{kafkaUserNames()},
+			PlanModifiers:       []planmodifier.Map{emptyWhenLeftOut()},
+			MarkdownDescription: "SCRAM-SHA-512 users of the external listener, keyed by user name, each with an empty object as its value (`users = { app = {} }`). A user name may contain only lowercase letters, digits and `-`, and must start and end with a letter or a digit. Each user logs in as `kafka-<name>.<user>`, where `<name>` is this instance's name. The Strimzi User Operator generates the password into the Secret of that name (keys `password` and `sasl.jaas.config`), and it cannot be set here. Every user can read and write every topic. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`.",
+		},
+		"version": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("v4.2", "v4.3")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Kafka version, `v4.3` or `v4.2`. Only raise it: Strimzi refuses to lower the version of a running cluster. Written to `version`. The chart default is `v4.3`.",
+		},
+	}
 
-	for _, name := range []string{"chart_version", "external", "id", "kafka", "name", "namespace", "ready", "scheduling_class", "tls", "topics", "uid", "users", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
 	attributes["name"] = limitName(attributes["name"], 44)
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace. Per-topic opaque tuning is not managed.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace.", Attributes: attributes}
 }
 
 func genKafkaDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
 		"external": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `external`.",
+			MarkdownDescription: "Whether the external listener on port 9094 is enabled. Read from `external`.",
 		},
 		"kafka": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
+				"controller_storage_size": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Persistent Volume size for the metadata of each KRaft controller. Read from `kafka.controllerStorageSize`.",
+				},
 				"replicas": dsschema.Int64Attribute{
 					Computed:            true,
-					MarkdownDescription: "Number of replicas.",
+					MarkdownDescription: "Number of Kafka brokers. Read from `kafka.replicas`.",
 				},
 				"resources": dsschema.SingleNestedAttribute{
 					Computed: true,
 					Attributes: map[string]dsschema.Attribute{
 						"cpu": dsschema.StringAttribute{
 							Computed:            true,
-							MarkdownDescription: "CPU available to each replica.",
+							MarkdownDescription: "CPU available to each broker and controller. Read from `kafka.resources.cpu`.",
 						},
 						"memory": dsschema.StringAttribute{
 							Computed:            true,
-							MarkdownDescription: "Memory available to each replica.",
+							MarkdownDescription: "Memory available to each broker and controller. Read from `kafka.resources.memory`.",
 						},
 					},
-					MarkdownDescription: "Explicit CPU and memory per replica, when set.",
+					MarkdownDescription: "Explicit CPU and memory of each broker and controller. Read from `kafka.resources`.",
 				},
 				"resources_preset": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Sizing preset.",
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Read from `kafka.resourcesPreset`.",
 				},
 				"size": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Persistent volume size.",
+					MarkdownDescription: "Persistent Volume size for each broker. Read from `kafka.size`.",
 				},
 				"storage_class": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "StorageClass used to store the data.",
+					MarkdownDescription: "StorageClass for the volumes of the brokers and the controllers. Read from `kafka.storageClass`.",
 				},
 			},
-			MarkdownDescription: "Kafka broker configuration.",
+			MarkdownDescription: "Kafka broker configuration. Read from `kafka`.",
 		},
 		"scheduling_class": dsschema.StringAttribute{
 			Computed:            true,
@@ -70,33 +220,42 @@ func genKafkaDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sch
 			Attributes: map[string]dsschema.Attribute{
 				"enabled": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`.",
+					MarkdownDescription: "Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`. Read from `tls.enabled`.",
 				},
 			},
-			MarkdownDescription: "TLS configuration for the external listener.",
+			MarkdownDescription: "TLS settings of the external listener. Read from `tls`.",
 		},
 		"topics": dsschema.ListNestedAttribute{
 			Computed: true,
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
+				"config": dsschema.StringAttribute{
+					Computed:            true,
+					CustomType:          jsontypes.NormalizedType{},
+					MarkdownDescription: "Topic settings as a JSON object; null when the spec holds none. Read from `topics.config`.",
+				},
 				"name": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Topic name.",
+					MarkdownDescription: "Topic name. Read from `topics.name`.",
 				},
 				"partitions": dsschema.Int64Attribute{
 					Computed:            true,
-					MarkdownDescription: "Number of partitions.",
+					MarkdownDescription: "Number of partitions. Read from `topics.partitions`.",
 				},
 				"replicas": dsschema.Int64Attribute{
 					Computed:            true,
-					MarkdownDescription: "Number of replicas.",
+					MarkdownDescription: "Number of replicas. Read from `topics.replicas`.",
 				},
 			}},
-			MarkdownDescription: "Provisioned topics.",
+			MarkdownDescription: "Provisioned topics. Read from `topics`.",
 		},
 		"users": dsschema.MapNestedAttribute{
 			Computed:            true,
 			NestedObject:        dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{}},
-			MarkdownDescription: "SCRAM-SHA-512 users of the external listener, keyed by user name. Each user's password is in the `kafka-<name>.<user>` Secret.",
+			MarkdownDescription: "SCRAM-SHA-512 users of the external listener, keyed by user name. Each user's password is in the `kafka-<name>.<user>` Secret. Read from `users`.",
+		},
+		"version": dsschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Kafka version in the spec. Read from `version`.",
 		},
 	}
 
@@ -105,4 +264,62 @@ func genKafkaDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sch
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack Kafka cluster by name and namespace.", Attributes: attributes}
+}
+
+type kafkaSpec struct {
+	External types.Bool   `tfsdk:"external"`
+	Kafka    types.Object `tfsdk:"kafka"`
+	TLS      types.Object `tfsdk:"tls"`
+	Topics   types.List   `tfsdk:"topics"`
+	Users    types.Map    `tfsdk:"users"`
+	Version  types.String `tfsdk:"version"`
+}
+
+var kafkaSpecKeys = map[string]string{
+	"external":                      "external",
+	"kafka":                         "kafka",
+	"kafka.controller_storage_size": "controllerStorageSize",
+	"kafka.replicas":                "replicas",
+	"kafka.resources":               "resources",
+	"kafka.resources.cpu":           "cpu",
+	"kafka.resources.memory":        "memory",
+	"kafka.resources_preset":        "resourcesPreset",
+	"kafka.size":                    "size",
+	"kafka.storage_class":           "storageClass",
+	"tls":                           "tls",
+	"tls.enabled":                   "enabled",
+	"topics":                        "topics",
+	"topics.config":                 "config",
+	"topics.name":                   "name",
+	"topics.partitions":             "partitions",
+	"topics.replicas":               "replicas",
+	"users":                         "users",
+	"version":                       "version",
+}
+
+func (*kafkaSpec) specKeys() map[string]string { return kafkaSpecKeys }
+
+func (*kafkaSpec) specDefaults() []string {
+	return []string{
+		"external",
+		"kafka",
+		"kafka.controller_storage_size",
+		"kafka.replicas",
+		"kafka.resources",
+		"kafka.resources_preset",
+		"kafka.size",
+		"kafka.storage_class",
+		"tls",
+		"topics",
+		"users",
+		"version",
+	}
+}
+
+func (s *kafkaSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genKafkaSchema(nil), kafkaSpecKeys)
+}
+
+func (s *kafkaSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genKafkaSchema(nil), kafkaSpecKeys)
 }

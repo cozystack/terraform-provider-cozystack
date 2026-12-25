@@ -57,35 +57,17 @@ func storageClassAttribute(def string) rschema.StringAttribute {
 	}
 }
 
-// tlsResourceAttribute returns the optional tls block. It is deliberately not
-// computed and carries no default: leaving it out keeps the spec key out of
-// every request. The flag inside it is required, so a block written without one
-// is rejected at plan time rather than expanding to a spec key that is not
-// there.
-func tlsResourceAttribute(description string) rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional:            true,
-		MarkdownDescription: description,
-		Attributes: map[string]rschema.Attribute{
-			attrEnabled: rschema.BoolAttribute{
-				Required:            true,
-				MarkdownDescription: "Written to `tls.enabled`: whether TLS is enabled.",
-			},
-		},
-	}
-}
-
 // backupResourceAttribute returns the backup block. Only the enabled and
 // system-bucket flags are modelled; upstream superseded the per-release S3
 // fields with the platform-managed default BackupClass, so they stay unmanaged
 // and an omitted block writes no backup key unless state holds an opt-in.
 //
-// Unlike the tls block this one is also computed, because its upstream schema
-// defaults both flags: the aggregated apiserver materialises schema defaults on
-// every read, so an instance that never asked for backups still reads back as
-// `backup: {useSystemBucket: false, enabled: false}`. Without Computed that
-// value has nowhere to go when the practitioner omits the block, and every
-// update ends in an inconsistent-result error.
+// The block is computed, because its upstream schema defaults both flags: the
+// aggregated apiserver materialises schema defaults on every read, so an
+// instance that never asked for backups still reads back as `backup:
+// {useSystemBucket: false, enabled: false}`. Without Computed that value has
+// nowhere to go when the practitioner omits the block, and every update ends
+// in an inconsistent-result error.
 //
 // Both flags are computed as well. For an optional block whose prior value
 // sets a non-computed attribute, Terraform core proposes the configuration's

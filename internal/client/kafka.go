@@ -5,6 +5,6 @@ func KafkaResource() Resource {
 	return Resource{
 		Resource: "kafkas",
 		Kind:     "Kafka",
-		Managed:  []string{"external", "kafka", "schedulingClass", "tls", "topics", "users"},
+		Managed:  []string{"external", "kafka", "schedulingClass", "tls", "topics", "users", "version"},
 	}
 }

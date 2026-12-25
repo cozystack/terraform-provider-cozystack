@@ -44,7 +44,7 @@ const (
 	specAuthEnabled     = "authEnabled"
 )
 
-// Attribute and spec-key names of the shared tls and backup blocks.
+// Attribute and spec-key names of the tls and backup blocks.
 const (
 	attrEnabled         = "enabled"
 	attrUseSystemBucket = "use_system_bucket"
@@ -434,40 +434,6 @@ func expandObjectList[T any](
 	return out, diags
 }
 
-// flattenObjectList builds a Terraform list of objects from a spec []any,
-// delegating per-element conversion to build. An empty or absent list flattens
-// to null so an unset block does not drift.
-func flattenObjectList(
-	raw any,
-	objectType map[string]attr.Type,
-	build func(map[string]any) map[string]attr.Value,
-) (types.List, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	elementType := types.ObjectType{AttrTypes: objectType}
-
-	items, ok := raw.([]any)
-	if !ok || len(items) == 0 {
-		return types.ListNull(elementType), diags
-	}
-
-	elements := make([]attr.Value, 0, len(items))
-
-	for _, raw := range items {
-		item, _ := raw.(map[string]any)
-
-		object, objectDiags := types.ObjectValue(objectType, build(item))
-		diags.Append(objectDiags...)
-
-		elements = append(elements, object)
-	}
-
-	value, listDiags := types.ListValue(elementType, elements)
-	diags.Append(listDiags...)
-
-	return value, diags
-}
-
 // Presence-preserving spec fields.
 //
 // Most optional spec keys treat "absent" and "empty" alike, so the helpers above
@@ -617,29 +583,9 @@ func specObjectListOrNull(
 	return value, diags
 }
 
-// Shared tri-state blocks.
-//
-// The tls and backup blocks below write a flag only when it is set, and read a
-// block holding no flag back as null so the schema default the aggregated API
-// may echo does not drift.
-
 // tlsObjectType is the {enabled} object of the tls block.
 func tlsObjectType() map[string]attr.Type {
 	return map[string]attr.Type{attrEnabled: types.BoolType}
-}
-
-// setOptionalTLS writes the tls block into spec. An unset block, or one whose
-// enabled flag is unset, leaves the key out.
-func setOptionalTLS(spec map[string]any, value types.Object) {
-	if enabled, ok := optionalBlockFlag(value, attrEnabled); ok {
-		spec[specTLS] = map[string]any{attrEnabled: enabled}
-	}
-}
-
-// flattenTLS builds the tls block from a spec value. An absent block, and the
-// empty one the upstream schema default produces, both flatten to null.
-func flattenTLS(raw any) types.Object {
-	return flattenBlockFlag(raw, tlsObjectType(), attrEnabled, attrEnabled)
 }
 
 // backupObjectType is the {use_system_bucket, enabled} object of the backup block.
@@ -705,22 +651,6 @@ func optionalBlockFlag(value types.Object, name string) (bool, bool) {
 	}
 
 	return flag.ValueBool(), true
-}
-
-// flattenBlockFlag builds a one-flag block object from a spec submap, returning
-// null unless the flag itself is present.
-func flattenBlockFlag(raw any, objectType map[string]attr.Type, name, specKey string) types.Object {
-	block, ok := raw.(map[string]any)
-	if !ok {
-		return types.ObjectNull(objectType)
-	}
-
-	flag, ok := block[specKey].(bool)
-	if !ok {
-		return types.ObjectNull(objectType)
-	}
-
-	return types.ObjectValueMust(objectType, map[string]attr.Value{name: types.BoolValue(flag)})
 }
 
 // setOptionalJSONList writes a list of JSON documents into spec under key. The

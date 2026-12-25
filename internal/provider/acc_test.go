@@ -875,28 +875,51 @@ resource "cozystack_vmdisk" "test" {
 }
 
 func TestAccKafkaResource(t *testing.T) {
-	config := `
+	config := func(attributes string) string {
+		return fmt.Sprintf(`
 resource "cozystack_kafka" "test" {
   name      = "tfacckafka"
   namespace = "tenant-root"
-  kafka     = { replicas = 1 }
-  topics = [
-    { name = "events", partitions = 1, replicas = 1 },
-  ]
+%s
 }
-`
+`, attributes)
+	}
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy:             checkApplicationDestroy(client.KafkaResource(), "cozystack_kafka"),
 		Steps: []resource.TestStep{
 			{
-				Config: config,
+				Config: config(`
+  kafka  = { replicas = 1 }
+  topics = [{ name = "events", partitions = 1, replicas = 1 }]
+  users  = { app = {} }`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_kafka.test", "id", "tenant-root/tfacckafka"),
 					resource.TestCheckResourceAttr("cozystack_kafka.test", "topics.0.name", "events"),
 					resource.TestCheckResourceAttr("cozystack_kafka.test", "kafka.replicas", "1"),
 					resource.TestCheckResourceAttr("cozystack_kafka.test", "kafka.size", "10Gi"),
+					resource.TestCheckResourceAttr("cozystack_kafka.test", "kafka.controller_storage_size", "5Gi"),
+					resource.TestCheckResourceAttr("cozystack_kafka.test", "version", "v4.3"),
+					resource.TestCheckResourceAttr("cozystack_kafka.test", "users.%", "1"),
+				),
+			},
+			{
+				Config: config(`
+  kafka  = { resources = { memory = "1Gi" } }
+  topics = [{ name = "events", partitions = 1, replicas = 1, config = jsonencode({ "retention.ms" = 3600000 }) }]`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_kafka.test", "kafka.replicas", "1"),
+					resource.TestCheckResourceAttr("cozystack_kafka.test", "kafka.resources.memory", "1Gi"),
+					resource.TestCheckResourceAttr("cozystack_kafka.test", "topics.0.config", `{"retention.ms":3600000}`),
+					resource.TestCheckResourceAttr("cozystack_kafka.test", "users.%", "0"),
+				),
+			},
+			{
+				Config: config("  kafka = { resources = {} }"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_kafka.test", "topics.#", "1"),
+					resource.TestCheckNoResourceAttr("cozystack_kafka.test", "kafka.resources.memory"),
 				),
 			},
 			{
