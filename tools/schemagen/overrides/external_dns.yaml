@@ -1,0 +1,118 @@
+kind: ExternalDNS
+type: external_dns
+definition: external-dns.yaml
+keepStored: true
+attributes:
+  # The domain name patterns are the ones packages/extra/external-dns/templates/external-dns.yaml of Cozystack refuses other values with.
+  annotationPrefix:
+    validators: ['stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?$`), "must be a DNS name followed by `/`, such as dns.example.com/")']
+  domainFilters:
+    validators:
+      - "listvalidator.NoNullValues()"
+      - 'listvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^\.?[A-Za-z0-9_]([-A-Za-z0-9_.]*[A-Za-z0-9])?\.?$`), "must be a DNS name such as example.com, optionally with a leading or trailing dot"))'
+  extraArgs:
+    validators: ["listvalidator.NoNullValues()"]
+  provider: {name: dns_provider, required: true}
+  aws: {fieldsFromDefault: [accessKeyId, secretAccessKey, region, zoneType]}
+  aws.accessKeyId: {sensitive: true}
+  aws.secretAccessKey: {sensitive: true}
+  azure: {fieldsFromDefault: [tenantId, subscriptionId, resourceGroup, aadClientId, aadClientSecret]}
+  azure.aadClientSecret: {sensitive: true}
+  cloudflare: {fieldsFromDefault: [apiToken, apiKey, apiEmail, proxied]}
+  cloudflare.apiToken: {sensitive: true}
+  cloudflare.apiKey: {sensitive: true}
+  digitalocean: {fieldsFromDefault: [token]}
+  digitalocean.token: {sensitive: true}
+  exoscale: {fieldsFromDefault: [apiKey, apiSecret]}
+  exoscale.apiKey: {sensitive: true}
+  exoscale.apiSecret: {sensitive: true}
+  godaddy: {fieldsFromDefault: [apiKey, apiSecret]}
+  godaddy.apiKey: {sensitive: true}
+  godaddy.apiSecret: {sensitive: true}
+  google: {fieldsFromDefault: [project, serviceAccountKey]}
+  google.serviceAccountKey: {sensitive: true}
+  linode: {fieldsFromDefault: [token]}
+  linode.token: {sensitive: true}
+  ovh: {fieldsFromDefault: [endpoint, applicationKey, applicationSecret, consumerKey]}
+  ovh.applicationKey: {sensitive: true}
+  ovh.applicationSecret: {sensitive: true}
+  ovh.consumerKey: {sensitive: true}
+resource:
+  description: "A Cozystack ExternalDNS instance, which manages records at a DNS provider for the tenant namespace it is deployed in."
+  replace: ["schedulingClass"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    provider: "DNS provider name. With Cozystack v1.8.0, `azure` and `google` do not work with credentials from the spec: the values of their blocks do not reach ExternalDNS. The `exoscale` block has no effect either; see its description. Written to `provider`; one of `cloudflare`, `aws`, `azure`, `google`, `digitalocean`, `linode`, `ovh`, `exoscale`, `godaddy`, `inmemory`."
+    aws: "AWS Route 53 settings, which the chart reads only with `dns_provider = \"aws\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `aws` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `aws`."
+    azure: "Azure DNS settings. Cozystack v1.8.0 does not pass the values of this block to ExternalDNS, so `dns_provider = \"azure\"` does not work with credentials from the spec. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `azure` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `azure`."
+    cloudflare: "Cloudflare settings, which the chart reads only with `dns_provider = \"cloudflare\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `cloudflare` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `cloudflare`."
+    digitalocean: "DigitalOcean settings, which the chart reads only with `dns_provider = \"digitalocean\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `digitalocean` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `digitalocean`."
+    exoscale: "Exoscale settings. Cozystack v1.8.0 passes the values of this block under names that ExternalDNS does not read, so they have no effect. ExternalDNS takes the credentials from `--exoscale-apikey` and `--exoscale-apisecret` in `extra_args`, which is not marked sensitive: a plan shows them unless they come from a sensitive variable, and the state holds them in plain text in either case. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `exoscale` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `exoscale`."
+    godaddy: "GoDaddy settings, which the chart reads only with `dns_provider = \"godaddy\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `godaddy` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `godaddy`."
+    google: "Google Cloud DNS settings. Cozystack v1.8.0 does not pass the values of this block to ExternalDNS, so `dns_provider = \"google\"` does not work with credentials from the spec. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `google` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `google`."
+    linode: "Linode settings, which the chart reads only with `dns_provider = \"linode\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `linode` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `linode`."
+    ovh: "OVH settings, which the chart reads only with `dns_provider = \"ovh\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `ovh` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `ovh`."
+    aws.accessKeyId: "Access key ID. Written to `aws.accessKeyId`."
+    aws.secretAccessKey: "Secret access key. Written to `aws.secretAccessKey`."
+    aws.region: "AWS region. Written to `aws.region`."
+    aws.zoneType: "Type of hosted zones, such as `public` or `private`. Cozystack v1.8.0 does not use the value. Written to `aws.zoneType`."
+    azure.tenantId: "Azure tenant ID. Written to `azure.tenantId`."
+    azure.subscriptionId: "Subscription ID. Written to `azure.subscriptionId`."
+    azure.resourceGroup: "Resource group of the DNS zones. Written to `azure.resourceGroup`."
+    azure.aadClientId: "Client ID of the service principal. Written to `azure.aadClientId`."
+    azure.aadClientSecret: "Client secret of the service principal. Written to `azure.aadClientSecret`."
+    cloudflare.apiToken: "API token. While it is set, the chart ignores `api_key` and `api_email`. Written to `cloudflare.apiToken`."
+    cloudflare.apiKey: "Global API key; it takes effect only together with `api_email`. Written to `cloudflare.apiKey`."
+    cloudflare.apiEmail: "Account email that belongs to `api_key`. Written to `cloudflare.apiEmail`."
+    cloudflare.proxied: "Whether to proxy the records through Cloudflare. Cozystack v1.8.0 does not use the value. Written to `cloudflare.proxied`."
+    digitalocean.token: "API token. Written to `digitalocean.token`."
+    linode.token: "API token. Written to `linode.token`."
+    exoscale.apiKey: "API key. Written to `exoscale.apiKey`."
+    exoscale.apiSecret: "API secret. Written to `exoscale.apiSecret`."
+    godaddy.apiKey: "API key. Written to `godaddy.apiKey`."
+    godaddy.apiSecret: "API secret. Written to `godaddy.apiSecret`."
+    google.project: "Google Cloud project of the DNS zones. Written to `google.project`."
+    google.serviceAccountKey: "Service account key as JSON. Written to `google.serviceAccountKey`."
+    ovh.endpoint: "API endpoint, such as `ovh-eu`. Cozystack v1.8.0 does not use the value: ExternalDNS always connects to `ovh-eu`, unless `extra_args` holds `--ovh-endpoint`. Written to `ovh.endpoint`."
+    ovh.applicationKey: "Application key. Written to `ovh.applicationKey`."
+    ovh.applicationSecret: "Application secret. Written to `ovh.applicationSecret`."
+    ovh.consumerKey: "Consumer key. Written to `ovh.consumerKey`."
+dataSource:
+  description: "Read an existing Cozystack ExternalDNS instance by name and namespace."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    aws: "AWS Route 53 settings. Read from `aws`."
+    azure: "Azure DNS settings. Cozystack v1.8.0 does not pass the values of this block to ExternalDNS, so `dns_provider = \"azure\"` does not work with credentials from the spec. Read from `azure`."
+    cloudflare: "Cloudflare settings. Read from `cloudflare`."
+    digitalocean: "DigitalOcean settings. Read from `digitalocean`."
+    exoscale: "Exoscale settings. Cozystack v1.8.0 passes the values of this block under names that ExternalDNS does not read, so they have no effect. ExternalDNS takes the credentials from `--exoscale-apikey` and `--exoscale-apisecret` in `extra_args`. Read from `exoscale`."
+    godaddy: "GoDaddy settings. Read from `godaddy`."
+    google: "Google Cloud DNS settings. Cozystack v1.8.0 does not pass the values of this block to ExternalDNS, so `dns_provider = \"google\"` does not work with credentials from the spec. Read from `google`."
+    linode: "Linode settings. Read from `linode`."
+    ovh: "OVH settings. Read from `ovh`."
+    aws.accessKeyId: "Access key ID. Read from `aws.accessKeyId`."
+    aws.secretAccessKey: "Secret access key. Read from `aws.secretAccessKey`."
+    aws.region: "AWS region. Read from `aws.region`."
+    aws.zoneType: "Type of hosted zones, such as `public` or `private`. Cozystack v1.8.0 does not use the value. Read from `aws.zoneType`."
+    azure.tenantId: "Azure tenant ID. Read from `azure.tenantId`."
+    azure.subscriptionId: "Subscription ID. Read from `azure.subscriptionId`."
+    azure.resourceGroup: "Resource group of the DNS zones. Read from `azure.resourceGroup`."
+    azure.aadClientId: "Client ID of the service principal. Read from `azure.aadClientId`."
+    azure.aadClientSecret: "Client secret of the service principal. Read from `azure.aadClientSecret`."
+    cloudflare.apiToken: "API token. While it is set, the chart ignores `api_key` and `api_email`. Read from `cloudflare.apiToken`."
+    cloudflare.apiKey: "Global API key; it takes effect only together with `api_email`. Read from `cloudflare.apiKey`."
+    cloudflare.apiEmail: "Account email that belongs to `api_key`. Read from `cloudflare.apiEmail`."
+    cloudflare.proxied: "Whether to proxy the records through Cloudflare. Cozystack v1.8.0 does not use the value. Read from `cloudflare.proxied`."
+    digitalocean.token: "API token. Read from `digitalocean.token`."
+    linode.token: "API token. Read from `linode.token`."
+    exoscale.apiKey: "API key. Read from `exoscale.apiKey`."
+    exoscale.apiSecret: "API secret. Read from `exoscale.apiSecret`."
+    godaddy.apiKey: "API key. Read from `godaddy.apiKey`."
+    godaddy.apiSecret: "API secret. Read from `godaddy.apiSecret`."
+    google.project: "Google Cloud project of the DNS zones. Read from `google.project`."
+    google.serviceAccountKey: "Service account key as JSON. Read from `google.serviceAccountKey`."
+    ovh.endpoint: "API endpoint, such as `ovh-eu`. Cozystack v1.8.0 does not use the value: ExternalDNS always connects to `ovh-eu`, unless `extra_args` holds `--ovh-endpoint`. Read from `ovh.endpoint`."
+    ovh.applicationKey: "Application key. Read from `ovh.applicationKey`."
+    ovh.applicationSecret: "Application secret. Read from `ovh.applicationSecret`."
+    ovh.consumerKey: "Consumer key. Read from `ovh.consumerKey`."

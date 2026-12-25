@@ -24,6 +24,7 @@ func generatedKinds() []generatedKind {
 	return []generatedKind{
 		{typeName: "bucket", resource: genBucketSchema, dataSource: genBucketDataSourceSchema},
 		{typeName: "clickhouse", resource: genClickhouseSchema, dataSource: genClickhouseDataSourceSchema},
+		{typeName: "external_dns", resource: genExternalDnsSchema, dataSource: genExternalDnsDataSourceSchema},
 		{typeName: "foundationdb", resource: genFoundationdbSchema, dataSource: genFoundationdbDataSourceSchema},
 		{typeName: "harbor", resource: genHarborSchema, dataSource: genHarborDataSourceSchema},
 		{typeName: "kafka", resource: genKafkaSchema, dataSource: genKafkaDataSourceSchema},

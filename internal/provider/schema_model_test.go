@@ -92,6 +92,7 @@ func TestGeneratedSchemasFitTheModels(t *testing.T) {
 	models := map[string]struct{ resource, dataSource any }{
 		"bucket":           {bucketResourceModel{}, bucketModel{}},
 		"clickhouse":       {clickhouseResourceModel{}, clickhouseModel{}},
+		"external_dns":     {externalDNSResourceModel{}, externalDNSModel{}},
 		"foundationdb":     {foundationdbResourceModel{}, foundationdbModel{}},
 		"harbor":           {harborResourceModel{}, harborModel{}},
 		"kafka":            {kafkaResourceModel{}, kafkaModel{}},

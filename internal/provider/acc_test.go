@@ -430,6 +430,73 @@ data "cozystack_valkey" "test" {
 	})
 }
 
+func testAccExternalDNSConfig(name, extra string) string {
+	return fmt.Sprintf(`
+resource "cozystack_external_dns" "test" {
+  name         = %[1]q
+  namespace    = "tenant-root"
+  dns_provider = "inmemory"
+%[2]s
+}
+`, name, extra)
+}
+
+func TestAccExternalDNSResource(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             checkApplicationDestroy(client.ExternalDNSResource(), "cozystack_external_dns"),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccExternalDNSConfig("tfaccdns", `domain_filters = ["example.com"]`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_external_dns.test", "dns_provider", "inmemory"),
+					resource.TestCheckResourceAttr("cozystack_external_dns.test", "domain_filters.0", "example.com"),
+					resource.TestCheckResourceAttr("cozystack_external_dns.test", "id", "tenant-root/tfaccdns"),
+				),
+			},
+			{
+				ResourceName:            "cozystack_external_dns.test",
+				ImportState:             true,
+				ImportStateId:           "tenant-root/tfaccdns",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"wait_for_ready", "wait_timeout", "ready", "chart_version"},
+			},
+			{
+				Config: testAccExternalDNSConfig("tfaccdns", `policy = "sync"`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_external_dns.test", "policy", "sync"),
+					resource.TestCheckResourceAttr("cozystack_external_dns.test", "domain_filters.0", "example.com"),
+				),
+			},
+		},
+	})
+}
+
+func TestAccExternalDNSDataSource(t *testing.T) {
+	config := testAccExternalDNSConfig("tfaccdnsds", "") + `
+data "cozystack_external_dns" "test" {
+  name      = cozystack_external_dns.test.name
+  namespace = cozystack_external_dns.test.namespace
+}
+`
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             checkApplicationDestroy(client.ExternalDNSResource(), "cozystack_external_dns"),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.TestCheckResourceAttrPair(
+					"data.cozystack_external_dns.test", "dns_provider",
+					"cozystack_external_dns.test", "dns_provider",
+				),
+			},
+		},
+	})
+}
+
 func testAccBucketConfigOneUser(name string) string {
 	return fmt.Sprintf(`
 resource "cozystack_bucket" "test" {

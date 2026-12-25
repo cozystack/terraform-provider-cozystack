@@ -41,6 +41,7 @@ func keepStoredKinds() map[string]keepStoredKind {
 	return map[string]keepStoredKind{
 		"bucket":       newKeepStoredKind[bucketResourceModel](client.BucketResource(), "bucket", bucketSchema, fullBucketSpec()),
 		"clickhouse":   newKeepStoredKind[clickhouseResourceModel](client.ClickHouseResource(), "clickhouse", clickhouseSchema, fullClickhouseSpec()),
+		"external_dns": newKeepStoredKind[externalDNSResourceModel](client.ExternalDNSResource(), "external_dns", externalDNSSchema, fullExternalDNSSpec()),
 		"foundationdb": newKeepStoredKind[foundationdbResourceModel](client.FoundationDBResource(), "foundationdb", foundationdbSchema, fullFoundationDBSpec()),
 		"harbor":       newKeepStoredKind[harborResourceModel](client.HarborResource(), "harbor", harborSchema, fullHarborSpec()),
 		"kafka":        newKeepStoredKind[kafkaResourceModel](client.KafkaResource(), "kafka", kafkaSchema, fullKafkaSpec()),

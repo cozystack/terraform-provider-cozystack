@@ -449,6 +449,227 @@
       "mode": "computed"
     }
   },
+  "data source external_dns": {
+    "annotation_prefix": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "aws": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "aws.access_key_id": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "aws.region": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "aws.secret_access_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "aws.zone_type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "azure": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "azure.aad_client_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "azure.aad_client_secret": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "azure.resource_group": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "azure.subscription_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "azure.tenant_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cloudflare": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "cloudflare.api_email": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cloudflare.api_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "cloudflare.api_token": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "cloudflare.proxied": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "digitalocean": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "digitalocean.token": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "dns_provider": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "domain_filters": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "exoscale": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "exoscale.api_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "exoscale.api_secret": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "extra_args": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "gateway_api": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "godaddy": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "godaddy.api_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "godaddy.api_secret": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "google": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "google.project": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "google.service_account_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "linode": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "linode.token": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ovh": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "ovh.application_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "ovh.application_secret": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "ovh.consumer_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "ovh.endpoint": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "policy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
   "data source foundationdb": {
     "automatic_replacements": {
       "type": "BoolAttribute",
@@ -3924,6 +4145,235 @@
     "version": {
       "type": "StringAttribute",
       "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource external_dns": {
+    "annotation_prefix": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "aws": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "aws.access_key_id": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "aws.region": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "aws.secret_access_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "aws.zone_type": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "azure": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "azure.aad_client_id": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "azure.aad_client_secret": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "azure.resource_group": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "azure.subscription_id": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "azure.tenant_id": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cloudflare": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "cloudflare.api_email": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "cloudflare.api_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "cloudflare.api_token": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "cloudflare.proxied": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "digitalocean": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "digitalocean.token": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "dns_provider": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "domain_filters": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "exoscale": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "exoscale.api_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "exoscale.api_secret": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "extra_args": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "gateway_api": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "godaddy": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "godaddy.api_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "godaddy.api_secret": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "google": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "google.project": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "google.service_account_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "linode": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "linode.token": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ovh": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "ovh.application_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "ovh.application_secret": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "ovh.consumer_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "ovh.endpoint": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "policy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
     },
     "wait_for_ready": {
       "type": "BoolAttribute",

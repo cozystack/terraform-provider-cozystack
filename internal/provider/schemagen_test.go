@@ -30,7 +30,7 @@ import (
 )
 
 var generatedTypeNames = []string{
-	"bucket", "clickhouse", "foundationdb", "harbor", "kafka", "kubernetes", "kubernetes_nodes", "mariadb",
+	"bucket", "clickhouse", "external_dns", "foundationdb", "harbor", "kafka", "kubernetes", "kubernetes_nodes", "mariadb",
 	"mongodb", "nats", "openbao", "opensearch", "postgres", "qdrant", "rabbitmq", "redis", "tcpbalancer",
 	"tenant", "valkey", "vmdisk", "vminstance", "vpc", "vpc_cozyplane", "vpn",
 }
