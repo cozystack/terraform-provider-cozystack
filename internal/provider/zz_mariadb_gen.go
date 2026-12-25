@@ -99,7 +99,7 @@ func genMariadbDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.S
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
 				"max_user_connections": dsschema.Int64Attribute{
 					Computed:            true,
-					MarkdownDescription: "Maximum connections.",
+					MarkdownDescription: "Maximum number of simultaneous connections the user can open; reads as `10` when the spec does not set it.",
 				},
 			}},
 			MarkdownDescription: "MariaDB users keyed by user name.",

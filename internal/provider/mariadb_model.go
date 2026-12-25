@@ -60,6 +60,11 @@ func mariadbUserObjectType() map[string]attr.Type {
 	}
 }
 
+// mariadbDefaultUserConnections is the limit the mariadb chart applies to a
+// user without maxUserConnections. The charts of Cozystack v1.8.0 and v1.8.1
+// require the key instead, so the provider always writes it.
+const mariadbDefaultUserConnections = 10
+
 type mariadbUserData struct {
 	MaxUserConnections types.Int64 `tfsdk:"max_user_connections"`
 }
@@ -89,9 +94,12 @@ func expandMariadbUsers(ctx context.Context, value types.Map) (map[string]any, d
 
 func flattenMariadbUsers(raw any) (types.Map, diag.Diagnostics) {
 	return flattenObjectMap(raw, mariadbUserObjectType(), func(user map[string]any) map[string]attr.Value {
-		return map[string]attr.Value{
-			"max_user_connections": types.Int64Value(anyToInt64(user["maxUserConnections"])),
+		limit := int64(mariadbDefaultUserConnections)
+		if stored := user["maxUserConnections"]; stored != nil {
+			limit = anyToInt64(stored)
 		}
+
+		return map[string]attr.Value{"max_user_connections": types.Int64Value(limit)}
 	})
 }
 

@@ -71,8 +71,9 @@ func mariadbSchema() rschema.Schema {
 				Attributes: map[string]rschema.Attribute{
 					"max_user_connections": rschema.Int64Attribute{
 						Optional: true, Computed: true,
-						Default:             int64default.StaticInt64(0),
-						MarkdownDescription: "Maximum number of connections for the user.",
+						Default: int64default.StaticInt64(mariadbDefaultUserConnections),
+						MarkdownDescription: "Maximum number of simultaneous connections the user can open. Defaults to `10`. " +
+							"`0` sets no limit for the user, leaving the server-wide `max_user_connections`.",
 					},
 				},
 			},

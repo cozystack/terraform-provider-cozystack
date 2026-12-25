@@ -300,7 +300,7 @@ func plannedMariadb(
 
 	for name, value := range configValues {
 		proposedValues[name] = value
-		if value.IsNull() && resourceSchema.Attributes[name].IsComputed() {
+		if prior != nil && value.IsNull() && resourceSchema.Attributes[name].IsComputed() {
 			proposedValues[name] = priorValues[name]
 		}
 	}
@@ -412,6 +412,87 @@ func TestMariadbTLSPlannedIntoSpec(t *testing.T) {
 
 			if got := app.Spec[specTLS]; !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("spec.tls = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func mariadbUsers(limit types.Int64) types.Map {
+	return types.MapValueMust(types.ObjectType{AttrTypes: mariadbUserObjectType()}, map[string]attr.Value{
+		"app": types.ObjectValueMust(mariadbUserObjectType(), map[string]attr.Value{"max_user_connections": limit}),
+	})
+}
+
+func TestMariadbUserConnectionsPlannedIntoSpec(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	withUsers := func(users types.Map) *mariadbResourceModel {
+		model := existingMariadb()
+		model.Users = users
+
+		return &model
+	}
+
+	for name, tt := range map[string]struct {
+		prior *mariadbResourceModel
+		limit types.Int64
+		want  int64
+	}{
+		"left out on create":              {limit: types.Int64Null(), want: 10},
+		"explicit 0 on create":            {limit: types.Int64Value(0), want: 0},
+		"left out over the old default 0": {prior: withUsers(mariadbUsers(types.Int64Value(0))), limit: types.Int64Null(), want: 10},
+		"explicit 0 over a stored 0":      {prior: withUsers(mariadbUsers(types.Int64Value(0))), limit: types.Int64Value(0), want: 0},
+		"explicit value":                  {prior: withUsers(mariadbUsers(types.Int64Value(0))), limit: types.Int64Value(25), want: 25},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			config := existingMariadb()
+			config.ID, config.Ready = types.StringNull(), types.BoolNull()
+			config.ChartVersion, config.UID = types.StringNull(), types.StringNull()
+			config.Users = mariadbUsers(tt.limit)
+
+			plan := plannedMariadb(ctx, t, tt.prior, config)
+			if want := mariadbUsers(types.Int64Value(tt.want)); !plan.Users.Equal(want) {
+				t.Errorf("planned users = %v, want %v", plan.Users, want)
+			}
+
+			app, diags := plan.expand(ctx)
+			if diags.HasError() {
+				t.Fatalf("expand diagnostics: %v", diags)
+			}
+
+			user := nestedSpec(t, app.Spec, "users", "app")
+			if got := user["maxUserConnections"]; got != tt.want {
+				t.Errorf("users.app.maxUserConnections = %v, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMariadbFlatten_UserConnections(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		user map[string]any
+		want int64
+	}{
+		"absent key reads as the default": {user: map[string]any{}, want: 10},
+		"null reads as the default":       {user: map[string]any{"maxUserConnections": nil}, want: 10},
+		"stored 0 is kept":                {user: map[string]any{"maxUserConnections": int64(0)}, want: 0},
+		"stored value is kept":            {user: map[string]any{"maxUserConnections": float64(25)}, want: 25},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var model mariadbModel
+
+			flattenSpec(t, &model, map[string]any{"users": map[string]any{"app": tt.user}})
+
+			if want := mariadbUsers(types.Int64Value(tt.want)); !model.Users.Equal(want) {
+				t.Errorf("users = %v, want %v", model.Users, want)
 			}
 		})
 	}

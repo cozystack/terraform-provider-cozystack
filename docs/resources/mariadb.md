@@ -106,7 +106,7 @@ Optional:
 
 Optional:
 
-- `max_user_connections` (Number) Maximum number of connections for the user.
+- `max_user_connections` (Number) Maximum number of simultaneous connections the user can open. Defaults to `10`. `0` sets no limit for the user, leaving the server-wide `max_user_connections`.
 
 ## Import
 
