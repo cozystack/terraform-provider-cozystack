@@ -1,21 +1,28 @@
 kind: Harbor
 type: harbor
 definition: harbor.yaml
-skip: ["core.resources", "core.resourcesPreset", "database", "jobservice", "redis", "registry.resources", "registry.resourcesPreset", "trivy"]
+keepStored: true
 resource:
-  description: "A Cozystack managed Harbor registry, deployed inside a tenant namespace. `core.resources`, `registry.resources` and their `resourcesPreset` are not modelled, and an update drops them."
-  replace: ["host", "schedulingClass", "storageClass"]
+  description: "A Cozystack managed Harbor registry, deployed inside a tenant namespace."
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
-    core: "Core API server settings, written to `core`."
-    core.replicas: "Number of replicas, from 1 to 2147483647, written to `core.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
-    managementWhitelist: "IP addresses or CIDR ranges allowed to reach the Harbor web portal and API, written to `managementWhitelist`. An empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it. The chart refuses to render a non-empty list when the tenant publishes through Gateway API. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
-    nginx: "Entry-point proxy settings, written to `nginx`."
-    nginx.replicas: "Number of replicas, from 1 to 2147483647, written to `nginx.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
-    portal: "Web portal settings, written to `portal`."
-    portal.replicas: "Number of replicas, from 1 to 2147483647, written to `portal.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
-    registry: "Container image registry settings, written to `registry`."
-    registry.replicas: "Number of replicas, from 1 to 2147483647, written to `registry.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
+    core: "Core API server settings. Written to `core`."
+    core.replicas: "Number of replicas, from 1 to 2147483647. Written to `core.replicas`. The chart default is `1`."
+    database: "PostgreSQL database settings. Written to `database`."
+    host: "Hostname for external access to Harbor; empty selects `harbor-<name>.<tenant host>`. Written to `host`. The chart default is an empty string."
+    jobservice: "Background job service settings. Written to `jobservice`."
+    managementWhitelist: "IP addresses or CIDR ranges allowed to reach the Harbor web portal and API. An empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it. The chart refuses to render a non-empty list when the tenant publishes through Gateway API. Written to `managementWhitelist`."
+    nginx: "Entry-point proxy settings. Written to `nginx`."
+    nginx.replicas: "Number of replicas, from 1 to 2147483647. Written to `nginx.replicas`. The chart default is `1`."
+    portal: "Web portal settings. Written to `portal`."
+    portal.replicas: "Number of replicas, from 1 to 2147483647. Written to `portal.replicas`. The chart default is `1`."
+    redis: "Redis cache settings. Written to `redis`."
+    registry: "Container image registry settings. Written to `registry`."
+    registry.replicas: "Number of replicas, from 1 to 2147483647. Written to `registry.replicas`. The chart default is `1`."
+    storageClass: "StorageClass for the PostgreSQL, Redis, job log and Trivy volumes; the images are stored in an S3 bucket. A configured value that differs from the stored one replaces the instance, which does not keep the images. Written to `storageClass`. The chart default is an empty string."
+    trivy: "Trivy vulnerability scanner settings. Written to `trivy`."
+    trivy.size: "Persistent Volume size for vulnerability database cache. The chart writes it to the volume claim template of a StatefulSet, which Kubernetes does not let change, so set it when Trivy is first enabled. Written to `trivy.size`. The chart default is `5Gi`."
 dataSource:
   description: "Read an existing Cozystack Harbor registry by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
@@ -31,4 +38,8 @@ dataSource:
     registry: "Container image registry settings."
     registry.replicas: "Number of replicas."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
-    storageClass: "StorageClass used to store the data."
+    storageClass: "StorageClass for the PostgreSQL, Redis, job log and Trivy volumes; the images are stored in an S3 bucket."
+    database: "PostgreSQL database settings."
+    jobservice: "Background job service settings."
+    redis: "Redis cache settings."
+    trivy: "Trivy vulnerability scanner settings."

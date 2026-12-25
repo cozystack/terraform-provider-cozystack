@@ -309,62 +309,6 @@ func planResourceChange(
 	return resp
 }
 
-// Harbor's host has no schema default, so a host the configuration leaves out
-// is planned unknown unless state carries it into the plan. An empty host is
-// the documented way back to the server's default and must still win.
-func TestHarborHostKeptWhenUnconfigured(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name       string
-		configHost types.String
-		want       any
-	}{
-		{name: "unset host keeps the stored one", configHost: types.StringNull(), want: "registry.example.com"},
-		{name: "empty host writes none", configHost: types.StringValue(""), want: nil},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			ctx := context.Background()
-
-			prior := &harborResourceModel{
-				harborModel:  fullHarborModel(),
-				WaitForReady: types.BoolValue(false),
-				WaitTimeout:  types.StringValue("10m"),
-			}
-			prior.ID = types.StringValue("tenant-root/registry")
-			prior.Ready = types.BoolValue(true)
-			prior.ChartVersion = types.StringValue("1.0.0")
-			prior.UID = types.StringValue("uid-1")
-
-			config := *prior
-			config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
-			config.Ready = types.BoolNull()
-			config.Host = tt.configHost
-			config.WaitTimeout = types.StringValue("20m")
-
-			plan := planUpdate(t, "cozystack_harbor", harborSchema(), prior, &config)
-
-			var planned harborResourceModel
-			if diags := plan.Get(ctx, &planned); diags.HasError() {
-				t.Fatalf("plan.Get: %v", diags)
-			}
-
-			app, diags := planned.expand(ctx)
-			if diags.HasError() {
-				t.Fatalf("expand: %v", diags)
-			}
-
-			if got := app.Spec[attrHost]; got != tt.want {
-				t.Errorf("spec.host = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func tenantSecretSchema() rschema.Schema {
 	var resp resource.SchemaResponse
 

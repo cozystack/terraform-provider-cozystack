@@ -31,15 +31,19 @@ data "cozystack_harbor" "registry" {
 
 - `chart_version` (String) Deployed chart version.
 - `core` (Attributes) Core API server settings. (see [below for nested schema](#nestedatt--core))
+- `database` (Attributes) PostgreSQL database settings. (see [below for nested schema](#nestedatt--database))
 - `host` (String) Hostname for external access to Harbor.
 - `id` (String) Synthetic identifier `namespace/name`.
+- `jobservice` (Attributes) Background job service settings. (see [below for nested schema](#nestedatt--jobservice))
 - `management_whitelist` (List of String) IP addresses or CIDR ranges allowed to reach the Harbor web portal and API; an empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it.
 - `nginx` (Attributes) Entry-point proxy settings. (see [below for nested schema](#nestedatt--nginx))
 - `portal` (Attributes) Web portal settings. (see [below for nested schema](#nestedatt--portal))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `redis` (Attributes) Redis cache settings. (see [below for nested schema](#nestedatt--redis))
 - `registry` (Attributes) Container image registry settings. (see [below for nested schema](#nestedatt--registry))
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
-- `storage_class` (String) StorageClass used to store the data.
+- `storage_class` (String) StorageClass for the PostgreSQL, Redis, job log and Trivy volumes; the images are stored in an S3 bucket.
+- `trivy` (Attributes) Trivy vulnerability scanner settings. (see [below for nested schema](#nestedatt--trivy))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 
 <a id="nestedatt--core"></a>
@@ -48,6 +52,44 @@ data "cozystack_harbor" "registry" {
 Read-Only:
 
 - `replicas` (Number) Number of replicas.
+- `resources` (Attributes) Explicit CPU and memory configuration. Read from `core.resources`. (see [below for nested schema](#nestedatt--core--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `core.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`.
+
+<a id="nestedatt--core--resources"></a>
+### Nested Schema for `core.resources`
+
+Read-Only:
+
+- `cpu` (String) Number of CPU cores allocated. Read from `core.resources.cpu`.
+- `memory` (String) Amount of memory allocated. Read from `core.resources.memory`.
+
+
+
+<a id="nestedatt--database"></a>
+### Nested Schema for `database`
+
+Read-Only:
+
+- `replicas` (Number) Number of database instances. Read from `database.replicas`. The chart default is `2`.
+- `size` (String) Persistent Volume size for database storage. Read from `database.size`. The chart default is `5Gi`.
+
+
+<a id="nestedatt--jobservice"></a>
+### Nested Schema for `jobservice`
+
+Read-Only:
+
+- `resources` (Attributes) Explicit CPU and memory configuration. Read from `jobservice.resources`. (see [below for nested schema](#nestedatt--jobservice--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `jobservice.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`.
+
+<a id="nestedatt--jobservice--resources"></a>
+### Nested Schema for `jobservice.resources`
+
+Read-Only:
+
+- `cpu` (String) Number of CPU cores allocated. Read from `jobservice.resources.cpu`.
+- `memory` (String) Amount of memory allocated. Read from `jobservice.resources.memory`.
+
 
 
 <a id="nestedatt--nginx"></a>
@@ -66,9 +108,48 @@ Read-Only:
 - `replicas` (Number) Number of replicas.
 
 
+<a id="nestedatt--redis"></a>
+### Nested Schema for `redis`
+
+Read-Only:
+
+- `replicas` (Number) Number of Redis replicas. Read from `redis.replicas`. The chart default is `2`.
+- `size` (String) Persistent Volume size for cache storage. Read from `redis.size`. The chart default is `1Gi`.
+
+
 <a id="nestedatt--registry"></a>
 ### Nested Schema for `registry`
 
 Read-Only:
 
 - `replicas` (Number) Number of replicas.
+- `resources` (Attributes) Explicit CPU and memory configuration. Read from `registry.resources`. (see [below for nested schema](#nestedatt--registry--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `registry.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`.
+
+<a id="nestedatt--registry--resources"></a>
+### Nested Schema for `registry.resources`
+
+Read-Only:
+
+- `cpu` (String) Number of CPU cores allocated. Read from `registry.resources.cpu`.
+- `memory` (String) Amount of memory allocated. Read from `registry.resources.memory`.
+
+
+
+<a id="nestedatt--trivy"></a>
+### Nested Schema for `trivy`
+
+Read-Only:
+
+- `enabled` (Boolean) Enable or disable the vulnerability scanner. Read from `trivy.enabled`. The chart default is `true`.
+- `resources` (Attributes) Explicit CPU and memory configuration. Read from `trivy.resources`. (see [below for nested schema](#nestedatt--trivy--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `trivy.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`.
+- `size` (String) Persistent Volume size for vulnerability database cache. Read from `trivy.size`. The chart default is `5Gi`.
+
+<a id="nestedatt--trivy--resources"></a>
+### Nested Schema for `trivy.resources`
+
+Read-Only:
+
+- `cpu` (String) Number of CPU cores allocated. Read from `trivy.resources.cpu`.
+- `memory` (String) Amount of memory allocated. Read from `trivy.resources.memory`.

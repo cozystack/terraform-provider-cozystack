@@ -3,9 +3,20 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -20,16 +31,113 @@ func genHarborSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Optional:            true,
 					Computed:            true,
 					Validators:          []validator.Int64{int64validator.Between(1, 2147483647)},
-					MarkdownDescription: "Number of replicas, from 1 to 2147483647, written to `core.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.",
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of replicas, from 1 to 2147483647. Written to `core.replicas`. The chart default is `1`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Number of CPU cores allocated. Written to `core.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Amount of memory allocated. Written to `core.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `core.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `core.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
 				},
 			},
-			MarkdownDescription: "Core API server settings, written to `core`.",
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Core API server settings. Written to `core`.",
+		},
+		"database": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of database instances. Written to `database.replicas`. The chart default is `2`.",
+				},
+				"size": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Persistent Volume size for database storage. Written to `database.size`. The chart default is `5Gi`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "PostgreSQL database settings. Written to `database`.",
+		},
+		"host": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Hostname for external access to Harbor; empty selects `harbor-<name>.<tenant host>`. Written to `host`. The chart default is an empty string.",
+		},
+		"jobservice": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Number of CPU cores allocated. Written to `jobservice.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Amount of memory allocated. Written to `jobservice.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `jobservice.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `jobservice.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Background job service settings. Written to `jobservice`.",
 		},
 		"management_whitelist": rschema.ListAttribute{
 			Optional:            true,
 			Computed:            true,
 			ElementType:         types.StringType,
-			MarkdownDescription: "IP addresses or CIDR ranges allowed to reach the Harbor web portal and API, written to `managementWhitelist`. An empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it. The chart refuses to render a non-empty list when the tenant publishes through Gateway API. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.",
+			PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "IP addresses or CIDR ranges allowed to reach the Harbor web portal and API. An empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it. The chart refuses to render a non-empty list when the tenant publishes through Gateway API. Written to `managementWhitelist`.",
 		},
 		"nginx": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -39,10 +147,12 @@ func genHarborSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Optional:            true,
 					Computed:            true,
 					Validators:          []validator.Int64{int64validator.Between(1, 2147483647)},
-					MarkdownDescription: "Number of replicas, from 1 to 2147483647, written to `nginx.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.",
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of replicas, from 1 to 2147483647. Written to `nginx.replicas`. The chart default is `1`.",
 				},
 			},
-			MarkdownDescription: "Entry-point proxy settings, written to `nginx`.",
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Entry-point proxy settings. Written to `nginx`.",
 		},
 		"portal": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -52,10 +162,33 @@ func genHarborSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Optional:            true,
 					Computed:            true,
 					Validators:          []validator.Int64{int64validator.Between(1, 2147483647)},
-					MarkdownDescription: "Number of replicas, from 1 to 2147483647, written to `portal.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.",
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of replicas, from 1 to 2147483647. Written to `portal.replicas`. The chart default is `1`.",
 				},
 			},
-			MarkdownDescription: "Web portal settings, written to `portal`.",
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Web portal settings. Written to `portal`.",
+		},
+		"redis": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of Redis replicas. Written to `redis.replicas`. The chart default is `2`.",
+				},
+				"size": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Persistent Volume size for cache storage. Written to `redis.size`. The chart default is `1Gi`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Redis cache settings. Written to `redis`.",
 		},
 		"registry": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -65,18 +198,106 @@ func genHarborSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Optional:            true,
 					Computed:            true,
 					Validators:          []validator.Int64{int64validator.Between(1, 2147483647)},
-					MarkdownDescription: "Number of replicas, from 1 to 2147483647, written to `registry.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.",
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of replicas, from 1 to 2147483647. Written to `registry.replicas`. The chart default is `1`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Number of CPU cores allocated. Written to `registry.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Amount of memory allocated. Written to `registry.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `registry.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `registry.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
 				},
 			},
-			MarkdownDescription: "Container image registry settings, written to `registry`.",
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Container image registry settings. Written to `registry`.",
+		},
+		"storage_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "StorageClass for the PostgreSQL, Redis, job log and Trivy volumes; the images are stored in an S3 bucket. A configured value that differs from the stored one replaces the instance, which does not keep the images. Written to `storageClass`. The chart default is an empty string.",
+		},
+		"trivy": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Enable or disable the vulnerability scanner. Written to `trivy.enabled`. The chart default is `true`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Number of CPU cores allocated. Written to `trivy.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Amount of memory allocated. Written to `trivy.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `trivy.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `trivy.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+				},
+				"size": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Persistent Volume size for vulnerability database cache. The chart writes it to the volume claim template of a StatefulSet, which Kubernetes does not let change, so set it when Trivy is first enabled. Written to `trivy.size`. The chart default is `5Gi`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Trivy vulnerability scanner settings. Written to `trivy`.",
 		},
 	}
 
-	for _, name := range []string{"chart_version", "host", "id", "name", "namespace", "ready", "scheduling_class", "storage_class", "uid", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack managed Harbor registry, deployed inside a tenant namespace. `core.resources`, `registry.resources` and their `resourcesPreset` are not modelled, and an update drops them.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack managed Harbor registry, deployed inside a tenant namespace.", Attributes: attributes}
 }
 
 func genHarborDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
@@ -88,12 +309,68 @@ func genHarborDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sc
 					Computed:            true,
 					MarkdownDescription: "Number of replicas.",
 				},
+				"resources": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"cpu": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Number of CPU cores allocated. Read from `core.resources.cpu`.",
+						},
+						"memory": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Amount of memory allocated. Read from `core.resources.memory`.",
+						},
+					},
+					MarkdownDescription: "Explicit CPU and memory configuration. Read from `core.resources`.",
+				},
+				"resources_preset": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Read from `core.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`.",
+				},
 			},
 			MarkdownDescription: "Core API server settings.",
+		},
+		"database": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"replicas": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Number of database instances. Read from `database.replicas`. The chart default is `2`.",
+				},
+				"size": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Persistent Volume size for database storage. Read from `database.size`. The chart default is `5Gi`.",
+				},
+			},
+			MarkdownDescription: "PostgreSQL database settings.",
 		},
 		"host": dsschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Hostname for external access to Harbor.",
+		},
+		"jobservice": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"resources": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"cpu": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Number of CPU cores allocated. Read from `jobservice.resources.cpu`.",
+						},
+						"memory": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Amount of memory allocated. Read from `jobservice.resources.memory`.",
+						},
+					},
+					MarkdownDescription: "Explicit CPU and memory configuration. Read from `jobservice.resources`.",
+				},
+				"resources_preset": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Read from `jobservice.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`.",
+				},
+			},
+			MarkdownDescription: "Background job service settings.",
 		},
 		"management_whitelist": dsschema.ListAttribute{
 			Computed:            true,
@@ -120,12 +397,44 @@ func genHarborDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sc
 			},
 			MarkdownDescription: "Web portal settings.",
 		},
+		"redis": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"replicas": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Number of Redis replicas. Read from `redis.replicas`. The chart default is `2`.",
+				},
+				"size": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Persistent Volume size for cache storage. Read from `redis.size`. The chart default is `1Gi`.",
+				},
+			},
+			MarkdownDescription: "Redis cache settings.",
+		},
 		"registry": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
 				"replicas": dsschema.Int64Attribute{
 					Computed:            true,
 					MarkdownDescription: "Number of replicas.",
+				},
+				"resources": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"cpu": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Number of CPU cores allocated. Read from `registry.resources.cpu`.",
+						},
+						"memory": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Amount of memory allocated. Read from `registry.resources.memory`.",
+						},
+					},
+					MarkdownDescription: "Explicit CPU and memory configuration. Read from `registry.resources`.",
+				},
+				"resources_preset": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Read from `registry.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`.",
 				},
 			},
 			MarkdownDescription: "Container image registry settings.",
@@ -136,7 +445,39 @@ func genHarborDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sc
 		},
 		"storage_class": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "StorageClass used to store the data.",
+			MarkdownDescription: "StorageClass for the PostgreSQL, Redis, job log and Trivy volumes; the images are stored in an S3 bucket.",
+		},
+		"trivy": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Enable or disable the vulnerability scanner. Read from `trivy.enabled`. The chart default is `true`.",
+				},
+				"resources": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"cpu": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Number of CPU cores allocated. Read from `trivy.resources.cpu`.",
+						},
+						"memory": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Amount of memory allocated. Read from `trivy.resources.memory`.",
+						},
+					},
+					MarkdownDescription: "Explicit CPU and memory configuration. Read from `trivy.resources`.",
+				},
+				"resources_preset": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Read from `trivy.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`.",
+				},
+				"size": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Persistent Volume size for vulnerability database cache. Read from `trivy.size`. The chart default is `5Gi`.",
+				},
+			},
+			MarkdownDescription: "Trivy vulnerability scanner settings.",
 		},
 	}
 
@@ -145,4 +486,102 @@ func genHarborDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sc
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack Harbor registry by name and namespace.", Attributes: attributes}
+}
+
+type harborSpec struct {
+	Core                types.Object `tfsdk:"core"`
+	Database            types.Object `tfsdk:"database"`
+	Host                types.String `tfsdk:"host"`
+	Jobservice          types.Object `tfsdk:"jobservice"`
+	ManagementWhitelist types.List   `tfsdk:"management_whitelist"`
+	Nginx               types.Object `tfsdk:"nginx"`
+	Portal              types.Object `tfsdk:"portal"`
+	Redis               types.Object `tfsdk:"redis"`
+	Registry            types.Object `tfsdk:"registry"`
+	StorageClass        types.String `tfsdk:"storage_class"`
+	Trivy               types.Object `tfsdk:"trivy"`
+}
+
+var harborSpecKeys = map[string]string{
+	"core":                        "core",
+	"core.replicas":               "replicas",
+	"core.resources":              "resources",
+	"core.resources.cpu":          "cpu",
+	"core.resources.memory":       "memory",
+	"core.resources_preset":       "resourcesPreset",
+	"database":                    "database",
+	"database.replicas":           "replicas",
+	"database.size":               "size",
+	"host":                        "host",
+	"jobservice":                  "jobservice",
+	"jobservice.resources":        "resources",
+	"jobservice.resources.cpu":    "cpu",
+	"jobservice.resources.memory": "memory",
+	"jobservice.resources_preset": "resourcesPreset",
+	"management_whitelist":        "managementWhitelist",
+	"nginx":                       "nginx",
+	"nginx.replicas":              "replicas",
+	"portal":                      "portal",
+	"portal.replicas":             "replicas",
+	"redis":                       "redis",
+	"redis.replicas":              "replicas",
+	"redis.size":                  "size",
+	"registry":                    "registry",
+	"registry.replicas":           "replicas",
+	"registry.resources":          "resources",
+	"registry.resources.cpu":      "cpu",
+	"registry.resources.memory":   "memory",
+	"registry.resources_preset":   "resourcesPreset",
+	"storage_class":               "storageClass",
+	"trivy":                       "trivy",
+	"trivy.enabled":               "enabled",
+	"trivy.resources":             "resources",
+	"trivy.resources.cpu":         "cpu",
+	"trivy.resources.memory":      "memory",
+	"trivy.resources_preset":      "resourcesPreset",
+	"trivy.size":                  "size",
+}
+
+func (*harborSpec) specKeys() map[string]string { return harborSpecKeys }
+
+func (*harborSpec) specDefaults() []string {
+	return []string{
+		"core",
+		"core.replicas",
+		"core.resources",
+		"core.resources_preset",
+		"database",
+		"database.replicas",
+		"database.size",
+		"host",
+		"jobservice",
+		"jobservice.resources",
+		"jobservice.resources_preset",
+		"management_whitelist",
+		"nginx",
+		"nginx.replicas",
+		"portal",
+		"portal.replicas",
+		"redis",
+		"redis.replicas",
+		"redis.size",
+		"registry",
+		"registry.replicas",
+		"registry.resources",
+		"registry.resources_preset",
+		"storage_class",
+		"trivy",
+		"trivy.enabled",
+		"trivy.resources",
+		"trivy.resources_preset",
+		"trivy.size",
+	}
+}
+
+func (s *harborSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genHarborSchema(nil), harborSpecKeys)
+}
+
+func (s *harborSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genHarborSchema(nil), harborSpecKeys)
 }

@@ -5,6 +5,9 @@ func HarborResource() Resource {
 	return Resource{
 		Resource: "harbors",
 		Kind:     "Harbor",
-		Managed:  []string{"core", "host", "managementWhitelist", "nginx", "portal", "registry", "schedulingClass", "storageClass"},
+		Managed: []string{
+			"core", "database", "host", "jobservice", "managementWhitelist", "nginx", "portal", "redis", "registry",
+			"schedulingClass", "storageClass", "trivy",
+		},
 	}
 }
