@@ -43,6 +43,8 @@ type kindOverrides struct {
 // PlanModifiers are Go expressions that replace the generated list when set,
 // an empty list included. Key names the spec keys that identify an element of
 // a list of objects; KeepWhole keeps such a list as one value instead.
+// Required marks a top-level attribute that the definition leaves optional,
+// although the default, or the lack of one, gives nothing that works.
 type attributeOverride struct {
 	Name          string   `json:"name"`
 	Sensitive     bool     `json:"sensitive"`
@@ -50,6 +52,7 @@ type attributeOverride struct {
 	PlanModifiers []string `json:"planModifiers"`
 	Key           []string `json:"key"`
 	KeepWhole     bool     `json:"keepWhole"`
+	Required      bool     `json:"required"`
 }
 
 func (a attributeOverride) keepsList() bool { return len(a.Key) > 0 || a.KeepWhole }
@@ -105,7 +108,7 @@ func loadOverrides(path string) (*kindOverrides, error) {
 func (o *kindOverrides) apply(attrs []*attr) ([]*attr, error) {
 	index := indexAttributes(attrs)
 
-	err := o.joinProblems(slices.Concat(o.referenceProblems(index), o.validatorProblems(index), o.skipProblems()))
+	err := o.joinProblems(slices.Concat(o.referenceProblems(index), o.constraintProblems(index), o.skipProblems()))
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +120,10 @@ func (o *kindOverrides) apply(attrs []*attr) ([]*attr, error) {
 		}
 
 		field.Sensitive = override.Sensitive
+
+		if override.Required {
+			field.Required, field.Optional, field.Computed = true, false, false
+		}
 
 		if override.Validators != nil {
 			field.Validators = override.Validators
@@ -178,11 +185,15 @@ func (o *kindOverrides) referenceProblems(index map[string]*attr) []string {
 	return problems
 }
 
-func (o *kindOverrides) validatorProblems(index map[string]*attr) []string {
+func (o *kindOverrides) constraintProblems(index map[string]*attr) []string {
 	var problems []string
 
 	for path, override := range o.Attributes {
 		field := index[path]
+		if override.Required && path != topLevelKey(path) {
+			problems = append(problems, path+": required takes top-level keys only")
+		}
+
 		if field != nil && override.Validators != nil && slices.Contains(field.Validators, "requiredInConfig()") &&
 			!slices.Contains(override.Validators, "requiredInConfig()") {
 			problems = append(problems, path+": the validators drop requiredInConfig()")
