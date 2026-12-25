@@ -428,8 +428,6 @@ var _ configValidator = (*kubernetesNodesResourceModel)(nil)
 // name by stripping the parent cluster from the release name and calls fail when
 // the prefix is missing, which lands as a HelmRelease that can never install.
 //
-// It also refuses a talos.registry_mirrors that is not a JSON object.
-//
 // It runs while the plan is built, which is what makes it useful: by default a
 // replacement destroys the pool before Create runs, so a check that waited for
 // Create would fire with the old pool already torn down. Values that are still
@@ -447,12 +445,6 @@ func (m *kubernetesNodesModel) validateConfig() diag.Diagnostics {
 				"name must be \""+cluster+"-<pool>\" so the pool attaches to cluster \""+cluster+"\", got \""+name+"\".",
 			)
 		}
-	}
-
-	if mirrors, ok := m.Talos.Attributes()["registry_mirrors"].(jsontypes.Normalized); ok &&
-		!mirrors.IsNull() && !mirrors.IsUnknown() {
-		_, mirrorDiags := decodeK8sNodesRegistryMirrors(mirrors)
-		diags.Append(mirrorDiags...)
 	}
 
 	return diags

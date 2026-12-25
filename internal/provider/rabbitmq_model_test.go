@@ -669,9 +669,8 @@ func TestRabbitmqExpand_Affinity(t *testing.T) {
 	}
 }
 
-// A document that is not an object is refused while the plan is built, before
-// a replacement destroys the instance, and again before the request for a value
-// that was unknown at plan time.
+// The schema refuses a document that is not an object at plan time; one that was
+// unknown then is refused before the request.
 func TestRabbitmq_AffinityMustBeAnObject(t *testing.T) {
 	t.Parallel()
 
@@ -681,23 +680,6 @@ func TestRabbitmq_AffinityMustBeAnObject(t *testing.T) {
 
 		if _, diags := model.expand(context.Background()); !diags.HasError() {
 			t.Errorf("affinity %s expanded without an error", document)
-		}
-
-		if diags := model.validateConfig(); !diags.HasError() {
-			t.Errorf("affinity %s passed validateConfig", document)
-		}
-	}
-
-	for name, affinity := range map[string]jsontypes.Normalized{
-		"object":  jsontypes.NewNormalizedValue(`{"podAntiAffinity":{}}`),
-		"unknown": jsontypes.NewNormalizedUnknown(),
-		"unset":   jsontypes.NewNormalizedNull(),
-	} {
-		model := fullRabbitmqModel()
-		model.Affinity = affinity
-
-		if diags := model.validateConfig(); diags.HasError() {
-			t.Errorf("validateConfig of a %s affinity = %v, want no error", name, diags)
 		}
 	}
 }

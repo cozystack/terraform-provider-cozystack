@@ -242,6 +242,13 @@ func (v jsonObjectValidator) ValidateString(ctx context.Context, req validator.S
 	text := req.ConfigValue.ValueString()
 	decoded, err := decodeSpecJSON(text)
 
+	if err != nil && json.Valid([]byte(text)) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Unsupported JSON number",
+			"The value holds a number outside the range of a 64-bit float. Write it as a string.")
+
+		return
+	}
+
 	object, _ := decoded.(map[string]any)
 	if err != nil || object == nil {
 		resp.Diagnostics.AddAttributeError(req.Path, "Invalid JSON object", "The value "+v.Description(ctx)+".")
@@ -249,7 +256,7 @@ func (v jsonObjectValidator) ValidateString(ctx context.Context, req validator.S
 		return
 	}
 
-	encoded, err := asServerReturns(object)
+	encoded, err := throughFloat64(object)
 	if err != nil {
 		resp.Diagnostics.AddAttributeError(req.Path, "Invalid JSON object", err.Error())
 
@@ -261,15 +268,16 @@ func (v jsonObjectValidator) ValidateString(ctx context.Context, req validator.S
 
 	if !same {
 		resp.Diagnostics.AddAttributeError(req.Path, "Unsupported JSON number",
-			"The value holds a number the server would return in another form, which fails the apply. Write 1000000 instead "+
-				"of 1e6 or 1000000.0. Write 1e-7 instead of 0.0000001, in JSON text, because jsonencode writes the long "+
-				"form. Only a string keeps a whole number that the server rounds, such as 9007199254740993.")
+			"The value holds a number that would not read back as written, which fails the apply. Write 1000000 instead of "+
+				"1e6 or 1000000.0. Round a long fraction to 15 significant digits, for example with "+
+				"tonumber(format(\"%.15g\", 2/3)). Write 1e-7 instead of 0.0000001, in JSON text, because jsonencode "+
+				"writes the long form. Write a whole number beyond 9007199254740992 in either direction as a string.")
 	}
 }
 
-// asServerReturns encodes value the way the API server does: it decodes the
-// spec it returns with encoding/json, which reads every number as a float64.
-func asServerReturns(value any) ([]byte, error) {
+// throughFloat64 encodes value with every number read as a float64, as the
+// provider sends some specs and the API server returns the others.
+func throughFloat64(value any) ([]byte, error) {
 	sent, err := json.Marshal(value)
 	if err != nil {
 		return nil, errors.Wrap(err, "encode JSON")

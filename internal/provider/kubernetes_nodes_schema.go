@@ -301,6 +301,7 @@ func k8sNodesTalosAttribute() rschema.SingleNestedAttribute {
 			"registry_mirrors": rschema.StringAttribute{
 				Optional:   true,
 				CustomType: jsontypes.NormalizedType{},
+				Validators: []validator.String{jsonObject()},
 				MarkdownDescription: "Talos `machine.registries.mirrors` for the workers, as a JSON object keyed " +
 					"by registry host, written to `talos.registryMirrors`, such as " +
 					"`jsonencode({ \"ghcr.io\" = { endpoints = [\"https://mirror.example.com\"] } })`.",

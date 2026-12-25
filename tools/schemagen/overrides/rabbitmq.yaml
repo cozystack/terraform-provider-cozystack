@@ -1,6 +1,9 @@
 kind: RabbitMQ
 type: rabbitmq
 definition: rabbitmq.yaml
+attributes:
+  affinity:
+    validators: ["jsonObject()"]
 resource:
   description: "A Cozystack managed RabbitMQ instance, deployed inside a tenant namespace."
   replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "users", "version", "vhosts"]
