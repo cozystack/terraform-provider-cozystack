@@ -97,7 +97,7 @@ Optional:
 
 Optional:
 
-- `password` (String, Sensitive) Password for the user. While the spec holds none, the chart generates one. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.
+- `password` (String, Sensitive) Password for the user. The chart generates a password only for a user it holds none for, so emptying a password leaves the old one valid; to revoke it, set a new value. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.
 
 ## Import
 
