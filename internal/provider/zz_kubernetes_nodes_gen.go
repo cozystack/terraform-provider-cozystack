@@ -361,6 +361,7 @@ func genKubernetesNodesSchema(legacy map[string]rschema.Attribute) rschema.Schem
 		"substrate": rschema.StringAttribute{
 			Optional:            true,
 			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("kubevirt", "proxmox")},
 			PlanModifiers:       []planmodifier.String{replacesAStoredValue(), stringplanmodifier.UseNonNullStateForUnknown()},
 			MarkdownDescription: "Where the workers run: `kubevirt` inside the Cozystack cluster, or `proxmox` on an external Proxmox VE cluster, which also needs `resources` and `proxmox`. With `proxmox`, the disk of a worker is a clone of the VM template: `disk_size`, `storage_class` and `instance_type` have no effect, and the chart refuses an `os_image` source, `gpus`, `log_serial_console = true`, `pod_cpu_limit`, `pod_cpu_request`, `network.name` and a named `route_table`. It must match the parent cluster's substrate. A configured value that differs from the stored one replaces the pool. Written to `substrate`. The chart default is `kubevirt`.",
 		},

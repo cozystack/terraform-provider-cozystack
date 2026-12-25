@@ -909,6 +909,8 @@ func TestKubernetesNodesConfigurationIsChecked(t *testing.T) {
 				"builtin": poolBlock(nil, "os_image", "builtin"), "factory": poolBlock(nil, "os_image", "factory"),
 			}, "os_image")
 		}, false},
+		"proxmox workers":   {func(config *kubernetesNodesResourceModel) { config.Substrate = types.StringValue("proxmox") }, true},
+		"another substrate": {func(config *kubernetesNodesResourceModel) { config.Substrate = types.StringValue("promox") }, false},
 		"a null role": {func(config *kubernetesNodesResourceModel) {
 			config.Roles = types.ListValueMust(types.StringType, []attr.Value{types.StringNull()})
 		}, false},

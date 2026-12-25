@@ -28,6 +28,7 @@ attributes:
     validators: ["listvalidator.NoNullValues()"]
   substrate:
     planModifiers: ["replacesAStoredValue()", "stringplanmodifier.UseNonNullStateForUnknown()"]
+    validators: ['stringvalidator.OneOf("kubevirt", "proxmox")']
 resource:
   description: "A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the pool itself must be named `<cluster>-<pool>`.\n\nRemoving an attribute with a chart default from the configuration keeps the stored value. `pod_cpu_limit`, `pod_cpu_request`, `max_unavailable` and `kernel_modules` have none and follow the configuration: removing one removes it from the spec. The fields of `talos` follow the platform while unset."
   replace: ["cluster", "talos"]
