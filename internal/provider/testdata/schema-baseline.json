@@ -1180,6 +1180,46 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "proxmox": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "proxmox.dns_servers": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "proxmox.full": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "proxmox.network": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "proxmox.network.bridge": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "proxmox.network.mtu": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "proxmox.network.vlan": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "proxmox.pool": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "proxmox.storage": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "proxmox.template_tags": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
     "ready": {
       "type": "BoolAttribute",
       "mode": "computed"
@@ -1213,6 +1253,10 @@
       "mode": "computed"
     },
     "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "substrate": {
       "type": "StringAttribute",
       "mode": "computed"
     },
@@ -4068,11 +4112,12 @@
     },
     "gpus": {
       "type": "ListNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "gpus.name": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "id": {
       "type": "StringAttribute",
@@ -4096,31 +4141,31 @@
     },
     "kubelet": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "kubelet.eviction_hard_memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "kubelet.eviction_soft_memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "kubelet.kube_reserved_cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "kubelet.kube_reserved_memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "kubelet.system_reserved_cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "kubelet.system_reserved_memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "log_serial_console": {
       "type": "BoolAttribute",
@@ -4156,11 +4201,11 @@
     },
     "network": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "network.name": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed"
     },
     "node_startup_timeout": {
       "type": "StringAttribute",
@@ -4168,35 +4213,35 @@
     },
     "os_image": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "os_image.builtin": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "os_image.builtin.schematic_id": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "os_image.builtin.version": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "os_image.factory": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "os_image.factory.image_factory_url": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "os_image.factory.schematic_id": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "os_image.factory.version": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "pod_cpu_limit": {
       "type": "StringAttribute",
@@ -4205,6 +4250,46 @@
     "pod_cpu_request": {
       "type": "StringAttribute",
       "mode": "optional"
+    },
+    "proxmox": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.dns_servers": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "proxmox.full": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.network": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.network.bridge": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.network.mtu": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.network.vlan": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.pool": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.storage": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.template_tags": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
     },
     "ready": {
       "type": "BoolAttribute",
@@ -4220,25 +4305,29 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "roles": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "route_table": {
       "type": "StringAttribute",
       "mode": "optional+computed"
     },
     "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "substrate": {
       "type": "StringAttribute",
       "mode": "optional+computed"
     },

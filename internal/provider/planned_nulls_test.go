@@ -44,11 +44,13 @@ func keepStoredKinds() map[string]keepStoredKind {
 		"foundationdb": newKeepStoredKind[foundationdbResourceModel](client.FoundationDBResource(), "foundationdb", foundationdbSchema, fullFoundationDBSpec()),
 		"harbor":       newKeepStoredKind[harborResourceModel](client.HarborResource(), "harbor", harborSchema, fullHarborSpec()),
 		"kafka":        newKeepStoredKind[kafkaResourceModel](client.KafkaResource(), "kafka", kafkaSchema, fullKafkaSpec()),
-		"nats":         newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
-		"openbao":      newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
-		"qdrant":       newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),
-		"tcpbalancer":  newKeepStoredKind[tcpbalancerResourceModel](client.TCPBalancerResource(), "tcpbalancer", tcpbalancerSchema, fullTCPBalancerSpec()),
-		"tenant":       newKeepStoredKind[tenantResourceModel](client.TenantResource(), "tenant", tenantSchema, fullTenantSpec()),
+		"kubernetes_nodes": newKeepStoredKind[kubernetesNodesResourceModel](client.KubernetesNodesResource(), "kubernetes_nodes", kubernetesNodesSchema,
+			withoutKey(fullKubernetesNodesSpec(), "routeTable"), withoutKey(kubernetesNodesSpecFromFactory(), "routeTable")),
+		"nats":        newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
+		"openbao":     newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
+		"qdrant":      newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),
+		"tcpbalancer": newKeepStoredKind[tcpbalancerResourceModel](client.TCPBalancerResource(), "tcpbalancer", tcpbalancerSchema, fullTCPBalancerSpec()),
+		"tenant":      newKeepStoredKind[tenantResourceModel](client.TenantResource(), "tenant", tenantSchema, fullTenantSpec()),
 		"vmdisk": newKeepStoredKind[vmdiskResourceModel](client.VMDiskResource(), "vmdisk", vmdiskSchema, fullVMDiskSpec(),
 			map[string]any{"source": map[string]any{"disk": map[string]any{"name": "base"}}},
 			map[string]any{"source": map[string]any{"http": map[string]any{"url": "https://example.com/os.img"}}},
@@ -129,6 +131,13 @@ func (k keepStoredKind) without(spec map[string]any, dotted string) (map[string]
 	parts := strings.Split(dotted, ".")
 	keys := k.spec.specKeys()
 
+	if len(parts) == 1 {
+		_, found := out[keys[dotted]]
+		delete(out, keys[dotted])
+
+		return out, found
+	}
+
 	var remove func(fields any, attribute any, depth int) bool
 
 	remove = func(value any, attribute any, depth int) bool {
@@ -155,6 +164,12 @@ func (k keepStoredKind) without(spec map[string]any, dotted string) (map[string]
 	found := remove(out[keys[parts[0]]], k.schema().Attributes[parts[0]], 1)
 
 	return out, found
+}
+
+func withoutKey(spec map[string]any, key string) map[string]any {
+	delete(spec, key)
+
+	return spec
 }
 
 func removeKey(value any, keys map[string]string, parts []string, depth int, attribute any, remove func(any, any, int) bool) bool {
@@ -282,12 +297,12 @@ func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lack
 
 	root, _, _ := strings.Cut(dotted, ".")
 	open := func(spec map[string]any) (*client.Client, *kindServer) {
-		api := applicationClient(kind.res, "x", runtime.DeepCopyJSON(spec))
+		api := applicationClient(kind.res, "demo-x", runtime.DeepCopyJSON(spec))
 
 		return api, newKindServer(t, kind.typeName, kind.schema(), api, kind.resource)
 	}
 	live := func(api *client.Client) map[string]any {
-		got, err := api.Get(context.Background(), kind.res, "tenant-root", "x")
+		got, err := api.Get(context.Background(), kind.res, "tenant-root", "demo-x")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -296,7 +311,7 @@ func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lack
 	}
 
 	_, server := open(lacking)
-	state := server.read("x")
+	state := server.read("demo-x")
 	config := server.unrelatedChange(state, leftOut)
 	planned := server.plan("plan", state, config, nil)
 
@@ -320,7 +335,7 @@ func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lack
 		t.Errorf("the refused update changed the spec to %v, want %v", got, full)
 	}
 
-	state = server.read("x")
+	state = server.read("demo-x")
 	planned = server.plan("plan after a refresh", state, config, nil)
 
 	proposed, err = planned.PlannedState.Unmarshal(server.objectType)
@@ -328,8 +343,10 @@ func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lack
 		t.Fatal(err)
 	}
 
-	// A configured list is written whole, so the plan shows the removal.
-	if _, isList := kind.schema().Attributes[root].(rschema.ListNestedAttribute); isList && !leftOut {
+	// A configured list is written whole and an attribute that is not computed
+	// follows the configuration, so the plan shows the removal.
+	attribute := kind.schema().Attributes[root]
+	if _, isList := attribute.(rschema.ListNestedAttribute); isList && !leftOut || !attribute.IsComputed() {
 		if rawAttribute(t, proposed, root).Equal(rawAttribute(t, state, root)) {
 			t.Errorf("the plan after a refresh does not show that %s goes", dotted)
 		}
@@ -351,8 +368,8 @@ func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lack
 func checkUnknownStaysPlanned(t *testing.T, kind keepStoredKind, dotted string, lacking map[string]any) {
 	t.Helper()
 
-	server := newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "x", runtime.DeepCopyJSON(lacking)), kind.resource)
-	state := server.read("x")
+	server := newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "demo-x", runtime.DeepCopyJSON(lacking)), kind.resource)
+	state := server.read("demo-x")
 	atDotted := func(at *tftypes.AttributePath) bool {
 		var names []string
 
@@ -417,7 +434,7 @@ func TestListEntriesAreMatchedByName(t *testing.T) {
 	bare := func(name string) map[string]any { return map[string]any{"name": name} }
 	full := map[string]any{"name": "b", "bus": "sata", "bootOrder": int64(1)}
 	open := func(disks ...any) *kindServer {
-		return newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "x", map[string]any{"disks": disks}), kind.resource)
+		return newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "demo-x", map[string]any{"disks": disks}), kind.resource)
 	}
 	disk := func(object tftypes.Value, index int, attribute string) tftypes.Value {
 		var (
@@ -450,11 +467,11 @@ func TestListEntriesAreMatchedByName(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			state := open(bare("a"), full).read("x")
+			state := open(bare("a"), full).read("demo-x")
 			wanted := open(tt.configured...)
 			last := len(tt.configured) - 1
 
-			config, err := tftypes.Transform(wanted.unrelatedChange(wanted.read("x"), false), func(at *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
+			config, err := tftypes.Transform(wanted.unrelatedChange(wanted.read("demo-x"), false), func(at *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
 				if tt.unknownBus && at.Equal(tftypes.NewAttributePath().WithAttributeName("disks").WithElementKeyInt(last).WithAttributeName("bus")) {
 					return tftypes.NewValue(value.Type(), tftypes.UnknownValue), nil
 				}
@@ -498,13 +515,13 @@ func TestRefusedUpdateNamesThePathAndNotTheValue(t *testing.T) {
 		return map[string]any{"users": map[string]any{"alice": user}}
 	}
 
-	server := newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "x", users(map[string]any{})), kind.resource)
-	state := server.read("x")
+	server := newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "demo-x", users(map[string]any{})), kind.resource)
+	state := server.read("demo-x")
 	config := server.unrelatedChange(state, false)
 	planned := server.plan("plan", state, config, nil)
 
 	server = newKindServer(t, kind.typeName, kind.schema(),
-		applicationClient(kind.res, "x", users(map[string]any{"password": "hunter2"})), kind.resource)
+		applicationClient(kind.res, "demo-x", users(map[string]any{"password": "hunter2"})), kind.resource)
 	applied, _, _ := server.applyUnchecked(state, config, planned)
 
 	if len(applied.Diagnostics) != 1 {

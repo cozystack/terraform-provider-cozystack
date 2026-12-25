@@ -181,14 +181,6 @@ func specQuantity(spec map[string]any, key string) string {
 	return text
 }
 
-func quantityToString(value any) string {
-	if text, ok := quantityString(value); ok {
-		return text
-	}
-
-	return fmt.Sprintf("%v", value)
-}
-
 // quantityString renders a quantity read from spec. The schemas declare
 // quantities int-or-string, so an object written outside Terraform can hold a
 // JSON number, which the dynamic client decodes as int64 when it is written as

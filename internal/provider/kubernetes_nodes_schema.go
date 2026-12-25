@@ -1,20 +1,18 @@
 package provider
 
 import (
+	"context"
 	"maps"
-	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
-	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -24,260 +22,75 @@ const k8sNodesNameDescription = "Node pool name (`metadata.name`). Must be `<clu
 	"matches the `cluster` attribute and `<pool>` names the pool — `demo-md1` for pool `md1` of cluster `demo`. " +
 	"Immutable."
 
-// k8sNodesSizingAttributes returns the pool sizing and placement attributes.
-func k8sNodesSizingAttributes() map[string]rschema.Attribute {
-	return map[string]rschema.Attribute{
-		"cluster": rschema.StringAttribute{
-			Required:      true,
-			Validators:    []validator.String{stringvalidator.LengthAtLeast(1)},
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-			MarkdownDescription: "Name of the parent `cozystack_kubernetes` cluster in the same namespace this " +
-				"pool attaches to. A pool cannot be rewired to another cluster in place. Immutable.",
-		},
-		attrStorageClass: rschema.StringAttribute{
-			Optional: true, Computed: true,
-			Default:             stringdefault.StaticString("replicated"),
-			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
-			MarkdownDescription: "Written to `storageClass`. Changing a configured value replaces the pool.",
-		},
-		"min_replicas": rschema.Int64Attribute{
-			Optional: true, Computed: true,
-			Default:             int64default.StaticInt64(0),
-			MarkdownDescription: "Minimum number of nodes in the pool; the cluster-autoscaler floor.",
-		},
-		"max_replicas": rschema.Int64Attribute{
-			Optional: true, Computed: true,
-			Default:             int64default.StaticInt64(10),
-			MarkdownDescription: "Maximum number of nodes in the pool; the cluster-autoscaler ceiling.",
-		},
-		"instance_type": rschema.StringAttribute{
-			Optional: true, Computed: true,
-			Default:             stringdefault.StaticString("u1.medium"),
-			MarkdownDescription: "Virtual machine instance type.",
-		},
-		"disk_size": rschema.StringAttribute{
-			Optional: true, Computed: true,
-			Default:             stringdefault.StaticString("20Gi"),
-			MarkdownDescription: "Written to `diskSize`.",
-		},
-		"roles": rschema.ListAttribute{
-			Optional:    true,
-			ElementType: types.StringType,
-			MarkdownDescription: "Node roles. Each role `r` labels the pool's nodes `node-role.kubernetes.io/<r>`; " +
-				"use `[\"ingress-nginx\"]` for a pool hosting the tenant ingress controller.",
-		},
-		attrResources: k8sNodesResourcesAttribute(),
-		"gpus": rschema.ListNestedAttribute{
-			Optional:            true,
-			MarkdownDescription: "GPUs to attach to each node (the NVIDIA driver needs at least 4 GiB of memory).",
-			NestedObject: rschema.NestedAttributeObject{
-				Attributes: map[string]rschema.Attribute{
-					attrName: rschema.StringAttribute{
-						Required:            true,
-						MarkdownDescription: "GPU resource name, such as `nvidia.com/AD102GL_L40S`.",
-					},
-				},
-			},
-		},
+func k8sNodesClusterAttribute() rschema.StringAttribute {
+	return rschema.StringAttribute{
+		Required:      true,
+		Validators:    []validator.String{stringvalidator.LengthAtLeast(1)},
+		PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+		MarkdownDescription: "Name of the parent `cozystack_kubernetes` cluster in the same namespace this " +
+			"pool attaches to. A pool cannot be rewired to another cluster in place. Immutable.",
 	}
 }
 
-// k8sNodesResourcesAttribute returns the per-node CPU and memory block, which
-// replaces instance-type sizing when both fields are set.
-func k8sNodesResourcesAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional: true,
-		MarkdownDescription: "Explicit CPU and memory per node, replacing `instance_type` sizing. Set both " +
-			"fields or neither — setting only one is rejected when the pool renders.",
-		Attributes: map[string]rschema.Attribute{
-			attrCPU: rschema.StringAttribute{
-				Optional:            true,
-				Validators:          []validator.String{stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName(attrMemory))},
-				MarkdownDescription: "CPU available to each node (quantity, e.g. `4`). Requires `memory`.",
-			},
-			attrMemory: rschema.StringAttribute{
-				Optional:            true,
-				Validators:          []validator.String{stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName(attrCPU))},
-				MarkdownDescription: "Memory available to each node (quantity, e.g. `8Gi`). Requires `cpu`.",
-			},
-		},
-	}
+func requiresSibling(name string) validator.String {
+	return stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName(name))
 }
 
-// k8sNodesPodCPUAttributes returns the CPU request and limit of each worker
-// VM's virt-launcher compute container.
-func k8sNodesPodCPUAttributes() map[string]rschema.Attribute {
-	quantity := []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity, such as `2` or `1500m`")}
-
-	return map[string]rschema.Attribute{
-		"pod_cpu_limit": rschema.StringAttribute{
-			Optional:   true,
-			Validators: quantity,
-			MarkdownDescription: "CPU limit for each worker VM's virt-launcher `compute` container, written to " +
-				"`podCpuLimit`. Unset, the key is left out of the spec.",
-		},
-		"pod_cpu_request": rschema.StringAttribute{
-			Optional:   true,
-			Validators: quantity,
-			MarkdownDescription: "CPU request for each worker VM's virt-launcher `compute` container, written to " +
-				"`podCpuRequest`. Unset, the key is left out of the spec.",
-		},
-	}
+func conflictsWithSibling(name string) validator.Object {
+	return objectvalidator.ConflictsWith(path.MatchRelative().AtParent().AtName(name))
 }
 
-// k8sNodesNetworkAttributes returns the network and route_table attributes.
-func k8sNodesNetworkAttributes() map[string]rschema.Attribute {
-	return map[string]rschema.Attribute{
-		"network": rschema.SingleNestedAttribute{
-			Optional: true,
-			MarkdownDescription: "Cozyplane VPC of the pool's worker VMs, written to `network`. A pool of a cluster " +
-				"in a VPC has to set it, naming that VPC.",
-			Attributes: map[string]rschema.Attribute{
-				attrName: rschema.StringAttribute{
-					Required: true,
-					Validators: []validator.String{
-						stringvalidator.LengthAtMost(63),
-						stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`),
-							"must be lowercase letters, digits, and `-`, starting and ending with a letter or digit"),
-					},
-					MarkdownDescription: "Name of the VirtualPrivateCloud in the pool's namespace, without the " +
-						"`virtualprivatecloud-` prefix, written to `network.name`.",
-				},
-			},
-		},
-		"route_table": rschema.StringAttribute{
-			Optional: true, Computed: true,
-			Validators: []validator.String{
-				stringvalidator.LengthAtMost(253),
-				stringvalidator.RegexMatches(
-					regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`),
-					"must be empty or a DNS subdomain, such as `workers`"),
-				stringvalidator.Any(stringvalidator.AlsoRequires(path.MatchRoot("network").AtName(attrName)),
-					stringvalidator.OneOf("")),
-			},
-			MarkdownDescription: "Name of a cozyplane RouteTable in the VPC's namespace for the pool's worker VMs, " +
-				"written to `routeTable`. A named table requires `network`. Chart default: empty.",
-		},
-	}
+// imageSources keeps the stored image sources of a pool, of which at most one
+// may be set.
+type imageSources struct{ planmodifier.Object }
+
+func oneImageSource() imageSources {
+	return imageSources{objectplanmodifier.UseNonNullStateForUnknown()}
 }
 
-func k8sNodesOSImageAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional: true,
-		MarkdownDescription: "Worker OS image source, written to `osImage`. Unset, the key is left out of the " +
-			"spec. `builtin` is written to `osImage.builtin` and `factory` to `osImage.factory`; the two exclude " +
-			"each other, and a source set empty, `builtin = {}` included, is still written.",
-		Attributes: map[string]rschema.Attribute{
-			"builtin": rschema.SingleNestedAttribute{
-				Optional: true,
-				Validators: []validator.Object{
-					objectvalidator.ConflictsWith(path.MatchRoot("os_image").AtName("factory")),
-				},
-				MarkdownDescription: "Golden-image source, written to `osImage.builtin`.",
-				Attributes: map[string]rschema.Attribute{
-					"schematic_id": k8sNodesChartField("Talos schematic, written to `osImage.builtin.schematicID`. " +
-						"Unset, the key is left out of the spec; the chart default is the pool's Talos schematic."),
-					attrVersion: k8sNodesChartField("Talos release, written to `osImage.builtin.version`. Unset, " +
-						"the key is left out of the spec; the chart default is the pool's Talos release."),
-				},
-			},
-			"factory": rschema.SingleNestedAttribute{
-				Optional:            true,
-				MarkdownDescription: "Image-factory source, written to `osImage.factory`.",
-				Attributes: map[string]rschema.Attribute{
-					"image_factory_url": k8sNodesChartField("Image Factory base URL, written to " +
-						"`osImage.factory.imageFactoryURL`. Unset, the key is left out of the spec; the chart " +
-						"default is the pool's Talos image factory. No trailing slash."),
-					"schematic_id": k8sNodesChartField("Talos schematic, written to `osImage.factory.schematicID`. " +
-						"Unset, the key is left out of the spec; the chart default is the pool's Talos schematic."),
-					attrVersion: k8sNodesChartField("Talos release, written to `osImage.factory.version`. Unset, " +
-						"the key is left out of the spec; the chart default is the pool's Talos release."),
-				},
-			},
-		},
-	}
+func (imageSources) exclusiveMembers() {}
+
+// droppedForSibling is for one of two blocks that exclude each other: left out
+// of the configuration, the block plans null when the configuration sets the
+// other one, so that a kept value does not end up next to it in the spec.
+// While the other one is not known yet, it can still resolve to null, so the
+// block stays unknown.
+type droppedForSibling string
+
+func (droppedForSibling) Description(context.Context) string {
+	return "plans null when the configuration sets the other block instead, unknown while that one is not known yet"
 }
 
-func k8sNodesWorkerOSAttributes() map[string]rschema.Attribute {
-	return map[string]rschema.Attribute{
-		"os_image": k8sNodesOSImageAttribute(),
-		"kernel_modules": rschema.ListNestedAttribute{
-			Optional: true,
-			MarkdownDescription: "Kernel modules listed for every worker to load, written to `kernelModules` and " +
-				"emitted as Talos `machine.kernel.modules`. Unset, the key is left out of the spec, and the chart lists `nvidia` " +
-				"(with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, `nvidia_drm`, and `nvidia_modeset` on a pool whose " +
-				"`gpus` names an `nvidia.com/` resource and none on any other pool. A list replaces that choice, so `[]` lists none even " +
-				"there. A change to the resulting module list rolls the pool's workers.",
-			NestedObject: rschema.NestedAttributeObject{
-				Attributes: map[string]rschema.Attribute{
-					attrName: rschema.StringAttribute{
-						Required:            true,
-						MarkdownDescription: "Module name as `modprobe` takes it, such as `nvidia_uvm`.",
-					},
-					"parameters": rschema.ListAttribute{
-						Optional:            true,
-						ElementType:         types.StringType,
-						Validators:          []validator.List{listvalidator.NoNullValues()},
-						MarkdownDescription: "Module parameters, each a bare `key=value` string.",
-					},
-				},
-			},
-		},
-	}
-}
+func (m droppedForSibling) MarkdownDescription(ctx context.Context) string { return m.Description(ctx) }
 
-func k8sNodesHealthAttributes() map[string]rschema.Attribute {
-	return map[string]rschema.Attribute{
-		"max_unhealthy": rschema.StringAttribute{
-			Optional: true, Computed: true,
-			Default: stringdefault.StaticString("50%"),
-			MarkdownDescription: "How many of the pool's nodes may be unhealthy before remediation pauses, written " +
-				"to `maxUnhealthy` as a percentage (`50%`) or a bare integer (`1`).",
-		},
-		"node_startup_timeout": rschema.StringAttribute{
-			Optional: true, Computed: true,
-			Validators: []validator.String{stringvalidator.RegexMatches(
-				regexp.MustCompile(`^(0|(\d+(\.\d+)?(ns|us|µs|ms|s|m|h))+)$`),
-				"must be a duration such as `20m` or `1h30m`")},
-			MarkdownDescription: "How long a machine may take to reach `Ready` before it counts as unhealthy, " +
-				"written to `nodeStartupTimeout`. A duration such as `20m` or `1h30m`. Chart default: `20m`.",
-		},
+func (m droppedForSibling) PlanModifyObject(ctx context.Context, req planmodifier.ObjectRequest, resp *planmodifier.ObjectResponse) {
+	if !req.ConfigValue.IsNull() {
+		return
 	}
-}
 
-func k8sNodesLifecycleAttributes() map[string]rschema.Attribute {
-	return map[string]rschema.Attribute{
-		attrVersion: rschema.StringAttribute{
-			Optional: true, Computed: true,
-			Default:    stringdefault.StaticString("v1.35"),
-			Validators: []validator.String{stringvalidator.OneOf("v1.35", "v1.34", "v1.33", "v1.32", "v1.31")},
-			MarkdownDescription: "Kubernetes major.minor version the pool joins. It must not be ahead of the " +
-				"parent cluster's version, and may lag it during a rolling upgrade: bump " +
-				"the parent first, then each pool. It must also satisfy the Talos/Kubernetes support matrix against " +
-				"`talos.version`, and against the release `os_image` pins when it pins one.",
-		},
-		"kubelet": rschema.SingleNestedAttribute{
-			Optional: true,
-			MarkdownDescription: "Kubelet resource reservations, written to `kubelet`. Every field is left out of " +
-				"the spec unless set.",
-			Attributes: map[string]rschema.Attribute{
-				"eviction_hard_memory":   k8sNodesChartField("Hard memory eviction threshold, absolute (`200Mi`) or a percentage (`7%`)."),
-				"eviction_soft_memory":   k8sNodesChartField("Soft memory eviction threshold, absolute (`1Gi`) or a percentage (`10%`)."),
-				"kube_reserved_cpu":      k8sNodesChartField("CPU reserved for kubelet and the container runtime."),
-				"kube_reserved_memory":   k8sNodesChartField("Memory reserved for kubelet and the container runtime."),
-				"system_reserved_cpu":    k8sNodesChartField("CPU reserved for the host OS."),
-				"system_reserved_memory": k8sNodesChartField("Memory reserved for the host OS."),
-			},
-		},
-		"talos": k8sNodesTalosAttribute(),
+	var sibling types.Object
+
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, req.Path.ParentPath().AtName(string(m)), &sibling)...)
+
+	switch {
+	case sibling.IsUnknown():
+		resp.PlanValue = types.ObjectUnknown(req.PlanValue.AttributeTypes(ctx))
+	case !sibling.IsNull():
+		resp.PlanValue = types.ObjectNull(req.PlanValue.AttributeTypes(ctx))
 	}
 }
 
 func k8sNodesTalosAttribute() rschema.SingleNestedAttribute {
 	return rschema.SingleNestedAttribute{
 		Optional: true,
-		MarkdownDescription: "Talos worker configuration for this pool. Every field is left out of " +
-			"the spec unless set.",
+		MarkdownDescription: "Talos worker configuration for this pool. A field that is not set stays out of the " +
+			"spec and follows the platform: the chart default of the installed Cozystack release applies, and a " +
+			"Cozystack upgrade can change it. Removing a field returns it to that default. The plan does not show a " +
+			"value set outside Terraform for a field the configuration leaves out, and the next update drops it.\n\n" +
+			"An import reads every value the server returns into state, the chart defaults included. The first plan " +
+			"then shows a removal for each field the configuration leaves out, and applying it pins none of them: " +
+			"the field leaves the spec and follows the platform. Copy an override the pool has to keep into the " +
+			"configuration before that apply.",
 		Attributes: map[string]rschema.Attribute{
 			attrVersion: k8sNodesChartField("Talos release, written to `talos.version`."),
 			"schematic_id": k8sNodesChartField("Talos image-factory schematic ID, written to " +
@@ -320,13 +133,9 @@ func k8sNodesChartField(description string) rschema.StringAttribute {
 
 func kubernetesNodesSchema() rschema.Schema {
 	attributes := identityResourceAttributes(k8sNodesNameDescription)
+	attributes["cluster"] = k8sNodesClusterAttribute()
+	attributes["talos"] = k8sNodesTalosAttribute()
 
-	maps.Copy(attributes, k8sNodesSizingAttributes())
-	maps.Copy(attributes, k8sNodesPodCPUAttributes())
-	maps.Copy(attributes, k8sNodesNetworkAttributes())
-	maps.Copy(attributes, k8sNodesWorkerOSAttributes())
-	maps.Copy(attributes, k8sNodesHealthAttributes())
-	maps.Copy(attributes, k8sNodesLifecycleAttributes())
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 

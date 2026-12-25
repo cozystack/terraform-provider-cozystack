@@ -16,6 +16,6 @@ func KubernetesNodesResource() Resource {
 	return Resource{
 		Resource: "kubernetesnodeses",
 		Kind:     "KubernetesNodes",
-		Managed:  []string{"cluster", "diskSize", "gpus", "instanceType", "kernelModules", "kubelet", "logSerialConsole", "maxNodeProvisionTime", "maxReplicas", "maxUnavailable", "maxUnhealthy", "minReplicas", "network", "nodeStartupTimeout", "osImage", "podCpuLimit", "podCpuRequest", "readyFalseTimeout", "readyUnknownTimeout", "resources", "roles", "routeTable", "storageClass", "talos", "version"},
+		Managed:  []string{"cluster", "diskSize", "gpus", "instanceType", "kernelModules", "kubelet", "logSerialConsole", "maxNodeProvisionTime", "maxReplicas", "maxUnavailable", "maxUnhealthy", "minReplicas", "network", "nodeStartupTimeout", "osImage", "podCpuLimit", "podCpuRequest", "proxmox", "readyFalseTimeout", "readyUnknownTimeout", "resources", "roles", "routeTable", "storageClass", "substrate", "talos", "version"},
 	}
 }

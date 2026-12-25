@@ -37,3 +37,29 @@ resource "cozystack_kubernetes_nodes" "gpu" {
     installer_repository = "registry.example.test/installer"
   }
 }
+
+# Workers on an external Proxmox VE cluster. The parent cluster needs the same
+# substrate.
+resource "cozystack_kubernetes_nodes" "proxmox" {
+  name      = "edge-md0"
+  namespace = "tenant-root"
+  cluster   = "edge"
+  substrate = "proxmox"
+
+  max_replicas = 3
+
+  resources = {
+    cpu    = "4"
+    memory = "8Gi"
+  }
+
+  proxmox = {
+    template_tags = ["talos-worker"]
+    dns_servers   = ["192.0.2.53"]
+
+    network = {
+      bridge = "vmbr0"
+      vlan   = 42
+    }
+  }
+}

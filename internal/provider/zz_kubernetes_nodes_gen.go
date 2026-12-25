@@ -3,48 +3,381 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genKubernetesNodesSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 	attributes := map[string]rschema.Attribute{
+		"disk_size": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "System disk size of each worker VM. An `os_image.builtin` pool needs at least the size of the golden image. Written to `diskSize`. The chart default is `20Gi`.",
+		},
+		"gpus": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(317), stringvalidator.RegexMatches(regexp.MustCompile(`^(([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`), "must match `^(([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`")},
+					MarkdownDescription: "GPU resource name, such as `nvidia.com/AD102GL_L40S`. Written to `gpus.name`. Required when the enclosing object is configured.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "GPUs to attach to each node (the NVIDIA driver needs at least 4 GiB of memory). Removing the attribute from the configuration keeps the stored list; `[]` detaches them. Written to `gpus`.",
+		},
+		"instance_type": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Virtual machine instance type. Ignored while `resources` sizes the nodes. Written to `instanceType`. The chart default is `u1.medium`.",
+		},
+		"kernel_modules": rschema.ListNestedAttribute{
+			Optional: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"name": rschema.StringAttribute{
+					Required:            true,
+					MarkdownDescription: "Module name as `modprobe` takes it, such as `nvidia_uvm`. Written to `kernelModules.name`.",
+				},
+				"parameters": rschema.ListAttribute{
+					Optional:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues()},
+					MarkdownDescription: "Module parameters, each a bare `key=value` string. Written to `kernelModules.parameters`.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"name"})},
+			MarkdownDescription: "Kernel modules listed for every worker to load, emitted as Talos `machine.kernel.modules`. Unset, the key is left out of the spec, and the chart lists `nvidia` (with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, `nvidia_drm`, and `nvidia_modeset` on a pool whose `gpus` names an `nvidia.com/` resource and none on any other pool. A list replaces that choice, so `[]` lists none even there. A change to the resulting module list rolls the pool's workers. Written to `kernelModules`.",
+		},
+		"kubelet": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"eviction_hard_memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Hard memory eviction threshold, absolute (`200Mi`) or a percentage (`7%`). Written to `kubelet.evictionHardMemory`. The chart default is `7%`.",
+				},
+				"eviction_soft_memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Soft memory eviction threshold, absolute (`1Gi`) or a percentage (`10%`). Written to `kubelet.evictionSoftMemory`. The chart default is `10%`.",
+				},
+				"kube_reserved_cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU reserved for kubelet and the container runtime. While the spec does not hold it, the chart reserves 5% of the worker's CPU, at least `50m` and at most `500m`. Leaving it out of a configured `kubelet` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `kubelet.kubeReservedCpu`.",
+				},
+				"kube_reserved_memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Memory reserved for kubelet and the container runtime. While the spec does not hold it, the chart reserves 5% of the worker's memory, at least `256Mi` and at most `1Gi`. Leaving it out of a configured `kubelet` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `kubelet.kubeReservedMemory`.",
+				},
+				"system_reserved_cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU reserved for the host OS. While the spec does not hold it, the chart reserves 5% of the worker's CPU, at least `50m` and at most `500m`. Leaving it out of a configured `kubelet` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `kubelet.systemReservedCpu`.",
+				},
+				"system_reserved_memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Memory reserved for the host OS. While the spec does not hold it, the chart reserves 5% of the worker's memory, at least `256Mi` and at most `1Gi`. Leaving it out of a configured `kubelet` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `kubelet.systemReservedMemory`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Kubelet resource reservations and eviction thresholds. Leaving the block out keeps the stored values. Written to `kubelet`.",
+		},
 		"log_serial_console": rschema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "Whether to stream each worker VM's guest serial console into a `guest-console-log` container readable with `kubectl logs`, written to `logSerialConsole`. Chart default: `false`.",
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Whether to stream each worker VM's guest serial console into a `guest-console-log` container readable with `kubectl logs`. A change rolls the pool's workers. Written to `logSerialConsole`. The chart default is `false`.",
 		},
 		"max_node_provision_time": rschema.StringAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register as a node, written to `maxNodeProvisionTime`. A duration such as `30m` or `1h30m`. Chart default: `30m`.",
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register as a node. A duration of whole hours, minutes or seconds, such as `30m` or `1h30m`. Written to `maxNodeProvisionTime`. The chart default is `30m`.",
+		},
+		"max_replicas": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Maximum number of nodes in the pool; the cluster-autoscaler ceiling. `0` pauses the pool: its workers are scaled down to zero. Written to `maxReplicas`. The chart default is `10`.",
 		},
 		"max_unavailable": rschema.Int64Attribute{
 			Optional:            true,
 			Validators:          []validator.Int64{int64validator.Between(0, 2147483647)},
-			MarkdownDescription: "How many workers a rollout may remove before their replacements are up, written to `maxUnavailable`. Unset, the key is left out of the spec.",
+			MarkdownDescription: "How many workers a rollout may remove before their replacements are up. Unset, the key is left out of the spec, and the chart uses `1` on a pool with `gpus` and `0` on any other. Written to `maxUnavailable`.",
+		},
+		"max_unhealthy": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "How many of the pool's nodes may be unhealthy before remediation pauses, as a percentage (`50%`) or a bare integer (`1`). Written to `maxUnhealthy`. The chart default is `50%`.",
+		},
+		"min_replicas": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Minimum number of nodes in the pool; the cluster-autoscaler floor. Written to `minReplicas`. The chart default is `0`.",
+		},
+		"network": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Name of the VirtualPrivateCloud in the pool's namespace, without the `virtualprivatecloud-` prefix. Leaving it out of a configured `network` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `network.name`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Cozyplane VPC of the pool's worker VMs. A pool of a cluster in a VPC has to set it, naming that VPC. A change rolls the pool's workers. Leaving the block out keeps the stored VPC. Written to `network`.",
+		},
+		"node_startup_timeout": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^(0|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`), "must match `^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "How long a machine may take to reach `Ready` before it counts as unhealthy. A duration such as `20m` or `1h30m`. Written to `nodeStartupTimeout`. The chart default is `20m`.",
+		},
+		"os_image": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"builtin": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"schematic_id": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Talos schematic of the golden image. While the spec does not hold it, the pool's Talos schematic applies. Leaving it out of a configured `builtin` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `osImage.builtin.schematicID`.",
+						},
+						"version": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Talos release of the golden image. While the spec does not hold it, the pool's Talos release applies. Leaving it out of a configured `builtin` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `osImage.builtin.version`.",
+						},
+					},
+					Validators:          []validator.Object{conflictsWithSibling("factory")},
+					PlanModifiers:       []planmodifier.Object{clearWhenLeftOut(), droppedForSibling("factory")},
+					MarkdownDescription: "Clone a golden image from the platform's worker image catalog. The pool's Talos release and schematic apply for the fields the spec does not hold, so on a new pool `builtin = {}` takes both. Written to `osImage.builtin`.",
+				},
+				"factory": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"image_factory_url": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Image Factory base URL, without a trailing slash. While the spec does not hold it, the pool's Talos image factory applies. Leaving it out of a configured `factory` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `osImage.factory.imageFactoryURL`.",
+						},
+						"schematic_id": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Talos schematic. While the spec does not hold it, the pool's Talos schematic applies. Leaving it out of a configured `factory` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `osImage.factory.schematicID`.",
+						},
+						"version": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Talos release. While the spec does not hold it, the pool's Talos release applies. Leaving it out of a configured `factory` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `osImage.factory.version`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{clearWhenLeftOut(), droppedForSibling("builtin")},
+					MarkdownDescription: "Import the image from an Image Factory. Written to `osImage.factory`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{oneImageSource()},
+			MarkdownDescription: "Worker OS image source: `builtin` or `factory`, which exclude each other. Without either, the workers of a `kubevirt` pool import the image that `talos` names; the chart refuses a source with `substrate = \"proxmox\"`. A change re-images the pool. Leaving the block out keeps the stored source; configuring the other source replaces it. `os_image = {}` clears the stored source only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool. On an upgraded or imported pool, or once an update ran with the block left out, first apply the block with its source together with a change to another attribute, such as `wait_timeout`. Written to `osImage`.",
+		},
+		"pod_cpu_limit": rschema.StringAttribute{
+			Optional:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			MarkdownDescription: "CPU limit for each worker VM's virt-launcher `compute` container. It needs `resources` with `cpu` and `memory`; the chart refuses it next to `instance_type` sizing. Unset, the key is left out of the spec. Written to `podCpuLimit`.",
+		},
+		"pod_cpu_request": rschema.StringAttribute{
+			Optional:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			MarkdownDescription: "CPU request for each worker VM's virt-launcher `compute` container. It needs `resources` with `cpu` and `memory`; the chart refuses it next to `instance_type` sizing and above `pod_cpu_limit`. Unset, the key is left out of the spec. Written to `podCpuRequest`.",
+		},
+		"proxmox": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"dns_servers": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues()},
+					PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "IP addresses of the nameservers for the workers, which cannot reach the management cluster's CoreDNS. Required with `substrate = \"proxmox\"`. Written to `proxmox.dnsServers`.",
+				},
+				"full": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether to make a full clone of the template instead of a linked one. The template of a linked clone cannot be removed while the clone uses it. Written to `proxmox.full`. The chart default is `false`.",
+				},
+				"network": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"bridge": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Proxmox bridge the interface attaches to, such as `vmbr0`. Required with `substrate = \"proxmox\"`. Written to `proxmox.network.bridge`. The chart default is an empty string.",
+						},
+						"mtu": rschema.Int64Attribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.Int64{clearWhenLeftOut()},
+							MarkdownDescription: "MTU of the interface. Leaving it out of a configured `network` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `proxmox.network.mtu`.",
+						},
+						"vlan": rschema.Int64Attribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.Int64{clearWhenLeftOut()},
+							MarkdownDescription: "VLAN tag of the interface. Leaving it out of a configured `network` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `proxmox.network.vlan`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Network interface of the worker VMs. Written to `proxmox.network`.",
+				},
+				"pool": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Proxmox resource pool the worker VMs are added to. It must exist. Empty adds them to none. Written to `proxmox.pool`. The chart default is an empty string.",
+				},
+				"storage": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Proxmox storage for the cloned disk, which needs `full = true`. Empty keeps the template's storage. Written to `proxmox.storage`. The chart default is an empty string.",
+				},
+				"template_tags": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues()},
+					PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Tags of the Talos VM template to clone. A template matches only when its set of tags equals this list. The chart refuses a `talos-vX.Y.Z` tag that names another release than `talos.version`. Required with `substrate = \"proxmox\"`. Written to `proxmox.templateTags`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Settings of a pool with `substrate = \"proxmox\"`. Leaving the block out keeps the stored values. Written to `proxmox`.",
 		},
 		"ready_false_timeout": rschema.StringAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "How long a worker node may report `Ready=False` before its machine counts as unhealthy, written to `readyFalseTimeout`. A duration such as `30m` or `1h30m`. Chart default: `10m`.",
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "How long a worker node may report `Ready=False` before its machine counts as unhealthy. A duration of whole hours, minutes or seconds, such as `10m` or `1h30m`. Written to `readyFalseTimeout`. The chart default is `10m`.",
 		},
 		"ready_unknown_timeout": rschema.StringAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy, written to `readyUnknownTimeout`. A duration such as `30m` or `1h30m`. Chart default: `5m`.",
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy. A duration of whole hours, minutes or seconds, such as `5m` or `1h30m`. Written to `readyUnknownTimeout`. The chart default is `5m`.",
+		},
+		"resources": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity"), requiresSibling("memory")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU cores of each node, a whole number such as `4` unless `substrate` is `proxmox`, which rounds up. Requires `memory`. Written to `resources.cpu`.",
+				},
+				"memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity"), requiresSibling("cpu")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Memory of each node, such as `8Gi`. Requires `cpu`. Written to `resources.memory`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Explicit CPU and memory per node, replacing `instance_type` sizing. Set both fields or neither. On an in-place update, `resources = {}` clears the stored values, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the pool; any other stored value stays. A replacement writes only the configured fields. On an upgraded or imported pool, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. Written to `resources`.",
+		},
+		"roles": rschema.ListAttribute{
+			Optional:            true,
+			Computed:            true,
+			ElementType:         types.StringType,
+			Validators:          []validator.List{listvalidator.NoNullValues()},
+			PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Node roles. Each role `r` labels the pool's nodes `node-role.kubernetes.io/<r>`; use `[\"ingress-nginx\"]` for a pool hosting the tenant ingress controller. Removing the attribute from the configuration keeps the stored roles; `[]` removes them. Written to `roles`.",
+		},
+		"route_table": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Name of a cozyplane RouteTable in the VPC's namespace for the pool's worker VMs. A named table requires `network`; empty uses the VPC's default table. A change rolls the pool's workers. Written to `routeTable`. The chart default is an empty string.",
+		},
+		"storage_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "StorageClass of the workers' system disks. The disks need a class with ReadWriteMany volumes, such as a replicated one. A configured value that differs from the stored one replaces the pool. Written to `storageClass`. The chart default is `replicated`.",
+		},
+		"substrate": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{replacesAStoredValue(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Where the workers run: `kubevirt` inside the Cozystack cluster, or `proxmox` on an external Proxmox VE cluster, which also needs `resources` and `proxmox`. With `proxmox`, the disk of a worker is a clone of the VM template: `disk_size`, `storage_class` and `instance_type` have no effect, and the chart refuses an `os_image` source, `gpus`, `log_serial_console = true`, `pod_cpu_limit`, `pod_cpu_request`, `network.name` and a named `route_table`. It must match the parent cluster's substrate. A configured value that differs from the stored one replaces the pool. Written to `substrate`. The chart default is `kubevirt`.",
+		},
+		"version": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("v1.31", "v1.32", "v1.33", "v1.34", "v1.35")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Kubernetes major.minor version the pool joins. It must not be ahead of the parent cluster's version, and may lag it during a rolling upgrade: bump the parent first, then each pool. It must also satisfy the Talos/Kubernetes support matrix against `talos.version`, and against the release `os_image` pins when it pins one. Left out on create, the platform's default applies, and the first update writes it into the spec: it does not follow a later default of the platform, so raise the version here. Written to `version`. The chart default is `v1.35`.",
 		},
 	}
 
-	for _, name := range []string{"chart_version", "cluster", "disk_size", "gpus", "id", "instance_type", "kernel_modules", "kubelet", "max_replicas", "max_unhealthy", "min_replicas", "name", "namespace", "network", "node_startup_timeout", "os_image", "pod_cpu_limit", "pod_cpu_request", "ready", "resources", "roles", "route_table", "storage_class", "talos", "uid", "version", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "cluster", "id", "name", "namespace", "ready", "talos", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the pool itself must be named `<cluster>-<pool>`.\n\nEach `talos` and `kubelet` field is left out of the spec unless set, and an unset block stays out of state except after an import.\n\nAn attribute whose description ends with its `Chart default:` is computed: a pool that never sets it reads the value the server applies back into state. Removing such an attribute from the configuration plans no change. The spec keeps the removed value until the pool's next update for another reason, which plans the attribute as `(known after apply)` and leaves the key out of the spec. Set the chart default explicitly to write it at once.\n\nAn import reads the pool back as the server holds it, so the first plan shows a removal for each value of a non-computed attribute the configuration leaves out. Copy into the configuration the values the pool should keep: the value of an attribute the configuration leaves out is removed by the first apply that updates the pool. The plan shows that change, for some attributes only as `(known after apply)`, but only the configuration can prevent it.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the pool itself must be named `<cluster>-<pool>`.\n\nRemoving an attribute with a chart default from the configuration keeps the stored value. `pod_cpu_limit`, `pod_cpu_request`, `max_unavailable` and `kernel_modules` have none and follow the configuration: removing one removes it from the spec. The fields of `talos` follow the platform while unset.", Attributes: attributes}
 }
 
 func genKubernetesNodesDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
@@ -114,7 +447,7 @@ func genKubernetesNodesDataSourceSchema(legacy map[string]dsschema.Attribute) ds
 					MarkdownDescription: "Memory reserved for the host OS.",
 				},
 			},
-			MarkdownDescription: "Kubelet resource reservations.",
+			MarkdownDescription: "Kubelet resource reservations and eviction thresholds.",
 		},
 		"log_serial_console": dsschema.BoolAttribute{
 			Computed:            true,
@@ -148,7 +481,7 @@ func genKubernetesNodesDataSourceSchema(legacy map[string]dsschema.Attribute) ds
 					MarkdownDescription: "VirtualPrivateCloud name.",
 				},
 			},
-			MarkdownDescription: "The spec's `network`, null when unset.",
+			MarkdownDescription: "Cozyplane VPC of the pool's worker VMs.",
 		},
 		"node_startup_timeout": dsschema.StringAttribute{
 			Computed:            true,
@@ -190,7 +523,7 @@ func genKubernetesNodesDataSourceSchema(legacy map[string]dsschema.Attribute) ds
 					MarkdownDescription: "The spec's `osImage.factory`, null when unset.",
 				},
 			},
-			MarkdownDescription: "Worker OS image source; null when unset.",
+			MarkdownDescription: "Worker OS image source; both fields are null when unset.",
 		},
 		"pod_cpu_limit": dsschema.StringAttribute{
 			Computed:            true,
@@ -199,6 +532,52 @@ func genKubernetesNodesDataSourceSchema(legacy map[string]dsschema.Attribute) ds
 		"pod_cpu_request": dsschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "The spec's `podCpuRequest`, null when unset.",
+		},
+		"proxmox": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"dns_servers": dsschema.ListAttribute{
+					Computed:            true,
+					ElementType:         types.StringType,
+					MarkdownDescription: "Nameservers of the workers.",
+				},
+				"full": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether the workers are full clones of the template.",
+				},
+				"network": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"bridge": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Proxmox bridge the interface attaches to.",
+						},
+						"mtu": dsschema.Int64Attribute{
+							Computed:            true,
+							MarkdownDescription: "MTU of the interface, null when unset.",
+						},
+						"vlan": dsschema.Int64Attribute{
+							Computed:            true,
+							MarkdownDescription: "VLAN tag of the interface, null when unset.",
+						},
+					},
+					MarkdownDescription: "Network interface of the worker VMs.",
+				},
+				"pool": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Proxmox resource pool of the worker VMs.",
+				},
+				"storage": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Proxmox storage of the cloned disk.",
+				},
+				"template_tags": dsschema.ListAttribute{
+					Computed:            true,
+					ElementType:         types.StringType,
+					MarkdownDescription: "Tags of the Talos VM template.",
+				},
+			},
+			MarkdownDescription: "Proxmox settings of the pool.",
 		},
 		"ready_false_timeout": dsschema.StringAttribute{
 			Computed:            true,
@@ -220,7 +599,7 @@ func genKubernetesNodesDataSourceSchema(legacy map[string]dsschema.Attribute) ds
 					MarkdownDescription: "Memory available to each node.",
 				},
 			},
-			MarkdownDescription: "Explicit CPU and memory per node, when set.",
+			MarkdownDescription: "Explicit CPU and memory per node.",
 		},
 		"roles": dsschema.ListAttribute{
 			Computed:            true,
@@ -234,6 +613,10 @@ func genKubernetesNodesDataSourceSchema(legacy map[string]dsschema.Attribute) ds
 		"storage_class": dsschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "The spec's `storageClass`.",
+		},
+		"substrate": dsschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Where the workers run, `kubevirt` or `proxmox`.",
 		},
 		"talos": dsschema.SingleNestedAttribute{
 			Computed: true,
@@ -282,4 +665,133 @@ func genKubernetesNodesDataSourceSchema(legacy map[string]dsschema.Attribute) ds
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack Kubernetes worker node pool by name and namespace.", Attributes: attributes}
+}
+
+type kubernetesNodesSpec struct {
+	DiskSize             types.String `tfsdk:"disk_size"`
+	Gpus                 types.List   `tfsdk:"gpus"`
+	InstanceType         types.String `tfsdk:"instance_type"`
+	KernelModules        types.List   `tfsdk:"kernel_modules"`
+	Kubelet              types.Object `tfsdk:"kubelet"`
+	LogSerialConsole     types.Bool   `tfsdk:"log_serial_console"`
+	MaxNodeProvisionTime types.String `tfsdk:"max_node_provision_time"`
+	MaxReplicas          types.Int64  `tfsdk:"max_replicas"`
+	MaxUnavailable       types.Int64  `tfsdk:"max_unavailable"`
+	MaxUnhealthy         types.String `tfsdk:"max_unhealthy"`
+	MinReplicas          types.Int64  `tfsdk:"min_replicas"`
+	Network              types.Object `tfsdk:"network"`
+	NodeStartupTimeout   types.String `tfsdk:"node_startup_timeout"`
+	OsImage              types.Object `tfsdk:"os_image"`
+	PodCPULimit          types.String `tfsdk:"pod_cpu_limit"`
+	PodCPURequest        types.String `tfsdk:"pod_cpu_request"`
+	Proxmox              types.Object `tfsdk:"proxmox"`
+	ReadyFalseTimeout    types.String `tfsdk:"ready_false_timeout"`
+	ReadyUnknownTimeout  types.String `tfsdk:"ready_unknown_timeout"`
+	Resources            types.Object `tfsdk:"resources"`
+	Roles                types.List   `tfsdk:"roles"`
+	RouteTable           types.String `tfsdk:"route_table"`
+	StorageClass         types.String `tfsdk:"storage_class"`
+	Substrate            types.String `tfsdk:"substrate"`
+	Version              types.String `tfsdk:"version"`
+}
+
+var kubernetesNodesSpecKeys = map[string]string{
+	"disk_size":                          "diskSize",
+	"gpus":                               "gpus",
+	"gpus.name":                          "name",
+	"instance_type":                      "instanceType",
+	"kernel_modules":                     "kernelModules",
+	"kernel_modules.name":                "name",
+	"kernel_modules.parameters":          "parameters",
+	"kubelet":                            "kubelet",
+	"kubelet.eviction_hard_memory":       "evictionHardMemory",
+	"kubelet.eviction_soft_memory":       "evictionSoftMemory",
+	"kubelet.kube_reserved_cpu":          "kubeReservedCpu",
+	"kubelet.kube_reserved_memory":       "kubeReservedMemory",
+	"kubelet.system_reserved_cpu":        "systemReservedCpu",
+	"kubelet.system_reserved_memory":     "systemReservedMemory",
+	"log_serial_console":                 "logSerialConsole",
+	"max_node_provision_time":            "maxNodeProvisionTime",
+	"max_replicas":                       "maxReplicas",
+	"max_unavailable":                    "maxUnavailable",
+	"max_unhealthy":                      "maxUnhealthy",
+	"min_replicas":                       "minReplicas",
+	"network":                            "network",
+	"network.name":                       "name",
+	"node_startup_timeout":               "nodeStartupTimeout",
+	"os_image":                           "osImage",
+	"os_image.builtin":                   "builtin",
+	"os_image.builtin.schematic_id":      "schematicID",
+	"os_image.builtin.version":           "version",
+	"os_image.factory":                   "factory",
+	"os_image.factory.image_factory_url": "imageFactoryURL",
+	"os_image.factory.schematic_id":      "schematicID",
+	"os_image.factory.version":           "version",
+	"pod_cpu_limit":                      "podCpuLimit",
+	"pod_cpu_request":                    "podCpuRequest",
+	"proxmox":                            "proxmox",
+	"proxmox.dns_servers":                "dnsServers",
+	"proxmox.full":                       "full",
+	"proxmox.network":                    "network",
+	"proxmox.network.bridge":             "bridge",
+	"proxmox.network.mtu":                "mtu",
+	"proxmox.network.vlan":               "vlan",
+	"proxmox.pool":                       "pool",
+	"proxmox.storage":                    "storage",
+	"proxmox.template_tags":              "templateTags",
+	"ready_false_timeout":                "readyFalseTimeout",
+	"ready_unknown_timeout":              "readyUnknownTimeout",
+	"resources":                          "resources",
+	"resources.cpu":                      "cpu",
+	"resources.memory":                   "memory",
+	"roles":                              "roles",
+	"route_table":                        "routeTable",
+	"storage_class":                      "storageClass",
+	"substrate":                          "substrate",
+	"version":                            "version",
+}
+
+func (*kubernetesNodesSpec) specKeys() map[string]string { return kubernetesNodesSpecKeys }
+
+func (*kubernetesNodesSpec) specDefaults() []string {
+	return []string{
+		"disk_size",
+		"gpus",
+		"instance_type",
+		"kubelet",
+		"kubelet.eviction_hard_memory",
+		"kubelet.eviction_soft_memory",
+		"log_serial_console",
+		"max_node_provision_time",
+		"max_replicas",
+		"max_unhealthy",
+		"min_replicas",
+		"network",
+		"node_startup_timeout",
+		"os_image",
+		"proxmox",
+		"proxmox.dns_servers",
+		"proxmox.full",
+		"proxmox.network",
+		"proxmox.network.bridge",
+		"proxmox.pool",
+		"proxmox.storage",
+		"proxmox.template_tags",
+		"ready_false_timeout",
+		"ready_unknown_timeout",
+		"resources",
+		"roles",
+		"route_table",
+		"storage_class",
+		"substrate",
+		"version",
+	}
+}
+
+func (s *kubernetesNodesSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genKubernetesNodesSchema(nil), kubernetesNodesSpecKeys)
+}
+
+func (s *kubernetesNodesSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genKubernetesNodesSchema(nil), kubernetesNodesSpecKeys)
 }
