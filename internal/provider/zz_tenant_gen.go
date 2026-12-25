@@ -35,7 +35,7 @@ func genTenantSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 			Optional:            true,
 			Computed:            true,
 			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Deploy a ComputePlane for the tenant: a cluster managed by Cozystack for applications that run untrusted code. The tenant gets no admin kubeconfig for it. The chart fails while the `cozystack.computeplane-application` package, which ships in the platform's `iaas` bundle, is not installed. Written to `computeplane`. The chart default is `false`.",
+			MarkdownDescription: "Deploy a ComputePlane for the tenant: a cluster managed by Cozystack for applications that run untrusted code. The tenant gets no admin kubeconfig for it, and Cozystack v1.8.0 does not place applications on it by itself. Turning it off deletes the cluster. The chart fails while the `cozystack.computeplane-application` package, which ships in the platform's `iaas` bundle, is not installed. Written to `computeplane`. The chart default is `false`.",
 		},
 		"etcd": rschema.BoolAttribute{
 			Optional:            true,
