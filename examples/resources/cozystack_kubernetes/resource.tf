@@ -1,6 +1,5 @@
 # storage_class is deliberately absent: the platform supplies its own, and a
-# configured value makes any later change a cluster replacement, since a
-# PersistentVolumeClaim cannot move to another class.
+# configured value makes any later change a cluster replacement.
 resource "cozystack_kubernetes" "cluster" {
   name      = "cluster"
   namespace = "tenant-root"
@@ -25,8 +24,7 @@ resource "cozystack_kubernetes" "in_vpc" {
   }
 }
 
-# Every block below is optional and left out of the spec while unset, so pin
-# only what you actually need to control.
+# Every block below is optional.
 resource "cozystack_kubernetes" "tuned" {
   name      = "tuned"
   namespace = "tenant-root"
@@ -46,6 +44,68 @@ resource "cozystack_kubernetes" "tuned" {
   # A single etcd member, with no failover.
   etcd = {
     replicas = 1
+  }
+
+  control_plane = {
+    replicas = 3
+
+    api_server = {
+      resources = {
+        cpu    = "2"
+        memory = "4Gi"
+      }
+    }
+
+    scheduler = {
+      resources_preset = "t1.small"
+    }
+  }
+
+  # ingress-nginx runs on the nodes of a pool with the ingress-nginx role.
+  addons = {
+    cert_manager = {
+      enabled = true
+    }
+
+    ingress_nginx = {
+      enabled = true
+      hosts   = ["app.example.com"]
+
+      values_override = jsonencode({
+        ingress-nginx = { controller = { config = { proxy-body-size = "64m" } } }
+      })
+    }
+  }
+}
+
+# Workers on an external Proxmox VE cluster. Every pool of the cluster sets the
+# same substrate.
+resource "cozystack_kubernetes" "on_proxmox" {
+  name      = "on-proxmox"
+  namespace = "tenant-root"
+
+  substrate = "proxmox"
+
+  proxmox = {
+    dns_servers = ["192.0.2.53"]
+
+    ipv4_config = {
+      addresses = ["192.0.2.120-192.0.2.170"]
+      gateway   = "192.0.2.1"
+      prefix    = 24
+    }
+
+    ccm = {
+      credentials_secret_name = "proxmox-ccm"
+    }
+
+    csi = {
+      credentials_secret_name = "proxmox-csi"
+
+      storage_classes = [
+        { name = "fast", storage = "local-zfs", ssd = true },
+      ]
+    }
   }
 }
 

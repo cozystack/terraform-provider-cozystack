@@ -5,7 +5,7 @@ func KubernetesResource() Resource {
 	return Resource{
 		Resource: "kuberneteses",
 		Kind:     "Kubernetes",
-		Managed:  []string{"controlPlane", "etcd", "host", "network", "oidc", "schedulingClass", "storageClass", "version"},
+		Managed:  []string{"addons", "controlPlane", "etcd", "host", "network", "oidc", "proxmox", "schedulingClass", "storageClass", "substrate", "version"},
 	}
 }
 

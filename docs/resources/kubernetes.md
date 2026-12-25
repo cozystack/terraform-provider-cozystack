@@ -4,21 +4,23 @@ page_title: "cozystack_kubernetes Resource - cozystack"
 subcategory: ""
 description: |-
   A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate cozystack_kubernetes_nodes resources.
-  In the oidc and control_plane blocks this resource tracks only what the configuration sets. A field left unset stays out of every request and out of state, so the platform's own default applies and keeps moving with the platform instead of being pinned at apply time; a field that is set refreshes normally, so drift against it is still planned away. Read the effective values — including the ones nobody configured — through the cozystack_kubernetes data source. The flip side is that a value set out of band inside one of those blocks — by kubectl, or by an import that never made it into the configuration — is dropped by the next in-place update unless the configuration names it.
+  Removing an attribute with a chart default from the configuration keeps the stored value.
+  scheduling_class and the oidc block are the exceptions: they follow the configuration. A field of oidc left unset stays out of every request, so the platform's own default applies and keeps moving with the platform. When the cluster holds another value than that default in a field the configuration leaves out, for example after an import, a change by kubectl or a create that the installation's defaults filled in, the plan shows its removal and applying the plan removes it. To keep the value, add it to the configuration. The cozystack_kubernetes data source shows the defaults too.
 ---
 
 # cozystack_kubernetes (Resource)
 
 A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.
 
-In the `oidc` and `control_plane` blocks this resource tracks only what the configuration sets. A field left unset stays out of every request and out of state, so the platform's own default applies and keeps moving with the platform instead of being pinned at apply time; a field that is set refreshes normally, so drift against it is still planned away. Read the effective values — including the ones nobody configured — through the `cozystack_kubernetes` data source. The flip side is that a value set out of band inside one of those blocks — by `kubectl`, or by an import that never made it into the configuration — is dropped by the next in-place update unless the configuration names it.
+Removing an attribute with a chart default from the configuration keeps the stored value.
+
+`scheduling_class` and the `oidc` block are the exceptions: they follow the configuration. A field of `oidc` left unset stays out of every request, so the platform's own default applies and keeps moving with the platform. When the cluster holds another value than that default in a field the configuration leaves out, for example after an import, a change by `kubectl` or a create that the installation's defaults filled in, the plan shows its removal and applying the plan removes it. To keep the value, add it to the configuration. The `cozystack_kubernetes` data source shows the defaults too.
 
 ## Example Usage
 
 ```terraform
 # storage_class is deliberately absent: the platform supplies its own, and a
-# configured value makes any later change a cluster replacement, since a
-# PersistentVolumeClaim cannot move to another class.
+# configured value makes any later change a cluster replacement.
 resource "cozystack_kubernetes" "cluster" {
   name      = "cluster"
   namespace = "tenant-root"
@@ -43,8 +45,7 @@ resource "cozystack_kubernetes" "in_vpc" {
   }
 }
 
-# Every block below is optional and left out of the spec while unset, so pin
-# only what you actually need to control.
+# Every block below is optional.
 resource "cozystack_kubernetes" "tuned" {
   name      = "tuned"
   namespace = "tenant-root"
@@ -64,6 +65,68 @@ resource "cozystack_kubernetes" "tuned" {
   # A single etcd member, with no failover.
   etcd = {
     replicas = 1
+  }
+
+  control_plane = {
+    replicas = 3
+
+    api_server = {
+      resources = {
+        cpu    = "2"
+        memory = "4Gi"
+      }
+    }
+
+    scheduler = {
+      resources_preset = "t1.small"
+    }
+  }
+
+  # ingress-nginx runs on the nodes of a pool with the ingress-nginx role.
+  addons = {
+    cert_manager = {
+      enabled = true
+    }
+
+    ingress_nginx = {
+      enabled = true
+      hosts   = ["app.example.com"]
+
+      values_override = jsonencode({
+        ingress-nginx = { controller = { config = { proxy-body-size = "64m" } } }
+      })
+    }
+  }
+}
+
+# Workers on an external Proxmox VE cluster. Every pool of the cluster sets the
+# same substrate.
+resource "cozystack_kubernetes" "on_proxmox" {
+  name      = "on-proxmox"
+  namespace = "tenant-root"
+
+  substrate = "proxmox"
+
+  proxmox = {
+    dns_servers = ["192.0.2.53"]
+
+    ipv4_config = {
+      addresses = ["192.0.2.120-192.0.2.170"]
+      gateway   = "192.0.2.1"
+      prefix    = 24
+    }
+
+    ccm = {
+      credentials_secret_name = "proxmox-ccm"
+    }
+
+    csi = {
+      credentials_secret_name = "proxmox-csi"
+
+      storage_classes = [
+        { name = "fast", storage = "local-zfs", ssd = true },
+      ]
+    }
   }
 }
 
@@ -117,14 +180,17 @@ resource "cozystack_kubernetes" "byo_identity" {
 
 ### Optional
 
-- `control_plane` (Attributes) Tenant control-plane configuration. Only the API-server passthrough is managed here. (see [below for nested schema](#nestedatt--control_plane))
-- `etcd` (Attributes) Settings for the cluster's own etcd, written to `etcd`. A cluster that runs on its tenant's shared etcd ignores it. (see [below for nested schema](#nestedatt--etcd))
-- `host` (String) External hostname for the cluster, written to `host`. Unset, the key is left out on create and the value the server applies is read back; later in-place updates keep the host last read, a custom one included. An empty host is left out of the spec as well.
-- `network` (Attributes) Cozyplane VPC to run the cluster in, written to `network`. Unset on create, the key is left out. A configured value that differs from the stored one replaces the cluster, a value set on a cluster stored without a VPC included; the chart refuses to render a change to it on an existing cluster. Removing the block from the configuration keeps the stored value on an in-place update. (see [below for nested schema](#nestedatt--network))
-- `oidc` (Attributes) OIDC authentication and per-user RBAC for the tenant kube-apiserver. Follows the platform default (identity off, static admin kubeconfig only) while unset. (see [below for nested schema](#nestedatt--oidc))
+- `addons` (Attributes) Addons of the tenant cluster. Leaving the block or an addon out keeps the stored values. Written to `addons`. (see [below for nested schema](#nestedatt--addons))
+- `control_plane` (Attributes) Control plane of the cluster. Leaving the block or a field with a chart default out keeps the stored value. Written to `controlPlane`. (see [below for nested schema](#nestedatt--control_plane))
+- `etcd` (Attributes) Settings of the cluster's own etcd. A cluster that runs on its tenant's shared etcd ignores them. Written to `etcd`. (see [below for nested schema](#nestedatt--etcd))
+- `host` (String) External hostname of the cluster; empty selects `kubernetes-<name>.<tenant host>`. Written to `host`. The chart default is an empty string.
+- `network` (Attributes) Cozyplane VPC to run the cluster in; every pool has to name the same one. It needs `substrate = "kubevirt"` and the cluster's own etcd. A configured value that differs from the stored one replaces the cluster, a value set on a cluster stored without a VPC included; the chart refuses to render a change to it on an existing cluster. Leaving the block out keeps the stored VPC on an in-place update. Written to `network`. (see [below for nested schema](#nestedatt--network))
+- `oidc` (Attributes) OIDC authentication and per-user RBAC for the tenant kube-apiserver. Follows the platform default (identity off, static admin kubeconfig only) while unset. Leaving out a block that the cluster holds, an imported one for example, plans its removal, which revokes the access of the users in it. (see [below for nested schema](#nestedatt--oidc))
+- `proxmox` (Attributes) Settings of a cluster with `substrate = "proxmox"`. Leaving the block or a field with a chart default out keeps the stored value. Written to `proxmox`. (see [below for nested schema](#nestedatt--proxmox))
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `storage_class` (String) StorageClass used to store the data. Unset, the key is left out on create and the class the server applies is read back; every later in-place update writes that value back. Changing a configured value replaces the cluster: a PersistentVolumeClaim's class is fixed when it is created, so an in-place change would be recorded in state while every existing volume stayed on the old class.
-- `version` (String) Kubernetes major.minor version to deploy.
+- `storage_class` (String) Default StorageClass inside a tenant cluster with `substrate = "kubevirt"`, provided the platform passes that class on to the tenant; empty selects `replicated`. A configured value that differs from the stored one replaces the cluster. Written to `storageClass`. The chart default is `replicated`.
+- `substrate` (String) Where the workers run: `kubevirt` inside the Cozystack cluster, or `proxmox` on an external Proxmox VE cluster, which also needs `proxmox`. Every pool of the cluster must set the same value. A configured value that differs from the stored one replaces the cluster. Written to `substrate`. The chart default is `kubevirt`.
+- `version` (String) Kubernetes major.minor version of the cluster. Left out on create, the platform's default applies, and the first update writes it into the spec: it does not follow a later default of the platform, so raise the version here. Written to `version`. The chart default is `v1.35`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -136,21 +202,223 @@ resource "cozystack_kubernetes" "byo_identity" {
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `uid` (String) Server-assigned object UID (`metadata.uid`). Stable across updates; changes on recreate.
 
+<a id="nestedatt--addons"></a>
+### Nested Schema for `addons`
+
+Optional:
+
+- `cert_manager` (Attributes) cert-manager. Written to `addons.certManager`. (see [below for nested schema](#nestedatt--addons--cert_manager))
+- `cilium` (Attributes) Cilium, the CNI of every tenant cluster. Written to `addons.cilium`. (see [below for nested schema](#nestedatt--addons--cilium))
+- `coredns` (Attributes) CoreDNS, the DNS of every tenant cluster. Written to `addons.coredns`. (see [below for nested schema](#nestedatt--addons--coredns))
+- `gateway_api` (Attributes) The Gateway API. Written to `addons.gatewayAPI`. (see [below for nested schema](#nestedatt--addons--gateway_api))
+- `gpu_operator` (Attributes) The NVIDIA GPU Operator. Written to `addons.gpuOperator`. (see [below for nested schema](#nestedatt--addons--gpu_operator))
+- `hami` (Attributes) HAMi, which shares a GPU between pods. Written to `addons.hami`. (see [below for nested schema](#nestedatt--addons--hami))
+- `ingress_nginx` (Attributes) The ingress-nginx controller. Written to `addons.ingressNginx`. (see [below for nested schema](#nestedatt--addons--ingress_nginx))
+- `monitoring_agents` (Attributes) The monitoring agents. Written to `addons.monitoringAgents`. (see [below for nested schema](#nestedatt--addons--monitoring_agents))
+- `ouroboros` (Attributes) Ouroboros, a hairpin-NAT fix for an ingress-nginx that takes the PROXY protocol. Written to `addons.ouroboros`. (see [below for nested schema](#nestedatt--addons--ouroboros))
+- `velero` (Attributes) Velero, for backup and restore. Written to `addons.velero`. (see [below for nested schema](#nestedatt--addons--velero))
+- `vertical_pod_autoscaler` (Attributes) The Vertical Pod Autoscaler, installed while `monitoring_agents` is enabled. Written to `addons.verticalPodAutoscaler`. (see [below for nested schema](#nestedatt--addons--vertical_pod_autoscaler))
+
+<a id="nestedatt--addons--cert_manager"></a>
+### Nested Schema for `addons.cert_manager`
+
+Optional:
+
+- `enabled` (Boolean) Whether to install cert-manager. Written to `addons.certManager.enabled`. The chart default is `false`.
+- `values_override` (String, Sensitive) Helm values for the chart of cert-manager, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.certManager.valuesOverride`.
+
+
+<a id="nestedatt--addons--cilium"></a>
+### Nested Schema for `addons.cilium`
+
+Optional:
+
+- `values_override` (String, Sensitive) Helm values for the chart of Cilium, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.cilium.valuesOverride`.
+
+
+<a id="nestedatt--addons--coredns"></a>
+### Nested Schema for `addons.coredns`
+
+Optional:
+
+- `values_override` (String, Sensitive) Helm values for the chart of CoreDNS, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.coredns.valuesOverride`.
+
+
+<a id="nestedatt--addons--gateway_api"></a>
+### Nested Schema for `addons.gateway_api`
+
+Optional:
+
+- `enabled` (Boolean) Whether to install the Gateway API definitions and turn on their support in Cilium and, when enabled, cert-manager and Ouroboros. Written to `addons.gatewayAPI.enabled`. The chart default is `false`.
+
+
+<a id="nestedatt--addons--gpu_operator"></a>
+### Nested Schema for `addons.gpu_operator`
+
+Optional:
+
+- `enabled` (Boolean) Whether to install the GPU Operator. Written to `addons.gpuOperator.enabled`. The chart default is `false`.
+- `values_override` (String, Sensitive) Helm values for the chart of the GPU Operator, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.gpuOperator.valuesOverride`.
+
+
+<a id="nestedatt--addons--hami"></a>
+### Nested Schema for `addons.hami`
+
+Optional:
+
+- `enabled` (Boolean) Whether to install HAMi. The chart refuses it without `gpu_operator` enabled. Written to `addons.hami.enabled`. The chart default is `false`.
+- `values_override` (String, Sensitive) Helm values for the chart of HAMi, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.hami.valuesOverride`.
+
+
+<a id="nestedatt--addons--ingress_nginx"></a>
+### Nested Schema for `addons.ingress_nginx`
+
+Optional:
+
+- `enabled` (Boolean) Whether to install ingress-nginx. Its pods run only on the nodes of a pool whose `roles` name `ingress-nginx`. Written to `addons.ingressNginx.enabled`. The chart default is `false`.
+- `expose_method` (String) How the controller is reached: `Proxied` through the tenant's ingress for the domains in `hosts`, or `LoadBalancer`. Written to `addons.ingressNginx.exposeMethod`. The chart default is `Proxied`.
+- `hosts` (List of String) Domains routed to the cluster while `expose_method` is `Proxied`. Written to `addons.ingressNginx.hosts`. The chart default is an empty list.
+- `values_override` (String, Sensitive) Helm values for the chart of ingress-nginx, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.ingressNginx.valuesOverride`.
+
+
+<a id="nestedatt--addons--monitoring_agents"></a>
+### Nested Schema for `addons.monitoring_agents`
+
+Optional:
+
+- `enabled` (Boolean) Whether to install the monitoring agents. Written to `addons.monitoringAgents.enabled`. The chart default is `false`.
+- `values_override` (String, Sensitive) Helm values for the chart of the monitoring agents, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.monitoringAgents.valuesOverride`.
+
+
+<a id="nestedatt--addons--ouroboros"></a>
+### Nested Schema for `addons.ouroboros`
+
+Optional:
+
+- `enabled` (Boolean) Whether to install Ouroboros. The chart refuses it without `ingress_nginx` enabled. Written to `addons.ouroboros.enabled`. The chart default is `false`.
+- `values_override` (String, Sensitive) Helm values for the chart of Ouroboros, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.ouroboros.valuesOverride`.
+
+
+<a id="nestedatt--addons--velero"></a>
+### Nested Schema for `addons.velero`
+
+Optional:
+
+- `enabled` (Boolean) Whether to install Velero. Written to `addons.velero.enabled`. The chart default is `false`.
+- `values_override` (String, Sensitive) Helm values for the chart of Velero, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.velero.valuesOverride`.
+
+
+<a id="nestedatt--addons--vertical_pod_autoscaler"></a>
+### Nested Schema for `addons.vertical_pod_autoscaler`
+
+Optional:
+
+- `values_override` (String, Sensitive) Helm values for the chart of the Vertical Pod Autoscaler, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.verticalPodAutoscaler.valuesOverride`.
+
+
+
 <a id="nestedatt--control_plane"></a>
 ### Nested Schema for `control_plane`
 
 Optional:
 
-- `api_server` (Attributes) Escape hatch onto the tenant kube-apiserver, passed through to the KamajiControlPlane. Do not hand-roll `--oidc-*` flags here when `oidc.mode` is not `None`: the chart injects `--authentication-config` and the apiserver refuses to start with both. (see [below for nested schema](#nestedatt--control_plane--api_server))
+- `api_server` (Attributes) Settings of the kube-apiserver. Written to `controlPlane.apiServer`. (see [below for nested schema](#nestedatt--control_plane--api_server))
+- `controller_manager` (Attributes) Settings of the kube-controller-manager. Written to `controlPlane.controllerManager`. (see [below for nested schema](#nestedatt--control_plane--controller_manager))
+- `konnectivity` (Attributes) Settings of Konnectivity. Written to `controlPlane.konnectivity`. (see [below for nested schema](#nestedatt--control_plane--konnectivity))
+- `kubelet` (Attributes) How the kube-apiserver reaches the kubelets. Written to `controlPlane.kubelet`. (see [below for nested schema](#nestedatt--control_plane--kubelet))
+- `replicas` (Number) Number of control-plane replicas. Written to `controlPlane.replicas`. The chart default is `2`.
+- `scheduler` (Attributes) Settings of the kube-scheduler. Written to `controlPlane.scheduler`. (see [below for nested schema](#nestedatt--control_plane--scheduler))
 
 <a id="nestedatt--control_plane--api_server"></a>
 ### Nested Schema for `control_plane.api_server`
 
 Optional:
 
-- `extra_args` (List of String) Extra command-line flags appended to the tenant kube-apiserver, for feature gates and header configuration. Use `oidc` for identity.
-- `extra_volume_mounts` (List of String) Extra volume mounts on the kube-apiserver container, each a core/v1 VolumeMount as JSON. Every `name` must reference a volume declared in `extra_volumes`; the chart-managed Talos secret volumes cannot be mounted.
-- `extra_volumes` (List of String) Extra volumes on the control-plane Deployment, each a core/v1 Volume as JSON (`jsonencode({ name = "…", configMap = { name = "…" } })`). The control-plane pod runs on the management cluster, so only `configMap` and `secret` sources are accepted, each volume needs a unique name and exactly one source, and the names `talos-ca` and `talos-tls-cert` are reserved by the chart — as is `authentication-config` whenever `oidc.mode` is not `None`.
+- `admission_controllers` (List of String) Admission plugins to enable. A non-empty list replaces the control plane's default set. The kube-apiserver also enables its own default plugins, so leaving one out does not turn it off: name it in `--disable-admission-plugins` in `extra_args` instead. `[]` selects the default set. Written to `controlPlane.apiServer.admissionControllers`. The chart default is an empty list.
+- `extra_args` (List of String) Extra command-line flags for the kube-apiserver; use `oidc` for identity. The chart moves an `--enable-admission-plugins=` entry into `admission_controllers` and a `--kubelet-preferred-address-types=` entry into `kubelet.preferred_address_types` while that list is empty, and refuses any other flag that the control plane sets itself. While `oidc.mode` is not `None` it also refuses `--oidc-*` and `--authentication-config`. `[]` removes the flags. Written to `controlPlane.apiServer.extraArgs`. The chart default is an empty list.
+- `extra_volume_mounts` (List of String) Extra volume mounts of the kube-apiserver container, each a core/v1 VolumeMount as JSON. Every `name` must be that of a volume in `extra_volumes`. `[]` removes the mounts. Written to `controlPlane.apiServer.extraVolumeMounts`. The chart default is an empty list.
+- `extra_volumes` (List of String) Extra volumes of the control-plane pods, each a core/v1 Volume as JSON (`jsonencode({ name = "…", configMap = { name = "…" } })`). The pods run on the management cluster, so the chart accepts only `configMap` and `secret` sources, exactly one per volume. Names are unique; `talos-ca` and `talos-tls-cert` are reserved, as is `authentication-config` while `oidc.mode` is not `None`. `[]` removes the volumes. Written to `controlPlane.apiServer.extraVolumes`. The chart default is an empty list.
+- `resources` (Attributes) CPU and memory resources for API Server. Written to `controlPlane.apiServer.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--control_plane--api_server--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `controlPlane.apiServer.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `c1.medium`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
+
+<a id="nestedatt--control_plane--api_server--resources"></a>
+### Nested Schema for `control_plane.api_server.resources`
+
+Optional:
+
+- `cpu` (String) CPU available. Written to `controlPlane.apiServer.resources.cpu`.
+- `memory` (String) Memory (RAM) available. Written to `controlPlane.apiServer.resources.memory`.
+
+
+
+<a id="nestedatt--control_plane--controller_manager"></a>
+### Nested Schema for `control_plane.controller_manager`
+
+Optional:
+
+- `resources` (Attributes) CPU and memory resources for Controller Manager. Written to `controlPlane.controllerManager.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--control_plane--controller_manager--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `controlPlane.controllerManager.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.micro`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
+
+<a id="nestedatt--control_plane--controller_manager--resources"></a>
+### Nested Schema for `control_plane.controller_manager.resources`
+
+Optional:
+
+- `cpu` (String) CPU available. Written to `controlPlane.controllerManager.resources.cpu`.
+- `memory` (String) Memory (RAM) available. Written to `controlPlane.controllerManager.resources.memory`.
+
+
+
+<a id="nestedatt--control_plane--konnectivity"></a>
+### Nested Schema for `control_plane.konnectivity`
+
+Optional:
+
+- `server` (Attributes) Settings of the Konnectivity server. Written to `controlPlane.konnectivity.server`. (see [below for nested schema](#nestedatt--control_plane--konnectivity--server))
+
+<a id="nestedatt--control_plane--konnectivity--server"></a>
+### Nested Schema for `control_plane.konnectivity.server`
+
+Optional:
+
+- `resources` (Attributes) CPU and memory resources for Konnectivity. Written to `controlPlane.konnectivity.server.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--control_plane--konnectivity--server--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `controlPlane.konnectivity.server.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.micro`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
+
+<a id="nestedatt--control_plane--konnectivity--server--resources"></a>
+### Nested Schema for `control_plane.konnectivity.server.resources`
+
+Optional:
+
+- `cpu` (String) CPU available. Written to `controlPlane.konnectivity.server.resources.cpu`.
+- `memory` (String) Memory (RAM) available. Written to `controlPlane.konnectivity.server.resources.memory`.
+
+
+
+
+<a id="nestedatt--control_plane--kubelet"></a>
+### Nested Schema for `control_plane.kubelet`
+
+Optional:
+
+- `preferred_address_types` (List of String) Node address types the kube-apiserver tries, in order. Names are unique. `[]` selects `InternalIP`, `ExternalIP`, or the list of a `--kubelet-preferred-address-types=` entry in `extra_args`. Written to `controlPlane.kubelet.preferredAddressTypes`. The chart default is an empty list.
+
+
+<a id="nestedatt--control_plane--scheduler"></a>
+### Nested Schema for `control_plane.scheduler`
+
+Optional:
+
+- `resources` (Attributes) CPU and memory resources for Scheduler. Written to `controlPlane.scheduler.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--control_plane--scheduler--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `controlPlane.scheduler.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.micro`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
+
+<a id="nestedatt--control_plane--scheduler--resources"></a>
+### Nested Schema for `control_plane.scheduler.resources`
+
+Optional:
+
+- `cpu` (String) CPU available. Written to `controlPlane.scheduler.resources.cpu`.
+- `memory` (String) Memory (RAM) available. Written to `controlPlane.scheduler.resources.memory`.
+
 
 
 
@@ -159,7 +427,7 @@ Optional:
 
 Optional:
 
-- `replicas` (Number) Number of etcd members, `1` or `3`. Unset, the key is left out of every request, an update included. The chart can refuse a change from `3` to `1`, depending on the StorageClass the etcd was created on.
+- `replicas` (Number) Number of etcd members, `1` or `3`. The chart can refuse a change from `3` to `1`, depending on the StorageClass the etcd was created on. Written to `etcd.replicas`. The chart default is `3`.
 
 
 <a id="nestedatt--network"></a>
@@ -167,7 +435,7 @@ Optional:
 
 Optional:
 
-- `name` (String) Name of a VirtualPrivateCloud in the cluster's namespace, without the `virtualprivatecloud-` prefix. Required when `network` is set.
+- `name` (String) Name of a VirtualPrivateCloud in the cluster's namespace, without the `virtualprivatecloud-` prefix. Required when `network` is set. Written to `network.name`. Required when the enclosing object is configured.
 
 
 <a id="nestedatt--oidc"></a>
@@ -203,6 +471,59 @@ Required:
 
 - `email` (String) Email matched against the issuer's `email` claim and used verbatim as the binding subject.
 - `role` (String) Role to bind: `admin` maps to `cluster-admin`, `view` maps to `view`.
+
+
+
+<a id="nestedatt--proxmox"></a>
+### Nested Schema for `proxmox`
+
+Optional:
+
+- `allowed_nodes` (List of String) Proxmox nodes the worker VMs may be placed on. An empty list allows every node. Written to `proxmox.allowedNodes`. The chart default is an empty list.
+- `ccm` (Attributes) Settings of the cloud-controller-manager. Written to `proxmox.ccm`. (see [below for nested schema](#nestedatt--proxmox--ccm))
+- `csi` (Attributes) Settings of the CSI driver. Written to `proxmox.csi`. (see [below for nested schema](#nestedatt--proxmox--csi))
+- `dns_servers` (List of String) IP addresses of the nameservers for the workers. Needed with `substrate = "proxmox"`. Written to `proxmox.dnsServers`. The chart default is an empty list.
+- `insecure` (Boolean) Whether the cloud-controller-manager and the CSI controller skip the verification of the Proxmox API certificate, as the self-signed one of a stock installation needs. Written to `proxmox.insecure`. The chart default is `false`.
+- `ipv4_config` (Attributes) Addresses of the workers, which are assigned statically. Written to `proxmox.ipv4Config`. (see [below for nested schema](#nestedatt--proxmox--ipv4_config))
+
+<a id="nestedatt--proxmox--ccm"></a>
+### Nested Schema for `proxmox.ccm`
+
+Optional:
+
+- `credentials_secret_name` (String) Secret in the cluster's namespace with the Proxmox API credentials of the cloud-controller-manager, under the keys `url`, `token_id`, `token_secret` and `region`. Needed with `substrate = "proxmox"`. Written to `proxmox.ccm.credentialsSecretName`. The chart default is an empty string.
+
+
+<a id="nestedatt--proxmox--csi"></a>
+### Nested Schema for `proxmox.csi`
+
+Optional:
+
+- `credentials_secret_name` (String) Secret in the cluster's namespace with the Proxmox API credentials of the CSI driver, under the same keys as that of `ccm`. Needed with `substrate = "proxmox"` while the driver is enabled. Written to `proxmox.csi.credentialsSecretName`. The chart default is an empty string.
+- `enabled` (Boolean) Whether to install the CSI driver, without which a cluster on Proxmox cannot provision volumes. Written to `proxmox.csi.enabled`. The chart default is `true`.
+- `storage_classes` (Attributes List) StorageClasses to create in the tenant cluster. `[]` removes them. Written to `proxmox.csi.storageClasses`. The chart default is an empty list. (see [below for nested schema](#nestedatt--proxmox--csi--storage_classes))
+
+<a id="nestedatt--proxmox--csi--storage_classes"></a>
+### Nested Schema for `proxmox.csi.storage_classes`
+
+Optional:
+
+- `fstype` (String) Filesystem of the volumes, `ext4` or `xfs`. Once the value is removed from a configured `storage_classes` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `cpu` or `memory` values does not. Written to `proxmox.csi.storageClasses.fstype`.
+- `name` (String) Name of the StorageClass. Written to `proxmox.csi.storageClasses.name`. Required when the enclosing object is configured.
+- `reclaim_policy` (String) Reclaim policy, `Delete` or `Retain`. Once the value is removed from a configured `storage_classes` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `cpu` or `memory` values does not. Written to `proxmox.csi.storageClasses.reclaimPolicy`.
+- `ssd` (Boolean) Whether to mark the volumes as SSD-backed. Once the value is removed from a configured `storage_classes` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `cpu` or `memory` values does not. Written to `proxmox.csi.storageClasses.ssd`.
+- `storage` (String) Proxmox storage that holds the volumes. Written to `proxmox.csi.storageClasses.storage`. Required when the enclosing object is configured.
+
+
+
+<a id="nestedatt--proxmox--ipv4_config"></a>
+### Nested Schema for `proxmox.ipv4_config`
+
+Optional:
+
+- `addresses` (List of String) Address ranges or CIDRs for the workers, such as `192.0.2.120-192.0.2.170`. They must not overlap a DHCP range on the same network. Needed with `substrate = "proxmox"`. Written to `proxmox.ipv4Config.addresses`. The chart default is an empty list.
+- `gateway` (String) Default gateway of the workers. Needed with `substrate = "proxmox"`. Written to `proxmox.ipv4Config.gateway`. The chart default is an empty string.
+- `prefix` (Number) Length of the network prefix. Written to `proxmox.ipv4Config.prefix`. The chart default is `24`.
 
 ## Import
 

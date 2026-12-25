@@ -35,35 +35,240 @@ output "cluster_oidc_mode" {
 
 ### Read-Only
 
+- `addons` (Attributes) Addons of the tenant cluster. (see [below for nested schema](#nestedatt--addons))
 - `chart_version` (String) Deployed chart version.
-- `control_plane` (Attributes) Tenant control-plane configuration. (see [below for nested schema](#nestedatt--control_plane))
+- `control_plane` (Attributes) Control plane of the cluster. (see [below for nested schema](#nestedatt--control_plane))
 - `etcd` (Attributes) The cluster's `etcd`. A cluster that runs on its tenant's shared etcd ignores it. (see [below for nested schema](#nestedatt--etcd))
-- `host` (String) External hostname for the cluster.
+- `host` (String) External hostname of the cluster; empty selects `kubernetes-<name>.<tenant host>`.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `kubeconfig` (String, Sensitive) Admin kubeconfig for the cluster.
-- `network` (Attributes) Cozyplane VPC named in the cluster's `network`, null when unset. (see [below for nested schema](#nestedatt--network))
+- `network` (Attributes) Cozyplane VPC of the cluster. (see [below for nested schema](#nestedatt--network))
 - `oidc` (Attributes) OIDC authentication and per-user RBAC for the tenant kube-apiserver. (see [below for nested schema](#nestedatt--oidc))
+- `proxmox` (Attributes) Settings of a cluster with `substrate = "proxmox"`. (see [below for nested schema](#nestedatt--proxmox))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
-- `storage_class` (String) StorageClass used to store the data.
+- `storage_class` (String) Default StorageClass inside the tenant cluster.
+- `substrate` (String) Where the workers run, `kubevirt` or `proxmox`.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Kubernetes version.
+
+<a id="nestedatt--addons"></a>
+### Nested Schema for `addons`
+
+Read-Only:
+
+- `cert_manager` (Attributes) cert-manager. (see [below for nested schema](#nestedatt--addons--cert_manager))
+- `cilium` (Attributes) Cilium, the CNI of every tenant cluster. (see [below for nested schema](#nestedatt--addons--cilium))
+- `coredns` (Attributes) CoreDNS, the DNS of every tenant cluster. (see [below for nested schema](#nestedatt--addons--coredns))
+- `gateway_api` (Attributes) The Gateway API. (see [below for nested schema](#nestedatt--addons--gateway_api))
+- `gpu_operator` (Attributes) The NVIDIA GPU Operator. (see [below for nested schema](#nestedatt--addons--gpu_operator))
+- `hami` (Attributes) HAMi, which shares a GPU between pods. (see [below for nested schema](#nestedatt--addons--hami))
+- `ingress_nginx` (Attributes) The ingress-nginx controller. (see [below for nested schema](#nestedatt--addons--ingress_nginx))
+- `monitoring_agents` (Attributes) The monitoring agents. (see [below for nested schema](#nestedatt--addons--monitoring_agents))
+- `ouroboros` (Attributes) Ouroboros, a hairpin-NAT fix for an ingress-nginx that takes the PROXY protocol. (see [below for nested schema](#nestedatt--addons--ouroboros))
+- `velero` (Attributes) Velero, for backup and restore. (see [below for nested schema](#nestedatt--addons--velero))
+- `vertical_pod_autoscaler` (Attributes) The Vertical Pod Autoscaler, installed while `monitoring_agents` is enabled. (see [below for nested schema](#nestedatt--addons--vertical_pod_autoscaler))
+
+<a id="nestedatt--addons--cert_manager"></a>
+### Nested Schema for `addons.cert_manager`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether to install cert-manager.
+- `values_override` (String, Sensitive) Helm values for the chart of cert-manager, as a JSON object.
+
+
+<a id="nestedatt--addons--cilium"></a>
+### Nested Schema for `addons.cilium`
+
+Read-Only:
+
+- `values_override` (String, Sensitive) Helm values for the chart of Cilium, as a JSON object.
+
+
+<a id="nestedatt--addons--coredns"></a>
+### Nested Schema for `addons.coredns`
+
+Read-Only:
+
+- `values_override` (String, Sensitive) Helm values for the chart of CoreDNS, as a JSON object.
+
+
+<a id="nestedatt--addons--gateway_api"></a>
+### Nested Schema for `addons.gateway_api`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether to install the Gateway API definitions and turn on their support in Cilium and, when enabled, cert-manager and Ouroboros.
+
+
+<a id="nestedatt--addons--gpu_operator"></a>
+### Nested Schema for `addons.gpu_operator`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether to install the GPU Operator.
+- `values_override` (String, Sensitive) Helm values for the chart of the GPU Operator, as a JSON object.
+
+
+<a id="nestedatt--addons--hami"></a>
+### Nested Schema for `addons.hami`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether to install HAMi.
+- `values_override` (String, Sensitive) Helm values for the chart of HAMi, as a JSON object.
+
+
+<a id="nestedatt--addons--ingress_nginx"></a>
+### Nested Schema for `addons.ingress_nginx`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether to install ingress-nginx.
+- `expose_method` (String) How the controller is reached: `Proxied` through the tenant's ingress for the domains in `hosts`, or `LoadBalancer`.
+- `hosts` (List of String) Domains routed to the cluster while `expose_method` is `Proxied`.
+- `values_override` (String, Sensitive) Helm values for the chart of ingress-nginx, as a JSON object.
+
+
+<a id="nestedatt--addons--monitoring_agents"></a>
+### Nested Schema for `addons.monitoring_agents`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether to install the monitoring agents.
+- `values_override` (String, Sensitive) Helm values for the chart of the monitoring agents, as a JSON object.
+
+
+<a id="nestedatt--addons--ouroboros"></a>
+### Nested Schema for `addons.ouroboros`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether to install Ouroboros.
+- `values_override` (String, Sensitive) Helm values for the chart of Ouroboros, as a JSON object.
+
+
+<a id="nestedatt--addons--velero"></a>
+### Nested Schema for `addons.velero`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether to install Velero.
+- `values_override` (String, Sensitive) Helm values for the chart of Velero, as a JSON object.
+
+
+<a id="nestedatt--addons--vertical_pod_autoscaler"></a>
+### Nested Schema for `addons.vertical_pod_autoscaler`
+
+Read-Only:
+
+- `values_override` (String, Sensitive) Helm values for the chart of the Vertical Pod Autoscaler, as a JSON object.
+
+
 
 <a id="nestedatt--control_plane"></a>
 ### Nested Schema for `control_plane`
 
 Read-Only:
 
-- `api_server` (Attributes) API-server passthrough configuration. (see [below for nested schema](#nestedatt--control_plane--api_server))
+- `api_server` (Attributes) Settings of the kube-apiserver. (see [below for nested schema](#nestedatt--control_plane--api_server))
+- `controller_manager` (Attributes) Settings of the kube-controller-manager. (see [below for nested schema](#nestedatt--control_plane--controller_manager))
+- `konnectivity` (Attributes) Settings of Konnectivity. (see [below for nested schema](#nestedatt--control_plane--konnectivity))
+- `kubelet` (Attributes) How the kube-apiserver reaches the kubelets. (see [below for nested schema](#nestedatt--control_plane--kubelet))
+- `replicas` (Number) Number of control-plane replicas.
+- `scheduler` (Attributes) Settings of the kube-scheduler. (see [below for nested schema](#nestedatt--control_plane--scheduler))
 
 <a id="nestedatt--control_plane--api_server"></a>
 ### Nested Schema for `control_plane.api_server`
 
 Read-Only:
 
-- `extra_args` (List of String) Extra kube-apiserver command-line flags.
-- `extra_volume_mounts` (List of String) Extra kube-apiserver volume mounts, as JSON documents.
-- `extra_volumes` (List of String) Extra control-plane volumes, as JSON documents.
+- `admission_controllers` (List of String) Admission plugins to enable; an empty list selects the control plane's default set.
+- `extra_args` (List of String) Extra command-line flags for the kube-apiserver.
+- `extra_volume_mounts` (List of String) Extra volume mounts of the kube-apiserver container, as JSON documents.
+- `extra_volumes` (List of String) Extra volumes of the control-plane pods, as JSON documents.
+- `resources` (Attributes) CPU and memory resources for API Server. Read from `controlPlane.apiServer.resources`. (see [below for nested schema](#nestedatt--control_plane--api_server--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `controlPlane.apiServer.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `c1.medium`.
+
+<a id="nestedatt--control_plane--api_server--resources"></a>
+### Nested Schema for `control_plane.api_server.resources`
+
+Read-Only:
+
+- `cpu` (String) CPU available. Read from `controlPlane.apiServer.resources.cpu`.
+- `memory` (String) Memory (RAM) available. Read from `controlPlane.apiServer.resources.memory`.
+
+
+
+<a id="nestedatt--control_plane--controller_manager"></a>
+### Nested Schema for `control_plane.controller_manager`
+
+Read-Only:
+
+- `resources` (Attributes) CPU and memory resources for Controller Manager. Read from `controlPlane.controllerManager.resources`. (see [below for nested schema](#nestedatt--control_plane--controller_manager--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `controlPlane.controllerManager.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.micro`.
+
+<a id="nestedatt--control_plane--controller_manager--resources"></a>
+### Nested Schema for `control_plane.controller_manager.resources`
+
+Read-Only:
+
+- `cpu` (String) CPU available. Read from `controlPlane.controllerManager.resources.cpu`.
+- `memory` (String) Memory (RAM) available. Read from `controlPlane.controllerManager.resources.memory`.
+
+
+
+<a id="nestedatt--control_plane--konnectivity"></a>
+### Nested Schema for `control_plane.konnectivity`
+
+Read-Only:
+
+- `server` (Attributes) Settings of the Konnectivity server. (see [below for nested schema](#nestedatt--control_plane--konnectivity--server))
+
+<a id="nestedatt--control_plane--konnectivity--server"></a>
+### Nested Schema for `control_plane.konnectivity.server`
+
+Read-Only:
+
+- `resources` (Attributes) CPU and memory resources for Konnectivity. Read from `controlPlane.konnectivity.server.resources`. (see [below for nested schema](#nestedatt--control_plane--konnectivity--server--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `controlPlane.konnectivity.server.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.micro`.
+
+<a id="nestedatt--control_plane--konnectivity--server--resources"></a>
+### Nested Schema for `control_plane.konnectivity.server.resources`
+
+Read-Only:
+
+- `cpu` (String) CPU available. Read from `controlPlane.konnectivity.server.resources.cpu`.
+- `memory` (String) Memory (RAM) available. Read from `controlPlane.konnectivity.server.resources.memory`.
+
+
+
+
+<a id="nestedatt--control_plane--kubelet"></a>
+### Nested Schema for `control_plane.kubelet`
+
+Read-Only:
+
+- `preferred_address_types` (List of String) Node address types the kube-apiserver tries, in order.
+
+
+<a id="nestedatt--control_plane--scheduler"></a>
+### Nested Schema for `control_plane.scheduler`
+
+Read-Only:
+
+- `resources` (Attributes) CPU and memory resources for Scheduler. Read from `controlPlane.scheduler.resources`. (see [below for nested schema](#nestedatt--control_plane--scheduler--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `controlPlane.scheduler.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.micro`.
+
+<a id="nestedatt--control_plane--scheduler--resources"></a>
+### Nested Schema for `control_plane.scheduler.resources`
+
+Read-Only:
+
+- `cpu` (String) CPU available. Read from `controlPlane.scheduler.resources.cpu`.
+- `memory` (String) Memory (RAM) available. Read from `controlPlane.scheduler.resources.memory`.
+
 
 
 
@@ -72,7 +277,7 @@ Read-Only:
 
 Read-Only:
 
-- `replicas` (Number) Member count in the cluster's `etcd.replicas`.
+- `replicas` (Number) Number of etcd members.
 
 
 <a id="nestedatt--network"></a>
@@ -80,7 +285,7 @@ Read-Only:
 
 Read-Only:
 
-- `name` (String) VirtualPrivateCloud name.
+- `name` (String) VirtualPrivateCloud name, null when unset.
 
 
 <a id="nestedatt--oidc"></a>
@@ -116,3 +321,56 @@ Read-Only:
 
 - `email` (String) Email claim matched for this binding.
 - `role` (String) Bound role.
+
+
+
+<a id="nestedatt--proxmox"></a>
+### Nested Schema for `proxmox`
+
+Read-Only:
+
+- `allowed_nodes` (List of String) Proxmox nodes the worker VMs may be placed on. An empty list allows every node.
+- `ccm` (Attributes) Settings of the cloud-controller-manager. (see [below for nested schema](#nestedatt--proxmox--ccm))
+- `csi` (Attributes) Settings of the CSI driver. (see [below for nested schema](#nestedatt--proxmox--csi))
+- `dns_servers` (List of String) IP addresses of the nameservers for the workers.
+- `insecure` (Boolean) Whether the cloud-controller-manager and the CSI controller skip the verification of the Proxmox API certificate.
+- `ipv4_config` (Attributes) Addresses of the workers, which are assigned statically. (see [below for nested schema](#nestedatt--proxmox--ipv4_config))
+
+<a id="nestedatt--proxmox--ccm"></a>
+### Nested Schema for `proxmox.ccm`
+
+Read-Only:
+
+- `credentials_secret_name` (String) Secret with the Proxmox API credentials of the cloud-controller-manager.
+
+
+<a id="nestedatt--proxmox--csi"></a>
+### Nested Schema for `proxmox.csi`
+
+Read-Only:
+
+- `credentials_secret_name` (String) Secret with the Proxmox API credentials of the CSI driver.
+- `enabled` (Boolean) Whether to install the CSI driver, without which a cluster on Proxmox cannot provision volumes.
+- `storage_classes` (Attributes List) StorageClasses to create in the tenant cluster. (see [below for nested schema](#nestedatt--proxmox--csi--storage_classes))
+
+<a id="nestedatt--proxmox--csi--storage_classes"></a>
+### Nested Schema for `proxmox.csi.storage_classes`
+
+Read-Only:
+
+- `fstype` (String) Filesystem of the volumes, `ext4` or `xfs`.
+- `name` (String) Name of the StorageClass.
+- `reclaim_policy` (String) Reclaim policy, `Delete` or `Retain`.
+- `ssd` (Boolean) Whether to mark the volumes as SSD-backed.
+- `storage` (String) Proxmox storage that holds the volumes.
+
+
+
+<a id="nestedatt--proxmox--ipv4_config"></a>
+### Nested Schema for `proxmox.ipv4_config`
+
+Read-Only:
+
+- `addresses` (List of String) Address ranges or CIDRs for the workers.
+- `gateway` (String) Default gateway of the workers.
+- `prefix` (Number) Length of the network prefix.

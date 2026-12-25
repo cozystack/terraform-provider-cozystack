@@ -857,11 +857,10 @@ func TestKubernetesNodesValidateConfig_SkipsUnknownValues(t *testing.T) {
 	}
 }
 
-func poolConfigErrors(t *testing.T, config *kubernetesNodesResourceModel) []string {
+func configErrors(t *testing.T, typeName string, schema rschema.Schema, config any) []string {
 	t.Helper()
 
 	ctx := context.Background()
-	schema := kubernetesNodesSchema()
 
 	value, err := tfprotov6.NewDynamicValue(schema.Type().TerraformType(ctx), modelRaw(ctx, t, schema, config))
 	if err != nil {
@@ -869,7 +868,7 @@ func poolConfigErrors(t *testing.T, config *kubernetesNodesResourceModel) []stri
 	}
 
 	response, err := providerserver.NewProtocol6(New("test")())().ValidateResourceConfig(ctx,
-		&tfprotov6.ValidateResourceConfigRequest{TypeName: "cozystack_kubernetes_nodes", Config: &value})
+		&tfprotov6.ValidateResourceConfigRequest{TypeName: typeName, Config: &value})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -923,7 +922,7 @@ func TestKubernetesNodesConfigurationIsChecked(t *testing.T) {
 			withTypedNullsIn(context.Background(), kubernetesNodesSchema(), &config.kubernetesNodesModel)
 			tt.config(config)
 
-			if diagnostics := poolConfigErrors(t, config); (len(diagnostics) == 0) != tt.valid {
+			if diagnostics := configErrors(t, "cozystack_kubernetes_nodes", kubernetesNodesSchema(), config); (len(diagnostics) == 0) != tt.valid {
 				t.Errorf("diagnostics %v, want valid = %v", diagnostics, tt.valid)
 			}
 		})

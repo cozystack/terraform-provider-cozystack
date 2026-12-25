@@ -909,6 +909,144 @@
     }
   },
   "data source kubernetes": {
+    "addons": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.cert_manager": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.cert_manager.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "addons.cert_manager.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "addons.cilium": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.cilium.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "addons.coredns": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.coredns.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "addons.gateway_api": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.gateway_api.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "addons.gpu_operator": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.gpu_operator.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "addons.gpu_operator.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "addons.hami": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.hami.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "addons.hami.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "addons.ingress_nginx": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.ingress_nginx.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "addons.ingress_nginx.expose_method": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "addons.ingress_nginx.hosts": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "addons.ingress_nginx.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "addons.monitoring_agents": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.monitoring_agents.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "addons.monitoring_agents.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "addons.ouroboros": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.ouroboros.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "addons.ouroboros.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "addons.velero": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.velero.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "addons.velero.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "addons.vertical_pod_autoscaler": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "addons.vertical_pod_autoscaler.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -921,6 +1059,10 @@
       "type": "SingleNestedAttribute",
       "mode": "computed"
     },
+    "control_plane.api_server.admission_controllers": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
     "control_plane.api_server.extra_args": {
       "type": "ListAttribute of basetypes.StringType",
       "mode": "computed"
@@ -931,6 +1073,98 @@
     },
     "control_plane.api_server.extra_volumes": {
       "type": "ListAttribute of jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "control_plane.api_server.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.api_server.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.api_server.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.api_server.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.controller_manager": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.controller_manager.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.controller_manager.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.controller_manager.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.controller_manager.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.konnectivity": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.konnectivity.server": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.konnectivity.server.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.konnectivity.server.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.konnectivity.server.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.konnectivity.server.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.kubelet": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.kubelet.preferred_address_types": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "control_plane.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "control_plane.scheduler": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.scheduler.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "control_plane.scheduler.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.scheduler.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "control_plane.scheduler.resources_preset": {
+      "type": "StringAttribute",
       "mode": "computed"
     },
     "etcd": {
@@ -1006,6 +1240,82 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "proxmox": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "proxmox.allowed_nodes": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "proxmox.ccm": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "proxmox.ccm.credentials_secret_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "proxmox.csi": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "proxmox.csi.credentials_secret_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "proxmox.csi.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "proxmox.csi.storage_classes": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "proxmox.csi.storage_classes.fstype": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "proxmox.csi.storage_classes.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "proxmox.csi.storage_classes.reclaim_policy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "proxmox.csi.storage_classes.ssd": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "proxmox.csi.storage_classes.storage": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "proxmox.dns_servers": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "proxmox.insecure": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "proxmox.ipv4_config": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "proxmox.ipv4_config.addresses": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "proxmox.ipv4_config.gateway": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "proxmox.ipv4_config.prefix": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
     "ready": {
       "type": "BoolAttribute",
       "mode": "computed"
@@ -1015,6 +1325,10 @@
       "mode": "computed"
     },
     "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "substrate": {
       "type": "StringAttribute",
       "mode": "computed"
     },
@@ -3971,29 +4285,263 @@
     }
   },
   "resource kubernetes": {
+    "addons": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.cert_manager": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.cert_manager.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.cert_manager.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "addons.cilium": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.cilium.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "addons.coredns": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.coredns.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "addons.gateway_api": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.gateway_api.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.gpu_operator": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.gpu_operator.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.gpu_operator.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "addons.hami": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.hami.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.hami.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "addons.ingress_nginx": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.ingress_nginx.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.ingress_nginx.expose_method": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.ingress_nginx.hosts": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "addons.ingress_nginx.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "addons.monitoring_agents": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.monitoring_agents.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.monitoring_agents.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "addons.ouroboros": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.ouroboros.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.ouroboros.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "addons.velero": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.velero.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.velero.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "addons.vertical_pod_autoscaler": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "addons.vertical_pod_autoscaler.values_override": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"
     },
     "control_plane": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "control_plane.api_server": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
+    },
+    "control_plane.api_server.admission_controllers": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
     },
     "control_plane.api_server.extra_args": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "control_plane.api_server.extra_volume_mounts": {
       "type": "ListAttribute of jsontypes.NormalizedType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "control_plane.api_server.extra_volumes": {
       "type": "ListAttribute of jsontypes.NormalizedType",
-      "mode": "optional"
+      "mode": "optional+computed"
+    },
+    "control_plane.api_server.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.api_server.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.api_server.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.api_server.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.controller_manager": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.controller_manager.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.controller_manager.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.controller_manager.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.controller_manager.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.konnectivity": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.konnectivity.server": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.konnectivity.server.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.konnectivity.server.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.konnectivity.server.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.konnectivity.server.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.kubelet": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.kubelet.preferred_address_types": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "control_plane.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.scheduler": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.scheduler.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.scheduler.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.scheduler.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "control_plane.scheduler.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
     },
     "etcd": {
       "type": "SingleNestedAttribute",
@@ -4030,7 +4578,8 @@
     },
     "network.name": {
       "type": "StringAttribute",
-      "mode": "optional+computed"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "oidc": {
       "type": "SingleNestedAttribute",
@@ -4068,6 +4617,84 @@
       "type": "StringAttribute",
       "mode": "required"
     },
+    "proxmox": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.allowed_nodes": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "proxmox.ccm": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.ccm.credentials_secret_name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.csi": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.csi.credentials_secret_name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.csi.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.csi.storage_classes": {
+      "type": "ListNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.csi.storage_classes.fstype": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.csi.storage_classes.name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "proxmox.csi.storage_classes.reclaim_policy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.csi.storage_classes.ssd": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.csi.storage_classes.storage": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "proxmox.dns_servers": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "proxmox.insecure": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.ipv4_config": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.ipv4_config.addresses": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "proxmox.ipv4_config.gateway": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "proxmox.ipv4_config.prefix": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
     "ready": {
       "type": "BoolAttribute",
       "mode": "computed"
@@ -4077,6 +4704,10 @@
       "mode": "optional"
     },
     "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "substrate": {
       "type": "StringAttribute",
       "mode": "optional+computed"
     },

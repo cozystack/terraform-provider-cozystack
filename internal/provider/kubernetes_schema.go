@@ -1,20 +1,15 @@
 package provider
 
 import (
+	"context"
 	"maps"
-	"regexp"
 
-	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
-	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -25,7 +20,9 @@ func k8sOIDCResourceAttribute() rschema.SingleNestedAttribute {
 	return rschema.SingleNestedAttribute{
 		Optional: true,
 		MarkdownDescription: "OIDC authentication and per-user RBAC for the tenant kube-apiserver. " +
-			"Follows the platform default (identity off, static admin kubeconfig only) while unset.",
+			"Follows the platform default (identity off, static admin kubeconfig only) while unset. " +
+			"Leaving out a block that the cluster holds, an imported one for example, plans its removal, " +
+			"which revokes the access of the users in it.",
 		Attributes: map[string]rschema.Attribute{
 			"mode": rschema.StringAttribute{
 				Optional:   true,
@@ -96,151 +93,12 @@ func k8sOIDCCustomConfigResourceAttribute() rschema.SingleNestedAttribute {
 	}
 }
 
-// k8sControlPlaneResourceAttribute returns the control-plane block. Only the
-// apiServer passthrough is modelled.
-func k8sControlPlaneResourceAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional:            true,
-		MarkdownDescription: "Tenant control-plane configuration. Only the API-server passthrough is managed here.",
-		Attributes: map[string]rschema.Attribute{
-			"api_server": k8sAPIServerResourceAttribute(),
-		},
-	}
-}
-
-func k8sAPIServerResourceAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional: true,
-		MarkdownDescription: "Escape hatch onto the tenant kube-apiserver, passed through to the " +
-			"KamajiControlPlane. Do not hand-roll `--oidc-*` flags here when `oidc.mode` is not `None`: " +
-			"the chart injects `--authentication-config` and the apiserver refuses to start with both.",
-		Attributes: map[string]rschema.Attribute{
-			"extra_args": rschema.ListAttribute{
-				Optional:    true,
-				ElementType: types.StringType,
-				MarkdownDescription: "Extra command-line flags appended to the tenant kube-apiserver, for " +
-					"feature gates and header configuration. Use `oidc` for identity.",
-			},
-			"extra_volumes": rschema.ListAttribute{
-				Optional:    true,
-				ElementType: jsontypes.NormalizedType{},
-				Validators:  []validator.List{listvalidator.ValueStringsAre(jsonObject())},
-				MarkdownDescription: "Extra volumes on the control-plane Deployment, each a core/v1 Volume as " +
-					"JSON (`jsonencode({ name = \"…\", configMap = { name = \"…\" } })`). The control-plane pod " +
-					"runs on the management cluster, so only `configMap` and `secret` sources are accepted, each " +
-					"volume needs a unique name and exactly one source, and the names `talos-ca` and " +
-					"`talos-tls-cert` are reserved by the chart — as is `authentication-config` whenever " +
-					"`oidc.mode` is not `None`.",
-			},
-			"extra_volume_mounts": rschema.ListAttribute{
-				Optional:    true,
-				ElementType: jsontypes.NormalizedType{},
-				Validators:  []validator.List{listvalidator.ValueStringsAre(jsonObject())},
-				MarkdownDescription: "Extra volume mounts on the kube-apiserver container, each a core/v1 " +
-					"VolumeMount as JSON. Every `name` must reference a volume declared in `extra_volumes`; the " +
-					"chart-managed Talos secret volumes cannot be mounted.",
-			},
-		},
-	}
-}
-
-func k8sNetworkResourceAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional: true, Computed: true,
-		// The stored value may be null: the platform's empty default reads back
-		// as null, so a null plan matches what the server returns.
-		PlanModifiers: []planmodifier.Object{
-			objectplanmodifier.UseStateForUnknown(),
-			objectplanmodifier.RequiresReplaceIfConfigured(),
-		},
-		// name is computed, not required, so that Terraform proposes the prior
-		// block when the configuration leaves it out: core proposes the
-		// configuration's null instead whenever the prior holds a non-computed
-		// child, and the plan then never converges. A set block still needs it.
-		Validators: []validator.Object{objectvalidator.AlsoRequires(path.MatchRelative().AtName(attrName))},
-		MarkdownDescription: "Cozyplane VPC to run the cluster in, written to `network`. Unset on create, the key " +
-			"is left out. A configured value that differs from the stored one replaces the cluster, a value set on " +
-			"a cluster stored without a VPC included; the chart refuses to render a change to it on an existing " +
-			"cluster. Removing the block from the configuration keeps the stored value on an in-place update.",
-		Attributes: map[string]rschema.Attribute{
-			attrName: rschema.StringAttribute{
-				Optional: true, Computed: true,
-				Validators: []validator.String{
-					stringvalidator.LengthAtMost(63),
-					stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`),
-						"must be lowercase letters, digits, and `-`, starting and ending with a letter or digit"),
-				},
-				MarkdownDescription: "Name of a VirtualPrivateCloud in the cluster's namespace, without the " +
-					"`virtualprivatecloud-` prefix. Required when `network` is set.",
-			},
-		},
-	}
-}
-
-func k8sEtcdResourceAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional: true, Computed: true,
-		MarkdownDescription: "Settings for the cluster's own etcd, written to `etcd`. A cluster that runs on its tenant's " +
-			"shared etcd ignores it.",
-		Attributes: map[string]rschema.Attribute{
-			attrReplicas: rschema.Int64Attribute{
-				Optional: true, Computed: true,
-				Validators: []validator.Int64{int64validator.OneOf(1, 3)},
-				MarkdownDescription: "Number of etcd members, `1` or `3`. Unset, the key is left out of every " +
-					"request, an update included. The chart can refuse a change from `3` to `1`, depending on " +
-					"the StorageClass the etcd was created on.",
-			},
-		},
-	}
-}
-
 func kubernetesSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Kubernetes cluster name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
-		attrStorageClass: rschema.StringAttribute{
-			Optional: true, Computed: true,
-			// No provider-side default, and replacement only for a configured
-			// change. A default would pull the plan to "replicated" for any
-			// cluster running on another class whose configuration is silent —
-			// either silently rewriting a field that PVCs can never follow, or,
-			// with an unconditional modifier, destroying a cluster on behalf of a
-			// configuration that never mentions storage at all. The server
-			// supplies its own value when the key is absent. Without the state
-			// modifier an update that changes another attribute plans this one
-			// unknown, expand leaves it out, and the server's default lands
-			// anyway.
-			PlanModifiers: []planmodifier.String{
-				stringplanmodifier.UseNonNullStateForUnknown(),
-				stringplanmodifier.RequiresReplaceIfConfigured(),
-			},
-			MarkdownDescription: "StorageClass used to store the data. Unset, the key is left out on create and " +
-				"the class the server applies is read back; every later in-place update writes that value back. " +
-				"Changing a configured value replaces the cluster: a " +
-				"PersistentVolumeClaim's class is fixed when it is created, so an in-place change would be " +
-				"recorded in state while every existing volume stayed on the old class.",
-		},
-		attrVersion: rschema.StringAttribute{
-			Optional: true, Computed: true,
-			Default:             stringdefault.StaticString("v1.35"),
-			Validators:          []validator.String{stringvalidator.OneOf("v1.35", "v1.34", "v1.33", "v1.32", "v1.31")},
-			MarkdownDescription: "Kubernetes major.minor version to deploy.",
-		},
-		attrHost: rschema.StringAttribute{
-			Optional: true, Computed: true,
-			// Without the state modifier an update that changes another
-			// attribute plans this one unknown, expand leaves it out, and a
-			// custom host set outside Terraform is dropped from the spec.
-			PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "External hostname for the cluster, written to `host`. Unset, the key is left out " +
-				"on create and the value the server applies is read back; later in-place updates keep the host " +
-				"last read, a custom one included. An empty host is left out of the spec as well.",
-		},
-		attrOIDC:         k8sOIDCResourceAttribute(),
-		attrControlPlane: k8sControlPlaneResourceAttribute(),
-		attrNetwork:      k8sNetworkResourceAttribute(),
-		attrEtcd:         k8sEtcdResourceAttribute(),
+		attrOIDC: k8sOIDCResourceAttribute(),
 		"kubeconfig": rschema.StringAttribute{
 			Computed:  true,
 			Sensitive: true,
@@ -268,4 +126,31 @@ func kubernetesDataSourceSchema() dsschema.Schema {
 	maps.Copy(attributes, statusDataSourceAttributes())
 
 	return genKubernetesDataSourceSchema(attributes)
+}
+
+// replacesTheNetwork replaces the cluster when the configured name differs from
+// the stored network, one without a name included. The server returns the block
+// on every read, so a state without it was never read with it.
+func replacesTheNetwork() immutableString {
+	const description = "replaces the cluster when the configured name differs from that of a stored network"
+
+	return immutableString{stringplanmodifier.RequiresReplaceIf(
+		func(ctx context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+			var network types.Object
+
+			resp.Diagnostics.Append(req.State.GetAttribute(ctx, req.Path.ParentPath(), &network)...)
+			resp.RequiresReplace = !network.IsNull() && !req.ConfigValue.IsNull()
+		}, description, description)}
+}
+
+// replacesForAnUnknownNetwork plans a replacement while the whole block is
+// unknown. The modifiers of a child do not run then, and OpenTofu refuses an
+// apply that turns a planned update into a replacement.
+func replacesForAnUnknownNetwork() planmodifier.Object {
+	const description = "replaces the cluster when the network is not known yet"
+
+	return objectplanmodifier.RequiresReplaceIf(
+		func(_ context.Context, req planmodifier.ObjectRequest, resp *objectplanmodifier.RequiresReplaceIfFuncResponse) {
+			resp.RequiresReplace = !req.StateValue.IsNull() && req.ConfigValue.IsUnknown()
+		}, description, description)
 }

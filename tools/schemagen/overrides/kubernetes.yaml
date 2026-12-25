@@ -1,25 +1,201 @@
 kind: Kubernetes
 type: kubernetes
 definition: kubernetes.yaml
-skip: ["addons", "controlPlane.apiServer.admissionControllers", "controlPlane.apiServer.resources", "controlPlane.apiServer.resourcesPreset", "controlPlane.controllerManager", "controlPlane.konnectivity", "controlPlane.kubelet", "controlPlane.replicas", "controlPlane.scheduler", "proxmox", "substrate"]
+keepStored: true
+attributes:
+  addons.certManager.valuesOverride:
+    sensitive: true
+    validators: ["jsonObject()"]
+  addons.cilium.valuesOverride:
+    sensitive: true
+    validators: ["jsonObject()"]
+  addons.coredns.valuesOverride:
+    sensitive: true
+    validators: ["jsonObject()"]
+  addons.gpuOperator.valuesOverride:
+    sensitive: true
+    validators: ["jsonObject()"]
+  addons.hami.valuesOverride:
+    sensitive: true
+    validators: ["jsonObject()"]
+  addons.ingressNginx.hosts:
+    validators: ["listvalidator.NoNullValues()"]
+  addons.ingressNginx.valuesOverride:
+    sensitive: true
+    validators: ["jsonObject()"]
+  addons.monitoringAgents.valuesOverride:
+    sensitive: true
+    validators: ["jsonObject()"]
+  addons.ouroboros.valuesOverride:
+    sensitive: true
+    validators: ["jsonObject()"]
+  addons.velero.valuesOverride:
+    sensitive: true
+    validators: ["jsonObject()"]
+  addons.verticalPodAutoscaler.valuesOverride:
+    sensitive: true
+    validators: ["jsonObject()"]
+  controlPlane.apiServer.extraArgs:
+    validators: ["listvalidator.NoNullValues()"]
+  controlPlane.apiServer.extraVolumeMounts:
+    validators: ["listvalidator.NoNullValues()", "listvalidator.ValueStringsAre(jsonObject())"]
+  controlPlane.apiServer.extraVolumes:
+    validators: ["listvalidator.NoNullValues()", "listvalidator.ValueStringsAre(jsonObject())"]
+  controlPlane.kubelet.preferredAddressTypes:
+    validators: ["listvalidator.NoNullValues()", "listvalidator.UniqueValues()", 'listvalidator.ValueStringsAre(stringvalidator.OneOf("ExternalDNS", "ExternalIP", "Hostname", "InternalDNS", "InternalIP"))']
+  etcd.replicas:
+    validators: ["int64validator.OneOf(1, 3)"]
+  network:
+    planModifiers: ["replacesForAnUnknownNetwork()", "objectplanmodifier.UseNonNullStateForUnknown()"]
+  network.name:
+    planModifiers: ["replacesTheNetwork()", "stringplanmodifier.UseNonNullStateForUnknown()"]
+    validators: ["requiredInConfig()", "stringvalidator.LengthAtMost(63)", 'stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must be lowercase letters, digits, and `-`, starting and ending with a letter or digit")']
+  proxmox.allowedNodes:
+    validators: ["listvalidator.NoNullValues()"]
+  proxmox.csi.storageClasses:
+    key: ["name"]
+  proxmox.csi.storageClasses.fstype:
+    validators: ['stringvalidator.OneOf("", "ext4", "xfs")']
+  proxmox.csi.storageClasses.reclaimPolicy:
+    validators: ['stringvalidator.OneOf("", "Delete", "Retain")']
+  proxmox.dnsServers:
+    validators: ["listvalidator.NoNullValues()"]
+  proxmox.ipv4Config.addresses:
+    validators: ["listvalidator.NoNullValues()"]
+  substrate:
+    planModifiers: ["replacesAStoredValue()", "stringplanmodifier.UseNonNullStateForUnknown()"]
+    validators: ['stringvalidator.OneOf("kubevirt", "proxmox")']
 resource:
-  description: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.\n\nIn the `oidc` and `control_plane` blocks this resource tracks only what the configuration sets. A field left unset stays out of every request and out of state, so the platform's own default applies and keeps moving with the platform instead of being pinned at apply time; a field that is set refreshes normally, so drift against it is still planned away. Read the effective values \u2014 including the ones nobody configured \u2014 through the `cozystack_kubernetes` data source. The flip side is that a value set out of band inside one of those blocks \u2014 by `kubectl`, or by an import that never made it into the configuration \u2014 is dropped by the next in-place update unless the configuration names it."
-  replace: ["controlPlane", "etcd", "host", "network", "oidc", "schedulingClass", "storageClass", "version"]
+  description: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.\n\nRemoving an attribute with a chart default from the configuration keeps the stored value.\n\n`scheduling_class` and the `oidc` block are the exceptions: they follow the configuration. A field of `oidc` left unset stays out of every request, so the platform's own default applies and keeps moving with the platform. When the cluster holds another value than that default in a field the configuration leaves out, for example after an import, a change by `kubectl` or a create that the installation's defaults filled in, the plan shows its removal and applying the plan removes it. To keep the value, add it to the configuration. The `cozystack_kubernetes` data source shows the defaults too."
+  replace: ["oidc", "schedulingClass"]
   extra: ["chart_version", "id", "kubeconfig", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    addons: "Addons of the tenant cluster. Leaving the block or an addon out keeps the stored values. Written to `addons`."
+    addons.certManager: "cert-manager. Written to `addons.certManager`."
+    addons.certManager.enabled: "Whether to install cert-manager. Written to `addons.certManager.enabled`. The chart default is `false`."
+    addons.certManager.valuesOverride: "Helm values for the chart of cert-manager, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.certManager.valuesOverride`."
+    addons.cilium: "Cilium, the CNI of every tenant cluster. Written to `addons.cilium`."
+    addons.cilium.valuesOverride: "Helm values for the chart of Cilium, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.cilium.valuesOverride`."
+    addons.coredns: "CoreDNS, the DNS of every tenant cluster. Written to `addons.coredns`."
+    addons.coredns.valuesOverride: "Helm values for the chart of CoreDNS, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.coredns.valuesOverride`."
+    addons.gatewayAPI: "The Gateway API. Written to `addons.gatewayAPI`."
+    addons.gatewayAPI.enabled: "Whether to install the Gateway API definitions and turn on their support in Cilium and, when enabled, cert-manager and Ouroboros. Written to `addons.gatewayAPI.enabled`. The chart default is `false`."
+    addons.gpuOperator: "The NVIDIA GPU Operator. Written to `addons.gpuOperator`."
+    addons.gpuOperator.enabled: "Whether to install the GPU Operator. Written to `addons.gpuOperator.enabled`. The chart default is `false`."
+    addons.gpuOperator.valuesOverride: "Helm values for the chart of the GPU Operator, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.gpuOperator.valuesOverride`."
+    addons.hami: "HAMi, which shares a GPU between pods. Written to `addons.hami`."
+    addons.hami.enabled: "Whether to install HAMi. The chart refuses it without `gpu_operator` enabled. Written to `addons.hami.enabled`. The chart default is `false`."
+    addons.hami.valuesOverride: "Helm values for the chart of HAMi, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.hami.valuesOverride`."
+    addons.ingressNginx: "The ingress-nginx controller. Written to `addons.ingressNginx`."
+    addons.ingressNginx.enabled: "Whether to install ingress-nginx. Its pods run only on the nodes of a pool whose `roles` name `ingress-nginx`. Written to `addons.ingressNginx.enabled`. The chart default is `false`."
+    addons.ingressNginx.exposeMethod: "How the controller is reached: `Proxied` through the tenant's ingress for the domains in `hosts`, or `LoadBalancer`. Written to `addons.ingressNginx.exposeMethod`. The chart default is `Proxied`."
+    addons.ingressNginx.hosts: "Domains routed to the cluster while `expose_method` is `Proxied`. Written to `addons.ingressNginx.hosts`. The chart default is an empty list."
+    addons.ingressNginx.valuesOverride: "Helm values for the chart of ingress-nginx, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.ingressNginx.valuesOverride`."
+    addons.monitoringAgents: "The monitoring agents. Written to `addons.monitoringAgents`."
+    addons.monitoringAgents.enabled: "Whether to install the monitoring agents. Written to `addons.monitoringAgents.enabled`. The chart default is `false`."
+    addons.monitoringAgents.valuesOverride: "Helm values for the chart of the monitoring agents, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.monitoringAgents.valuesOverride`."
+    addons.ouroboros: "Ouroboros, a hairpin-NAT fix for an ingress-nginx that takes the PROXY protocol. Written to `addons.ouroboros`."
+    addons.ouroboros.enabled: "Whether to install Ouroboros. The chart refuses it without `ingress_nginx` enabled. Written to `addons.ouroboros.enabled`. The chart default is `false`."
+    addons.ouroboros.valuesOverride: "Helm values for the chart of Ouroboros, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.ouroboros.valuesOverride`."
+    addons.velero: "Velero, for backup and restore. Written to `addons.velero`."
+    addons.velero.enabled: "Whether to install Velero. Written to `addons.velero.enabled`. The chart default is `false`."
+    addons.velero.valuesOverride: "Helm values for the chart of Velero, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.velero.valuesOverride`."
+    addons.verticalPodAutoscaler: "The Vertical Pod Autoscaler, installed while `monitoring_agents` is enabled. Written to `addons.verticalPodAutoscaler`."
+    addons.verticalPodAutoscaler.valuesOverride: "Helm values for the chart of the Vertical Pod Autoscaler, as a JSON object. They take precedence over the values Cozystack sets. The chart refuses a key that starts with `$tplYaml`. `jsonencode({})` empties them. Written to `addons.verticalPodAutoscaler.valuesOverride`."
+    controlPlane: "Control plane of the cluster. Leaving the block or a field with a chart default out keeps the stored value. Written to `controlPlane`."
+    controlPlane.apiServer: "Settings of the kube-apiserver. Written to `controlPlane.apiServer`."
+    controlPlane.apiServer.admissionControllers: "Admission plugins to enable. A non-empty list replaces the control plane's default set. The kube-apiserver also enables its own default plugins, so leaving one out does not turn it off: name it in `--disable-admission-plugins` in `extra_args` instead. `[]` selects the default set. Written to `controlPlane.apiServer.admissionControllers`. The chart default is an empty list."
+    controlPlane.apiServer.extraArgs: "Extra command-line flags for the kube-apiserver; use `oidc` for identity. The chart moves an `--enable-admission-plugins=` entry into `admission_controllers` and a `--kubelet-preferred-address-types=` entry into `kubelet.preferred_address_types` while that list is empty, and refuses any other flag that the control plane sets itself. While `oidc.mode` is not `None` it also refuses `--oidc-*` and `--authentication-config`. `[]` removes the flags. Written to `controlPlane.apiServer.extraArgs`. The chart default is an empty list."
+    controlPlane.apiServer.extraVolumeMounts: "Extra volume mounts of the kube-apiserver container, each a core/v1 VolumeMount as JSON. Every `name` must be that of a volume in `extra_volumes`. `[]` removes the mounts. Written to `controlPlane.apiServer.extraVolumeMounts`. The chart default is an empty list."
+    controlPlane.apiServer.extraVolumes: "Extra volumes of the control-plane pods, each a core/v1 Volume as JSON (`jsonencode({ name = \"…\", configMap = { name = \"…\" } })`). The pods run on the management cluster, so the chart accepts only `configMap` and `secret` sources, exactly one per volume. Names are unique; `talos-ca` and `talos-tls-cert` are reserved, as is `authentication-config` while `oidc.mode` is not `None`. `[]` removes the volumes. Written to `controlPlane.apiServer.extraVolumes`. The chart default is an empty list."
+    controlPlane.controllerManager: "Settings of the kube-controller-manager. Written to `controlPlane.controllerManager`."
+    controlPlane.konnectivity: "Settings of Konnectivity. Written to `controlPlane.konnectivity`."
+    controlPlane.konnectivity.server: "Settings of the Konnectivity server. Written to `controlPlane.konnectivity.server`."
+    controlPlane.kubelet: "How the kube-apiserver reaches the kubelets. Written to `controlPlane.kubelet`."
+    controlPlane.kubelet.preferredAddressTypes: "Node address types the kube-apiserver tries, in order. Names are unique. `[]` selects `InternalIP`, `ExternalIP`, or the list of a `--kubelet-preferred-address-types=` entry in `extra_args`. Written to `controlPlane.kubelet.preferredAddressTypes`. The chart default is an empty list."
+    controlPlane.replicas: "Number of control-plane replicas. Written to `controlPlane.replicas`. The chart default is `2`."
+    controlPlane.scheduler: "Settings of the kube-scheduler. Written to `controlPlane.scheduler`."
+    etcd: "Settings of the cluster's own etcd. A cluster that runs on its tenant's shared etcd ignores them. Written to `etcd`."
+    etcd.replicas: "Number of etcd members, `1` or `3`. The chart can refuse a change from `3` to `1`, depending on the StorageClass the etcd was created on. Written to `etcd.replicas`. The chart default is `3`."
+    host: "External hostname of the cluster; empty selects `kubernetes-<name>.<tenant host>`. Written to `host`. The chart default is an empty string."
+    network: "Cozyplane VPC to run the cluster in; every pool has to name the same one. It needs `substrate = \"kubevirt\"` and the cluster's own etcd. A configured value that differs from the stored one replaces the cluster, a value set on a cluster stored without a VPC included; the chart refuses to render a change to it on an existing cluster. Leaving the block out keeps the stored VPC on an in-place update. Written to `network`."
+    network.name: "Name of a VirtualPrivateCloud in the cluster's namespace, without the `virtualprivatecloud-` prefix. Required when `network` is set. Written to `network.name`."
+    proxmox: "Settings of a cluster with `substrate = \"proxmox\"`. Leaving the block or a field with a chart default out keeps the stored value. Written to `proxmox`."
+    proxmox.allowedNodes: "Proxmox nodes the worker VMs may be placed on. An empty list allows every node. Written to `proxmox.allowedNodes`. The chart default is an empty list."
+    proxmox.ccm: "Settings of the cloud-controller-manager. Written to `proxmox.ccm`."
+    proxmox.ccm.credentialsSecretName: "Secret in the cluster's namespace with the Proxmox API credentials of the cloud-controller-manager, under the keys `url`, `token_id`, `token_secret` and `region`. Needed with `substrate = \"proxmox\"`. Written to `proxmox.ccm.credentialsSecretName`. The chart default is an empty string."
+    proxmox.csi: "Settings of the CSI driver. Written to `proxmox.csi`."
+    proxmox.csi.credentialsSecretName: "Secret in the cluster's namespace with the Proxmox API credentials of the CSI driver, under the same keys as that of `ccm`. Needed with `substrate = \"proxmox\"` while the driver is enabled. Written to `proxmox.csi.credentialsSecretName`. The chart default is an empty string."
+    proxmox.csi.enabled: "Whether to install the CSI driver, without which a cluster on Proxmox cannot provision volumes. Written to `proxmox.csi.enabled`. The chart default is `true`."
+    proxmox.csi.storageClasses: "StorageClasses to create in the tenant cluster. `[]` removes them. Written to `proxmox.csi.storageClasses`. The chart default is an empty list."
+    proxmox.csi.storageClasses.fstype: "Filesystem of the volumes, `ext4` or `xfs`. Once the value is removed from a configured `storage_classes` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `cpu` or `memory` values does not. Written to `proxmox.csi.storageClasses.fstype`."
+    proxmox.csi.storageClasses.name: "Name of the StorageClass. Written to `proxmox.csi.storageClasses.name`."
+    proxmox.csi.storageClasses.reclaimPolicy: "Reclaim policy, `Delete` or `Retain`. Once the value is removed from a configured `storage_classes` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `cpu` or `memory` values does not. Written to `proxmox.csi.storageClasses.reclaimPolicy`."
+    proxmox.csi.storageClasses.ssd: "Whether to mark the volumes as SSD-backed. Once the value is removed from a configured `storage_classes` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `cpu` or `memory` values does not. Written to `proxmox.csi.storageClasses.ssd`."
+    proxmox.csi.storageClasses.storage: "Proxmox storage that holds the volumes. Written to `proxmox.csi.storageClasses.storage`."
+    proxmox.dnsServers: "IP addresses of the nameservers for the workers. Needed with `substrate = \"proxmox\"`. Written to `proxmox.dnsServers`. The chart default is an empty list."
+    proxmox.insecure: "Whether the cloud-controller-manager and the CSI controller skip the verification of the Proxmox API certificate, as the self-signed one of a stock installation needs. Written to `proxmox.insecure`. The chart default is `false`."
+    proxmox.ipv4Config: "Addresses of the workers, which are assigned statically. Written to `proxmox.ipv4Config`."
+    proxmox.ipv4Config.addresses: "Address ranges or CIDRs for the workers, such as `192.0.2.120-192.0.2.170`. They must not overlap a DHCP range on the same network. Needed with `substrate = \"proxmox\"`. Written to `proxmox.ipv4Config.addresses`. The chart default is an empty list."
+    proxmox.ipv4Config.gateway: "Default gateway of the workers. Needed with `substrate = \"proxmox\"`. Written to `proxmox.ipv4Config.gateway`. The chart default is an empty string."
+    proxmox.ipv4Config.prefix: "Length of the network prefix. Written to `proxmox.ipv4Config.prefix`. The chart default is `24`."
+    storageClass: "Default StorageClass inside a tenant cluster with `substrate = \"kubevirt\"`, provided the platform passes that class on to the tenant; empty selects `replicated`. A configured value that differs from the stored one replaces the cluster. Written to `storageClass`. The chart default is `replicated`."
+    substrate: "Where the workers run: `kubevirt` inside the Cozystack cluster, or `proxmox` on an external Proxmox VE cluster, which also needs `proxmox`. Every pool of the cluster must set the same value. A configured value that differs from the stored one replaces the cluster. Written to `substrate`. The chart default is `kubevirt`."
+    version: "Kubernetes major.minor version of the cluster. Left out on create, the platform's default applies, and the first update writes it into the spec: it does not follow a later default of the platform, so raise the version here. Written to `version`. The chart default is `v1.35`."
 dataSource:
   description: "Read an existing Cozystack Kubernetes cluster by name and namespace."
   extra: ["chart_version", "id", "kubeconfig", "name", "namespace", "ready", "uid"]
   descriptions:
-    controlPlane: "Tenant control-plane configuration."
-    controlPlane.apiServer: "API-server passthrough configuration."
-    controlPlane.apiServer.extraArgs: "Extra kube-apiserver command-line flags."
-    controlPlane.apiServer.extraVolumeMounts: "Extra kube-apiserver volume mounts, as JSON documents."
-    controlPlane.apiServer.extraVolumes: "Extra control-plane volumes, as JSON documents."
+    addons: "Addons of the tenant cluster."
+    addons.certManager: "cert-manager."
+    addons.certManager.enabled: "Whether to install cert-manager."
+    addons.certManager.valuesOverride: "Helm values for the chart of cert-manager, as a JSON object."
+    addons.cilium: "Cilium, the CNI of every tenant cluster."
+    addons.cilium.valuesOverride: "Helm values for the chart of Cilium, as a JSON object."
+    addons.coredns: "CoreDNS, the DNS of every tenant cluster."
+    addons.coredns.valuesOverride: "Helm values for the chart of CoreDNS, as a JSON object."
+    addons.gatewayAPI: "The Gateway API."
+    addons.gatewayAPI.enabled: "Whether to install the Gateway API definitions and turn on their support in Cilium and, when enabled, cert-manager and Ouroboros."
+    addons.gpuOperator: "The NVIDIA GPU Operator."
+    addons.gpuOperator.enabled: "Whether to install the GPU Operator."
+    addons.gpuOperator.valuesOverride: "Helm values for the chart of the GPU Operator, as a JSON object."
+    addons.hami: "HAMi, which shares a GPU between pods."
+    addons.hami.enabled: "Whether to install HAMi."
+    addons.hami.valuesOverride: "Helm values for the chart of HAMi, as a JSON object."
+    addons.ingressNginx: "The ingress-nginx controller."
+    addons.ingressNginx.enabled: "Whether to install ingress-nginx."
+    addons.ingressNginx.exposeMethod: "How the controller is reached: `Proxied` through the tenant's ingress for the domains in `hosts`, or `LoadBalancer`."
+    addons.ingressNginx.hosts: "Domains routed to the cluster while `expose_method` is `Proxied`."
+    addons.ingressNginx.valuesOverride: "Helm values for the chart of ingress-nginx, as a JSON object."
+    addons.monitoringAgents: "The monitoring agents."
+    addons.monitoringAgents.enabled: "Whether to install the monitoring agents."
+    addons.monitoringAgents.valuesOverride: "Helm values for the chart of the monitoring agents, as a JSON object."
+    addons.ouroboros: "Ouroboros, a hairpin-NAT fix for an ingress-nginx that takes the PROXY protocol."
+    addons.ouroboros.enabled: "Whether to install Ouroboros."
+    addons.ouroboros.valuesOverride: "Helm values for the chart of Ouroboros, as a JSON object."
+    addons.velero: "Velero, for backup and restore."
+    addons.velero.enabled: "Whether to install Velero."
+    addons.velero.valuesOverride: "Helm values for the chart of Velero, as a JSON object."
+    addons.verticalPodAutoscaler: "The Vertical Pod Autoscaler, installed while `monitoring_agents` is enabled."
+    addons.verticalPodAutoscaler.valuesOverride: "Helm values for the chart of the Vertical Pod Autoscaler, as a JSON object."
+    controlPlane: "Control plane of the cluster."
+    controlPlane.apiServer: "Settings of the kube-apiserver."
+    controlPlane.apiServer.admissionControllers: "Admission plugins to enable; an empty list selects the control plane's default set."
+    controlPlane.apiServer.extraArgs: "Extra command-line flags for the kube-apiserver."
+    controlPlane.apiServer.extraVolumeMounts: "Extra volume mounts of the kube-apiserver container, as JSON documents."
+    controlPlane.apiServer.extraVolumes: "Extra volumes of the control-plane pods, as JSON documents."
+    controlPlane.controllerManager: "Settings of the kube-controller-manager."
+    controlPlane.konnectivity: "Settings of Konnectivity."
+    controlPlane.konnectivity.server: "Settings of the Konnectivity server."
+    controlPlane.kubelet: "How the kube-apiserver reaches the kubelets."
+    controlPlane.kubelet.preferredAddressTypes: "Node address types the kube-apiserver tries, in order."
+    controlPlane.replicas: "Number of control-plane replicas."
+    controlPlane.scheduler: "Settings of the kube-scheduler."
     etcd: "The cluster's `etcd`. A cluster that runs on its tenant's shared etcd ignores it."
-    etcd.replicas: "Member count in the cluster's `etcd.replicas`."
-    host: "External hostname for the cluster."
-    network: "Cozyplane VPC named in the cluster's `network`, null when unset."
-    network.name: "VirtualPrivateCloud name."
+    etcd.replicas: "Number of etcd members."
+    host: "External hostname of the cluster; empty selects `kubernetes-<name>.<tenant host>`."
+    network: "Cozyplane VPC of the cluster."
+    network.name: "VirtualPrivateCloud name, null when unset."
     oidc: "OIDC authentication and per-user RBAC for the tenant kube-apiserver."
     oidc.customConfig: "Tenant-supplied AuthenticationConfiguration."
     oidc.customConfig.config: "Inline AuthenticationConfiguration YAML."
@@ -29,6 +205,26 @@ dataSource:
     oidc.users: "Users granted access to the tenant cluster."
     oidc.users.email: "Email claim matched for this binding."
     oidc.users.role: "Bound role."
+    proxmox: "Settings of a cluster with `substrate = \"proxmox\"`."
+    proxmox.allowedNodes: "Proxmox nodes the worker VMs may be placed on. An empty list allows every node."
+    proxmox.ccm: "Settings of the cloud-controller-manager."
+    proxmox.ccm.credentialsSecretName: "Secret with the Proxmox API credentials of the cloud-controller-manager."
+    proxmox.csi: "Settings of the CSI driver."
+    proxmox.csi.credentialsSecretName: "Secret with the Proxmox API credentials of the CSI driver."
+    proxmox.csi.enabled: "Whether to install the CSI driver, without which a cluster on Proxmox cannot provision volumes."
+    proxmox.csi.storageClasses: "StorageClasses to create in the tenant cluster."
+    proxmox.csi.storageClasses.fstype: "Filesystem of the volumes, `ext4` or `xfs`."
+    proxmox.csi.storageClasses.name: "Name of the StorageClass."
+    proxmox.csi.storageClasses.reclaimPolicy: "Reclaim policy, `Delete` or `Retain`."
+    proxmox.csi.storageClasses.ssd: "Whether to mark the volumes as SSD-backed."
+    proxmox.csi.storageClasses.storage: "Proxmox storage that holds the volumes."
+    proxmox.dnsServers: "IP addresses of the nameservers for the workers."
+    proxmox.insecure: "Whether the cloud-controller-manager and the CSI controller skip the verification of the Proxmox API certificate."
+    proxmox.ipv4Config: "Addresses of the workers, which are assigned statically."
+    proxmox.ipv4Config.addresses: "Address ranges or CIDRs for the workers."
+    proxmox.ipv4Config.gateway: "Default gateway of the workers."
+    proxmox.ipv4Config.prefix: "Length of the network prefix."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
-    storageClass: "StorageClass used to store the data."
+    storageClass: "Default StorageClass inside the tenant cluster."
+    substrate: "Where the workers run, `kubevirt` or `proxmox`."
     version: "Kubernetes version."
