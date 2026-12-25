@@ -112,7 +112,7 @@ resource "cozystack_kubernetes" "byo_identity" {
 
 ### Required
 
-- `name` (String) Kubernetes cluster name (`metadata.name`). Immutable.
+- `name` (String) Kubernetes cluster name (`metadata.name`). Immutable. At most 32 characters for a new object.
 - `namespace` (String) Tenant namespace the application is created in. Immutable.
 
 ### Optional

@@ -16,6 +16,8 @@ func genKubernetesSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		attributes[name] = legacy[name]
 	}
 
+	attributes["name"] = limitName(attributes["name"], 32)
+
 	return rschema.Schema{MarkdownDescription: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.\n\nIn the `oidc` and `control_plane` blocks this resource tracks only what the configuration sets. A field left unset stays out of every request and out of state, so the platform's own default applies and keeps moving with the platform instead of being pinned at apply time; a field that is set refreshes normally, so drift against it is still planned away. Read the effective values — including the ones nobody configured — through the `cozystack_kubernetes` data source. The flip side is that a value set out of band inside one of those blocks — by `kubectl`, or by an import that never made it into the configuration — is dropped by the next in-place update unless the configuration names it.", Attributes: attributes}
 }
 

@@ -1,7 +1,6 @@
 kind: Kubernetes
 type: kubernetes
 definition: kubernetes.yaml
-ignoreNameConstraints: true
 skip: ["addons", "controlPlane.apiServer.admissionControllers", "controlPlane.apiServer.resources", "controlPlane.apiServer.resourcesPreset", "controlPlane.controllerManager", "controlPlane.konnectivity", "controlPlane.kubelet", "controlPlane.replicas", "controlPlane.scheduler", "proxmox", "substrate"]
 resource:
   description: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.\n\nIn the `oidc` and `control_plane` blocks this resource tracks only what the configuration sets. A field left unset stays out of every request and out of state, so the platform's own default applies and keeps moving with the platform instead of being pinned at apply time; a field that is set refreshes normally, so drift against it is still planned away. Read the effective values \u2014 including the ones nobody configured \u2014 through the `cozystack_kubernetes` data source. The flip side is that a value set out of band inside one of those blocks \u2014 by `kubectl`, or by an import that never made it into the configuration \u2014 is dropped by the next in-place update unless the configuration names it."

@@ -94,6 +94,7 @@ The pinned API also adds a `Valkey` kind and optional fields on several existing
 - `cozystack_tenant`: `host` and `scheduling_class` are checked at plan time against the API's length limits and patterns, and the values of `resource_quotas` against the Kubernetes quantity pattern; a null among them is refused too.
 - `cozystack_harbor`: `host` and `storage_class` are checked at plan time against the API's length limits and patterns.
 - `cozystack_kafka`: a plan that creates or replaces an instance refuses a `name` longer than 44 characters, where the API used to refuse the create during the apply. An existing instance with a longer name still plans and updates, although the chart does not render under such a name, so an update does not reach the running instance. `tofu destroy` of it is refused while the instance is tainted or the configuration would replace it, with another `kafka.storage_class` for example; add `-refresh=false`, or remove the resource from the configuration instead.
+- `cozystack_kubernetes`: a plan that creates or replaces a cluster refuses a `name` longer than 32 characters, where the API used to refuse the create during the apply. An existing cluster with a longer name still plans and updates. `tofu destroy` of it is refused while the cluster is tainted or the configuration would replace it, with another `storage_class` for example; add `-refresh=false`, or remove the resource from the configuration instead.
 
 ### Breaking changes
 
