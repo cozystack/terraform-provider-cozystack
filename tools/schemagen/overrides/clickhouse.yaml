@@ -1,28 +1,94 @@
 kind: ClickHouse
 type: clickhouse
 definition: clickhouse.yaml
-skip: ["backup.cleanupStrategy", "backup.endpoint", "backup.endpointCA", "backup.resticPassword", "backup.s3AccessKey", "backup.s3Bucket", "backup.s3CredentialsSecret", "backup.s3PathOverride", "backup.s3Region", "backup.s3SecretKey", "backup.schedule", "clickhouseKeeper"]
+keepStored: true
+attributes:
+  backup.resticPassword:
+    sensitive: true
+  backup.s3SecretKey:
+    sensitive: true
+  users:
+    planModifiers: ['emptyWhenLeftOut()']
+  users.password:
+    sensitive: true
+    planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]
 resource:
-  description: "A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. The clickhouseKeeper block is not modelled."
-  replace: ["backup", "logStorageSize", "logTTL", "replicas", "resources", "resourcesPreset", "schedulingClass", "shards", "size", "storageClass", "users", "version"]
+  description: "A Cozystack managed ClickHouse instance, deployed inside a tenant namespace."
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    backup: "Backup configuration. Backups to the platform-managed bucket need `enabled = true` and `use_system_bucket = true` here, plus a `cozystack_backup_plan` or a `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. With `enabled = true` and no `use_system_bucket = true`, the plan is refused unless `s3_credentials_secret.name`, or `s3_bucket`, `s3_access_key` and `s3_secret_key`, are set; with a `schedule` those three and `restic_password` are needed in any case. An `s3_region` or, with a `schedule`, a `cleanup_strategy` set to an empty string is refused where the chart needs it. A flag that has to survive a replacement must be set in the configuration. Written to `backup`."
+    backup.cleanupStrategy: "Legacy. `restic forget` options with which the CronJob of `schedule` removes old snapshots. Written to `backup.cleanupStrategy`. The chart default is `--keep-last=3 --keep-daily=3 --keep-within-weekly=1m`."
+    backup.enabled: "Whether each ClickHouse pod runs the `clickhouse-backup` sidecar that BackupClass backups call. With a `schedule` and no `use_system_bucket = true`, the chart also renders a backup CronJob. Written to `backup.enabled`. The chart default is `false`."
+    backup.endpoint: "Deprecated. S3 endpoint URL for the backup sidecar; not used with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.endpoint`. The chart default is an empty string."
+    backup.endpointCA: "Secret with the CA bundle the backup sidecar trusts for the S3 endpoint, in addition to the system trust store. The CronJob of `schedule` does not use it. Written to `backup.endpointCA`."
+    backup.endpointCA.key: "Key of the PEM bundle in the Secret; empty selects `ca.crt`. Written to `backup.endpointCA.key`. The chart default is `ca.crt`."
+    backup.endpointCA.name: "Name of the Secret in the application namespace; empty mounts none. With `enabled = true`, the ClickHouse pods do not start while the Secret is missing. Written to `backup.endpointCA.name`. The chart default is an empty string."
+    backup.resticPassword: "Legacy. Password with which the CronJob of `schedule` encrypts its restic repositories. Written to `backup.resticPassword`. The chart default is the placeholder `<password>`."
+    backup.s3AccessKey: "Deprecated. S3 access key ID for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.s3AccessKey`. The chart default is the placeholder `<your-access-key>`."
+    backup.s3Bucket: "Deprecated. S3 bucket. The backup sidecar reads it as a bucket name, except with `use_system_bucket = true` or `s3_credentials_secret.name`, and the CronJob of `schedule` as the endpoint host and bucket, `<host>/<bucket>`. Written to `backup.s3Bucket`. The chart default is the placeholder `s3.example.org/clickhouse-backups`."
+    backup.s3CredentialsSecret: "Deprecated. Existing Secret from which the backup sidecar reads the bucket, endpoint, region and credentials in place of the `s3_*` settings and `endpoint`. Not used with `use_system_bucket = true`, nor by the CronJob of `schedule`. Written to `backup.s3CredentialsSecret`."
+    backup.s3CredentialsSecret.accessKeyIDKey: "Key of the access key ID in the Secret; empty selects `accessKey`. Written to `backup.s3CredentialsSecret.accessKeyIDKey`. The chart default is an empty string."
+    backup.s3CredentialsSecret.bucketKey: "Key of the bucket name in the Secret; empty selects `bucketName`. Written to `backup.s3CredentialsSecret.bucketKey`. The chart default is an empty string."
+    backup.s3CredentialsSecret.endpointKey: "Key of the S3 endpoint URL in the Secret; empty selects `endpoint`. Written to `backup.s3CredentialsSecret.endpointKey`. The chart default is an empty string."
+    backup.s3CredentialsSecret.name: "Name of the Secret in the application namespace; empty selects the `s3_*` settings and `endpoint`. Written to `backup.s3CredentialsSecret.name`. The chart default is an empty string."
+    backup.s3CredentialsSecret.regionKey: "Key of the S3 region in the Secret; empty selects `region`. Written to `backup.s3CredentialsSecret.regionKey`. The chart default is an empty string."
+    backup.s3CredentialsSecret.secretAccessKeyKey: "Key of the secret access key in the Secret; empty selects `secretKey`. Written to `backup.s3CredentialsSecret.secretAccessKeyKey`. The chart default is an empty string."
+    backup.s3PathOverride: "Deprecated. Object key prefix of the backup sidecar's backups in the bucket; empty selects the release name, `clickhouse-<name>`. The plan refuses a prefix together with `enabled = true` and `use_system_bucket = true`. Written to `backup.s3PathOverride`. The chart default is an empty string."
+    backup.s3Region: "Deprecated. S3 region for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.s3Region`. The chart default is `us-east-1`."
+    backup.s3SecretKey: "Deprecated. S3 secret access key for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.s3SecretKey`. The chart default is the placeholder `<your-secret-key>`."
+    backup.schedule: "Legacy. Cron schedule of the restic backup CronJob; empty renders none, and so does `use_system_bucket = true`. Use a `cozystack_backup_plan` instead. Written to `backup.schedule`. The chart default is an empty string."
+    backup.useSystemBucket: "Whether the backup sidecar uses the platform-managed bucket, under the prefix `<namespace>/clickhouse-<name>`, in place of the `s3_*` settings. Written to `backup.useSystemBucket`. The chart default is `false`."
+    clickhouseKeeper: "ClickHouse Keeper configuration. Written to `clickhouseKeeper`."
+    clickhouseKeeper.enabled: "Whether ClickHouse Keeper is deployed. Written to `clickhouseKeeper.enabled`. The chart default is `true`."
+    clickhouseKeeper.resourcesPreset: "Sizing preset for each Keeper replica, one of the values `resources_preset` accepts; the chart also applies the top-level `resources` to Keeper, and its values override the preset. Written to `clickhouseKeeper.resourcesPreset`. The chart default is `t1.micro`."
+    clickhouseKeeper.size: "Persistent Volume size for each Keeper replica. Written to `clickhouseKeeper.size`. The chart default is `1Gi`."
+    logStorageSize: "Persistent Volume size for logs. Written to `logStorageSize`. The chart default is `2Gi`."
+    logTTL: "Days for which the `query_log` and `query_thread_log` tables keep their entries. Written to `logTTL`. The chart default is `15`."
+    replicas: "Number of ClickHouse replicas per shard. Written to `replicas`. The chart default is `2`."
+    size: "Persistent Volume size for data. Written to `size`. The chart default is `10Gi`."
+    storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
+    users: "ClickHouse users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`."
+    users.password: "Password for the user. The chart generates a password only for a user it holds none for, so emptying a password leaves the old one valid; to revoke it, set a new value. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
+    users.readonly: "Whether the user has read-only access; a user without it can write. Leaving it out clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `users.readonly`."
+    version: "ClickHouse major.minor version of the server and Keeper images, one of `v25.8`, `v25.3` and `v24.9`. Only raise it: an older server cannot read data written by a newer one, and Keeper snapshots are not backward compatible. Written to `version`. The chart default is `v24.9`."
 dataSource:
   description: "Read an existing Cozystack ClickHouse instance by name and namespace."
-  replace: ["users"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
-    backup: "Backup configuration, limited to the modelled flags."
-    backup.enabled: "Value of `backup.enabled`."
-    backup.useSystemBucket: "Value of `backup.useSystemBucket`."
-    logStorageSize: "Persistent volume size for logs."
-    logTTL: "Log retention in days."
-    replicas: "Number of replicas per shard."
-    resources: "Explicit CPU and memory per replica, when set."
-    resources.cpu: "CPU available to each replica."
-    resources.memory: "Memory available to each replica."
-    resourcesPreset: "Sizing preset."
+    backup: "Backup configuration. Read from `backup`."
+    backup.cleanupStrategy: "Legacy. `restic forget` options with which the CronJob of `schedule` removes old snapshots. Read from `backup.cleanupStrategy`."
+    backup.enabled: "Whether each ClickHouse pod runs the `clickhouse-backup` sidecar that BackupClass backups call. With a `schedule` and no `use_system_bucket = true`, the chart also renders a backup CronJob. Read from `backup.enabled`."
+    backup.endpoint: "Deprecated. S3 endpoint URL for the backup sidecar; not used with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.endpoint`."
+    backup.endpointCA: "Secret with the CA bundle the backup sidecar trusts for the S3 endpoint, in addition to the system trust store. The CronJob of `schedule` does not use it. Read from `backup.endpointCA`."
+    backup.endpointCA.key: "Key of the PEM bundle in the Secret; empty selects `ca.crt`. Read from `backup.endpointCA.key`."
+    backup.endpointCA.name: "Name of the Secret in the application namespace; empty mounts none. With `enabled = true`, the ClickHouse pods do not start while the Secret is missing. Read from `backup.endpointCA.name`."
+    backup.resticPassword: "Legacy. Password with which the CronJob of `schedule` encrypts its restic repositories. Read from `backup.resticPassword`."
+    backup.s3AccessKey: "Deprecated. S3 access key ID for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.s3AccessKey`."
+    backup.s3Bucket: "Deprecated. S3 bucket. The backup sidecar reads it as a bucket name, except with `use_system_bucket = true` or `s3_credentials_secret.name`, and the CronJob of `schedule` as the endpoint host and bucket, `<host>/<bucket>`. Read from `backup.s3Bucket`."
+    backup.s3CredentialsSecret: "Deprecated. Existing Secret from which the backup sidecar reads the bucket, endpoint, region and credentials in place of the `s3_*` settings and `endpoint`. Not used with `use_system_bucket = true`, nor by the CronJob of `schedule`. Read from `backup.s3CredentialsSecret`."
+    backup.s3CredentialsSecret.accessKeyIDKey: "Key of the access key ID in the Secret; empty selects `accessKey`. Read from `backup.s3CredentialsSecret.accessKeyIDKey`."
+    backup.s3CredentialsSecret.bucketKey: "Key of the bucket name in the Secret; empty selects `bucketName`. Read from `backup.s3CredentialsSecret.bucketKey`."
+    backup.s3CredentialsSecret.endpointKey: "Key of the S3 endpoint URL in the Secret; empty selects `endpoint`. Read from `backup.s3CredentialsSecret.endpointKey`."
+    backup.s3CredentialsSecret.name: "Name of the Secret in the application namespace; empty selects the `s3_*` settings and `endpoint`. Read from `backup.s3CredentialsSecret.name`."
+    backup.s3CredentialsSecret.regionKey: "Key of the S3 region in the Secret; empty selects `region`. Read from `backup.s3CredentialsSecret.regionKey`."
+    backup.s3CredentialsSecret.secretAccessKeyKey: "Key of the secret access key in the Secret; empty selects `secretKey`. Read from `backup.s3CredentialsSecret.secretAccessKeyKey`."
+    backup.s3PathOverride: "Deprecated. Object key prefix of the backup sidecar's backups in the bucket; empty selects the release name, `clickhouse-<name>`. Read from `backup.s3PathOverride`."
+    backup.s3Region: "Deprecated. S3 region for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.s3Region`."
+    backup.s3SecretKey: "Deprecated. S3 secret access key for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.s3SecretKey`."
+    backup.schedule: "Legacy. Cron schedule of the restic backup CronJob; empty renders none, and so does `use_system_bucket = true`. Read from `backup.schedule`."
+    backup.useSystemBucket: "Whether the backup sidecar uses the platform-managed bucket, under the prefix `<namespace>/clickhouse-<name>`, in place of the `s3_*` settings. Read from `backup.useSystemBucket`."
+    clickhouseKeeper: "ClickHouse Keeper configuration. Read from `clickhouseKeeper`."
+    clickhouseKeeper.enabled: "Whether ClickHouse Keeper is deployed. Read from `clickhouseKeeper.enabled`."
+    clickhouseKeeper.resourcesPreset: "Sizing preset for each Keeper replica, one of the values `resources_preset` accepts; the chart also applies the top-level `resources` to Keeper, and its values override the preset. Read from `clickhouseKeeper.resourcesPreset`."
+    clickhouseKeeper.size: "Persistent Volume size for each Keeper replica. Read from `clickhouseKeeper.size`."
+    logStorageSize: "Persistent Volume size for logs. Read from `logStorageSize`."
+    logTTL: "Days for which the `query_log` and `query_thread_log` tables keep their entries. Read from `logTTL`."
+    replicas: "Number of ClickHouse replicas per shard. Read from `replicas`."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
-    shards: "Number of shards."
-    size: "Persistent volume size for data."
-    storageClass: "StorageClass used to store the data."
-    version: "ClickHouse major.minor version."
+    size: "Persistent Volume size for data. Read from `size`."
+    storageClass: "StorageClass used to store the data. Read from `storageClass`."
+    users: "ClickHouse users keyed by user name. Read from `users`."
+    users.password: "Password stored in the spec; null when the spec holds none. Read from `users.password`."
+    users.readonly: "The user's `readonly`; null when the spec holds none. Read from `users.readonly`."
+    version: "ClickHouse major.minor version in the spec. Read from `version`."

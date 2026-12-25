@@ -29,30 +29,75 @@ data "cozystack_clickhouse" "analytics" {
 
 ### Read-Only
 
-- `backup` (Attributes) Backup configuration, limited to the modelled flags. (see [below for nested schema](#nestedatt--backup))
+- `backup` (Attributes) Backup configuration. Read from `backup`. (see [below for nested schema](#nestedatt--backup))
 - `chart_version` (String) Deployed chart version.
+- `clickhouse_keeper` (Attributes) ClickHouse Keeper configuration. Read from `clickhouseKeeper`. (see [below for nested schema](#nestedatt--clickhouse_keeper))
 - `id` (String) Synthetic identifier `namespace/name`.
-- `log_storage_size` (String) Persistent volume size for logs.
-- `log_ttl` (Number) Log retention in days.
+- `log_storage_size` (String) Persistent Volume size for logs. Read from `logStorageSize`.
+- `log_ttl` (Number) Days for which the `query_log` and `query_thread_log` tables keep their entries. Read from `logTTL`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
-- `replicas` (Number) Number of replicas per shard.
-- `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset.
+- `replicas` (Number) Number of ClickHouse replicas per shard. Read from `replicas`.
+- `resources` (Attributes) Explicit CPU and memory configuration for each ClickHouse replica. Read from `resources`. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
-- `shards` (Number) Number of shards.
-- `size` (String) Persistent volume size for data.
-- `storage_class` (String) StorageClass used to store the data.
+- `shards` (Number) Number of ClickHouse shards. Read from `shards`. The chart default is `1`.
+- `size` (String) Persistent Volume size for data. Read from `size`.
+- `storage_class` (String) StorageClass used to store the data. Read from `storageClass`.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
-- `users` (Attributes Map) ClickHouse users keyed by user name. (see [below for nested schema](#nestedatt--users))
-- `version` (String) ClickHouse major.minor version.
+- `users` (Attributes Map) ClickHouse users keyed by user name. Read from `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) ClickHouse major.minor version in the spec. Read from `version`.
 
 <a id="nestedatt--backup"></a>
 ### Nested Schema for `backup`
 
 Read-Only:
 
-- `enabled` (Boolean) Value of `backup.enabled`.
-- `use_system_bucket` (Boolean) Value of `backup.useSystemBucket`.
+- `cleanup_strategy` (String) Legacy. `restic forget` options with which the CronJob of `schedule` removes old snapshots. Read from `backup.cleanupStrategy`.
+- `enabled` (Boolean) Whether each ClickHouse pod runs the `clickhouse-backup` sidecar that BackupClass backups call. With a `schedule` and no `use_system_bucket = true`, the chart also renders a backup CronJob. Read from `backup.enabled`.
+- `endpoint` (String) Deprecated. S3 endpoint URL for the backup sidecar; not used with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.endpoint`.
+- `endpoint_ca` (Attributes) Secret with the CA bundle the backup sidecar trusts for the S3 endpoint, in addition to the system trust store. The CronJob of `schedule` does not use it. Read from `backup.endpointCA`. (see [below for nested schema](#nestedatt--backup--endpoint_ca))
+- `restic_password` (String, Sensitive) Legacy. Password with which the CronJob of `schedule` encrypts its restic repositories. Read from `backup.resticPassword`.
+- `s3_access_key` (String) Deprecated. S3 access key ID for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.s3AccessKey`.
+- `s3_bucket` (String) Deprecated. S3 bucket. The backup sidecar reads it as a bucket name, except with `use_system_bucket = true` or `s3_credentials_secret.name`, and the CronJob of `schedule` as the endpoint host and bucket, `<host>/<bucket>`. Read from `backup.s3Bucket`.
+- `s3_credentials_secret` (Attributes) Deprecated. Existing Secret from which the backup sidecar reads the bucket, endpoint, region and credentials in place of the `s3_*` settings and `endpoint`. Not used with `use_system_bucket = true`, nor by the CronJob of `schedule`. Read from `backup.s3CredentialsSecret`. (see [below for nested schema](#nestedatt--backup--s3_credentials_secret))
+- `s3_path_override` (String) Deprecated. Object key prefix of the backup sidecar's backups in the bucket; empty selects the release name, `clickhouse-<name>`. Read from `backup.s3PathOverride`.
+- `s3_region` (String) Deprecated. S3 region for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.s3Region`.
+- `s3_secret_key` (String, Sensitive) Deprecated. S3 secret access key for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.s3SecretKey`.
+- `schedule` (String) Legacy. Cron schedule of the restic backup CronJob; empty renders none, and so does `use_system_bucket = true`. Read from `backup.schedule`.
+- `use_system_bucket` (Boolean) Whether the backup sidecar uses the platform-managed bucket, under the prefix `<namespace>/clickhouse-<name>`, in place of the `s3_*` settings. Read from `backup.useSystemBucket`.
+
+<a id="nestedatt--backup--endpoint_ca"></a>
+### Nested Schema for `backup.endpoint_ca`
+
+Read-Only:
+
+- `key` (String) Key of the PEM bundle in the Secret; empty selects `ca.crt`. Read from `backup.endpointCA.key`.
+- `name` (String) Name of the Secret in the application namespace; empty mounts none. With `enabled = true`, the ClickHouse pods do not start while the Secret is missing. Read from `backup.endpointCA.name`.
+
+
+<a id="nestedatt--backup--s3_credentials_secret"></a>
+### Nested Schema for `backup.s3_credentials_secret`
+
+Read-Only:
+
+- `access_key_id_key` (String) Key of the access key ID in the Secret; empty selects `accessKey`. Read from `backup.s3CredentialsSecret.accessKeyIDKey`.
+- `bucket_key` (String) Key of the bucket name in the Secret; empty selects `bucketName`. Read from `backup.s3CredentialsSecret.bucketKey`.
+- `endpoint_key` (String) Key of the S3 endpoint URL in the Secret; empty selects `endpoint`. Read from `backup.s3CredentialsSecret.endpointKey`.
+- `name` (String) Name of the Secret in the application namespace; empty selects the `s3_*` settings and `endpoint`. Read from `backup.s3CredentialsSecret.name`.
+- `region_key` (String) Key of the S3 region in the Secret; empty selects `region`. Read from `backup.s3CredentialsSecret.regionKey`.
+- `secret_access_key_key` (String) Key of the secret access key in the Secret; empty selects `secretKey`. Read from `backup.s3CredentialsSecret.secretAccessKeyKey`.
+
+
+
+<a id="nestedatt--clickhouse_keeper"></a>
+### Nested Schema for `clickhouse_keeper`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether ClickHouse Keeper is deployed. Read from `clickhouseKeeper.enabled`.
+- `replicas` (Number) Number of Keeper replicas. Read from `clickhouseKeeper.replicas`. The chart default is `3`.
+- `resources_preset` (String) Sizing preset for each Keeper replica, one of the values `resources_preset` accepts; the chart also applies the top-level `resources` to Keeper, and its values override the preset. Read from `clickhouseKeeper.resourcesPreset`.
+- `size` (String) Persistent Volume size for each Keeper replica. Read from `clickhouseKeeper.size`.
 
 
 <a id="nestedatt--resources"></a>
@@ -60,8 +105,8 @@ Read-Only:
 
 Read-Only:
 
-- `cpu` (String) CPU available to each replica.
-- `memory` (String) Memory available to each replica.
+- `cpu` (String) CPU available to each replica. Read from `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each replica. Read from `resources.memory`.
 
 
 <a id="nestedatt--users"></a>
@@ -69,5 +114,5 @@ Read-Only:
 
 Read-Only:
 
-- `password` (String, Sensitive) User password.
-- `readonly` (Boolean) The user's `readonly`.
+- `password` (String, Sensitive) Password stored in the spec; null when the spec holds none. Read from `users.password`.
+- `readonly` (Boolean) The user's `readonly`; null when the spec holds none. Read from `users.readonly`.

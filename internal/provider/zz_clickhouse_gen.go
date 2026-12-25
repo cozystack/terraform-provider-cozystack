@@ -3,18 +3,314 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genClickhouseSchema(legacy map[string]rschema.Attribute) rschema.Schema {
-	attributes := map[string]rschema.Attribute{}
+	attributes := map[string]rschema.Attribute{
+		"backup": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cleanup_strategy": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^( *(--keep-(last|hourly|daily|weekly|monthly|yearly|tag|within|within-hourly|within-daily|within-weekly|within-monthly|within-yearly)(=| +)|-[lHdwmy](=| *))[A-Za-z0-9:_,./-]+)* *$`), "must match `^( *(--keep-(last|hourly|daily|weekly|monthly|yearly|tag|within|within-hourly|within-daily|within-weekly|within-monthly|within-yearly)(=| +)|-[lHdwmy](=| *))[A-Za-z0-9:_,./-]+)* *$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. `restic forget` options with which the CronJob of `schedule` removes old snapshots. Written to `backup.cleanupStrategy`. The chart default is `--keep-last=3 --keep-daily=3 --keep-within-weekly=1m`.",
+				},
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether each ClickHouse pod runs the `clickhouse-backup` sidecar that BackupClass backups call. With a `schedule` and no `use_system_bucket = true`, the chart also renders a backup CronJob. Written to `backup.enabled`. The chart default is `false`.",
+				},
+				"endpoint": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 endpoint URL for the backup sidecar; not used with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.endpoint`. The chart default is an empty string.",
+				},
+				"endpoint_ca": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"key": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^[-._a-zA-Z0-9]*$`), "must match `^[-._a-zA-Z0-9]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Key of the PEM bundle in the Secret; empty selects `ca.crt`. Written to `backup.endpointCA.key`. The chart default is `ca.crt`.",
+						},
+						"name": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Name of the Secret in the application namespace; empty mounts none. With `enabled = true`, the ClickHouse pods do not start while the Secret is missing. Written to `backup.endpointCA.name`. The chart default is an empty string.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Secret with the CA bundle the backup sidecar trusts for the S3 endpoint, in addition to the system trust store. The CronJob of `schedule` does not use it. Written to `backup.endpointCA`.",
+				},
+				"restic_password": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. Password with which the CronJob of `schedule` encrypts its restic repositories. Written to `backup.resticPassword`. The chart default is the placeholder `<password>`.",
+				},
+				"s3_access_key": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 access key ID for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.s3AccessKey`. The chart default is the placeholder `<your-access-key>`.",
+				},
+				"s3_bucket": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 bucket. The backup sidecar reads it as a bucket name, except with `use_system_bucket = true` or `s3_credentials_secret.name`, and the CronJob of `schedule` as the endpoint host and bucket, `<host>/<bucket>`. Written to `backup.s3Bucket`. The chart default is the placeholder `s3.example.org/clickhouse-backups`.",
+				},
+				"s3_credentials_secret": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"access_key_id_key": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^[-._a-zA-Z0-9]*$`), "must match `^[-._a-zA-Z0-9]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Key of the access key ID in the Secret; empty selects `accessKey`. Written to `backup.s3CredentialsSecret.accessKeyIDKey`. The chart default is an empty string.",
+						},
+						"bucket_key": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^[-._a-zA-Z0-9]*$`), "must match `^[-._a-zA-Z0-9]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Key of the bucket name in the Secret; empty selects `bucketName`. Written to `backup.s3CredentialsSecret.bucketKey`. The chart default is an empty string.",
+						},
+						"endpoint_key": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^[-._a-zA-Z0-9]*$`), "must match `^[-._a-zA-Z0-9]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Key of the S3 endpoint URL in the Secret; empty selects `endpoint`. Written to `backup.s3CredentialsSecret.endpointKey`. The chart default is an empty string.",
+						},
+						"name": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Name of the Secret in the application namespace; empty selects the `s3_*` settings and `endpoint`. Written to `backup.s3CredentialsSecret.name`. The chart default is an empty string.",
+						},
+						"region_key": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^[-._a-zA-Z0-9]*$`), "must match `^[-._a-zA-Z0-9]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Key of the S3 region in the Secret; empty selects `region`. Written to `backup.s3CredentialsSecret.regionKey`. The chart default is an empty string.",
+						},
+						"secret_access_key_key": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^[-._a-zA-Z0-9]*$`), "must match `^[-._a-zA-Z0-9]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Key of the secret access key in the Secret; empty selects `secretKey`. Written to `backup.s3CredentialsSecret.secretAccessKeyKey`. The chart default is an empty string.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. Existing Secret from which the backup sidecar reads the bucket, endpoint, region and credentials in place of the `s3_*` settings and `endpoint`. Not used with `use_system_bucket = true`, nor by the CronJob of `schedule`. Written to `backup.s3CredentialsSecret`.",
+				},
+				"s3_path_override": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. Object key prefix of the backup sidecar's backups in the bucket; empty selects the release name, `clickhouse-<name>`. The plan refuses a prefix together with `enabled = true` and `use_system_bucket = true`. Written to `backup.s3PathOverride`. The chart default is an empty string.",
+				},
+				"s3_region": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[A-Za-z0-9_.-]*$`), "must match `^[A-Za-z0-9_.-]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 region for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.s3Region`. The chart default is `us-east-1`.",
+				},
+				"s3_secret_key": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 secret access key for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.s3SecretKey`. The chart default is the placeholder `<your-secret-key>`.",
+				},
+				"schedule": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[-0-9A-Za-z*/,@? ]*$`), "must match `^[-0-9A-Za-z*/,@? ]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. Cron schedule of the restic backup CronJob; empty renders none, and so does `use_system_bucket = true`. Use a `cozystack_backup_plan` instead. Written to `backup.schedule`. The chart default is an empty string.",
+				},
+				"use_system_bucket": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether the backup sidecar uses the platform-managed bucket, under the prefix `<namespace>/clickhouse-<name>`, in place of the `s3_*` settings. Written to `backup.useSystemBucket`. The chart default is `false`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Backup configuration. Backups to the platform-managed bucket need `enabled = true` and `use_system_bucket = true` here, plus a `cozystack_backup_plan` or a `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. With `enabled = true` and no `use_system_bucket = true`, the plan is refused unless `s3_credentials_secret.name`, or `s3_bucket`, `s3_access_key` and `s3_secret_key`, are set; with a `schedule` those three and `restic_password` are needed in any case. An `s3_region` or, with a `schedule`, a `cleanup_strategy` set to an empty string is refused where the chart needs it. A flag that has to survive a replacement must be set in the configuration. Written to `backup`.",
+		},
+		"clickhouse_keeper": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether ClickHouse Keeper is deployed. Written to `clickhouseKeeper.enabled`. The chart default is `true`.",
+				},
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of Keeper replicas. Written to `clickhouseKeeper.replicas`. The chart default is `3`.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for each Keeper replica, one of the values `resources_preset` accepts; the chart also applies the top-level `resources` to Keeper, and its values override the preset. Written to `clickhouseKeeper.resourcesPreset`. The chart default is `t1.micro`.",
+				},
+				"size": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Persistent Volume size for each Keeper replica. Written to `clickhouseKeeper.size`. The chart default is `1Gi`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "ClickHouse Keeper configuration. Written to `clickhouseKeeper`.",
+		},
+		"log_storage_size": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Persistent Volume size for logs. Written to `logStorageSize`. The chart default is `2Gi`.",
+		},
+		"log_ttl": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Days for which the `query_log` and `query_thread_log` tables keep their entries. Written to `logTTL`. The chart default is `15`.",
+		},
+		"replicas": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Number of ClickHouse replicas per shard. Written to `replicas`. The chart default is `2`.",
+		},
+		"resources": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU available to each replica. Written to `resources.cpu`.",
+				},
+				"memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Memory (RAM) available to each replica. Written to `resources.memory`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Explicit CPU and memory configuration for each ClickHouse replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+		},
+		"resources_preset": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+		},
+		"shards": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Number of ClickHouse shards. Written to `shards`. The chart default is `1`.",
+		},
+		"size": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Persistent Volume size for data. Written to `size`. The chart default is `10Gi`.",
+		},
+		"storage_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.",
+		},
+		"users": rschema.MapNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"password": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Password for the user. The chart generates a password only for a user it holds none for, so emptying a password leaves the old one valid; to revoke it, set a new value. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.",
+				},
+				"readonly": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
+					MarkdownDescription: "Whether the user has read-only access; a user without it can write. Leaving it out clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `users.readonly`.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.Map{emptyWhenLeftOut()},
+			MarkdownDescription: "ClickHouse users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`.",
+		},
+		"version": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("v24.9", "v25.3", "v25.8")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "ClickHouse major.minor version of the server and Keeper images, one of `v25.8`, `v25.3` and `v24.9`. Only raise it: an older server cannot read data written by a newer one, and Keeper snapshots are not backward compatible. Written to `version`. The chart default is `v24.9`.",
+		},
+	}
 
-	for _, name := range []string{"backup", "chart_version", "id", "log_storage_size", "log_ttl", "name", "namespace", "ready", "replicas", "resources", "resources_preset", "scheduling_class", "shards", "size", "storage_class", "uid", "users", "version", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. The clickhouseKeeper block is not modelled.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack managed ClickHouse instance, deployed inside a tenant namespace.", Attributes: attributes}
 }
 
 func genClickhouseDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
@@ -22,46 +318,150 @@ func genClickhouseDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 		"backup": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
+				"cleanup_strategy": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Legacy. `restic forget` options with which the CronJob of `schedule` removes old snapshots. Read from `backup.cleanupStrategy`.",
+				},
 				"enabled": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "Value of `backup.enabled`.",
+					MarkdownDescription: "Whether each ClickHouse pod runs the `clickhouse-backup` sidecar that BackupClass backups call. With a `schedule` and no `use_system_bucket = true`, the chart also renders a backup CronJob. Read from `backup.enabled`.",
+				},
+				"endpoint": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. S3 endpoint URL for the backup sidecar; not used with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.endpoint`.",
+				},
+				"endpoint_ca": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"key": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Key of the PEM bundle in the Secret; empty selects `ca.crt`. Read from `backup.endpointCA.key`.",
+						},
+						"name": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Name of the Secret in the application namespace; empty mounts none. With `enabled = true`, the ClickHouse pods do not start while the Secret is missing. Read from `backup.endpointCA.name`.",
+						},
+					},
+					MarkdownDescription: "Secret with the CA bundle the backup sidecar trusts for the S3 endpoint, in addition to the system trust store. The CronJob of `schedule` does not use it. Read from `backup.endpointCA`.",
+				},
+				"restic_password": dsschema.StringAttribute{
+					Computed:            true,
+					Sensitive:           true,
+					MarkdownDescription: "Legacy. Password with which the CronJob of `schedule` encrypts its restic repositories. Read from `backup.resticPassword`.",
+				},
+				"s3_access_key": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. S3 access key ID for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.s3AccessKey`.",
+				},
+				"s3_bucket": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. S3 bucket. The backup sidecar reads it as a bucket name, except with `use_system_bucket = true` or `s3_credentials_secret.name`, and the CronJob of `schedule` as the endpoint host and bucket, `<host>/<bucket>`. Read from `backup.s3Bucket`.",
+				},
+				"s3_credentials_secret": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"access_key_id_key": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Key of the access key ID in the Secret; empty selects `accessKey`. Read from `backup.s3CredentialsSecret.accessKeyIDKey`.",
+						},
+						"bucket_key": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Key of the bucket name in the Secret; empty selects `bucketName`. Read from `backup.s3CredentialsSecret.bucketKey`.",
+						},
+						"endpoint_key": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Key of the S3 endpoint URL in the Secret; empty selects `endpoint`. Read from `backup.s3CredentialsSecret.endpointKey`.",
+						},
+						"name": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Name of the Secret in the application namespace; empty selects the `s3_*` settings and `endpoint`. Read from `backup.s3CredentialsSecret.name`.",
+						},
+						"region_key": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Key of the S3 region in the Secret; empty selects `region`. Read from `backup.s3CredentialsSecret.regionKey`.",
+						},
+						"secret_access_key_key": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Key of the secret access key in the Secret; empty selects `secretKey`. Read from `backup.s3CredentialsSecret.secretAccessKeyKey`.",
+						},
+					},
+					MarkdownDescription: "Deprecated. Existing Secret from which the backup sidecar reads the bucket, endpoint, region and credentials in place of the `s3_*` settings and `endpoint`. Not used with `use_system_bucket = true`, nor by the CronJob of `schedule`. Read from `backup.s3CredentialsSecret`.",
+				},
+				"s3_path_override": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. Object key prefix of the backup sidecar's backups in the bucket; empty selects the release name, `clickhouse-<name>`. Read from `backup.s3PathOverride`.",
+				},
+				"s3_region": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. S3 region for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.s3Region`.",
+				},
+				"s3_secret_key": dsschema.StringAttribute{
+					Computed:            true,
+					Sensitive:           true,
+					MarkdownDescription: "Deprecated. S3 secret access key for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Read from `backup.s3SecretKey`.",
+				},
+				"schedule": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Legacy. Cron schedule of the restic backup CronJob; empty renders none, and so does `use_system_bucket = true`. Read from `backup.schedule`.",
 				},
 				"use_system_bucket": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "Value of `backup.useSystemBucket`.",
+					MarkdownDescription: "Whether the backup sidecar uses the platform-managed bucket, under the prefix `<namespace>/clickhouse-<name>`, in place of the `s3_*` settings. Read from `backup.useSystemBucket`.",
 				},
 			},
-			MarkdownDescription: "Backup configuration, limited to the modelled flags.",
+			MarkdownDescription: "Backup configuration. Read from `backup`.",
+		},
+		"clickhouse_keeper": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether ClickHouse Keeper is deployed. Read from `clickhouseKeeper.enabled`.",
+				},
+				"replicas": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Number of Keeper replicas. Read from `clickhouseKeeper.replicas`. The chart default is `3`.",
+				},
+				"resources_preset": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Sizing preset for each Keeper replica, one of the values `resources_preset` accepts; the chart also applies the top-level `resources` to Keeper, and its values override the preset. Read from `clickhouseKeeper.resourcesPreset`.",
+				},
+				"size": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Persistent Volume size for each Keeper replica. Read from `clickhouseKeeper.size`.",
+				},
+			},
+			MarkdownDescription: "ClickHouse Keeper configuration. Read from `clickhouseKeeper`.",
 		},
 		"log_storage_size": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Persistent volume size for logs.",
+			MarkdownDescription: "Persistent Volume size for logs. Read from `logStorageSize`.",
 		},
 		"log_ttl": dsschema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "Log retention in days.",
+			MarkdownDescription: "Days for which the `query_log` and `query_thread_log` tables keep their entries. Read from `logTTL`.",
 		},
 		"replicas": dsschema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "Number of replicas per shard.",
+			MarkdownDescription: "Number of ClickHouse replicas per shard. Read from `replicas`.",
 		},
 		"resources": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
 				"cpu": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "CPU available to each replica.",
+					MarkdownDescription: "CPU available to each replica. Read from `resources.cpu`.",
 				},
 				"memory": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Memory available to each replica.",
+					MarkdownDescription: "Memory (RAM) available to each replica. Read from `resources.memory`.",
 				},
 			},
-			MarkdownDescription: "Explicit CPU and memory per replica, when set.",
+			MarkdownDescription: "Explicit CPU and memory configuration for each ClickHouse replica. Read from `resources`.",
 		},
 		"resources_preset": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Sizing preset.",
+			MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Read from `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`.",
 		},
 		"scheduling_class": dsschema.StringAttribute{
 			Computed:            true,
@@ -69,25 +469,151 @@ func genClickhouseDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 		},
 		"shards": dsschema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "Number of shards.",
+			MarkdownDescription: "Number of ClickHouse shards. Read from `shards`. The chart default is `1`.",
 		},
 		"size": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Persistent volume size for data.",
+			MarkdownDescription: "Persistent Volume size for data. Read from `size`.",
 		},
 		"storage_class": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "StorageClass used to store the data.",
+			MarkdownDescription: "StorageClass used to store the data. Read from `storageClass`.",
+		},
+		"users": dsschema.MapNestedAttribute{
+			Computed: true,
+			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
+				"password": dsschema.StringAttribute{
+					Computed:            true,
+					Sensitive:           true,
+					MarkdownDescription: "Password stored in the spec; null when the spec holds none. Read from `users.password`.",
+				},
+				"readonly": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "The user's `readonly`; null when the spec holds none. Read from `users.readonly`.",
+				},
+			}},
+			MarkdownDescription: "ClickHouse users keyed by user name. Read from `users`.",
 		},
 		"version": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "ClickHouse major.minor version.",
+			MarkdownDescription: "ClickHouse major.minor version in the spec. Read from `version`.",
 		},
 	}
 
-	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid", "users"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid"} {
 		attributes[name] = legacy[name]
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack ClickHouse instance by name and namespace.", Attributes: attributes}
+}
+
+type clickhouseSpec struct {
+	Backup           types.Object `tfsdk:"backup"`
+	ClickhouseKeeper types.Object `tfsdk:"clickhouse_keeper"`
+	LogStorageSize   types.String `tfsdk:"log_storage_size"`
+	LogTTL           types.Int64  `tfsdk:"log_ttl"`
+	Replicas         types.Int64  `tfsdk:"replicas"`
+	Resources        types.Object `tfsdk:"resources"`
+	ResourcesPreset  types.String `tfsdk:"resources_preset"`
+	Shards           types.Int64  `tfsdk:"shards"`
+	Size             types.String `tfsdk:"size"`
+	StorageClass     types.String `tfsdk:"storage_class"`
+	Users            types.Map    `tfsdk:"users"`
+	Version          types.String `tfsdk:"version"`
+}
+
+var clickhouseSpecKeys = map[string]string{
+	"backup":                                             "backup",
+	"backup.cleanup_strategy":                            "cleanupStrategy",
+	"backup.enabled":                                     "enabled",
+	"backup.endpoint":                                    "endpoint",
+	"backup.endpoint_ca":                                 "endpointCA",
+	"backup.endpoint_ca.key":                             "key",
+	"backup.endpoint_ca.name":                            "name",
+	"backup.restic_password":                             "resticPassword",
+	"backup.s3_access_key":                               "s3AccessKey",
+	"backup.s3_bucket":                                   "s3Bucket",
+	"backup.s3_credentials_secret":                       "s3CredentialsSecret",
+	"backup.s3_credentials_secret.access_key_id_key":     "accessKeyIDKey",
+	"backup.s3_credentials_secret.bucket_key":            "bucketKey",
+	"backup.s3_credentials_secret.endpoint_key":          "endpointKey",
+	"backup.s3_credentials_secret.name":                  "name",
+	"backup.s3_credentials_secret.region_key":            "regionKey",
+	"backup.s3_credentials_secret.secret_access_key_key": "secretAccessKeyKey",
+	"backup.s3_path_override":                            "s3PathOverride",
+	"backup.s3_region":                                   "s3Region",
+	"backup.s3_secret_key":                               "s3SecretKey",
+	"backup.schedule":                                    "schedule",
+	"backup.use_system_bucket":                           "useSystemBucket",
+	"clickhouse_keeper":                                  "clickhouseKeeper",
+	"clickhouse_keeper.enabled":                          "enabled",
+	"clickhouse_keeper.replicas":                         "replicas",
+	"clickhouse_keeper.resources_preset":                 "resourcesPreset",
+	"clickhouse_keeper.size":                             "size",
+	"log_storage_size":                                   "logStorageSize",
+	"log_ttl":                                            "logTTL",
+	"replicas":                                           "replicas",
+	"resources":                                          "resources",
+	"resources.cpu":                                      "cpu",
+	"resources.memory":                                   "memory",
+	"resources_preset":                                   "resourcesPreset",
+	"shards":                                             "shards",
+	"size":                                               "size",
+	"storage_class":                                      "storageClass",
+	"users":                                              "users",
+	"users.password":                                     "password",
+	"users.readonly":                                     "readonly",
+	"version":                                            "version",
+}
+
+func (*clickhouseSpec) specKeys() map[string]string { return clickhouseSpecKeys }
+
+func (*clickhouseSpec) specDefaults() []string {
+	return []string{
+		"backup",
+		"backup.cleanup_strategy",
+		"backup.enabled",
+		"backup.endpoint",
+		"backup.endpoint_ca",
+		"backup.endpoint_ca.key",
+		"backup.endpoint_ca.name",
+		"backup.restic_password",
+		"backup.s3_access_key",
+		"backup.s3_bucket",
+		"backup.s3_credentials_secret",
+		"backup.s3_credentials_secret.access_key_id_key",
+		"backup.s3_credentials_secret.bucket_key",
+		"backup.s3_credentials_secret.endpoint_key",
+		"backup.s3_credentials_secret.name",
+		"backup.s3_credentials_secret.region_key",
+		"backup.s3_credentials_secret.secret_access_key_key",
+		"backup.s3_path_override",
+		"backup.s3_region",
+		"backup.s3_secret_key",
+		"backup.schedule",
+		"backup.use_system_bucket",
+		"clickhouse_keeper",
+		"clickhouse_keeper.enabled",
+		"clickhouse_keeper.replicas",
+		"clickhouse_keeper.resources_preset",
+		"clickhouse_keeper.size",
+		"log_storage_size",
+		"log_ttl",
+		"replicas",
+		"resources",
+		"resources_preset",
+		"shards",
+		"size",
+		"storage_class",
+		"users",
+		"version",
+	}
+}
+
+func (s *clickhouseSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genClickhouseSchema(nil), clickhouseSpecKeys)
+}
+
+func (s *clickhouseSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genClickhouseSchema(nil), clickhouseSpecKeys)
 }

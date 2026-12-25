@@ -27,6 +27,11 @@ var usersKinds = map[string]usersKind{
 		newAppResource[bucketResourceModel, *bucketResourceModel](client.BucketResource(), "bucket", bucketSchema),
 		fullBucketSpec,
 	},
+	"cozystack_clickhouse": {
+		client.ClickHouseResource(), clickhouseSchema,
+		newAppResource[clickhouseResourceModel, *clickhouseResourceModel](client.ClickHouseResource(), "clickhouse", clickhouseSchema),
+		fullClickhouseSpec,
+	},
 	"cozystack_nats": {
 		client.NATSResource(), natsSchema,
 		newAppResource[natsResourceModel, *natsResourceModel](client.NATSResource(), "nats", natsSchema),

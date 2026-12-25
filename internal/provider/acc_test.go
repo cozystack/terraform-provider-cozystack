@@ -638,24 +638,46 @@ data "cozystack_bucket" "test" {
 }
 
 func TestAccClickhouseResource(t *testing.T) {
-	config := `
+	config := func(attributes string) string {
+		return fmt.Sprintf(`
 resource "cozystack_clickhouse" "test" {
   name      = "tfaccch"
   namespace = "tenant-root"
   replicas  = 1
   users     = { reader = { password = "pw-123", readonly = true } }
+%s
 }
-`
+`, attributes)
+	}
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy:             checkApplicationDestroy(client.ClickHouseResource(), "cozystack_clickhouse"),
 		Steps: []resource.TestStep{
 			{
-				Config: config,
+				Config: config(""),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_clickhouse.test", "id", "tenant-root/tfaccch"),
 					resource.TestCheckResourceAttr("cozystack_clickhouse.test", "users.reader.readonly", "true"),
+					resource.TestCheckResourceAttr("cozystack_clickhouse.test", "clickhouse_keeper.replicas", "3"),
+					resource.TestCheckResourceAttr("cozystack_clickhouse.test", "backup.enabled", "false"),
+				),
+			},
+			{
+				Config: config(`
+  clickhouse_keeper = { replicas = 1 }
+  resources         = { memory = "1Gi" }`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_clickhouse.test", "clickhouse_keeper.replicas", "1"),
+					resource.TestCheckResourceAttr("cozystack_clickhouse.test", "clickhouse_keeper.size", "1Gi"),
+					resource.TestCheckResourceAttr("cozystack_clickhouse.test", "resources.memory", "1Gi"),
+				),
+			},
+			{
+				Config: config("  resources = {}"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_clickhouse.test", "clickhouse_keeper.replicas", "1"),
+					resource.TestCheckNoResourceAttr("cozystack_clickhouse.test", "resources.memory"),
 				),
 			},
 			{

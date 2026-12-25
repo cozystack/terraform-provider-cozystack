@@ -257,8 +257,86 @@
       "type": "SingleNestedAttribute",
       "mode": "computed"
     },
+    "backup.cleanup_strategy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "backup.enabled": {
       "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "backup.endpoint": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.endpoint_ca": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.endpoint_ca.key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.endpoint_ca.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.restic_password": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "backup.s3_access_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_bucket": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret.access_key_id_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret.bucket_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret.endpoint_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret.region_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret.secret_access_key_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_path_override": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_region": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_secret_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "backup.schedule": {
+      "type": "StringAttribute",
       "mode": "computed"
     },
     "backup.use_system_bucket": {
@@ -266,6 +344,26 @@
       "mode": "computed"
     },
     "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "clickhouse_keeper": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "clickhouse_keeper.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "clickhouse_keeper.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "clickhouse_keeper.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "clickhouse_keeper.size": {
       "type": "StringAttribute",
       "mode": "computed"
     },
@@ -3122,8 +3220,86 @@
       "type": "SingleNestedAttribute",
       "mode": "optional+computed"
     },
+    "backup.cleanup_strategy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "backup.enabled": {
       "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.endpoint": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.endpoint_ca": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.endpoint_ca.key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.endpoint_ca.name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.restic_password": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "backup.s3_access_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_bucket": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret.access_key_id_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret.bucket_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret.endpoint_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret.name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret.region_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret.secret_access_key_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_path_override": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_region": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_secret_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "backup.schedule": {
+      "type": "StringAttribute",
       "mode": "optional+computed"
     },
     "backup.use_system_bucket": {
@@ -3133,6 +3309,26 @@
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"
+    },
+    "clickhouse_keeper": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "clickhouse_keeper.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "clickhouse_keeper.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "clickhouse_keeper.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "clickhouse_keeper.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
     },
     "id": {
       "type": "StringAttribute",
@@ -3164,15 +3360,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -3200,7 +3396,7 @@
     },
     "users": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.password": {
       "type": "StringAttribute",

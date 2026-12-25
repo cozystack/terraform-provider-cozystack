@@ -3,12 +3,12 @@
 page_title: "cozystack_clickhouse Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. The clickhouseKeeper block is not modelled.
+  A Cozystack managed ClickHouse instance, deployed inside a tenant namespace.
 ---
 
 # cozystack_clickhouse (Resource)
 
-A Cozystack managed ClickHouse instance, deployed inside a tenant namespace. The clickhouseKeeper block is not modelled.
+A Cozystack managed ClickHouse instance, deployed inside a tenant namespace.
 
 ## Example Usage
 
@@ -21,6 +21,8 @@ resource "cozystack_clickhouse" "analytics" {
   shards   = 2
   size     = "50Gi"
   version  = "v25.8"
+
+  clickhouse_keeper = { replicas = 3, size = "2Gi" }
 
   backup = { enabled = true, use_system_bucket = true }
 
@@ -58,18 +60,19 @@ resource "cozystack_backup_plan" "analytics_nightly" {
 
 ### Optional
 
-- `backup` (Attributes) Backup configuration. Backups to the platform-managed bucket need `enabled = true` and `use_system_bucket = true` here, plus a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. The per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged, so a configuration that sets `enabled = true` without `use_system_bucket = true`, which would back up with them, fails the plan. A flag left out of the configuration, by omitting the block or a flag inside it, is not written, except that a flag stored as `true` keeps being written; set it to `false` to turn it off. A replacement is planned as a create with no prior state, so a stored `true` is not written into the new object: a flag that has to survive a replacement must be set in the configuration. The other backup fields set outside Terraform are not carried over by an apply. (see [below for nested schema](#nestedatt--backup))
-- `log_storage_size` (String) Persistent volume size for logs (quantity, e.g. `2Gi`).
-- `log_ttl` (Number) Log retention in days.
-- `replicas` (Number) Number of ClickHouse replicas per shard.
-- `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset applied when `resources` is omitted.
+- `backup` (Attributes) Backup configuration. Backups to the platform-managed bucket need `enabled = true` and `use_system_bucket = true` here, plus a `cozystack_backup_plan` or a `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. With `enabled = true` and no `use_system_bucket = true`, the plan is refused unless `s3_credentials_secret.name`, or `s3_bucket`, `s3_access_key` and `s3_secret_key`, are set; with a `schedule` those three and `restic_password` are needed in any case. An `s3_region` or, with a `schedule`, a `cleanup_strategy` set to an empty string is refused where the chart needs it. A flag that has to survive a replacement must be set in the configuration. Written to `backup`. (see [below for nested schema](#nestedatt--backup))
+- `clickhouse_keeper` (Attributes) ClickHouse Keeper configuration. Written to `clickhouseKeeper`. (see [below for nested schema](#nestedatt--clickhouse_keeper))
+- `log_storage_size` (String) Persistent Volume size for logs. Written to `logStorageSize`. The chart default is `2Gi`.
+- `log_ttl` (Number) Days for which the `query_log` and `query_thread_log` tables keep their entries. Written to `logTTL`. The chart default is `15`.
+- `replicas` (Number) Number of ClickHouse replicas per shard. Written to `replicas`. The chart default is `2`.
+- `resources` (Attributes) Explicit CPU and memory configuration for each ClickHouse replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `shards` (Number) Number of ClickHouse shards.
-- `size` (String) Persistent volume size for data (quantity, e.g. `10Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
-- `users` (Attributes Map) ClickHouse users keyed by user name. (see [below for nested schema](#nestedatt--users))
-- `version` (String) ClickHouse major.minor version (`v25.8`, `v25.3`, `v24.9`), applied to both the server and Keeper images. Follows the platform default (`v24.9`) on create while unset; removing the attribute later keeps the running version. Only increase it: a downgrade is unsafe, because an older server cannot read data written by a newer one and Keeper snapshots are not backward compatible.
+- `shards` (Number) Number of ClickHouse shards. Written to `shards`. The chart default is `1`.
+- `size` (String) Persistent Volume size for data. Written to `size`. The chart default is `10Gi`.
+- `storage_class` (String) StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.
+- `users` (Attributes Map) ClickHouse users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) ClickHouse major.minor version of the server and Keeper images, one of `v25.8`, `v25.3` and `v24.9`. Only raise it: an older server cannot read data written by a newer one, and Keeper snapshots are not backward compatible. Written to `version`. The chart default is `v24.9`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -85,8 +88,52 @@ resource "cozystack_backup_plan" "analytics_nightly" {
 
 Optional:
 
-- `enabled` (Boolean) Value of `backup.enabled`, the chart's own backup switch.
-- `use_system_bucket` (Boolean) Value of `backup.useSystemBucket`: take bucket coordinates and credentials from the platform-managed system bucket instead of per-release S3 settings.
+- `cleanup_strategy` (String) Legacy. `restic forget` options with which the CronJob of `schedule` removes old snapshots. Written to `backup.cleanupStrategy`. The chart default is `--keep-last=3 --keep-daily=3 --keep-within-weekly=1m`.
+- `enabled` (Boolean) Whether each ClickHouse pod runs the `clickhouse-backup` sidecar that BackupClass backups call. With a `schedule` and no `use_system_bucket = true`, the chart also renders a backup CronJob. Written to `backup.enabled`. The chart default is `false`.
+- `endpoint` (String) Deprecated. S3 endpoint URL for the backup sidecar; not used with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.endpoint`. The chart default is an empty string.
+- `endpoint_ca` (Attributes) Secret with the CA bundle the backup sidecar trusts for the S3 endpoint, in addition to the system trust store. The CronJob of `schedule` does not use it. Written to `backup.endpointCA`. (see [below for nested schema](#nestedatt--backup--endpoint_ca))
+- `restic_password` (String, Sensitive) Legacy. Password with which the CronJob of `schedule` encrypts its restic repositories. Written to `backup.resticPassword`. The chart default is the placeholder `<password>`.
+- `s3_access_key` (String) Deprecated. S3 access key ID for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.s3AccessKey`. The chart default is the placeholder `<your-access-key>`.
+- `s3_bucket` (String) Deprecated. S3 bucket. The backup sidecar reads it as a bucket name, except with `use_system_bucket = true` or `s3_credentials_secret.name`, and the CronJob of `schedule` as the endpoint host and bucket, `<host>/<bucket>`. Written to `backup.s3Bucket`. The chart default is the placeholder `s3.example.org/clickhouse-backups`.
+- `s3_credentials_secret` (Attributes) Deprecated. Existing Secret from which the backup sidecar reads the bucket, endpoint, region and credentials in place of the `s3_*` settings and `endpoint`. Not used with `use_system_bucket = true`, nor by the CronJob of `schedule`. Written to `backup.s3CredentialsSecret`. (see [below for nested schema](#nestedatt--backup--s3_credentials_secret))
+- `s3_path_override` (String) Deprecated. Object key prefix of the backup sidecar's backups in the bucket; empty selects the release name, `clickhouse-<name>`. The plan refuses a prefix together with `enabled = true` and `use_system_bucket = true`. Written to `backup.s3PathOverride`. The chart default is an empty string.
+- `s3_region` (String) Deprecated. S3 region for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.s3Region`. The chart default is `us-east-1`.
+- `s3_secret_key` (String, Sensitive) Deprecated. S3 secret access key for the backup sidecar and the CronJob of `schedule`; the sidecar does not use it with `use_system_bucket = true` or `s3_credentials_secret.name`. Written to `backup.s3SecretKey`. The chart default is the placeholder `<your-secret-key>`.
+- `schedule` (String) Legacy. Cron schedule of the restic backup CronJob; empty renders none, and so does `use_system_bucket = true`. Use a `cozystack_backup_plan` instead. Written to `backup.schedule`. The chart default is an empty string.
+- `use_system_bucket` (Boolean) Whether the backup sidecar uses the platform-managed bucket, under the prefix `<namespace>/clickhouse-<name>`, in place of the `s3_*` settings. Written to `backup.useSystemBucket`. The chart default is `false`.
+
+<a id="nestedatt--backup--endpoint_ca"></a>
+### Nested Schema for `backup.endpoint_ca`
+
+Optional:
+
+- `key` (String) Key of the PEM bundle in the Secret; empty selects `ca.crt`. Written to `backup.endpointCA.key`. The chart default is `ca.crt`.
+- `name` (String) Name of the Secret in the application namespace; empty mounts none. With `enabled = true`, the ClickHouse pods do not start while the Secret is missing. Written to `backup.endpointCA.name`. The chart default is an empty string.
+
+
+<a id="nestedatt--backup--s3_credentials_secret"></a>
+### Nested Schema for `backup.s3_credentials_secret`
+
+Optional:
+
+- `access_key_id_key` (String) Key of the access key ID in the Secret; empty selects `accessKey`. Written to `backup.s3CredentialsSecret.accessKeyIDKey`. The chart default is an empty string.
+- `bucket_key` (String) Key of the bucket name in the Secret; empty selects `bucketName`. Written to `backup.s3CredentialsSecret.bucketKey`. The chart default is an empty string.
+- `endpoint_key` (String) Key of the S3 endpoint URL in the Secret; empty selects `endpoint`. Written to `backup.s3CredentialsSecret.endpointKey`. The chart default is an empty string.
+- `name` (String) Name of the Secret in the application namespace; empty selects the `s3_*` settings and `endpoint`. Written to `backup.s3CredentialsSecret.name`. The chart default is an empty string.
+- `region_key` (String) Key of the S3 region in the Secret; empty selects `region`. Written to `backup.s3CredentialsSecret.regionKey`. The chart default is an empty string.
+- `secret_access_key_key` (String) Key of the secret access key in the Secret; empty selects `secretKey`. Written to `backup.s3CredentialsSecret.secretAccessKeyKey`. The chart default is an empty string.
+
+
+
+<a id="nestedatt--clickhouse_keeper"></a>
+### Nested Schema for `clickhouse_keeper`
+
+Optional:
+
+- `enabled` (Boolean) Whether ClickHouse Keeper is deployed. Written to `clickhouseKeeper.enabled`. The chart default is `true`.
+- `replicas` (Number) Number of Keeper replicas. Written to `clickhouseKeeper.replicas`. The chart default is `3`.
+- `resources_preset` (String) Sizing preset for each Keeper replica, one of the values `resources_preset` accepts; the chart also applies the top-level `resources` to Keeper, and its values override the preset. Written to `clickhouseKeeper.resourcesPreset`. The chart default is `t1.micro`.
+- `size` (String) Persistent Volume size for each Keeper replica. Written to `clickhouseKeeper.size`. The chart default is `1Gi`.
 
 
 <a id="nestedatt--resources"></a>
@@ -94,8 +141,8 @@ Optional:
 
 Optional:
 
-- `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
-- `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+- `cpu` (String) CPU available to each replica. Written to `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each replica. Written to `resources.memory`.
 
 
 <a id="nestedatt--users"></a>
@@ -103,8 +150,8 @@ Optional:
 
 Optional:
 
-- `password` (String, Sensitive) Password for the user (autogenerated when omitted). Removing it from the configuration keeps the password stored in the spec on an in-place update.
-- `readonly` (Boolean) Whether the user has read-only access.
+- `password` (String, Sensitive) Password for the user. The chart generates a password only for a user it holds none for, so emptying a password leaves the old one valid; to revoke it, set a new value. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.
+- `readonly` (Boolean) Whether the user has read-only access; a user without it can write. Leaving it out clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `users.readonly`.
 
 ## Import
 

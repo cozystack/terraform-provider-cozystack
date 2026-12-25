@@ -40,6 +40,7 @@ func newKeepStoredKind[M any, PM interface {
 func keepStoredKinds() map[string]keepStoredKind {
 	return map[string]keepStoredKind{
 		"bucket":       newKeepStoredKind[bucketResourceModel](client.BucketResource(), "bucket", bucketSchema, fullBucketSpec()),
+		"clickhouse":   newKeepStoredKind[clickhouseResourceModel](client.ClickHouseResource(), "clickhouse", clickhouseSchema, fullClickhouseSpec()),
 		"foundationdb": newKeepStoredKind[foundationdbResourceModel](client.FoundationDBResource(), "foundationdb", foundationdbSchema, fullFoundationDBSpec()),
 		"harbor":       newKeepStoredKind[harborResourceModel](client.HarborResource(), "harbor", harborSchema, fullHarborSpec()),
 		"nats":         newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
