@@ -185,8 +185,10 @@ func setObjectKind(field *attr, n *node, ctx buildCtx) error {
 	case n.AdditionalProperties != nil:
 		field.Kind = kindMap
 		err = setElement(field, n.AdditionalProperties, ctx)
-	default:
+	case n.PreserveUnknown:
 		field.Kind = kindJSON
+	default:
+		field.Kind = kindObject
 	}
 
 	return err

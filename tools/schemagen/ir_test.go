@@ -108,7 +108,7 @@ func TestBuildAttributesAppliesTheMappingRules(t *testing.T) {
 		{path: "users.role", name: "role", kind: kindString, optional: true, computed: true},
 		{path: "ratios", name: "ratios", kind: kindList, elem: kindNumber, optional: true},
 		{path: "flags", name: "flags", kind: kindMap, elem: kindBool, optional: true},
-		{path: "empty", name: "empty", kind: kindJSON, optional: true},
+		{path: "empty", name: "empty", kind: kindObject, optional: true},
 		{path: "plain", name: "plain", kind: kindObject, optional: true},
 		{path: "plain.x", name: "x", kind: kindString, optional: true},
 		{path: "quantity", name: "quantity", kind: kindString, optional: true},

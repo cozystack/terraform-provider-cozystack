@@ -5,6 +5,6 @@ func VMDiskResource() Resource {
 	return Resource{
 		Resource: "vmdisks",
 		Kind:     "VMDisk",
-		Managed:  []string{"optical", "schedulingClass", "source", "storage", "storageClass"},
+		Managed:  []string{"bindImmediately", "optical", "schedulingClass", "source", "storage", "storageClass"},
 	}
 }
