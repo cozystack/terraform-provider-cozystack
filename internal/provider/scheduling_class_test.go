@@ -39,6 +39,7 @@ var schedulingClassKinds = map[string]func() expandableModel{
 	"rabbitmq":     func() expandableModel { m := fullRabbitmqModel(); return &m },
 	"redis":        func() expandableModel { m := fullRedisModel(); return &m },
 	"tcpbalancer":  func() expandableModel { m := fullTCPBalancerModel(); return &m },
+	"valkey":       func() expandableModel { m := fullValkeyModel(); return &m },
 	"vmdisk":       func() expandableModel { m := fullVMDiskModel(); return &m },
 	"vminstance":   func() expandableModel { m := fullVMInstanceModel(); return &m },
 	"vpn":          func() expandableModel { m := fullVPNModel(); return &m },

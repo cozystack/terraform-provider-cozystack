@@ -2923,6 +2923,76 @@
       "mode": "computed"
     }
   },
+  "data source valkey": {
+    "auth_enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
   "data source vmdisk": {
     "bind_immediately": {
       "type": "BoolAttribute",
@@ -6471,6 +6541,84 @@
     "uid": {
       "type": "StringAttribute",
       "mode": "computed"
+    }
+  },
+  "resource valkey": {
+    "auth_enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "external": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
     }
   },
   "resource vmdisk": {

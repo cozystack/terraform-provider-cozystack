@@ -1,0 +1,29 @@
+kind: Valkey
+type: valkey
+definition: valkey.yaml
+keepStored: true
+resource:
+  description: "A Cozystack managed Valkey instance, deployed inside a tenant namespace."
+  replace: ["schedulingClass"]
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    authEnabled: "Whether clients need a password. The chart generates it and stores it under the key `password` of the Secret `valkey-<name>-auth`; turning this off removes the Secret, and turning it on again generates a new password. Written to `authEnabled`. The chart default is `true`."
+    external: "Whether to expose the primary outside the cluster through the LoadBalancer Service `valkey-<name>-external-lb`. Written to `external`. The chart default is `false`."
+    resources.cpu: "CPU available to each replica and each Sentinel pod. Written to `resources.cpu`."
+    resources.memory: "Memory (RAM) available to each replica and each Sentinel pod. Written to `resources.memory`."
+    storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
+dataSource:
+  description: "Read an existing Cozystack Valkey instance by name and namespace."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    authEnabled: "Whether clients need a password. The password is under the key `password` of the Secret `valkey-<name>-auth`."
+    external: "Whether the primary is exposed outside the cluster through the LoadBalancer Service `valkey-<name>-external-lb`."
+    replicas: "Number of Valkey replicas."
+    resources: "Explicit CPU and memory for each Valkey replica and each Sentinel pod, when set."
+    resources.cpu: "CPU available to each replica and each Sentinel pod."
+    resources.memory: "Memory available to each replica and each Sentinel pod."
+    resourcesPreset: "Sizing preset for Valkey replicas and Sentinel pods."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    size: "Persistent volume size."
+    storageClass: "StorageClass used to store the data."
+    version: "Valkey major version."

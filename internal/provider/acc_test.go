@@ -350,6 +350,86 @@ data "cozystack_qdrant" "test" {
 	})
 }
 
+func testAccValkeyConfigBasic(name string) string {
+	return fmt.Sprintf(`
+resource "cozystack_valkey" "test" {
+  name      = %[1]q
+  namespace = "tenant-root"
+  replicas  = 1
+}
+`, name)
+}
+
+func testAccValkeyConfigPreset(name string) string {
+	return fmt.Sprintf(`
+resource "cozystack_valkey" "test" {
+  name             = %[1]q
+  namespace        = "tenant-root"
+  replicas         = 1
+  resources_preset = "t1.medium"
+}
+`, name)
+}
+
+func TestAccValkeyResource(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             checkApplicationDestroy(client.ValkeyResource(), "cozystack_valkey"),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccValkeyConfigBasic("tfaccvalkey"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_valkey.test", "name", "tfaccvalkey"),
+					resource.TestCheckResourceAttr("cozystack_valkey.test", "namespace", "tenant-root"),
+					resource.TestCheckResourceAttr("cozystack_valkey.test", "replicas", "1"),
+					resource.TestCheckResourceAttr("cozystack_valkey.test", "id", "tenant-root/tfaccvalkey"),
+				),
+			},
+			{
+				ResourceName:            "cozystack_valkey.test",
+				ImportState:             true,
+				ImportStateId:           "tenant-root/tfaccvalkey",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"wait_for_ready", "wait_timeout", "ready", "chart_version"},
+			},
+			{
+				Config: testAccValkeyConfigPreset("tfaccvalkey"),
+				Check: resource.TestCheckResourceAttr(
+					"cozystack_valkey.test", "resources_preset", "t1.medium",
+				),
+			},
+		},
+	})
+}
+
+func TestAccValkeyDataSource(t *testing.T) {
+	config := testAccValkeyConfigBasic("tfaccvalkeyds") + `
+data "cozystack_valkey" "test" {
+  name      = cozystack_valkey.test.name
+  namespace = cozystack_valkey.test.namespace
+}
+`
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             checkApplicationDestroy(client.ValkeyResource(), "cozystack_valkey"),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrPair(
+						"data.cozystack_valkey.test", "name",
+						"cozystack_valkey.test", "name",
+					),
+					resource.TestCheckResourceAttrSet("data.cozystack_valkey.test", "id"),
+				),
+			},
+		},
+	})
+}
+
 func testAccBucketConfigOneUser(name string) string {
 	return fmt.Sprintf(`
 resource "cozystack_bucket" "test" {

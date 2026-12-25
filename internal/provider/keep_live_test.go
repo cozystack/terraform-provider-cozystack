@@ -80,8 +80,16 @@ func applicationAPI(res client.Resource, name string, spec map[string]any) *dyna
 	}}
 	gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
 
-	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
-		runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: res.Kind + "List"}, live)
+	api := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
+		runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: res.Kind + "List"})
+
+	// The constructor guesses the plural from the Kind, which is wrong for Valkey.
+	err := api.Tracker().Create(gvr, live, live.GetNamespace())
+	if err != nil {
+		panic(err)
+	}
+
+	return api
 }
 
 func TestUpdateKeepsTheLiveValueOfAnUnknownOverNull(t *testing.T) {

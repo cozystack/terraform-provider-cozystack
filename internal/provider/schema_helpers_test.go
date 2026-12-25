@@ -227,6 +227,7 @@ var optionalComputedNested = []string{
 	"cozystack_tcpbalancer.http_and_https",
 	"cozystack_tcpbalancer.http_and_https.target_ports",
 	"cozystack_tcpbalancer.resources",
+	"cozystack_valkey.resources",
 	"cozystack_vmdisk.source",
 	"cozystack_vmdisk.source.disk",
 	"cozystack_vmdisk.source.http",
