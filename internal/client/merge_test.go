@@ -245,24 +245,34 @@ func TestUpdate_DropsASupersededKeyWhenItsReplacementChanges(t *testing.T) {
 	keepNetworks := client.VMInstanceResource()
 	keepNetworks.KeepLive = [][]string{{"networks"}}
 
+	keepCluster := client.FoundationDBResource()
+	keepCluster.KeepLive = [][]string{{"cluster"}}
+
 	tests := []struct {
 		name             string
 		res              client.Resource
 		live, spec, want map[string]any
 	}{
 		{
-			name: "FoundationDB version changed",
-			res:  client.FoundationDBResource(),
-			live: map[string]any{"version": "v7.3", "cluster": legacyCluster},
-			spec: map[string]any{"version": "v7.4"},
-			want: map[string]any{"version": "v7.4", "cluster": map[string]any{"redundancyMode": "triple"}},
-		},
-		{
 			name: "FoundationDB version kept",
 			res:  client.FoundationDBResource(),
 			live: map[string]any{"version": "v7.3", "cluster": legacyCluster},
-			spec: map[string]any{"version": "v7.3"},
-			want: map[string]any{"version": "v7.3", "cluster": legacyCluster},
+			spec: map[string]any{"version": "v7.3", "cluster": map[string]any{"redundancyMode": "double"}},
+			want: map[string]any{"version": "v7.3", "cluster": map[string]any{"version": "7.3.63", "redundancyMode": "double"}},
+		},
+		{
+			name: "FoundationDB version changed",
+			res:  client.FoundationDBResource(),
+			live: map[string]any{"version": "v7.3", "cluster": legacyCluster},
+			spec: map[string]any{"version": "v7.4", "cluster": map[string]any{"redundancyMode": "double"}},
+			want: map[string]any{"version": "v7.4", "cluster": map[string]any{"redundancyMode": "double"}},
+		},
+		{
+			name: "FoundationDB version changed, cluster kept live",
+			res:  keepCluster,
+			live: map[string]any{"version": "v7.3", "cluster": legacyCluster},
+			spec: map[string]any{"version": "v7.4"},
+			want: map[string]any{"version": "v7.4", "cluster": map[string]any{"redundancyMode": "triple"}},
 		},
 		{
 			name: "VMInstance networks cleared",

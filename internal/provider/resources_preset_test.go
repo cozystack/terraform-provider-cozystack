@@ -15,6 +15,9 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 	ctx := context.Background()
 	preset := types.StringValue("t1.large")
 
+	foundationdb := withoutFoundationDBSpecValues(storedFoundationDB())
+	foundationdb.ResourcesPreset = preset
+
 	nats := withoutNatsSpecValues(storedNats())
 	nats.ResourcesPreset = preset
 
@@ -35,11 +38,12 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 		prior, config any
 		stored        types.Object
 	}{
-		"cozystack_nats":        {natsSchema(), storedNats(), nats, storedNats().Resources},
-		"cozystack_openbao":     {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},
-		"cozystack_qdrant":      {qdrantSchema(), storedQdrant(), qdrant, storedQdrant().Resources},
-		"cozystack_tcpbalancer": {tcpbalancerSchema(), storedTCPBalancer(), tcpbalancer, storedTCPBalancer().Resources},
-		"cozystack_vpn":         {vpnSchema(), storedVPN(), vpn, storedVPN().Resources},
+		"cozystack_foundationdb": {foundationdbSchema(), storedFoundationDB(), foundationdb, storedFoundationDB().Resources},
+		"cozystack_nats":         {natsSchema(), storedNats(), nats, storedNats().Resources},
+		"cozystack_openbao":      {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},
+		"cozystack_qdrant":       {qdrantSchema(), storedQdrant(), qdrant, storedQdrant().Resources},
+		"cozystack_tcpbalancer":  {tcpbalancerSchema(), storedTCPBalancer(), tcpbalancer, storedTCPBalancer().Resources},
+		"cozystack_vpn":          {vpnSchema(), storedVPN(), vpn, storedVPN().Resources},
 	} {
 		plan, _ := planUpdateReplacing(t, typeName, tt.schema, tt.prior, tt.config)
 

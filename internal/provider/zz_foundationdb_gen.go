@@ -3,19 +3,281 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genFoundationdbSchema(legacy map[string]rschema.Attribute) rschema.Schema {
-	attributes := map[string]rschema.Attribute{}
+	attributes := map[string]rschema.Attribute{
+		"automatic_replacements": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Enable automatic pod replacements. Written to `automaticReplacements`. The chart default is `true`.",
+		},
+		"backup": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. Whether the chart renders a FoundationDBBackup object for `s3`. The CRD of the FoundationDB operator in Cozystack v1.8.0 refuses that object, so with `true` the release fails and no backup runs. Written to `backup.enabled`. The chart default is `false`.",
+				},
+				"retention_policy": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. Retention policy for backups; the chart does not use it. Written to `backup.retentionPolicy`. The chart default is `7d`.",
+				},
+				"s3": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"bucket": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9][a-z0-9.-]*[a-z0-9])?$`), "must match `^([a-z0-9][a-z0-9.-]*[a-z0-9])?$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Deprecated. S3 bucket name. Written to `backup.s3.bucket`.",
+						},
+						"credentials": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"access_key_id": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Deprecated. S3 access key ID. Written to `backup.s3.credentials.accessKeyId`.",
+								},
+								"secret_access_key": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Sensitive:           true,
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Deprecated. S3 secret access key. Written to `backup.s3.credentials.secretAccessKey`.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Deprecated. S3 credentials. Written to `backup.s3.credentials`.",
+						},
+						"endpoint": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Deprecated. S3 endpoint URL. Written to `backup.s3.endpoint`.",
+						},
+						"region": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Deprecated. S3 region; the chart does not use it. Written to `backup.s3.region`. The chart default is `us-east-1`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 storage for the in-chart backups. Written to `backup.s3`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Deprecated in-chart backups; use a `cozystack_backup_plan` or a `cozystack_backup_job` with a BackupClass that has a FoundationDB strategy instead; the `cozy-default` class has none. Written to `backup`.",
+		},
+		"cluster": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"fault_domain": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"key": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(317), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Fault domain key. Written to `cluster.faultDomain.key`. The chart default is `kubernetes.io/hostname`.",
+						},
+						"value_from": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(317), stringvalidator.RegexMatches(regexp.MustCompile(`^[A-Za-z0-9_.$'\[\]/-]*$`), "must match `^[A-Za-z0-9_.$'\\[\\]/-]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Fault domain value source. Written to `cluster.faultDomain.valueFrom`. The chart default is `spec.nodeName`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Fault domain configuration. Written to `cluster.faultDomain`.",
+				},
+				"process_counts": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cluster_controller": rschema.Int64Attribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Number of cluster controller processes. Written to `cluster.processCounts.cluster_controller`. The chart default is `1`.",
+						},
+						"stateless": rschema.Int64Attribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Number of stateless processes. With `-1` the operator provisions none of that class, with `0` it computes the number. Written to `cluster.processCounts.stateless`. The chart default is `-1`.",
+						},
+						"storage": rschema.Int64Attribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Number of storage processes (determines cluster size). Written to `cluster.processCounts.storage`. The chart default is `3`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Process counts for different roles. Written to `cluster.processCounts`.",
+				},
+				"redundancy_mode": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Database redundancy mode; the operator accepts `single`, `double`, `triple` and `three_data_hall`. Written to `cluster.redundancyMode`. The chart default is `double`.",
+				},
+				"storage_engine": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Storage engine, such as `ssd-2`, `ssd-redwood-1`, `ssd-rocksdb-v1` or `memory`. Written to `cluster.storageEngine`. The chart default is `ssd-2`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Cluster topology. Written to `cluster`.",
+		},
+		"custom_parameters": rschema.ListAttribute{
+			Optional:            true,
+			Computed:            true,
+			ElementType:         types.StringType,
+			PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Custom parameters to pass to FoundationDB. Written to `customParameters`.",
+		},
+		"image_type": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("split", "unified")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Container image deployment type. Written to `imageType`; one of `unified`, `split`. The chart default is `split`.",
+		},
+		"monitoring": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Enable WorkloadMonitor integration. Written to `monitoring.enabled`. The chart default is `true`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Monitoring configuration. Written to `monitoring`.",
+		},
+		"resources": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU available to each instance. Written to `resources.cpu`.",
+				},
+				"memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Memory (RAM) available to each instance. Written to `resources.memory`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Explicit CPU and memory configuration for each FoundationDB instance. Written to `resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+		},
+		"resources_preset": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `c1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+		},
+		"security_context": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"run_as_group": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Group ID to run the container. Written to `securityContext.runAsGroup`. The chart default is `4059`.",
+				},
+				"run_as_user": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "User ID to run the container. Written to `securityContext.runAsUser`. The chart default is `4059`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Security context for containers. Written to `securityContext`.",
+		},
+		"storage": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"size": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Size of persistent volumes for each instance. Written to `storage.size`. The chart default is `16Gi`.",
+				},
+				"storage_class": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "StorageClass used to store the data; empty selects the cluster default. A configured value that differs from the stored one replaces the instance. Written to `storage.storageClass`. The chart default is an empty string.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Persistent storage configuration. Written to `storage`.",
+		},
+		"version": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("v7.3", "v7.4")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "FoundationDB major.minor version. The FoundationDB operator refuses to move a cluster to an older minor version. Written to `version`. The chart default is `v7.3`.",
+		},
+	}
 
-	for _, name := range []string{"automatic_replacements", "chart_version", "custom_parameters", "id", "image_type", "name", "namespace", "ready", "resources", "resources_preset", "scheduling_class", "storage", "uid", "version", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled. An update that changes `version` drops a stored `cluster.version`.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. An update that changes `version` drops a stored `cluster.version`.", Attributes: attributes}
 }
 
 func genFoundationdbDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
@@ -23,6 +285,99 @@ func genFoundationdbDataSourceSchema(legacy map[string]dsschema.Attribute) dssch
 		"automatic_replacements": dsschema.BoolAttribute{
 			Computed:            true,
 			MarkdownDescription: "The spec's `automaticReplacements`.",
+		},
+		"backup": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. Whether the chart renders a FoundationDBBackup object for `s3`. The CRD of the FoundationDB operator in Cozystack v1.8.0 refuses that object, so with `true` the release fails and no backup runs.",
+				},
+				"retention_policy": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. Retention policy for backups.",
+				},
+				"s3": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"bucket": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Deprecated. S3 bucket name.",
+						},
+						"credentials": dsschema.SingleNestedAttribute{
+							Computed: true,
+							Attributes: map[string]dsschema.Attribute{
+								"access_key_id": dsschema.StringAttribute{
+									Computed:            true,
+									MarkdownDescription: "Deprecated. S3 access key ID.",
+								},
+								"secret_access_key": dsschema.StringAttribute{
+									Computed:            true,
+									Sensitive:           true,
+									MarkdownDescription: "Deprecated. S3 secret access key.",
+								},
+							},
+							MarkdownDescription: "Deprecated. S3 credentials.",
+						},
+						"endpoint": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Deprecated. S3 endpoint URL.",
+						},
+						"region": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Deprecated. S3 region.",
+						},
+					},
+					MarkdownDescription: "Deprecated. S3 storage for the in-chart backups.",
+				},
+			},
+			MarkdownDescription: "Deprecated in-chart backups.",
+		},
+		"cluster": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"fault_domain": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"key": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Fault domain key. Read from `cluster.faultDomain.key`. The chart default is `kubernetes.io/hostname`.",
+						},
+						"value_from": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Fault domain value source. Read from `cluster.faultDomain.valueFrom`. The chart default is `spec.nodeName`.",
+						},
+					},
+					MarkdownDescription: "Fault domain configuration. Read from `cluster.faultDomain`.",
+				},
+				"process_counts": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"cluster_controller": dsschema.Int64Attribute{
+							Computed:            true,
+							MarkdownDescription: "Number of cluster controller processes. Read from `cluster.processCounts.cluster_controller`. The chart default is `1`.",
+						},
+						"stateless": dsschema.Int64Attribute{
+							Computed:            true,
+							MarkdownDescription: "Number of stateless processes. With `-1` the operator provisions none of that class, with `0` it computes the number.",
+						},
+						"storage": dsschema.Int64Attribute{
+							Computed:            true,
+							MarkdownDescription: "Number of storage processes (determines cluster size). Read from `cluster.processCounts.storage`. The chart default is `3`.",
+						},
+					},
+					MarkdownDescription: "Process counts for different roles. Read from `cluster.processCounts`.",
+				},
+				"redundancy_mode": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Database redundancy mode; the operator accepts `single`, `double`, `triple` and `three_data_hall`.",
+				},
+				"storage_engine": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Storage engine, such as `ssd-2`, `ssd-redwood-1`, `ssd-rocksdb-v1` or `memory`.",
+				},
+			},
+			MarkdownDescription: "Cluster topology.",
 		},
 		"custom_parameters": dsschema.ListAttribute{
 			Computed:            true,
@@ -32,6 +387,16 @@ func genFoundationdbDataSourceSchema(legacy map[string]dsschema.Attribute) dssch
 		"image_type": dsschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Container image deployment type.",
+		},
+		"monitoring": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Enable WorkloadMonitor integration. Read from `monitoring.enabled`. The chart default is `true`.",
+				},
+			},
+			MarkdownDescription: "Monitoring configuration. Read from `monitoring`.",
 		},
 		"resources": dsschema.SingleNestedAttribute{
 			Computed: true,
@@ -54,6 +419,20 @@ func genFoundationdbDataSourceSchema(legacy map[string]dsschema.Attribute) dssch
 		"scheduling_class": dsschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.",
+		},
+		"security_context": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"run_as_group": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Group ID to run the container. Read from `securityContext.runAsGroup`. The chart default is `4059`.",
+				},
+				"run_as_user": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "User ID to run the container. Read from `securityContext.runAsUser`. The chart default is `4059`.",
+				},
+			},
+			MarkdownDescription: "Security context for containers. Read from `securityContext`.",
 		},
 		"storage": dsschema.SingleNestedAttribute{
 			Computed: true,
@@ -80,4 +459,106 @@ func genFoundationdbDataSourceSchema(legacy map[string]dsschema.Attribute) dssch
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack FoundationDB cluster by name and namespace.", Attributes: attributes}
+}
+
+type foundationdbSpec struct {
+	AutomaticReplacements types.Bool   `tfsdk:"automatic_replacements"`
+	Backup                types.Object `tfsdk:"backup"`
+	Cluster               types.Object `tfsdk:"cluster"`
+	CustomParameters      types.List   `tfsdk:"custom_parameters"`
+	ImageType             types.String `tfsdk:"image_type"`
+	Monitoring            types.Object `tfsdk:"monitoring"`
+	Resources             types.Object `tfsdk:"resources"`
+	ResourcesPreset       types.String `tfsdk:"resources_preset"`
+	SecurityContext       types.Object `tfsdk:"security_context"`
+	Storage               types.Object `tfsdk:"storage"`
+	Version               types.String `tfsdk:"version"`
+}
+
+var foundationdbSpecKeys = map[string]string{
+	"automatic_replacements":                    "automaticReplacements",
+	"backup":                                    "backup",
+	"backup.enabled":                            "enabled",
+	"backup.retention_policy":                   "retentionPolicy",
+	"backup.s3":                                 "s3",
+	"backup.s3.bucket":                          "bucket",
+	"backup.s3.credentials":                     "credentials",
+	"backup.s3.credentials.access_key_id":       "accessKeyId",
+	"backup.s3.credentials.secret_access_key":   "secretAccessKey",
+	"backup.s3.endpoint":                        "endpoint",
+	"backup.s3.region":                          "region",
+	"cluster":                                   "cluster",
+	"cluster.fault_domain":                      "faultDomain",
+	"cluster.fault_domain.key":                  "key",
+	"cluster.fault_domain.value_from":           "valueFrom",
+	"cluster.process_counts":                    "processCounts",
+	"cluster.process_counts.cluster_controller": "cluster_controller",
+	"cluster.process_counts.stateless":          "stateless",
+	"cluster.process_counts.storage":            "storage",
+	"cluster.redundancy_mode":                   "redundancyMode",
+	"cluster.storage_engine":                    "storageEngine",
+	"custom_parameters":                         "customParameters",
+	"image_type":                                "imageType",
+	"monitoring":                                "monitoring",
+	"monitoring.enabled":                        "enabled",
+	"resources":                                 "resources",
+	"resources.cpu":                             "cpu",
+	"resources.memory":                          "memory",
+	"resources_preset":                          "resourcesPreset",
+	"security_context":                          "securityContext",
+	"security_context.run_as_group":             "runAsGroup",
+	"security_context.run_as_user":              "runAsUser",
+	"storage":                                   "storage",
+	"storage.size":                              "size",
+	"storage.storage_class":                     "storageClass",
+	"version":                                   "version",
+}
+
+func (*foundationdbSpec) specKeys() map[string]string { return foundationdbSpecKeys }
+
+func (*foundationdbSpec) specDefaults() []string {
+	return []string{
+		"automatic_replacements",
+		"backup",
+		"backup.enabled",
+		"backup.retention_policy",
+		"backup.s3",
+		"backup.s3.bucket",
+		"backup.s3.credentials",
+		"backup.s3.credentials.access_key_id",
+		"backup.s3.credentials.secret_access_key",
+		"backup.s3.endpoint",
+		"backup.s3.region",
+		"cluster",
+		"cluster.fault_domain",
+		"cluster.fault_domain.key",
+		"cluster.fault_domain.value_from",
+		"cluster.process_counts",
+		"cluster.process_counts.cluster_controller",
+		"cluster.process_counts.stateless",
+		"cluster.process_counts.storage",
+		"cluster.redundancy_mode",
+		"cluster.storage_engine",
+		"custom_parameters",
+		"image_type",
+		"monitoring",
+		"monitoring.enabled",
+		"resources",
+		"resources_preset",
+		"security_context",
+		"security_context.run_as_group",
+		"security_context.run_as_user",
+		"storage",
+		"storage.size",
+		"storage.storage_class",
+		"version",
+	}
+}
+
+func (s *foundationdbSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genFoundationdbSchema(nil), foundationdbSpecKeys)
+}
+
+func (s *foundationdbSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genFoundationdbSchema(nil), foundationdbSpecKeys)
 }

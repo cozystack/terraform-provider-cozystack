@@ -89,6 +89,7 @@ func TestFlatten_ReadsIntegerQuantities(t *testing.T) {
 		qdrant                     qdrantModel
 		rabbitmq                   rabbitmqModel
 		redis                      redisModel
+		foundationdb               foundationdbModel
 		vmdisk                     vmdiskModel
 		kubernetesNodes            kubernetesNodesModel
 	)
@@ -104,19 +105,21 @@ func TestFlatten_ReadsIntegerQuantities(t *testing.T) {
 		"qdrant size":                 flattened(qdrant.flatten, &qdrant.Size),
 		"rabbitmq size":               flattened(rabbitmq.flatten, &rabbitmq.Size),
 		"redis size":                  flattened(redis.flatten, &redis.Size),
-		"vmdisk storage":              flattened(vmdisk.flatten, &vmdisk.Storage),
-		"kubernetes nodes disk size":  flattened(kubernetesNodes.flatten, &kubernetesNodes.DiskSize),
+		"foundationdb storage size": func(t *testing.T) string {
+			t.Helper()
+
+			flattenSpec(t, &foundationdb, map[string]any{"storage": map[string]any{"size": number}})
+
+			return objectString(t, foundationdb.Storage, nil, "size")
+		},
+		"vmdisk storage":             flattened(vmdisk.flatten, &vmdisk.Storage),
+		"kubernetes nodes disk size": flattened(kubernetesNodes.flatten, &kubernetesNodes.DiskSize),
 		"kafka broker size": func(t *testing.T) string {
 			t.Helper()
 
 			broker, diags := flattenKafkaBroker(map[string]any{"size": number})
 
 			return objectString(t, broker, diags, "size")
-		},
-		"foundationdb storage size": func(t *testing.T) string {
-			t.Helper()
-
-			return objectString(t, flattenFdbStorage(map[string]any{"size": number}), nil, "size")
 		},
 	}
 

@@ -2,37 +2,95 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/foundationdb"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-func fullFoundationDBModel() foundationdbModel {
-	return foundationdbModel{
-		Name:                  types.StringValue("fdb"),
-		Namespace:             types.StringValue("tenant-root"),
-		Storage:               fdbStorageDefault(),
-		Resources:             resourcesBlock(),
-		ResourcesPreset:       types.StringValue("c1.small"),
-		CustomParameters:      types.ListNull(types.StringType),
-		ImageType:             types.StringValue("unified"),
-		AutomaticReplacements: types.BoolValue(true),
-		Version:               types.StringValue("v7.4"),
+func foundationdbBlock(values map[string]attr.Value, names ...string) types.Object {
+	return schemaBlock(foundationdbSchema(), values, names...)
+}
 
-		SchedulingClass: types.StringValue("gpu-west"),
+func fullFoundationDBModel() foundationdbModel {
+	str, number := types.StringValue, types.Int64Value
+
+	return foundationdbModel{
+		Name:            str("fdb"),
+		Namespace:       str("tenant-root"),
+		SchedulingClass: str("gpu-west"),
+		foundationdbSpec: foundationdbSpec{
+			AutomaticReplacements: types.BoolValue(false),
+			Backup: foundationdbBlock(map[string]attr.Value{
+				"enabled":          types.BoolValue(true),
+				"retention_policy": str("14d"),
+				"s3": foundationdbBlock(map[string]attr.Value{
+					"bucket":   str("fdb-backups"),
+					"endpoint": str("https://s3.example.com"),
+					"region":   str("eu-west-1"),
+					"credentials": foundationdbBlock(map[string]attr.Value{
+						"access_key_id": str("key"), "secret_access_key": str("secret"),
+					}, "backup", "s3", "credentials"),
+				}, "backup", "s3"),
+			}, "backup"),
+			Cluster: foundationdbBlock(map[string]attr.Value{
+				"fault_domain": foundationdbBlock(map[string]attr.Value{
+					"key": str("topology.kubernetes.io/zone"), "value_from": str("spec.zone"),
+				}, "cluster", "fault_domain"),
+				"process_counts": foundationdbBlock(map[string]attr.Value{
+					"cluster_controller": number(2), "stateless": number(4), "storage": number(5),
+				}, "cluster", "process_counts"),
+				"redundancy_mode": str("triple"),
+				"storage_engine":  str("ssd-redwood-1"),
+			}, "cluster"),
+			CustomParameters: types.ListValueMust(types.StringType, []attr.Value{str("knob_a=1"), str("knob_b=2")}),
+			ImageType:        str("unified"),
+			Monitoring:       foundationdbBlock(map[string]attr.Value{"enabled": types.BoolValue(false)}, "monitoring"),
+			Resources:        foundationdbBlock(map[string]attr.Value{"cpu": str("500m"), "memory": str("512Mi")}, "resources"),
+			ResourcesPreset:  str("c1.medium"),
+			SecurityContext:  foundationdbBlock(map[string]attr.Value{"run_as_group": number(1000), "run_as_user": number(1001)}, "security_context"),
+			Storage:          foundationdbBlock(map[string]attr.Value{"size": str("32Gi"), "storage_class": str("local")}, "storage"),
+			Version:          str("v7.4"),
+		},
 	}
 }
 
-func TestFoundationDBExpand_Storage(t *testing.T) {
+func fullFoundationDBSpec() map[string]any {
+	return map[string]any{
+		"automaticReplacements": false,
+		"backup": map[string]any{
+			"enabled": true, "retentionPolicy": "14d",
+			"s3": map[string]any{
+				"bucket": "fdb-backups", "endpoint": "https://s3.example.com", "region": "eu-west-1",
+				"credentials": map[string]any{"accessKeyId": "key", "secretAccessKey": "secret"},
+			},
+		},
+		"cluster": map[string]any{
+			"faultDomain":    map[string]any{"key": "topology.kubernetes.io/zone", "valueFrom": "spec.zone"},
+			"processCounts":  map[string]any{"cluster_controller": int64(2), "stateless": int64(4), "storage": int64(5)},
+			"redundancyMode": "triple", "storageEngine": "ssd-redwood-1",
+		},
+		"customParameters": []any{"knob_a=1", "knob_b=2"},
+		"imageType":        "unified",
+		"monitoring":       map[string]any{"enabled": false},
+		"resources":        map[string]any{"cpu": "500m", "memory": "512Mi"},
+		"resourcesPreset":  "c1.medium",
+		"securityContext":  map[string]any{"runAsGroup": int64(1000), "runAsUser": int64(1001)},
+		"storage":          map[string]any{"size": "32Gi", "storageClass": "local"},
+		"version":          "v7.4",
+		"schedulingClass":  "gpu-west",
+	}
+}
+
+func TestFoundationDBExpand(t *testing.T) {
 	t.Parallel()
 
 	model := fullFoundationDBModel()
@@ -42,50 +100,34 @@ func TestFoundationDBExpand_Storage(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	storage, _ := got.Spec["storage"].(map[string]any)
-	if storage["size"] != "16Gi" {
-		t.Errorf("storage.size = %v, want 16Gi", storage["size"])
-	}
-
-	if got.Spec["imageType"] != "unified" {
-		t.Errorf("imageType = %v, want unified", got.Spec["imageType"])
+	if want := fullFoundationDBSpec(); !reflect.DeepEqual(got.Spec, want) {
+		t.Errorf("spec = %#v, want %#v", got.Spec, want)
 	}
 }
 
 func TestFoundationDBFlatten_RoundTrip(t *testing.T) {
 	t.Parallel()
 
-	app := &client.Application{
-		Name:      "fdb",
-		Namespace: "tenant-root",
-		Spec: map[string]any{
-			"storage":               map[string]any{"size": "32Gi", "storageClass": "fast"},
-			"resources":             map[string]any{},
-			"resourcesPreset":       "c1.medium",
-			"customParameters":      []any{"knob_disable_posix_kernel_aio=1"},
-			"imageType":             "split",
-			"automaticReplacements": false,
-		},
-		Status: client.ApplicationStatus{Version: "1.0.0", Ready: true},
-	}
-
 	var model foundationdbModel
 
+	app := &client.Application{Name: "fdb", Namespace: "tenant-root", Spec: fullFoundationDBSpec()}
 	if diags := model.flatten(app); diags.HasError() {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	if model.ImageType.ValueString() != "split" {
-		t.Errorf("image_type = %q, want split", model.ImageType.ValueString())
+	want := fullFoundationDBModel()
+	if !reflect.DeepEqual(model.foundationdbSpec, want.foundationdbSpec) || !model.SchedulingClass.Equal(want.SchedulingClass) {
+		t.Errorf("model = %v, want %v", model, want)
 	}
+}
 
-	storage := model.Storage.Attributes()
-	if storage["size"].(types.String).ValueString() != "32Gi" {
-		t.Errorf("storage.size = %v, want 32Gi", storage["size"])
-	}
+func TestFoundationDBFlattenReportsAValueOfAnotherType(t *testing.T) {
+	t.Parallel()
 
-	if len(model.CustomParameters.Elements()) != 1 {
-		t.Errorf("custom_parameters = %v, want one element", model.CustomParameters.Elements())
+	var model foundationdbModel
+
+	if diags := model.flatten(&client.Application{Spec: map[string]any{"cluster": "two"}}); !diags.HasError() {
+		t.Error("no error for a cluster that is not an object")
 	}
 }
 
@@ -100,174 +142,218 @@ func TestFoundationDBExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertManagedKeys(t, got.Spec, client.FoundationDBResource())
-	assertSpecCoverage(t, got.Spec, foundationdb.ConfigSpec{},
-		"cluster", "backup", "monitoring", "securityContext",
-	)
+	assertSpecCoverage(t, got.Spec, foundationdb.ConfigSpec{})
 }
 
-func TestFoundationDBFlatten_Version(t *testing.T) {
+func TestFoundationDBModelFitsBothSchemas(t *testing.T) {
 	t.Parallel()
 
+	ctx := context.Background()
+	model := fullFoundationDBModel()
+
+	dataSource := foundationdbDataSourceSchema()
+	dataSourceState := tfsdk.State{Schema: dataSource, Raw: tftypes.NewValue(dataSource.Type().TerraformType(ctx), nil)}
+
+	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {
+		t.Fatalf("data source state.Set: %v", diags)
+	}
+
+	resource := foundationdbSchema()
+	resourceState := tfsdk.State{Schema: resource, Raw: tftypes.NewValue(resource.Type().TerraformType(ctx), nil)}
+
+	if diags := resourceState.Set(ctx, &foundationdbResourceModel{foundationdbModel: model}); diags.HasError() {
+		t.Fatalf("resource state.Set: %v", diags)
+	}
+}
+
+func storedFoundationDB() *foundationdbResourceModel {
+	prior := &foundationdbResourceModel{
+		foundationdbModel: fullFoundationDBModel(),
+		WaitForReady:      types.BoolValue(false),
+		WaitTimeout:       types.StringValue("10m"),
+	}
+	prior.ID = types.StringValue("tenant-root/fdb")
+	prior.Ready = types.BoolValue(true)
+	prior.ChartVersion = types.StringValue("1.0.0")
+	prior.UID = types.StringValue("uid-1")
+
+	return prior
+}
+
+func withoutFoundationDBSpec(model *foundationdbResourceModel) {
+	withoutComputedValues(foundationdbSchema(), &model.foundationdbSpec)
+	withTypedNullsIn(context.Background(), foundationdbSchema(), &model.foundationdbModel)
+}
+
+// withoutFoundationDBSpecValues is the stored object's configuration after every
+// computed generated spec attribute is removed from it.
+func withoutFoundationDBSpecValues(prior *foundationdbResourceModel) *foundationdbResourceModel {
+	config := *prior
+	config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+	config.Ready = types.BoolNull()
+	withoutFoundationDBSpec(&config)
+
+	return &config
+}
+
+func TestFoundationDBRemovedValuesPlanNoChange(t *testing.T) {
+	t.Parallel()
+
+	prior := storedFoundationDB()
+
+	plan, replace := planUpdateReplacing(t, "cozystack_foundationdb", foundationdbSchema(), prior, withoutFoundationDBSpecValues(prior))
+	if want := modelRaw(context.Background(), t, foundationdbSchema(), prior); !plan.Raw.Equal(want) {
+		t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
+	}
+
+	if len(replace) > 0 {
+		t.Errorf("replacement planned for %v", replace)
+	}
+}
+
+func TestFoundationDBUpdateWritesTheLiveSpec(t *testing.T) {
+	t.Parallel()
+
+	unchanged := func(*foundationdbResourceModel) {}
+
 	for name, tt := range map[string]struct {
-		spec map[string]any
-		want types.String
+		prior, config func(*foundationdbResourceModel)
+		want          func(spec map[string]any)
 	}{
-		"absent key is null": {spec: map[string]any{}, want: types.StringNull()},
-		"stored value kept":  {spec: map[string]any{"version": "v7.4"}, want: types.StringValue("v7.4")},
+		"the configuration leaves everything out": {
+			unchanged,
+			func(config *foundationdbResourceModel) { config.WaitTimeout = types.StringValue("20m") },
+			func(map[string]any) {},
+		},
+		"state lacks the spec": {
+			withoutFoundationDBSpec,
+			func(config *foundationdbResourceModel) { config.WaitTimeout = types.StringValue("20m") },
+			func(map[string]any) {},
+		},
+		"state lacks the blocks, the configuration sets one nested value": {
+			func(prior *foundationdbResourceModel) {
+				prior.Cluster = types.ObjectNull(prior.Cluster.AttributeTypes(context.Background()))
+				prior.Backup = types.ObjectNull(prior.Backup.AttributeTypes(context.Background()))
+			},
+			func(config *foundationdbResourceModel) {
+				config.Cluster = foundationdbBlock(map[string]attr.Value{
+					"process_counts": foundationdbBlock(map[string]attr.Value{"storage": types.Int64Value(7)}, "cluster", "process_counts"),
+				}, "cluster")
+			},
+			func(spec map[string]any) {
+				spec["cluster"].(map[string]any)["processCounts"].(map[string]any)["storage"] = int64(7)
+			},
+		},
+		"the configuration sets one value of a nested block": {
+			unchanged,
+			func(config *foundationdbResourceModel) {
+				config.Cluster = foundationdbBlock(map[string]attr.Value{
+					"process_counts": foundationdbBlock(map[string]attr.Value{"storage": types.Int64Value(7)}, "cluster", "process_counts"),
+				}, "cluster")
+				config.Backup = foundationdbBlock(map[string]attr.Value{"enabled": types.BoolValue(false)}, "backup")
+			},
+			func(spec map[string]any) {
+				spec["cluster"].(map[string]any)["processCounts"].(map[string]any)["storage"] = int64(7)
+				spec["backup"].(map[string]any)["enabled"] = false
+			},
+		},
+		"the configuration empties the blocks and the list": {
+			unchanged,
+			func(config *foundationdbResourceModel) {
+				for block, name := range map[*types.Object]string{
+					&config.Cluster: "cluster", &config.Backup: "backup", &config.Monitoring: "monitoring",
+					&config.SecurityContext: "security_context", &config.Storage: "storage", &config.Resources: "resources",
+				} {
+					*block = foundationdbBlock(nil, name)
+				}
+
+				config.CustomParameters = types.ListValueMust(types.StringType, []attr.Value{})
+			},
+			func(spec map[string]any) {
+				spec["resources"] = map[string]any{}
+				spec["customParameters"] = []any{}
+			},
+		},
+		"the configuration moves the version": {
+			unchanged,
+			func(config *foundationdbResourceModel) { config.Version = types.StringValue("v7.3") },
+			func(spec map[string]any) {
+				spec["version"] = "v7.3"
+				delete(spec["cluster"].(map[string]any), "version")
+			},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			var model foundationdbModel
+			ctx := context.Background()
+			res := client.FoundationDBResource()
 
-			flattenSpec(t, &model, tt.spec)
+			live := fullFoundationDBSpec()
+			live["cluster"].(map[string]any)["version"] = "7.4.1"
 
-			if !model.Version.Equal(tt.want) {
-				t.Errorf("version = %v, want %v", model.Version, tt.want)
+			api := applicationClient(res, "fdb", live)
+			h := newKindServer(t, "cozystack_foundationdb", foundationdbSchema(), api,
+				newAppResource[foundationdbResourceModel, *foundationdbResourceModel](res, "foundationdb", foundationdbSchema))
+
+			prior := storedFoundationDB()
+			private := recordedConfiguration(t, foundationdbSchema(), prior)
+			config := withoutFoundationDBSpecValues(prior)
+
+			tt.prior(prior)
+			tt.config(config)
+
+			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
+
+			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
+			h.failOn("apply", applied.Diagnostics)
+
+			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !again.Equal(state) {
+				t.Errorf("the plan after the update changes %v to %v", state, again)
+			}
+
+			got, err := api.Get(ctx, res, "tenant-root", "fdb")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			want := fullFoundationDBSpec()
+			want["cluster"].(map[string]any)["version"] = "7.4.1"
+			tt.want(want)
+
+			if !reflect.DeepEqual(got.Spec, want) {
+				t.Errorf("spec after update = %v, want %v", got.Spec, want)
 			}
 		})
 	}
 }
 
-// fdbResourceRaw encodes a resource model as a value of the real schema type;
-// a nil model encodes an absent object.
-func fdbResourceRaw(ctx context.Context, t *testing.T, model *foundationdbResourceModel) tftypes.Value {
-	t.Helper()
-
-	resourceSchema := foundationdbSchema()
-
-	state := tfsdk.State{Schema: resourceSchema, Raw: tftypes.NewValue(resourceSchema.Type().TerraformType(ctx), nil)}
-	if model == nil {
-		return state.Raw
-	}
-
-	if diags := state.Set(ctx, model); diags.HasError() {
-		t.Fatalf("encoding a foundationdb value: %v", diags)
-	}
-
-	return state.Raw
-}
-
-// plannedFoundationDBSpec runs the provider's real PlanResourceChange, so the
-// framework itself decides whether an unconfigured version becomes unknown,
-// and returns the spec the planned model would send. A nil prior plans a
-// create; preset stands for any other configured change.
-func plannedFoundationDBSpec(
-	ctx context.Context,
-	t *testing.T,
-	prior *foundationdbResourceModel,
-	configVersion types.String,
-	preset string,
-) map[string]any {
-	t.Helper()
-
-	config := foundationdbResourceModel{foundationdbModel: fullFoundationDBModel()}
-	config.ResourcesPreset = types.StringValue(preset)
-	config.Version = configVersion
-	config.WaitForReady = types.BoolValue(false)
-	config.WaitTimeout = types.StringValue("10m")
-
-	// Terraform core proposes the prior value for a computed attribute whose
-	// configuration is null.
-	proposed := config
-	if prior != nil {
-		proposed.ID, proposed.Ready, proposed.ChartVersion, proposed.UID = prior.ID, prior.Ready, prior.ChartVersion, prior.UID
-
-		if configVersion.IsNull() {
-			proposed.Version = prior.Version
-		}
-	}
-
-	objectType := foundationdbSchema().Type().TerraformType(ctx)
-
-	encode := func(model *foundationdbResourceModel) *tfprotov6.DynamicValue {
-		value, err := tfprotov6.NewDynamicValue(objectType, fdbResourceRaw(ctx, t, model))
-		if err != nil {
-			t.Fatalf("encoding a dynamic value: %v", err)
-		}
-
-		return &value
-	}
-
-	server := providerserver.NewProtocol6(New("test")())()
-
-	response, err := server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
-		TypeName:         "cozystack_foundationdb",
-		PriorState:       encode(prior),
-		ProposedNewState: encode(&proposed),
-		Config:           encode(&config),
-	})
-	if err != nil {
-		t.Fatalf("PlanResourceChange: %v", err)
-	}
-
-	for _, diagnostic := range response.Diagnostics {
-		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
-			t.Fatalf("PlanResourceChange: %s: %s", diagnostic.Summary, diagnostic.Detail)
-		}
-	}
-
-	planned, err := response.PlannedState.Unmarshal(objectType)
-	if err != nil {
-		t.Fatalf("decoding the planned state: %v", err)
-	}
-
-	var model foundationdbResourceModel
-	if diags := (tfsdk.Plan{Schema: foundationdbSchema(), Raw: planned}).Get(ctx, &model); diags.HasError() {
-		t.Fatalf("reading the planned state: %v", diags)
-	}
-
-	app, diags := model.expand(ctx)
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	return app.Spec
-}
-
-// The server default v7.3 is below v7.4, and the operator refuses a downgrade.
-// An unconfigured version must carry the version in state, even when another
-// attribute changes in the same apply.
-func TestFoundationDBVersionPlannedIntoSpec(t *testing.T) {
+func TestFoundationDBStorageClassReplaces(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-
-	existing := foundationdbResourceModel{foundationdbModel: fullFoundationDBModel()}
-	existing.ID = types.StringValue("tenant-root/fdb")
-	existing.Ready = types.BoolValue(true)
-	existing.ChartVersion = types.StringValue("1.0.0")
-	existing.UID = types.StringValue("uid")
-	existing.Version = types.StringValue("v7.4")
-	existing.WaitForReady = types.BoolValue(false)
-	existing.WaitTimeout = types.StringValue("10m")
-
-	tests := []struct {
-		name    string
-		prior   *foundationdbResourceModel
-		version types.String
-		want    any
+	for name, tt := range map[string]struct {
+		configured types.String
+		replaces   bool
 	}{
-		{name: "unset on create is left to the server", prior: nil, version: types.StringNull(), want: nil},
-		{name: "unset on update keeps the version in state", prior: &existing, version: types.StringNull(), want: "v7.4"},
-		{name: "explicit value wins over state", prior: &existing, version: types.StringValue("v7.3"), want: "v7.3"},
-	}
+		"another class":           {types.StringValue("replicated"), true},
+		"empty":                   {types.StringValue(""), true},
+		"the same":                {types.StringValue("local"), false},
+		"left out of the storage": {types.StringNull(), false},
+	} {
+		prior := storedFoundationDB()
+		config := withoutFoundationDBSpecValues(prior)
+		config.Storage = foundationdbBlock(map[string]attr.Value{
+			"size": types.StringValue("64Gi"), "storage_class": tt.configured,
+		}, "storage")
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			spec := plannedFoundationDBSpec(ctx, t, tt.prior, tt.version, "c1.medium")
-
-			value, present := spec[attrVersion]
-
-			switch {
-			case tt.want == nil && present:
-				t.Errorf("spec.version = %v, want the key left out", value)
-			case tt.want != nil && value != tt.want:
-				t.Errorf("spec.version = %v, want %v", value, tt.want)
-			}
-		})
+		if _, replace := planUpdateReplacing(t, "cozystack_foundationdb", foundationdbSchema(), prior, config); (len(replace) > 0) != tt.replaces {
+			t.Errorf("%s: replacement planned for %v, want %v", name, replace, tt.replaces)
+		}
 	}
 }
 
