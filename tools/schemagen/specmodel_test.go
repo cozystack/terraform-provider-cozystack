@@ -34,7 +34,7 @@ func TestSpecModelFieldsAndKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fields, keys := overrides.specModel(attrs)
+	fields, keys, defaults := overrides.specModel(attrs)
 
 	wantFields := []string{
 		"Disks types.List disks", "Endpoints types.List endpoints", "HTTPAndHTTPS types.Object http_and_https",
@@ -59,6 +59,15 @@ func TestSpecModelFieldsAndKeys(t *testing.T) {
 
 	if !maps.Equal(keys, wantKeys) {
 		t.Errorf("keys = %v, want %v", keys, wantKeys)
+	}
+
+	wantDefaults := []string{
+		"disks", "endpoints", "http_and_https", "http_and_https.target_ports", "http_and_https.target_ports.http",
+		"labels", "ratio", "whitelist_http",
+	}
+
+	if !slices.Equal(defaults, wantDefaults) {
+		t.Errorf("defaults = %q, want %q", defaults, wantDefaults)
 	}
 }
 
@@ -93,6 +102,7 @@ func TestSpecModelIsEmittedForAKindThatOptsIn(t *testing.T) {
 			`type widgetSpec struct \{\s+WhitelistHTTP types\.Bool ` + "`" + `tfsdk:"whitelist_http"` + "`",
 			`var widgetSpecKeys = map\[string\]string\{\s+"whitelist_http": "whitelistHTTP",`,
 			`func \(\*widgetSpec\) specKeys\(\) map\[string\]string \{ return widgetSpecKeys \}`,
+			`func \(\*widgetSpec\) specDefaults\(\) \[\]string \{\s+return \[\]string\{\s+"whitelist_http",\s+\}`,
 			`func \(s \*widgetSpec\) expandSpec\(ctx context\.Context\) \(map\[string\]any, diag\.Diagnostics\) \{\s+` +
 				`return expandGeneratedSpec\(ctx, s, genWidgetSchema\(nil\), widgetSpecKeys\)`,
 			`func \(s \*widgetSpec\) flattenSpec\(ctx context\.Context, spec map\[string\]any\) diag\.Diagnostics \{\s+` +

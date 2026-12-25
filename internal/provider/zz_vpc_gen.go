@@ -173,6 +173,14 @@ var vpcSpecKeys = map[string]string{
 
 func (*vpcSpec) specKeys() map[string]string { return vpcSpecKeys }
 
+func (*vpcSpec) specDefaults() []string {
+	return []string{
+		"peers",
+		"routes",
+		"subnets",
+	}
+}
+
 func (s *vpcSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
 	return expandGeneratedSpec(ctx, s, genVpcSchema(nil), vpcSpecKeys)
 }

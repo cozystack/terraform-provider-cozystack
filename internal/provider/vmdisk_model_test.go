@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/vmdisk"
@@ -322,6 +323,7 @@ func TestVMDiskUpdateWritesTheLiveSpec(t *testing.T) {
 		stale     *types.Object
 		configure func(*vmdiskResourceModel)
 		want      map[string]any
+		refused   string
 	}{
 		"the configuration leaves the source out": {configure: func(*vmdiskResourceModel) {}},
 		"the configuration empties the source":    {configure: source(vmdiskSourceOf(nil))},
@@ -335,22 +337,19 @@ func TestVMDiskUpdateWritesTheLiveSpec(t *testing.T) {
 			want: map[string]any{"source": map[string]any{"upload": map[string]any{}}},
 		},
 		"another live source, the stored one configured": {
-			live: map[string]any{"disk": map[string]any{"name": "base"}}, stale: &image, configure: source(image),
-			want: map[string]any{"source": map[string]any{"image": map[string]any{"name": "ubuntu"}}},
+			live: map[string]any{"disk": map[string]any{"name": "base"}}, stale: &image, configure: source(image), refused: "source.disk",
 		},
 		"another live source, the source left out": {
-			live: map[string]any{"disk": map[string]any{"name": "base"}}, stale: &image, configure: func(*vmdiskResourceModel) {},
-			want: map[string]any{"source": map[string]any{"image": map[string]any{"name": "ubuntu"}}},
+			live: map[string]any{"disk": map[string]any{"name": "base"}}, stale: &image, configure: func(*vmdiskResourceModel) {}, refused: "source.disk",
 		},
 		"another live source, upload over an empty stored one": {
-			live: map[string]any{"image": map[string]any{"name": "ubuntu"}}, stale: &empty, configure: source(vmdiskUploadSource()),
-			want: map[string]any{"source": map[string]any{"upload": map[string]any{}}},
+			live: map[string]any{"image": map[string]any{"name": "ubuntu"}}, stale: &empty, configure: source(vmdiskUploadSource()), refused: "source.image",
 		},
 		"an uploaded disk, none stored, the source empty": {
-			live: map[string]any{"upload": map[string]any{}}, stale: &empty, configure: source(empty),
+			live: map[string]any{"upload": map[string]any{}}, stale: &empty, configure: source(empty), refused: "source.upload",
 		},
 		"an uploaded disk, none stored, the source left out": {
-			live: map[string]any{"upload": map[string]any{}}, stale: &empty, configure: func(*vmdiskResourceModel) {},
+			live: map[string]any{"upload": map[string]any{}}, stale: &empty, configure: func(*vmdiskResourceModel) {}, refused: "source.upload",
 		},
 		"a disk not bound yet binds":          {configure: func(config *vmdiskResourceModel) { config.BindImmediately = types.BoolValue(true) }, want: map[string]any{"bindImmediately": true}},
 		"an optical disk becomes a plain one": {configure: func(config *vmdiskResourceModel) { config.Optical = types.BoolValue(false) }, want: map[string]any{"optical": false}},
@@ -391,6 +390,19 @@ func TestVMDiskUpdateWritesTheLiveSpec(t *testing.T) {
 			}
 
 			applied, state := h.apply(priorRaw, configRaw, planned)
+
+			if tt.refused != "" {
+				if len(applied.Diagnostics) != 1 || !strings.Contains(applied.Diagnostics[0].Detail, tt.refused+": ") {
+					t.Errorf("diagnostics = %v, want one that names %s", applied.Diagnostics, tt.refused)
+				}
+
+				if got, err := api.Get(ctx, res, "tenant-root", "disk"); err != nil || !reflect.DeepEqual(got.Spec, spec) {
+					t.Errorf("the refused update left the spec %v (%v), want %v", got.Spec, err, spec)
+				}
+
+				return
+			}
+
 			h.failOn("apply", applied.Diagnostics)
 
 			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)

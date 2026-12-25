@@ -183,6 +183,18 @@ var qdrantSpecKeys = map[string]string{
 
 func (*qdrantSpec) specKeys() map[string]string { return qdrantSpecKeys }
 
+func (*qdrantSpec) specDefaults() []string {
+	return []string{
+		"external",
+		"replicas",
+		"resources",
+		"resources_preset",
+		"size",
+		"storage_class",
+		"tls",
+	}
+}
+
 func (s *qdrantSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
 	return expandGeneratedSpec(ctx, s, genQdrantSchema(nil), qdrantSpecKeys)
 }

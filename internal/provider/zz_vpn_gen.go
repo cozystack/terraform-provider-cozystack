@@ -187,6 +187,18 @@ var vpnSpecKeys = map[string]string{
 
 func (*vpnSpec) specKeys() map[string]string { return vpnSpecKeys }
 
+func (*vpnSpec) specDefaults() []string {
+	return []string{
+		"external",
+		"external_ips",
+		"host",
+		"replicas",
+		"resources",
+		"resources_preset",
+		"users",
+	}
+}
+
 func (s *vpnSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
 	return expandGeneratedSpec(ctx, s, genVpnSchema(nil), vpnSpecKeys)
 }

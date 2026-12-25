@@ -117,8 +117,9 @@ func (r *appResource[M, PM]) ModifyPlan(ctx context.Context, req resource.Modify
 
 	var model M
 
-	if _, generated := any(PM(&model)).(interface{ specKeys() map[string]string }); generated && !resp.Diagnostics.HasError() {
+	if spec, generated := any(PM(&model)).(generatedSpec); generated && !resp.Diagnostics.HasError() {
 		markNullsOfLeftOutBlocks(ctx, req, resp)
+		planKnownNulls(ctx, req, resp, spec)
 	}
 
 	validator, ok := any(PM(&model)).(planValidator)
@@ -156,9 +157,9 @@ func plansUpdate(req resource.ModifyPlanRequest) bool {
 
 // markNullsOfLeftOutBlocks marks unknown, on an update, the known nulls of
 // computed attributes inside a block the configuration leaves out, which a plan
-// modifier takes from state whole. As a known null, such an attribute would
-// remove a live value state does not hold, and would conflict with a value the
-// server fills.
+// modifier takes from state whole. As a known null, an attribute with an API
+// default would conflict with the value the server fills; planKnownNulls plans
+// null again for the others.
 func markNullsOfLeftOutBlocks(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if plansUpdate(req) {
 		markKnownNulls(ctx, req, resp, true)

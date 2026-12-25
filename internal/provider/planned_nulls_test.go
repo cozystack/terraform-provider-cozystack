@@ -1,0 +1,513 @@
+package provider
+
+import (
+	"context"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"k8s.io/apimachinery/pkg/runtime"
+)
+
+// keepStoredKind describes a Kind with a generated spec model. Its specs hold
+// together a value for each attribute that the API has no default for.
+type keepStoredKind struct {
+	res      client.Resource
+	typeName string
+	schema   func() rschema.Schema
+	resource func() resource.Resource
+	spec     generatedSpec
+	specs    []map[string]any
+}
+
+func newKeepStoredKind[M any, PM interface {
+	planModelPtr[M]
+	generatedSpec
+}](res client.Resource, typeSuffix string, schema func() rschema.Schema, specs ...map[string]any) keepStoredKind {
+	return keepStoredKind{res, "cozystack_" + typeSuffix, schema, newAppResource[M, PM](res, typeSuffix, schema), PM(new(M)), specs}
+}
+
+func keepStoredKinds() map[string]keepStoredKind {
+	return map[string]keepStoredKind{
+		"bucket":      newKeepStoredKind[bucketResourceModel](client.BucketResource(), "bucket", bucketSchema, fullBucketSpec()),
+		"nats":        newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
+		"openbao":     newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
+		"qdrant":      newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),
+		"tcpbalancer": newKeepStoredKind[tcpbalancerResourceModel](client.TCPBalancerResource(), "tcpbalancer", tcpbalancerSchema, fullTCPBalancerSpec()),
+		"vmdisk": newKeepStoredKind[vmdiskResourceModel](client.VMDiskResource(), "vmdisk", vmdiskSchema, fullVMDiskSpec(),
+			map[string]any{"source": map[string]any{"disk": map[string]any{"name": "base"}}},
+			map[string]any{"source": map[string]any{"http": map[string]any{"url": "https://example.com/os.img"}}},
+			map[string]any{"source": map[string]any{"upload": map[string]any{}}},
+		),
+		"vminstance": newKeepStoredKind[vminstanceResourceModel](client.VMInstanceResource(), "vminstance", vminstanceSchema, fullVMInstanceSpec()),
+		"vpc":        newKeepStoredKind[vpcResourceModel](client.VPCResource(), "vpc", vpcSchema, fullVPCSpec()),
+		"vpn":        newKeepStoredKind[vpnResourceModel](client.VPNResource(), "vpn", vpnSchema, fullVPNSpec()),
+	}
+}
+
+func TestEveryGeneratedKindIsListed(t *testing.T) {
+	t.Parallel()
+
+	files, err := filepath.Glob("zz_*_gen.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, file := range files {
+		code, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		name := strings.TrimSuffix(strings.TrimPrefix(file, "zz_"), "_gen.go")
+		if _, listed := keepStoredKinds()[name]; strings.Contains(string(code), "specDefaults()") && !listed {
+			t.Errorf("keepStoredKinds lacks %s", name)
+		}
+	}
+}
+
+// optionalWithoutDefault lists the dotted paths of the attributes that an
+// object can lack.
+func (k keepStoredKind) optionalWithoutDefault() []string {
+	var out []string
+
+	for dotted := range k.spec.specKeys() {
+		parts := strings.Split(dotted, ".")
+
+		var attribute any = k.schema().Attributes[parts[0]]
+		for _, part := range parts[1:] {
+			attribute = childAttribute(attribute, part)
+		}
+
+		typed, _ := attribute.(rschema.Attribute)
+		if typed.IsRequired() || validatesRequiredInConfig(attribute) || slices.Contains(k.spec.specDefaults(), dotted) {
+			continue
+		}
+
+		out = append(out, dotted)
+	}
+
+	slices.Sort(out)
+
+	return out
+}
+
+func validatesRequiredInConfig(attribute any) bool {
+	validators := reflect.ValueOf(attribute).FieldByName("Validators")
+	if !validators.IsValid() {
+		return false
+	}
+
+	for i := range validators.Len() {
+		if _, ok := validators.Index(i).Interface().(requiredInConfigValidator); ok {
+			return true
+		}
+	}
+
+	return false
+}
+
+// without returns a copy of spec lacking the attribute at dotted, in every
+// element or entry of the collections on the way, and whether spec had it.
+func (k keepStoredKind) without(spec map[string]any, dotted string) (map[string]any, bool) {
+	out := runtime.DeepCopyJSON(spec)
+	parts := strings.Split(dotted, ".")
+	keys := k.spec.specKeys()
+
+	var remove func(fields any, attribute any, depth int) bool
+
+	remove = func(value any, attribute any, depth int) bool {
+		found := false
+
+		switch attribute.(type) {
+		case rschema.ListNestedAttribute:
+			elements, _ := value.([]any)
+			for _, element := range elements {
+				found = removeKey(element, keys, parts, depth, attribute, remove) || found
+			}
+		case rschema.MapNestedAttribute:
+			entries, _ := value.(map[string]any)
+			for _, entry := range entries {
+				found = removeKey(entry, keys, parts, depth, attribute, remove) || found
+			}
+		default:
+			found = removeKey(value, keys, parts, depth, attribute, remove)
+		}
+
+		return found
+	}
+
+	found := remove(out[keys[parts[0]]], k.schema().Attributes[parts[0]], 1)
+
+	return out, found
+}
+
+func removeKey(value any, keys map[string]string, parts []string, depth int, attribute any, remove func(any, any, int) bool) bool {
+	fields, _ := value.(map[string]any)
+	key := keys[strings.Join(parts[:depth+1], ".")]
+
+	child, found := fields[key]
+	if depth+1 == len(parts) {
+		delete(fields, key)
+
+		return found
+	}
+
+	return remove(child, childAttribute(attribute, parts[depth]), depth+1)
+}
+
+// read refreshes the state of the object the API holds, as after an import.
+func (h *kindServer) read(name string) tftypes.Value {
+	h.t.Helper()
+
+	object, _ := h.objectType.(tftypes.Object)
+	values := map[string]tftypes.Value{}
+
+	for attribute, attributeType := range object.AttributeTypes {
+		values[attribute] = tftypes.NewValue(attributeType, nil)
+	}
+
+	values["namespace"] = tftypes.NewValue(tftypes.String, "tenant-root")
+	values["name"] = tftypes.NewValue(tftypes.String, name)
+	values["wait_for_ready"] = tftypes.NewValue(tftypes.Bool, false)
+	values["wait_timeout"] = tftypes.NewValue(tftypes.String, "10m")
+
+	current := h.dynamic(tftypes.NewValue(h.objectType, values))
+
+	read, err := h.server.ReadResource(context.Background(), &tfprotov6.ReadResourceRequest{TypeName: h.typeName, CurrentState: current})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+
+	h.failOn("read", read.Diagnostics)
+
+	state, err := read.NewState.Unmarshal(h.objectType)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+
+	return state
+}
+
+// unrelatedChange is a configuration that repeats state, or with leftOut only
+// the attributes that are not computed and the maps, which leaving out empties,
+// and changes wait_timeout.
+func (h *kindServer) unrelatedChange(state tftypes.Value, leftOut bool) tftypes.Value {
+	h.t.Helper()
+
+	var values map[string]tftypes.Value
+	if err := state.As(&values); err != nil {
+		h.t.Fatal(err)
+	}
+
+	values = maps.Clone(values)
+
+	for name, attribute := range h.schema.Attributes {
+		_, isMap := attribute.(rschema.MapNestedAttribute)
+		if attribute.IsComputed() && (leftOut && !isMap || !attribute.IsOptional()) {
+			values[name] = tftypes.NewValue(values[name].Type(), nil)
+		}
+	}
+
+	values["wait_timeout"] = tftypes.NewValue(tftypes.String, "21m")
+
+	return tftypes.NewValue(h.objectType, values)
+}
+
+func rawAttribute(t *testing.T, object tftypes.Value, name string) tftypes.Value {
+	t.Helper()
+
+	var values map[string]tftypes.Value
+	if err := object.As(&values); err != nil {
+		t.Fatal(err)
+	}
+
+	return values[name]
+}
+
+// Each attribute without an API default is taken from the object in turn, so
+// configuration and state both lack it.
+func TestUnrelatedUpdateOverAMissingValue(t *testing.T) {
+	t.Parallel()
+
+	for typeSuffix, kind := range keepStoredKinds() {
+		for _, dotted := range kind.optionalWithoutDefault() {
+			covered := false
+
+			for _, full := range kind.specs {
+				lacking, found := kind.without(full, dotted)
+				if !found {
+					continue
+				}
+
+				covered = true
+
+				for name, leftOut := range map[string]bool{"configured": false, "left out": true} {
+					t.Run(typeSuffix+"/"+dotted+"/"+name, func(t *testing.T) {
+						t.Parallel()
+						checkUnrelatedUpdate(t, kind, dotted, lacking, full, leftOut)
+					})
+				}
+
+				t.Run(typeSuffix+"/"+dotted+"/unknown", func(t *testing.T) {
+					t.Parallel()
+					checkUnknownStaysPlanned(t, kind, dotted, lacking)
+				})
+			}
+
+			if !covered {
+				t.Errorf("no spec of %s holds %s", typeSuffix, dotted)
+			}
+		}
+	}
+}
+
+func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lacking, full map[string]any, leftOut bool) {
+	t.Helper()
+
+	root, _, _ := strings.Cut(dotted, ".")
+	open := func(spec map[string]any) (*client.Client, *kindServer) {
+		api := applicationClient(kind.res, "x", runtime.DeepCopyJSON(spec))
+
+		return api, newKindServer(t, kind.typeName, kind.schema(), api, kind.resource)
+	}
+	live := func(api *client.Client) map[string]any {
+		got, err := api.Get(context.Background(), kind.res, "tenant-root", "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return got.Spec
+	}
+
+	_, server := open(lacking)
+	state := server.read("x")
+	config := server.unrelatedChange(state, leftOut)
+	planned := server.plan("plan", state, config, nil)
+
+	proposed, err := planned.PlannedState.Unmarshal(server.objectType)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := rawAttribute(t, proposed, root), rawAttribute(t, state, root); !got.Equal(want) {
+		t.Errorf("planned %s = %v, want the stored %v", root, got, want)
+	}
+
+	api, server := open(full)
+
+	applied, _, _ := server.applyUnchecked(state, config, planned)
+	if len(applied.Diagnostics) != 1 || !strings.Contains(applied.Diagnostics[0].Detail, strings.Split(dotted, ".")[strings.Count(dotted, ".")]) {
+		t.Errorf("diagnostics = %v, want one that names %s", applied.Diagnostics, dotted)
+	}
+
+	if got := live(api); !reflect.DeepEqual(got, full) {
+		t.Errorf("the refused update changed the spec to %v, want %v", got, full)
+	}
+
+	state = server.read("x")
+	planned = server.plan("plan after a refresh", state, config, nil)
+
+	proposed, err = planned.PlannedState.Unmarshal(server.objectType)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A configured list is written whole, so the plan shows the removal.
+	if _, isList := kind.schema().Attributes[root].(rschema.ListNestedAttribute); isList && !leftOut {
+		if rawAttribute(t, proposed, root).Equal(rawAttribute(t, state, root)) {
+			t.Errorf("the plan after a refresh does not show that %s goes", dotted)
+		}
+
+		return
+	}
+
+	applied, _ = server.apply(state, config, planned)
+	server.failOn("apply after a refresh", applied.Diagnostics)
+
+	key := kind.spec.specKeys()[root]
+	if got := live(api)[key]; !reflect.DeepEqual(got, full[key]) {
+		t.Errorf("%s after a refresh and an update = %v, want %v", key, got, full[key])
+	}
+}
+
+// checkUnknownStaysPlanned configures a value that state lacks and that is
+// known only at apply. Planned as null, it would fail that apply.
+func checkUnknownStaysPlanned(t *testing.T, kind keepStoredKind, dotted string, lacking map[string]any) {
+	t.Helper()
+
+	server := newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "x", runtime.DeepCopyJSON(lacking)), kind.resource)
+	state := server.read("x")
+	atDotted := func(at *tftypes.AttributePath) bool {
+		var names []string
+
+		for _, step := range at.Steps() {
+			if name, isName := step.(tftypes.AttributeName); isName {
+				names = append(names, string(name))
+			}
+		}
+
+		_, isName := at.LastStep().(tftypes.AttributeName)
+
+		return isName && strings.Join(names, ".") == dotted
+	}
+	configured := 0
+
+	config, err := tftypes.Transform(server.unrelatedChange(state, false), func(at *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
+		if !atDotted(at) {
+			return value, nil
+		}
+
+		configured++
+
+		return tftypes.NewValue(value.Type(), tftypes.UnknownValue), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	proposed, err := server.plan("plan", state, config, nil).PlannedState.Unmarshal(server.objectType)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	planned := 0
+
+	err = tftypes.Walk(proposed, func(at *tftypes.AttributePath, value tftypes.Value) (bool, error) {
+		if atDotted(at) {
+			planned++
+
+			if value.IsKnown() {
+				t.Errorf("planned %s = %v, want unknown", at, value)
+			}
+		}
+
+		return value.IsKnown(), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if configured == 0 || planned != configured {
+		t.Errorf("the plan holds %d of %d configured values", planned, configured)
+	}
+}
+
+// Each planned entry of a list goes with the configured, stored and live entry
+// of the same name, wherever that one stands.
+func TestListEntriesAreMatchedByName(t *testing.T) {
+	t.Parallel()
+
+	kind := keepStoredKinds()["vminstance"]
+	bare := func(name string) map[string]any { return map[string]any{"name": name} }
+	full := map[string]any{"name": "b", "bus": "sata", "bootOrder": int64(1)}
+	open := func(disks ...any) *kindServer {
+		return newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "x", map[string]any{"disks": disks}), kind.resource)
+	}
+	disk := func(object tftypes.Value, index int, attribute string) tftypes.Value {
+		var (
+			disks  []tftypes.Value
+			values map[string]tftypes.Value
+		)
+
+		if err := rawAttribute(t, object, "disks").As(&disks); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := disks[index].As(&values); err != nil {
+			t.Fatal(err)
+		}
+
+		return values[attribute]
+	}
+
+	for name, tt := range map[string]struct {
+		configured, live []any
+		unknownBus       bool
+		wantKnown        bool
+		refused          string
+	}{
+		"reordered":                       {configured: []any{full, bare("a")}, live: []any{bare("a"), full}, wantKnown: true},
+		"reordered over a live value":     {configured: []any{full, bare("a")}, live: []any{map[string]any{"name": "a", "bus": "scsi"}, full}, wantKnown: true, refused: "disks[1].bus"},
+		"reordered with an unknown value": {configured: []any{full, bare("a")}, live: []any{bare("a"), full}, unknownBus: true},
+		"an entry that state lacks":       {configured: []any{bare("a"), full, bare("c")}, live: []any{bare("a"), full}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			state := open(bare("a"), full).read("x")
+			wanted := open(tt.configured...)
+			last := len(tt.configured) - 1
+
+			config, err := tftypes.Transform(wanted.unrelatedChange(wanted.read("x"), false), func(at *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
+				if tt.unknownBus && at.Equal(tftypes.NewAttributePath().WithAttributeName("disks").WithElementKeyInt(last).WithAttributeName("bus")) {
+					return tftypes.NewValue(value.Type(), tftypes.UnknownValue), nil
+				}
+
+				return value, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			server := open(tt.live...)
+			planned := server.plan("plan", state, config, nil)
+
+			proposed, err := planned.PlannedState.Unmarshal(server.objectType)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if bus := disk(proposed, last, "bus"); bus.IsKnown() != tt.wantKnown {
+				t.Errorf("planned bus of the last disk = %v, want known: %v", bus, tt.wantKnown)
+			}
+
+			applied, _, _ := server.applyUnchecked(state, config, planned)
+
+			switch {
+			case tt.unknownBus:
+			case tt.refused == "":
+				server.failOn("apply", applied.Diagnostics)
+			case len(applied.Diagnostics) != 1 || !strings.Contains(applied.Diagnostics[0].Detail, tt.refused):
+				t.Errorf("diagnostics = %v, want one that names %s", applied.Diagnostics, tt.refused)
+			}
+		})
+	}
+}
+
+func TestRefusedUpdateNamesThePathAndNotTheValue(t *testing.T) {
+	t.Parallel()
+
+	kind := keepStoredKinds()["vpn"]
+	users := func(user map[string]any) map[string]any {
+		return map[string]any{"users": map[string]any{"alice": user}}
+	}
+
+	server := newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "x", users(map[string]any{})), kind.resource)
+	state := server.read("x")
+	config := server.unrelatedChange(state, false)
+	planned := server.plan("plan", state, config, nil)
+
+	server = newKindServer(t, kind.typeName, kind.schema(),
+		applicationClient(kind.res, "x", users(map[string]any{"password": "hunter2"})), kind.resource)
+	applied, _, _ := server.applyUnchecked(state, config, planned)
+
+	if len(applied.Diagnostics) != 1 {
+		t.Fatalf("diagnostics = %v, want one", applied.Diagnostics)
+	}
+
+	text := applied.Diagnostics[0].Summary + applied.Diagnostics[0].Detail
+	if !regexp.MustCompile(`users\["alice"\]\.password: .*refresh`).MatchString(text) || strings.Contains(text, "hunter2") {
+		t.Errorf("error = %q, want the path and no value", text)
+	}
+}

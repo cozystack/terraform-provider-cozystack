@@ -234,6 +234,23 @@ var tcpbalancerSpecKeys = map[string]string{
 
 func (*tcpbalancerSpec) specKeys() map[string]string { return tcpbalancerSpecKeys }
 
+func (*tcpbalancerSpec) specDefaults() []string {
+	return []string{
+		"external",
+		"http_and_https",
+		"http_and_https.endpoints",
+		"http_and_https.mode",
+		"http_and_https.target_ports",
+		"http_and_https.target_ports.http",
+		"http_and_https.target_ports.https",
+		"replicas",
+		"resources",
+		"resources_preset",
+		"whitelist",
+		"whitelist_http",
+	}
+}
+
 func (s *tcpbalancerSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
 	return expandGeneratedSpec(ctx, s, genTcpbalancerSchema(nil), tcpbalancerSpecKeys)
 }

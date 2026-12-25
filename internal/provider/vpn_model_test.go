@@ -273,6 +273,11 @@ func TestVPNUpdateWritesTheLiveSpec(t *testing.T) {
 			users(func(entries map[string]map[string]attr.Value) { delete(entries, "bob") }),
 			func(spec map[string]any) { delete(spec["users"].(map[string]any), "bob") },
 		},
+		"the configuration adds a user that only the live object holds": {
+			users(func(entries map[string]map[string]attr.Value) { delete(entries, "bob") }),
+			users(func(entries map[string]map[string]attr.Value) { delete(entries["bob"], "password") }),
+			func(map[string]any) {},
+		},
 		"the configuration adds a user without a password": {
 			unchanged,
 			users(func(entries map[string]map[string]attr.Value) { entries["carol"] = nil }),

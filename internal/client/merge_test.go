@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/cockroachdb/errors"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8stesting "k8s.io/client-go/testing"
@@ -160,6 +161,47 @@ func TestUpdate_FillsTheKeepLivePathsOnEveryAttempt(t *testing.T) {
 
 	if attempts := []map[string]any{want("10Gi", "reader"), want("20Gi", "admin")}; !reflect.DeepEqual(refused, attempts) {
 		t.Errorf("Refuse saw %v, want %v", refused, attempts)
+	}
+}
+
+func TestUpdate_ChecksTheLiveSpecOnEveryAttempt(t *testing.T) {
+	t.Parallel()
+
+	changed := map[string]any{"replicas": int64(2), "size": "20Gi"}
+	fake := newFake(seedPostgres(map[string]any{"replicas": int64(2)}))
+
+	fake.PrependReactor("update", "postgreses", func(_ k8stesting.Action) (bool, runtime.Object, error) {
+		if err := fake.Tracker().Update(postgresGVR, seedPostgres(changed), "tenant-root"); err != nil {
+			t.Errorf("concurrent write: %v", err)
+		}
+
+		return true, nil, conflict()
+	})
+
+	refusal := errors.New("size is set")
+	res := managedPostgres()
+	res.RefuseLive = func(live map[string]any) error {
+		if _, set := live["size"]; set {
+			return refusal
+		}
+
+		return nil
+	}
+
+	api := client.New(fake)
+
+	_, err := api.Update(context.Background(), res, &client.Application{Name: "db", Namespace: "tenant-root", Spec: map[string]any{"replicas": int64(3)}})
+	if !errors.Is(err, refusal) {
+		t.Fatalf("Update() error = %v, want %v", err, refusal)
+	}
+
+	got, err := api.Get(context.Background(), res, "tenant-root", "db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !reflect.DeepEqual(got.Spec, changed) {
+		t.Errorf("the refused update left the spec %v, want %v", got.Spec, changed)
 	}
 }
 

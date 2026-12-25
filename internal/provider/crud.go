@@ -195,8 +195,9 @@ func createOrUpdate[M any, PM planModelPtr[M]](
 		return
 	}
 
-	if generated, ok := any(pm).(interface{ specKeys() map[string]string }); ok && !create {
+	if generated, ok := any(pm).(generatedSpec); ok && !create {
 		// Until the result is set, state holds the prior state.
+		res.RefuseLive = refuseUnplannedValues(ctx, plan, *state, generated.specKeys(), diags)
 		res.KeepLive = keepLivePaths(ctx, plan, *state, generated.specKeys(), diags)
 	}
 
