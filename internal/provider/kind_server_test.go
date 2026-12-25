@@ -106,9 +106,22 @@ func (h *kindServer) plan(step string, prior, config tftypes.Value, private []by
 	return planned
 }
 
-// apply also fails on what Terraform reports as an inconsistent result: a value
-// the plan knows that the new state does not hold.
+// apply also fails on what Terraform reports as an inconsistent result.
 func (h *kindServer) apply(prior, config tftypes.Value, planned *tfprotov6.PlanResourceChangeResponse) (*tfprotov6.ApplyResourceChangeResponse, tftypes.Value) {
+	applied, state, inconsistent := h.applyUnchecked(prior, config, planned)
+	for _, difference := range inconsistent {
+		h.t.Errorf("inconsistent result after apply: %s", difference)
+	}
+
+	return applied, state
+}
+
+// applyUnchecked returns what Terraform reports as an inconsistent result: a
+// value the plan knows that the new state does not hold.
+func (h *kindServer) applyUnchecked(
+	prior, config tftypes.Value,
+	planned *tfprotov6.PlanResourceChangeResponse,
+) (*tfprotov6.ApplyResourceChangeResponse, tftypes.Value, []tftypes.ValueDiff) {
 	applied, err := h.server.ApplyResourceChange(context.Background(), &tfprotov6.ApplyResourceChangeRequest{
 		TypeName: h.typeName, PriorState: h.dynamic(prior), PlannedState: planned.PlannedState,
 		Config: h.dynamic(config), PlannedPrivate: planned.PlannedPrivate,
@@ -132,11 +145,15 @@ func (h *kindServer) apply(prior, config tftypes.Value, planned *tfprotov6.PlanR
 		h.t.Fatal(err)
 	}
 
+	var inconsistent []tftypes.ValueDiff
+
 	for _, difference := range differences {
-		if len(applied.Diagnostics) == 0 && difference.Value1 != nil && difference.Value1.IsFullyKnown() {
-			h.t.Errorf("inconsistent result after apply: %s", difference)
+		// Diff compares only the length or the keys of a collection; each
+		// element is a difference of its own.
+		if len(applied.Diagnostics) == 0 && difference.Value1 != nil && difference.Value1.IsKnown() {
+			inconsistent = append(inconsistent, difference)
 		}
 	}
 
-	return applied, state
+	return applied, state, inconsistent
 }

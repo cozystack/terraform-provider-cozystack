@@ -68,6 +68,10 @@ func gadget(set func(*gadgetSpec)) *gadgetSpec {
 // applicationClient serves one application of the kind, tenant-root/name, that
 // holds spec.
 func applicationClient(res client.Resource, name string, spec map[string]any) *client.Client {
+	return client.New(applicationAPI(res, name, spec))
+}
+
+func applicationAPI(res client.Resource, name string, spec map[string]any) *dynamicfake.FakeDynamicClient {
 	live := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "apps.cozystack.io/v1alpha1",
 		"kind":       res.Kind,
@@ -76,8 +80,8 @@ func applicationClient(res client.Resource, name string, spec map[string]any) *c
 	}}
 	gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
 
-	return client.New(dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
-		runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: res.Kind + "List"}, live))
+	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
+		runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: res.Kind + "List"}, live)
 }
 
 func TestUpdateKeepsTheLiveValueOfAnUnknownOverNull(t *testing.T) {

@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	clienttesting "k8s.io/client-go/testing"
 )
 
 func vminstanceBlock(values map[string]attr.Value, names ...string) types.Object {
@@ -330,6 +331,44 @@ func TestVMInstanceEmptyBlocksOverStoredNullsPlanNoChange(t *testing.T) {
 	}
 }
 
+func TestVMInstanceEmptyResourcesKeepValuesNoApplyRecorded(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	prior := storedVMInstance()
+	config := withoutVMInstanceSpecValues(prior)
+	config.InstanceType = types.StringValue("u1.medium")
+	config.Resources = vminstanceBlock(nil, "resources")
+
+	for name, tt := range map[string]struct {
+		private []byte
+		want    types.Object
+	}{
+		"no record":      {nil, prior.Resources},
+		"values applied": {recordedConfiguration(t, vminstanceSchema(), prior), unknownBlock(ctx, prior.Resources)},
+	} {
+		plan, _ := planUpdateWithPrivate(t, "cozystack_vminstance", vminstanceSchema(), prior, config, tt.private)
+
+		var planned vminstanceResourceModel
+		if diags := plan.Get(ctx, &planned); diags.HasError() {
+			t.Fatalf("%s: plan.Get: %v", name, diags)
+		}
+
+		if !planned.Resources.Equal(tt.want) {
+			t.Errorf("%s: planned resources %v, want %v", name, planned.Resources, tt.want)
+		}
+	}
+}
+
+func unknownBlock(ctx context.Context, block types.Object) types.Object {
+	values := map[string]attr.Value{}
+	for name := range block.AttributeTypes(ctx) {
+		values[name] = types.StringUnknown()
+	}
+
+	return types.ObjectValueMust(block.AttributeTypes(ctx), values)
+}
+
 func TestVMInstanceConfiguredDisksReplaceTheStoredElements(t *testing.T) {
 	t.Parallel()
 
@@ -374,7 +413,21 @@ func plannedVMInstanceDisks(ctx context.Context, t *testing.T, config *vminstanc
 func TestVMInstanceDiskValueRemovedFromAnEntry(t *testing.T) {
 	t.Parallel()
 
-	for name, otherChange := range map[string]bool{"nothing else changes": false, "another attribute changes": true} {
+	unchanged := func(*vminstanceResourceModel) {}
+
+	for name, tt := range map[string]struct {
+		change      func(config *vminstanceResourceModel)
+		plansUpdate bool
+		dropsValue  bool
+	}{
+		"nothing else changes": {unchanged, false, false},
+		"another attribute changes": {
+			func(config *vminstanceResourceModel) { config.WaitTimeout = types.StringValue("20m") }, true, true,
+		},
+		"an empty block clears its values": {
+			func(config *vminstanceResourceModel) { config.Firmware = vminstanceBlock(nil, "firmware") }, true, false,
+		},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -386,18 +439,13 @@ func TestVMInstanceDiskValueRemovedFromAnEntry(t *testing.T) {
 				map[string]attr.Value{"name": types.StringValue("iso"), "bus": types.StringValue("sata"), "boot_order": types.Int64Value(1)},
 			)
 
-			if otherChange {
-				config.WaitTimeout = types.StringValue("20m")
-			}
+			tt.change(config)
 
-			plan := planUpdate(t, "cozystack_vminstance", vminstanceSchema(), prior, config)
+			private := recordedConfiguration(t, vminstanceSchema(), prior)
+			plan, _ := planUpdateWithPrivate(t, "cozystack_vminstance", vminstanceSchema(), prior, config, private)
 
-			if !otherChange {
-				if want := modelRaw(ctx, t, vminstanceSchema(), prior); !plan.Raw.Equal(want) {
-					t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
-				}
-
-				return
+			if changed := !plan.Raw.Equal(modelRaw(ctx, t, vminstanceSchema(), prior)); changed != tt.plansUpdate {
+				t.Errorf("update planned: %t, want %t", changed, tt.plansUpdate)
 			}
 
 			var planned vminstanceResourceModel
@@ -410,7 +458,12 @@ func TestVMInstanceDiskValueRemovedFromAnEntry(t *testing.T) {
 				t.Fatalf("expand: %v", diags)
 			}
 
-			if want := plannedVMInstanceDisks(ctx, t, config); !reflect.DeepEqual(app.Spec["disks"], want) {
+			want := fullVMInstanceSpec()["disks"]
+			if tt.dropsValue {
+				want = plannedVMInstanceDisks(ctx, t, config)
+			}
+
+			if !reflect.DeepEqual(app.Spec["disks"], want) {
 				t.Errorf("disks = %#v, want %#v", app.Spec["disks"], want)
 			}
 		})
@@ -818,6 +871,40 @@ func TestVMInstanceUpdateWritesTheLiveSpec(t *testing.T) {
 				t.Errorf("spec after update = %v, want %v", got.Spec, want)
 			}
 		})
+	}
+}
+
+func TestVMInstanceDiskTheServerAddsIsInconsistent(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	res := client.VMInstanceResource()
+
+	fake := applicationAPI(res, "vm", fullVMInstanceSpec())
+	fake.PrependReactor("update", res.Resource, func(action clienttesting.Action) (bool, runtime.Object, error) {
+		updated := action.(clienttesting.UpdateAction).GetObject().(*unstructured.Unstructured)
+		spec := updated.Object["spec"].(map[string]any)
+		spec["disks"] = append(spec["disks"].([]any), map[string]any{"name": "added"})
+
+		return true, updated, nil
+	})
+
+	h := newKindServer(t, "cozystack_vminstance", vminstanceSchema(), client.New(fake),
+		newAppResource[vminstanceResourceModel, *vminstanceResourceModel](res, "vminstance", vminstanceSchema))
+
+	prior := storedVMInstance()
+	config := withoutVMInstanceSpecValues(prior)
+	config.Disks = vminstanceNames("disks", "os", "iso")
+	config.RunStrategy = types.StringValue("Manual")
+
+	priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
+
+	applied, _, inconsistent := h.applyUnchecked(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, nil))
+	h.failOn("apply", applied.Diagnostics)
+
+	disks := tftypes.NewAttributePath().WithAttributeName("disks")
+	if len(inconsistent) != 1 || !inconsistent[0].Path.Equal(disks) {
+		t.Errorf("inconsistent = %v, want one at %s", inconsistent, disks)
 	}
 }
 

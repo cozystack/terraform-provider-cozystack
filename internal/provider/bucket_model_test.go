@@ -754,9 +754,11 @@ func TestBucketUserReadonlyChangeWarns(t *testing.T) {
 	tests := []struct {
 		name     string
 		config   map[string]bool
+		notReady bool
 		warnings int
 	}{
 		{name: "changed on an existing user", config: map[string]bool{"reader": true}, warnings: 1},
+		{name: "changed on a bucket that is not ready", config: map[string]bool{"reader": true}, notReady: true, warnings: 1},
 		{name: "unchanged", config: map[string]bool{"reader": false}},
 		{name: "user added", config: map[string]bool{"reader": false, "writer": true}},
 		{name: "user removed", config: map[string]bool{}},
@@ -767,6 +769,7 @@ func TestBucketUserReadonlyChangeWarns(t *testing.T) {
 			t.Parallel()
 
 			prior, config := bucketPlanFixture()
+			prior.Ready = types.BoolValue(!tt.notReady)
 			prior.Users = bucketUsersValue(t, map[string]bool{"reader": false})
 			config.Users = bucketUsersValue(t, tt.config)
 

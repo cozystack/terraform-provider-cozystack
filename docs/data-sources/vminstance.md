@@ -42,7 +42,7 @@ data "cozystack_vminstance" "vm" {
 - `gpus` (Attributes List) List of GPUs to attach (NVIDIA driver requires at least 4 GiB RAM). Read from `gpus`. (see [below for nested schema](#nestedatt--gpus))
 - `id` (String) Synthetic identifier `namespace/name`.
 - `instance_profile` (String) Virtual Machine preferences profile. Read from `instanceProfile`. The chart default is `ubuntu`.
-- `instance_type` (String) Virtual Machine instance type. Read from `instanceType`. The chart default is `u1.medium`.
+- `instance_type` (String) Virtual Machine instance type. Ignored while `resources` sizes the VM, with whole-number `cpu` and `sockets` and a `memory`. Read from `instanceType`. The chart default is `u1.medium`.
 - `ip_address` (String) Primary IP address of the running guest.
 - `ip_addresses` (List of String) All guest IP addresses.
 - `netplan_dhcp` (Boolean) Supply cloud-init network-data that requests DHCP on every `en*` and `eth*` interface and keeps the DNS search domains DHCP offers. Read from `netplanDhcp`. The chart default is `false`.
@@ -71,8 +71,8 @@ Read-Only:
 Read-Only:
 
 - `bootloader` (String) Bootloader to boot the VM with: "uefi" (OVMF) or "bios" (SeaBIOS). Read from `firmware.bootloader`.
-- `efi_persistent` (Boolean) Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Read from `firmware.efiPersistent`.
-- `secure_boot` (Boolean) Enable UEFI Secure Boot. Read from `firmware.secureBoot`.
+- `efi_persistent` (Boolean) Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Only applies when `bootloader` is `uefi`. Read from `firmware.efiPersistent`.
+- `secure_boot` (Boolean) Enable UEFI Secure Boot. Only applies when `bootloader` is `uefi`. Read from `firmware.secureBoot`.
 
 
 <a id="nestedatt--gpus"></a>

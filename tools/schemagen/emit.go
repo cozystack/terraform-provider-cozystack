@@ -72,6 +72,11 @@ func generate(definitionsDir, overridesDir, source string) (map[string][]byte, e
 		kinds = append(kinds, overrides)
 	}
 
+	err = checkEveryDefinitionIsUsed(definitionsDir, kinds)
+	if err != nil {
+		return nil, err
+	}
+
 	index, err := emitIndex(kinds)
 	if err != nil {
 		return nil, err
@@ -80,6 +85,22 @@ func generate(definitionsDir, overridesDir, source string) (map[string][]byte, e
 	files["zz_schemagen_gen.go"] = index
 
 	return files, nil
+}
+
+func checkEveryDefinitionIsUsed(definitionsDir string, kinds []*kindOverrides) error {
+	paths, err := filepath.Glob(filepath.Join(definitionsDir, "*.yaml"))
+	if err != nil {
+		return errors.Wrap(err, "list definitions")
+	}
+
+	for _, path := range paths {
+		used := slices.ContainsFunc(kinds, func(kind *kindOverrides) bool { return kind.Definition == filepath.Base(path) })
+		if !used {
+			return errors.Newf("%s: no override file names this definition", path)
+		}
+	}
+
+	return nil
 }
 
 func writeFiles(dir string, files map[string][]byte) error {

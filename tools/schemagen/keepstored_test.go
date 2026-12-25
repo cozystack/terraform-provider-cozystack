@@ -20,8 +20,10 @@ const keepStoredSchema = `{"type":"object","properties":{
 			"name":{"type":"string"},"size":{"type":"string","default":"1Gi"},"label":{"type":"string"},
 			"limits":{"type":"object","properties":{"iops":{"type":"integer","default":100},"burst":{"type":"integer"}}},
 			"parts":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"}}}}}}},
+		"mounts":{"type":"array","default":[],"items":{"type":"object","required":["mountPath"],"properties":{
+			"mountPath":{"type":"string"},"readOnly":{"type":"boolean","default":false}}}},
 		"routes":{"type":"array","items":{"type":"object","properties":{"cidr":{"type":"string"},"via":{"type":"string"}}}},
-		"legacy":{"type":"string","default":"x"}
+		"legacy":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"}}}}
 	}}`
 
 func keepStoredOverrides(body string) *kindOverrides {
@@ -29,12 +31,14 @@ func keepStoredOverrides(body string) *kindOverrides {
 		Kind: "Widget", Type: "widget", Definition: "widget.yaml", KeepStored: true,
 		Attributes: map[string]attributeOverride{
 			"disks":  {Key: []string{"name"}},
+			"mounts": {Key: []string{"mountPath"}},
 			"routes": {KeepWhole: true},
 		},
 		Resource: schemaOverride{Replace: []string{"legacy"}},
 	}
 	if body == "plan modifiers set" {
 		o.Attributes["size"] = attributeOverride{PlanModifiers: []string{}}
+		o.Attributes["routes"] = attributeOverride{PlanModifiers: []string{}}
 	}
 
 	return o
@@ -60,6 +64,7 @@ func TestKeepStoredAddsThePlanModifiers(t *testing.T) {
 			"users.role":       {"stringplanmodifier.UseNonNullStateForUnknown()"},
 			"tags":             {"listplanmodifier.UseNonNullStateForUnknown()"},
 			"disks":            {`keepStoredElementsByKey([]string{"name"}, "limits.iops", "size")`},
+			"mounts":           {`keepStoredElementsByKey([]string{"mount_path"}, "read_only")`},
 			"routes":           {"listplanmodifier.UseNonNullStateForUnknown()"},
 		}},
 		{"plan modifiers set", map[string][]string{
@@ -74,7 +79,7 @@ func TestKeepStoredAddsThePlanModifiers(t *testing.T) {
 			"users.role":       {"stringplanmodifier.UseNonNullStateForUnknown()"},
 			"tags":             {"listplanmodifier.UseNonNullStateForUnknown()"},
 			"disks":            {`keepStoredElementsByKey([]string{"name"}, "limits.iops", "size")`},
-			"routes":           {"listplanmodifier.UseNonNullStateForUnknown()"},
+			"mounts":           {`keepStoredElementsByKey([]string{"mount_path"}, "read_only")`},
 		}},
 	} {
 		attrs, err := keepStoredOverrides(tt.name).apply(mustBuild(t, keepStoredSchema))
@@ -138,6 +143,28 @@ func TestKeepStoredRejectsWhatItCannotKeep(t *testing.T) {
 		"key below a list of objects": {
 			func(o *kindOverrides) { o.Attributes["disks.parts"] = attributeOverride{KeepWhole: true} },
 			"disks.parts: key or keepWhole below a list of objects",
+		},
+		"key on a list the resource replaces": {
+			func(o *kindOverrides) { o.Attributes["legacy"] = attributeOverride{Key: []string{"name"}} },
+			"legacy: validators, plan modifiers, key or keepWhole of an attribute the resource replaces",
+		},
+		"keepWhole on a list the resource replaces": {
+			func(o *kindOverrides) { o.Attributes["legacy"] = attributeOverride{KeepWhole: true} },
+			"legacy: validators, plan modifiers, key or keepWhole of an attribute the resource replaces",
+		},
+		"key on a list cleared when left out": {
+			func(o *kindOverrides) { o.Attributes["resources.peers"] = attributeOverride{Key: []string{"name"}} },
+			"resources.peers: key or keepWhole on a list that gets another plan modifier",
+		},
+		"keepWhole on a list cleared when left out": {
+			func(o *kindOverrides) { o.Attributes["resources.peers"] = attributeOverride{KeepWhole: true} },
+			"resources.peers: key or keepWhole on a list that gets another plan modifier",
+		},
+		"key on a list with its own plan modifiers": {
+			func(o *kindOverrides) {
+				o.Attributes["disks"] = attributeOverride{Key: []string{"name"}, PlanModifiers: []string{}}
+			},
+			"disks: key or keepWhole on a list that gets another plan modifier",
 		},
 		"key without keepStored": {
 			func(o *kindOverrides) { o.KeepStored = false },

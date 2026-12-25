@@ -43,25 +43,40 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 			"size":{"type":"string","default":"1Gi"},"mode":{"type":"string","enum":["a"]},"gone":{"type":"string"},
 			"provider":{"type":"string"},"skipped":{"type":"string"},"fixed":{"type":"string"},
 			"level":{"type":"string"},"label":{"type":"string","default":""},
-			"accounts":{"type":"object","additionalProperties":{"type":"object","properties":{"password":{"type":"string"}}}},
-			"mood":{"type":"string"}}}`),
+			"accounts":{"type":"object","additionalProperties":{"type":"object","properties":{"password":{"type":"string"},"level":{"type":"string"},"oldTag":{"type":"string"}}}},
+			"mood":{"type":"string"},"quota":{"type":"string","x-kubernetes-validations":[{"rule":"self != ''"}]}}}`),
 		"new/widget.yaml": definitionFile("Widget", `{"type":"object","required":["name"],"properties":{
 			"size":{"type":"string","default":"2Gi"},"mode":{"type":"string","enum":["a","b"]},"name":{"type":"string"},
 			"provider":{"type":"string","default":"x"},"skipped":{"type":"integer"},"code":{"type":"string","pattern":"^a$"},
 			"fixed":{"type":"string","x-kubernetes-validations":[{"rule":"self == oldSelf"}]},
 			"tls":{"type":"object","properties":{"key":{"type":"string"}}},
-			"level":{"type":"integer"},"label":{"type":"string"},"vault":{"type":"string"},"mood":{"type":"integer"},
-			"accounts":{"type":"object","additionalProperties":{"type":"object","properties":{"password":{"type":"string"},"probeTag":{"type":"string"}}}},
+			"level":{"type":"integer","x-kubernetes-validations":[{"rule":"self >= oldSelf"}]},
+			"quota":{"type":"string","x-kubernetes-validations":[{"rule":"self != '0'"},{"rule":"self.size() < 9"}]},
+			"tags":{"type":"array","items":{"type":"string","x-kubernetes-validations":[{"rule":"self != ''"}]}},"label":{"type":"string"},"vault":{"type":"string"},"mood":{"type":"integer"},
+			"accounts":{"type":"object","additionalProperties":{"type":"object","properties":{"password":{"type":"string"},"level":{"type":"integer"},"probeTag":{"type":"string"}}}},
 			"tlsConfig":{"type":"object","default":{},"required":["caCert"],
 				"properties":{"caCert":{"type":"string"},"port":{"type":"integer","default":443}}}}}`),
-		"old/same.yaml":   definitionFile("Same", `{"type":"object","properties":{"a":{"type":"string"}}}`),
-		"new/same.yaml":   definitionFile("Same", `{"type":"object","properties":{"a":{"type":"string"}}}`),
-		"new/gadget.yaml": definitionFile("Gadget", `{"type":"object","properties":{"count":{"type":"array","items":{"type":"integer"}}}}`),
+		"old/named.yaml":   definitionFile("Named", `{"type":"object","x-cozystack-name":{"type":"string","maxLength":44},"properties":{"a":{"type":"string"}}}`),
+		"new/named.yaml":   definitionFile("Named", `{"type":"object","x-cozystack-name":{"type":"string","maxLength":32},"properties":{"a":{"type":"string"}}}`),
+		"old/limited.yaml": definitionFile("Limited", `{"type":"object","properties":{"a":{"type":"string"}}}`),
+		"new/limited.yaml": definitionFile("Limited",
+			`{"type":"object","x-cozystack-name":{"type":"string","x-kubernetes-validations":[{"rule":"self != 'x'"}]},"properties":{"a":{"type":"string"}}}`),
+		"old/dropped.yaml": definitionFile("Dropped", `{"type":"object","properties":{"a":{"type":"string"}}}`),
+		"old/kept.yaml":    definitionFile("Kept", `{"type":"object","properties":{"a":{"type":"string"}}}`),
+		"old/same.yaml":    definitionFile("Same", `{"type":"object","properties":{"a":{"type":"string"}}}`),
+		"new/same.yaml":    definitionFile("Same", `{"type":"object","properties":{"a":{"type":"string"}}}`),
+		"new/gadget.yaml":  definitionFile("Gadget", `{"type":"object","properties":{"count":{"type":"array","items":{"type":"integer"}}}}`),
 		"overrides/widget.yaml": "kind: Widget\ntype: widget\ndefinition: widget.yaml\nskip: [\"skipped\"]\n" +
 			"attributes:\n  provider: {name: dns_provider}\n" +
 			"resource:\n  replace: [\"accounts\", \"level\", \"vault\"]\ndataSource:\n  replace: [\"accounts\", \"mood\", \"vault\"]\n",
-		"overrides/same.yaml":   "kind: Same\ntype: same\ndefinition: same.yaml\n",
-		"overrides/gadget.yaml": "kind: Gadget\ntype: gadget\ndefinition: gadget.yaml\n",
+		"old/moved.yaml":         definitionFile("Moved", `{"type":"object","properties":{"a":{"type":"string"}}}`),
+		"new/moved-here.yaml":    definitionFile("Moved", `{"type":"object","properties":{"a":{"type":"integer"}}}`),
+		"overrides/moved.yaml":   "kind: Moved\ntype: moved\ndefinition: moved-here.yaml\n",
+		"overrides/same.yaml":    "kind: Same\ntype: same\ndefinition: same.yaml\n",
+		"overrides/named.yaml":   "kind: Named\ntype: named\ndefinition: named.yaml\n",
+		"overrides/limited.yaml": "kind: Limited\ntype: limited\ndefinition: limited.yaml\n",
+		"overrides/kept.yaml":    "kind: Kept\ntype: kept\ndefinition: kept.yaml\n",
+		"overrides/gadget.yaml":  "kind: Gadget\ntype: gadget\ndefinition: gadget.yaml\n",
 	})
 
 	var out bytes.Buffer
@@ -72,23 +87,37 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 	}
 
 	want := "# Attribute changes from old to new\n\n" +
+		"- Removed the Kind `Dropped`.\n" +
+		"- Removed the Kind `Kept`.\n\n" +
 		"## cozystack_gadget\n\n" +
 		"- Added `count`: list of int64, optional.\n\n" +
+		"## cozystack_limited\n\n" +
+		"- Changed the limits on the object name: none became `self != 'x'`.\n\n" +
+		"## cozystack_moved\n\n" +
+		"- Changed `a`: type string became int64.\n\n" +
+		"## cozystack_named\n\n" +
+		"- Changed the limits on the object name: `stringvalidator.LengthAtMost(44)` became `stringvalidator.LengthAtMost(32)`.\n\n" +
 		"## cozystack_widget\n\n" +
+		"- Added `accounts.probe_tag`: string, optional; check the hand-written schema.\n" +
 		"- Added `code`: string, optional, validators `` stringvalidator.RegexMatches(regexp.MustCompile(`^a$`), \"must match `^a$`\") ``.\n" +
 		"- Added `name`: string, required.\n" +
+		"- Added `tags`: list of string, optional, CEL rules `element: self != ''`.\n" +
 		"- Added `tls`: object, optional.\n" +
 		"- Added `tls.key`: string, optional.\n" +
 		"- Added `tls_config`: object, optional+computed, default `{}`.\n" +
 		"- Added `tls_config.ca_cert`: string, optional+computed, validators `requiredInConfig()`.\n" +
 		"- Added `tls_config.port`: int64, optional+computed, default `443`.\n" +
+		"- Added `vault`: string, optional; check the hand-written schema.\n" +
+		"- Changed `accounts.level`: type string became int64; check the hand-written schema.\n" +
 		"- Changed `dns_provider`: mode optional became optional+computed; default none became `x`.\n" +
 		"- Changed `fixed`: plan modifiers none became `stringplanmodifier.RequiresReplaceIfConfigured()`.\n" +
 		"- Changed `label`: mode optional+computed became optional; default `\"\"` became none.\n" +
-		"- Changed `level`: type string became int64.\n" +
+		"- Changed `level`: type string became int64; CEL rules none became `self >= oldSelf`.\n" +
 		"- Changed `mode`: validators `stringvalidator.OneOf(\"a\")` became `stringvalidator.OneOf(\"a\", \"b\")`.\n" +
 		"- Changed `mood`: type string became int64.\n" +
+		"- Changed `quota`: CEL rules `self != ''` became `self != '0'; self.size() < 9`.\n" +
 		"- Changed `size`: default `1Gi` became `2Gi`.\n" +
+		"- Removed `accounts.old_tag`; check the hand-written schema.\n" +
 		"- Removed `gone`.\n"
 
 	if got := out.String(); got != want {
@@ -102,6 +131,7 @@ func TestChangelogReportsBrokenInputs(t *testing.T) {
 	dir := writeChangelogFixture(t, map[string]string{
 		"old/widget.yaml":       definitionFile("Widget", `{"type":"object","properties":{"a":{"type":"string"}}}`),
 		"new/widget.yaml":       definitionFile("Widget", `{"type":"object","properties":{"a":{"type":"string","oneOf":[]}}}`),
+		"empty/README":          "",
 		"unmapped/widget.yaml":  definitionFile("Widget", `{"type":"string"}`),
 		"overrides/widget.yaml": "kind: Widget\ntype: widget\ndefinition: widget.yaml\n",
 	})
@@ -114,17 +144,25 @@ func TestChangelogReportsBrokenInputs(t *testing.T) {
 			[]string{"-overrides", filepath.Join(dir, "overrides"), filepath.Join(dir, "old"), filepath.Join(dir, "new")},
 			"unsupported schema keywords oneOf",
 		},
-		"missing new definition": {
+		"missing new directory": {
 			[]string{"-overrides", filepath.Join(dir, "overrides"), filepath.Join(dir, "old"), filepath.Join(dir, "none")},
-			"widget.yaml: no such file",
+			"new definitions: read directory: stat " + filepath.Join(dir, "none"),
+		},
+		"definition in neither directory": {
+			[]string{"-overrides", filepath.Join(dir, "overrides"), filepath.Join(dir, "empty"), filepath.Join(dir, "empty")},
+			filepath.Join(dir, "overrides", "widget.yaml") + ": neither directory has a definition of Kind Widget",
+		},
+		"broken definition of a dropped kind": {
+			[]string{"-overrides", filepath.Join(dir, "empty"), filepath.Join(dir, "new"), filepath.Join(dir, "empty")},
+			"unsupported schema keywords oneOf",
 		},
 		"unmappable definition": {
 			[]string{"-overrides", filepath.Join(dir, "overrides"), filepath.Join(dir, "old"), filepath.Join(dir, "unmapped")},
-			filepath.Join(dir, "unmapped", "widget.yaml") + ": root: a type other than object",
+			"widget.yaml: new definition: root: a type other than object",
 		},
 		"missing old directory": {
 			[]string{"-overrides", filepath.Join(dir, "overrides"), filepath.Join(dir, "nowhere"), filepath.Join(dir, "old")},
-			"old definitions: stat " + filepath.Join(dir, "nowhere"),
+			"old definitions: read directory: stat " + filepath.Join(dir, "nowhere"),
 		},
 		"one directory":     {[]string{filepath.Join(dir, "old")}, "usage: schemagen changelog"},
 		"three directories": {[]string{"a", "b", "c"}, "usage: schemagen changelog"},

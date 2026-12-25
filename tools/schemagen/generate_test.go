@@ -168,11 +168,11 @@ func TestOverridesRejectWhatTheDefinitionLacks(t *testing.T) {
 		},
 		"validators of a replaced resource attribute": {
 			"attributes:\n  size: {validators: []}\nresource:\n  replace: [\"size\"]\n",
-			"size: validators or plan modifiers of an attribute the resource replaces",
+			"size: validators, plan modifiers, key or keepWhole of an attribute the resource replaces",
 		},
 		"plan modifiers below a replaced resource attribute": {
 			"attributes:\n  extra.one: {planModifiers: []}\nresource:\n  replace: [\"extra\"]\n",
-			"extra.one: validators or plan modifiers of an attribute the resource replaces",
+			"extra.one: validators, plan modifiers, key or keepWhole of an attribute the resource replaces",
 		},
 		"unknown data source replace key":   {"dataSource:\n  replace: [\"nope\"]\n", "nope: not in the definition"},
 		"nested data source replace key":    {"dataSource:\n  replace: [\"extra.one\"]\n", "extra.one: replace takes top-level keys only"},
@@ -319,6 +319,22 @@ func TestGenerateReportsBrokenInputs(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tt.message) {
 			t.Errorf("%s: error = %v, want one containing %q", name, err, tt.message)
 		}
+	}
+}
+
+func TestGenerateReportsADefinitionWithoutAnOverride(t *testing.T) {
+	t.Parallel()
+
+	definitions, overridesDir := writeFixture(t, fixtureSchema, fixtureIdentity)
+
+	err := os.WriteFile(filepath.Join(definitions, "gadget.yaml"), []byte(definitionFile("Gadget", fixtureSchema)), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = generate(definitions, overridesDir, "fixture")
+	if want := filepath.Join(definitions, "gadget.yaml") + ": no override file names this definition"; err == nil || err.Error() != want {
+		t.Errorf("error = %v, want %q", err, want)
 	}
 }
 

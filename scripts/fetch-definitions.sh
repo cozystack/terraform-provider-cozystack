@@ -14,9 +14,12 @@ for overrides in tools/schemagen/overrides/*.yaml; do
   definition="$(sed -n 's/^definition: *//p' "${overrides}")"
   name="${definition%.yaml}"
 
-  curl --fail --silent --show-error --location \
-    --output "${dir}/${definition}" \
-    "https://raw.githubusercontent.com/cozystack/cozystack/${version}/packages/system/${name}-rd/cozyrds/${definition}"
+  url="https://raw.githubusercontent.com/cozystack/cozystack/${version}/packages/system/${name}-rd/cozyrds/${definition}"
+
+  curl --fail --silent --show-error --location --output "${dir}/${definition}" "${url}" || {
+    echo "${overrides}: cannot download ${url}" >&2
+    exit 1
+  }
 done
 
 echo "definitions for ${version} in ${dir}"
