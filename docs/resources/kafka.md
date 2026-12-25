@@ -37,7 +37,7 @@ resource "cozystack_kafka" "events" {
 
 ### Required
 
-- `name` (String) Kafka instance name (`metadata.name`). Immutable.
+- `name` (String) Kafka instance name (`metadata.name`). Immutable. At most 44 characters for a new object.
 - `namespace` (String) Tenant namespace the application is created in. Immutable.
 
 ### Optional

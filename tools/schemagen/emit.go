@@ -49,10 +49,6 @@ func generate(definitionsDir, overridesDir, source string) (map[string][]byte, e
 				path, overrides.Definition, def.Spec.Application.Kind, overrides.Kind)
 		}
 
-		if (def.schema.CozyName != nil) != overrides.IgnoreNameConstraints {
-			return nil, errors.Newf("%s: ignoreNameConstraints must be set exactly when the definition declares x-cozystack-name", path)
-		}
-
 		attrs, err := buildRoot(def.schema)
 		if err != nil {
 			return nil, errors.Wrapf(err, "%s", overrides.Definition)
@@ -63,7 +59,7 @@ func generate(definitionsDir, overridesDir, source string) (map[string][]byte, e
 			return nil, err
 		}
 
-		code, err := emitKind(overrides, source, attrs)
+		code, err := emitKind(overrides, source, attrs, def.schema.CozyName)
 		if err != nil {
 			return nil, err
 		}
@@ -157,14 +153,19 @@ func (e *emitter) use(pkg string) { e.imports[pkg] = true }
 
 func (e *emitter) printf(layout string, args ...any) { fmt.Fprintf(&e.buf, layout, args...) }
 
-func emitKind(overrides *kindOverrides, source string, attrs []*attr) ([]byte, error) {
+func emitKind(overrides *kindOverrides, source string, attrs []*attr, objectName *node) ([]byte, error) {
+	nameLimit, err := overrides.nameLimit(objectName)
+	if err != nil {
+		return nil, err
+	}
+
 	gen := newEmitter(pkgRSchema, pkgDSSchema)
 	name := goName(overrides.Type)
 
 	gen.printf("func gen%sSchema(legacy map[string]rschema.Attribute) rschema.Schema {\n", name)
-	gen.schemaBody("rschema", overrides.Resource, attrs, gen.resourceAttr)
+	gen.schemaBody("rschema", overrides.Resource, attrs, gen.resourceAttr, nameLimit)
 	gen.printf("}\n\nfunc gen%sDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {\n", name)
-	gen.schemaBody("dsschema", overrides.DataSource, attrs, gen.dataSourceAttr)
+	gen.schemaBody("dsschema", overrides.DataSource, attrs, gen.dataSourceAttr, 0)
 	gen.printf("}\n")
 
 	if overrides.KeepStored {
@@ -174,7 +175,7 @@ func emitKind(overrides *kindOverrides, source string, attrs []*attr) ([]byte, e
 	return gen.file(fmt.Sprintf("schemagen from %s (%s)", overrides.Definition, source))
 }
 
-func (e *emitter) schemaBody(pkg string, override schemaOverride, attrs []*attr, emitAttr func(*attr, schemaOverride)) {
+func (e *emitter) schemaBody(pkg string, override schemaOverride, attrs []*attr, emitAttr func(*attr, schemaOverride), nameLimit int64) {
 	replaced := slices.Clone(override.Extra)
 
 	e.printf("attributes := map[string]%s.Attribute{\n", pkg)
@@ -202,6 +203,10 @@ func (e *emitter) schemaBody(pkg string, override schemaOverride, attrs []*attr,
 		}
 
 		e.printf("for _, name := range []string{%s} {\nattributes[name] = legacy[name]\n}\n\n", strings.Join(quoted, ", "))
+	}
+
+	if nameLimit != 0 {
+		e.printf("attributes[\"name\"] = limitName(attributes[\"name\"], %d)\n\n", nameLimit)
 	}
 
 	e.printf("return %s.Schema{MarkdownDescription: %s, Attributes: attributes}\n", pkg, strconv.Quote(override.Description))

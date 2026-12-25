@@ -1,7 +1,6 @@
 kind: Kafka
 type: kafka
 definition: kafka.yaml
-ignoreNameConstraints: true
 skip: ["kafka.controllerStorageSize", "topics.config", "version"]
 resource:
   description: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace. Per-topic opaque tuning is not managed."

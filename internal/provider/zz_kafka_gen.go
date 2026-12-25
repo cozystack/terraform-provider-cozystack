@@ -14,6 +14,8 @@ func genKafkaSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		attributes[name] = legacy[name]
 	}
 
+	attributes["name"] = limitName(attributes["name"], 44)
+
 	return rschema.Schema{MarkdownDescription: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace. Per-topic opaque tuning is not managed.", Attributes: attributes}
 }
 
