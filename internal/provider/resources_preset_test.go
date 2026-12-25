@@ -1,0 +1,62 @@
+package provider
+
+import (
+	"context"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	preset := types.StringValue("t1.large")
+
+	nats := withoutNatsSpecValues(storedNats())
+	nats.ResourcesPreset = preset
+
+	openbao := withoutOpenbaoSpecValues(storedOpenbao())
+	openbao.ResourcesPreset = preset
+
+	qdrant := withoutQdrantSpecValues(storedQdrant())
+	qdrant.ResourcesPreset = preset
+
+	tcpbalancer := withoutSpecValues(storedTCPBalancer())
+	tcpbalancer.ResourcesPreset = preset
+
+	vpn := withoutVPNSpecValues(storedVPN())
+	vpn.ResourcesPreset = preset
+
+	for typeName, tt := range map[string]struct {
+		schema        rschema.Schema
+		prior, config any
+		stored        types.Object
+	}{
+		"cozystack_nats":        {natsSchema(), storedNats(), nats, storedNats().Resources},
+		"cozystack_openbao":     {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},
+		"cozystack_qdrant":      {qdrantSchema(), storedQdrant(), qdrant, storedQdrant().Resources},
+		"cozystack_tcpbalancer": {tcpbalancerSchema(), storedTCPBalancer(), tcpbalancer, storedTCPBalancer().Resources},
+		"cozystack_vpn":         {vpnSchema(), storedVPN(), vpn, storedVPN().Resources},
+	} {
+		plan, _ := planUpdateReplacing(t, typeName, tt.schema, tt.prior, tt.config)
+
+		var (
+			plannedPreset types.String
+			resources     types.Object
+		)
+
+		diags := plan.GetAttribute(ctx, path.Root("resources_preset"), &plannedPreset)
+		diags.Append(plan.GetAttribute(ctx, path.Root("resources"), &resources)...)
+
+		if diags.HasError() {
+			t.Fatalf("%s: %v", typeName, diags)
+		}
+
+		if !plannedPreset.Equal(preset) || !resources.Equal(tt.stored) || tt.stored.Attributes()["cpu"].IsNull() {
+			t.Errorf("%s: planned preset %v and resources %v, want %v and the stored %v", typeName, plannedPreset, resources, preset, tt.stored)
+		}
+	}
+}
