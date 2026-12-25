@@ -58,9 +58,10 @@ func keepStoredKinds() map[string]keepStoredKind {
 			map[string]any{"source": map[string]any{"http": map[string]any{"url": "https://example.com/os.img"}}},
 			map[string]any{"source": map[string]any{"upload": map[string]any{}}},
 		),
-		"vminstance": newKeepStoredKind[vminstanceResourceModel](client.VMInstanceResource(), "vminstance", vminstanceSchema, fullVMInstanceSpec()),
-		"vpc":        newKeepStoredKind[vpcResourceModel](client.VPCResource(), "vpc", vpcSchema, fullVPCSpec()),
-		"vpn":        newKeepStoredKind[vpnResourceModel](client.VPNResource(), "vpn", vpnSchema, fullVPNSpec()),
+		"vminstance":    newKeepStoredKind[vminstanceResourceModel](client.VMInstanceResource(), "vminstance", vminstanceSchema, fullVMInstanceSpec()),
+		"vpc":           newKeepStoredKind[vpcResourceModel](client.VPCResource(), "vpc", vpcSchema, fullVPCSpec()),
+		"vpc_cozyplane": newKeepStoredKind[vpcCozyplaneResourceModel](client.VPCCozyplaneResource(), "vpc_cozyplane", vpcCozyplaneSchema, fullVPCCozyplaneSpec()),
+		"vpn":           newKeepStoredKind[vpnResourceModel](client.VPNResource(), "vpn", vpnSchema, fullVPNSpec()),
 	}
 }
 

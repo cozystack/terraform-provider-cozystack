@@ -44,6 +44,7 @@ func generatedKinds() []generatedKind {
 		{typeName: "vmdisk", resource: genVmdiskSchema, dataSource: genVmdiskDataSourceSchema},
 		{typeName: "vminstance", resource: genVminstanceSchema, dataSource: genVminstanceDataSourceSchema},
 		{typeName: "vpc", resource: genVpcSchema, dataSource: genVpcDataSourceSchema},
+		{typeName: "vpc_cozyplane", resource: genVpcCozyplaneSchema, dataSource: genVpcCozyplaneDataSourceSchema},
 		{typeName: "vpn", resource: genVpnSchema, dataSource: genVpnDataSourceSchema},
 	}
 }

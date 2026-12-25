@@ -241,6 +241,8 @@ var optionalComputedNested = []string{
 	"cozystack_vpc.peers",
 	"cozystack_vpc.routes",
 	"cozystack_vpc.subnets",
+	"cozystack_vpc_cozyplane.gateway",
+	"cozystack_vpc_cozyplane.peers",
 	"cozystack_vpn.resources",
 	"cozystack_vpn.users",
 }

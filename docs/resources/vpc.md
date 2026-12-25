@@ -3,12 +3,12 @@
 page_title: "cozystack_vpc Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack virtual private cloud (VPC), deployed inside a tenant namespace.
+  A Cozystack virtual private cloud (VPC), deployed inside a tenant namespace. On a cluster with the cozyplane networking variant use cozystack_vpc_cozyplane: the API accepts this resource there, but no VPC appears, because the resource does not write the cidrs it needs.
 ---
 
 # cozystack_vpc (Resource)
 
-A Cozystack virtual private cloud (VPC), deployed inside a tenant namespace.
+A Cozystack virtual private cloud (VPC), deployed inside a tenant namespace. On a cluster with the `cozyplane` networking variant use `cozystack_vpc_cozyplane`: the API accepts this resource there, but no VPC appears, because the resource does not write the `cidrs` it needs.
 
 ## Example Usage
 
