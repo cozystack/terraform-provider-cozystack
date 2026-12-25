@@ -1,0 +1,12 @@
+kind: Ingress
+type: ingress
+definition: ingress.yaml
+dataSourceOnly: true
+dataSource:
+  description: "Read the ingress controller of a tenant. The tenant chart creates it under the name `ingress` while `ingress = true` on `cozystack_tenant`."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    cloudflareProxy: "Whether the controller restores the visitor addresses of requests that come through the Cloudflare proxy. Read from `cloudflareProxy`. The chart default is `false`."
+    proxyProtocol: "Whether this object turns the PROXY protocol on; the platform settings can turn it on too. Read from `proxyProtocol`. The chart default is `false`."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    whitelist: "Client networks allowed by the global setting of ingress-nginx; an empty list allows every client. Read from `whitelist`."

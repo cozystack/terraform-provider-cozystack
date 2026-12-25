@@ -34,6 +34,10 @@ type kindOverrides struct {
 	// KeepStored adds plan modifiers that keep stored values.
 	KeepStored bool `json:"keepStored"`
 
+	// DataSourceOnly is for a Kind whose objects the platform creates: it gets
+	// a data source with a generated spec model, and no resource.
+	DataSourceOnly bool `json:"dataSourceOnly"`
+
 	Attributes map[string]attributeOverride `json:"attributes"`
 	Resource   schemaOverride               `json:"resource"`
 	DataSource schemaOverride               `json:"dataSource"`
@@ -104,6 +108,10 @@ func loadOverrides(path string) (*kindOverrides, error) {
 
 	if out.Kind == "" || out.Type == "" || out.Definition == "" {
 		return nil, errors.Newf("%s: kind, type and definition are required", path)
+	}
+
+	if out.DataSourceOnly && (out.KeepStored || !reflect.DeepEqual(out.Resource, schemaOverride{}) || out.DataSource.Replace != nil) {
+		return nil, errors.Newf("%s: dataSourceOnly excludes keepStored, the resource section and replace", path)
 	}
 
 	return &out, nil

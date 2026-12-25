@@ -35,6 +35,10 @@ var generatedTypeNames = []string{
 	"tenant", "valkey", "vmdisk", "vminstance", "vpc", "vpc_cozyplane", "vpn",
 }
 
+// dataSourceOnlyTypeNames lists the generated Kinds that must not have a
+// resource, because the platform creates and deletes their objects.
+var dataSourceOnlyTypeNames = []string{"bootbox", "computeplane", "etcd", "info", "ingress"}
+
 func registeredSchemas(t *testing.T) (map[string]rschema.Schema, map[string]dsschema.Schema) {
 	t.Helper()
 
@@ -256,15 +260,25 @@ var notFromApplicationDefinitions = []string{
 func TestEveryRegisteredKindIsGeneratedOrListed(t *testing.T) {
 	t.Parallel()
 
-	generated := make([]string, 0, len(generatedTypeNames))
+	var generated, dataSourceOnly []string
+
 	for _, kind := range generatedKinds() {
-		generated = append(generated, kind.typeName)
+		if kind.resource == nil {
+			dataSourceOnly = append(dataSourceOnly, kind.typeName)
+		} else {
+			generated = append(generated, kind.typeName)
+		}
 	}
 
 	slices.Sort(generated)
+	slices.Sort(dataSourceOnly)
 
 	if !slices.Equal(generated, generatedTypeNames) {
 		t.Errorf("generated kinds = %v, want %v", generated, generatedTypeNames)
+	}
+
+	if !slices.Equal(dataSourceOnly, dataSourceOnlyTypeNames) {
+		t.Errorf("kinds without a resource = %v, want %v", dataSourceOnly, dataSourceOnlyTypeNames)
 	}
 
 	known := slices.Sorted(slices.Values(slices.Concat(generatedTypeNames, notFromApplicationDefinitions)))
@@ -274,6 +288,7 @@ func TestEveryRegisteredKindIsGeneratedOrListed(t *testing.T) {
 		t.Errorf("registered resources = %v, want %v", got, known)
 	}
 
+	known = slices.Sorted(slices.Values(slices.Concat(known, dataSourceOnlyTypeNames)))
 	if got := slices.Sorted(maps.Keys(dataSources)); !slices.Equal(got, known) {
 		t.Errorf("registered data sources = %v, want %v", got, known)
 	}
@@ -285,16 +300,18 @@ func TestGeneratedSchemasMatchRegistered(t *testing.T) {
 	resources, dataSources := registeredSchemas(t)
 
 	for _, kind := range generatedKinds() {
-		hand, ok := resources[kind.typeName]
-		if !ok {
-			t.Errorf("no registered resource %s", kind.typeName)
+		if kind.resource != nil {
+			hand, ok := resources[kind.typeName]
+			if !ok {
+				t.Errorf("no registered resource %s", kind.typeName)
 
-			continue
-		}
+				continue
+			}
 
-		gen := kind.resource(hand.Attributes)
-		for _, diff := range schemaDifferences(dumpSchema(hand), dumpSchema(gen)) {
-			t.Errorf("resource %s: %s", kind.typeName, diff)
+			gen := kind.resource(hand.Attributes)
+			for _, diff := range schemaDifferences(dumpSchema(hand), dumpSchema(gen)) {
+				t.Errorf("resource %s: %s", kind.typeName, diff)
+			}
 		}
 
 		handDS, ok := dataSources[kind.typeName]
@@ -318,8 +335,10 @@ func TestGeneratedSchemasPassFrameworkValidation(t *testing.T) {
 	resources, dataSources := registeredSchemas(t)
 
 	for _, kind := range generatedKinds() {
-		for _, d := range kind.resource(resources[kind.typeName].Attributes).ValidateImplementation(ctx) {
-			t.Errorf("resource %s: %s: %s", kind.typeName, d.Summary(), d.Detail())
+		if kind.resource != nil {
+			for _, d := range kind.resource(resources[kind.typeName].Attributes).ValidateImplementation(ctx) {
+				t.Errorf("resource %s: %s: %s", kind.typeName, d.Summary(), d.Detail())
+			}
 		}
 
 		for _, d := range kind.dataSource(dataSources[kind.typeName].Attributes).ValidateImplementation(ctx) {

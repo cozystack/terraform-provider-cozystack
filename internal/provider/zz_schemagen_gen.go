@@ -13,7 +13,8 @@ import (
 // int-or-string quantity.
 var quantityRegexp = regexp.MustCompile(`^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`)
 
-// generatedKind ties a Terraform type suffix to its generated schemas.
+// generatedKind ties a Terraform type suffix to its generated schemas; resource
+// is nil for a Kind that has only a data source.
 type generatedKind struct {
 	typeName   string
 	resource   func(legacy map[string]rschema.Attribute) rschema.Schema
@@ -22,11 +23,16 @@ type generatedKind struct {
 
 func generatedKinds() []generatedKind {
 	return []generatedKind{
+		{typeName: "bootbox", dataSource: genBootboxDataSourceSchema},
 		{typeName: "bucket", resource: genBucketSchema, dataSource: genBucketDataSourceSchema},
 		{typeName: "clickhouse", resource: genClickhouseSchema, dataSource: genClickhouseDataSourceSchema},
+		{typeName: "computeplane", dataSource: genComputeplaneDataSourceSchema},
+		{typeName: "etcd", dataSource: genEtcdDataSourceSchema},
 		{typeName: "external_dns", resource: genExternalDnsSchema, dataSource: genExternalDnsDataSourceSchema},
 		{typeName: "foundationdb", resource: genFoundationdbSchema, dataSource: genFoundationdbDataSourceSchema},
 		{typeName: "harbor", resource: genHarborSchema, dataSource: genHarborDataSourceSchema},
+		{typeName: "info", dataSource: genInfoDataSourceSchema},
+		{typeName: "ingress", dataSource: genIngressDataSourceSchema},
 		{typeName: "kafka", resource: genKafkaSchema, dataSource: genKafkaDataSourceSchema},
 		{typeName: "kubernetes", resource: genKubernetesSchema, dataSource: genKubernetesDataSourceSchema},
 		{typeName: "kubernetes_nodes", resource: genKubernetesNodesSchema, dataSource: genKubernetesNodesDataSourceSchema},

@@ -1,0 +1,14 @@
+kind: Etcd
+type: etcd
+definition: etcd.yaml
+dataSourceOnly: true
+dataSource:
+  description: "Read the etcd cluster of a tenant. The tenant chart creates it under the name `etcd` while `etcd = true` on `cozystack_tenant`."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    affinity: "Affinity rules of the etcd pods as a JSON object, `{}` for the rules of the chart. Read from `affinity`."
+    resources: "CPU and memory configured for each etcd replica. Read from `resources`."
+    resources.cpu: "CPU configured for each replica. Read from `resources.cpu`. The chart default is `1000m`."
+    resources.memory: "Memory configured for each replica. Read from `resources.memory`. The chart default is `512Mi`."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    version: "etcd version. Read from `version`. The chart default is `3.6.11`."

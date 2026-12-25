@@ -1,0 +1,9 @@
+kind: ComputePlane
+type: computeplane
+definition: computeplane.yaml
+dataSourceOnly: true
+dataSource:
+  description: "Read the compute plane of a tenant, a Cozystack-managed cluster for applications that run untrusted code. The tenant chart creates it under the name `computeplane` while `computeplane = true` on `cozystack_tenant`."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    nodeGroups: "Worker node groups of the cluster, keyed by group name. Read from `nodeGroups`."

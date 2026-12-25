@@ -154,16 +154,21 @@ func emitKind(overrides *kindOverrides, source string, attrs []*attr, objectName
 		return nil, err
 	}
 
-	gen := newEmitter(pkgRSchema, pkgDSSchema)
+	gen := newEmitter(pkgDSSchema)
 	name := goName(overrides.Type)
 
-	gen.printf("func gen%sSchema(legacy map[string]rschema.Attribute) rschema.Schema {\n", name)
-	gen.schemaBody("rschema", overrides.Resource, attrs, gen.resourceAttr, nameLimit)
-	gen.printf("}\n\nfunc gen%sDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {\n", name)
+	if !overrides.DataSourceOnly {
+		gen.use(pkgRSchema)
+		gen.printf("func gen%sSchema(legacy map[string]rschema.Attribute) rschema.Schema {\n", name)
+		gen.schemaBody("rschema", overrides.Resource, attrs, gen.resourceAttr, nameLimit)
+		gen.printf("}\n\n")
+	}
+
+	gen.printf("func gen%sDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {\n", name)
 	gen.schemaBody("dsschema", overrides.DataSource, attrs, gen.dataSourceAttr, 0)
 	gen.printf("}\n")
 
-	if overrides.KeepStored {
+	if overrides.KeepStored || overrides.DataSourceOnly {
 		gen.specModel(overrides, attrs)
 	}
 
@@ -442,7 +447,8 @@ func emitIndex(kinds []*kindOverrides) ([]byte, error) {
 	gen.printf("// quantityRegexp is the resource.Quantity pattern the API schemas put on every\n"+
 		"// int-or-string quantity.\nvar quantityRegexp = regexp.MustCompile(%s)\n\n", goRaw(quantityPattern))
 
-	gen.printf(`// generatedKind ties a Terraform type suffix to its generated schemas.
+	gen.printf(`// generatedKind ties a Terraform type suffix to its generated schemas; resource
+// is nil for a Kind that has only a data source.
 type generatedKind struct {
 	typeName   string
 	resource   func(legacy map[string]rschema.Attribute) rschema.Schema
@@ -455,6 +461,13 @@ func generatedKinds() []generatedKind {
 
 	for _, kind := range kinds {
 		name := goName(kind.Type)
+
+		if kind.DataSourceOnly {
+			gen.printf("{typeName: %q, dataSource: gen%sDataSourceSchema},\n", kind.Type, name)
+
+			continue
+		}
+
 		gen.printf("{typeName: %q, resource: gen%sSchema, dataSource: gen%sDataSourceSchema},\n", kind.Type, name, name)
 	}
 
