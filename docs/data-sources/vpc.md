@@ -31,10 +31,10 @@ data "cozystack_vpc" "net" {
 
 - `chart_version` (String) Deployed chart version.
 - `id` (String) Synthetic identifier `namespace/name`.
-- `peers` (Attributes List) VPC peering connections. (see [below for nested schema](#nestedatt--peers))
+- `peers` (Attributes List) VPC peering connections (bidirectional declaration required). Read from `peers`. (see [below for nested schema](#nestedatt--peers))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
-- `routes` (Attributes List) Static routes for the VPC. (see [below for nested schema](#nestedatt--routes))
-- `subnets` (Attributes List) Subnets of the VPC. (see [below for nested schema](#nestedatt--subnets))
+- `routes` (Attributes List) Static routes for the VPC. Read from `routes`. (see [below for nested schema](#nestedatt--routes))
+- `subnets` (Attributes List) Subnets of a VPC. Read from `subnets`. (see [below for nested schema](#nestedatt--subnets))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 
 <a id="nestedatt--peers"></a>
@@ -42,8 +42,8 @@ data "cozystack_vpc" "net" {
 
 Read-Only:
 
-- `tenant_namespace` (String) Namespace of the remote tenant.
-- `vpc_name` (String) Logical name of the remote VPC.
+- `tenant_namespace` (String) Namespace of the remote tenant. Read from `peers.tenantNamespace`.
+- `vpc_name` (String) Logical name of the remote VPC (without "virtualprivatecloud-" prefix). Read from `peers.vpcName`.
 
 
 <a id="nestedatt--routes"></a>
@@ -51,8 +51,8 @@ Read-Only:
 
 Read-Only:
 
-- `cidr` (String) Destination CIDR.
-- `next_hop_ip` (String) Next hop IP address.
+- `cidr` (String) Destination CIDR. Read from `routes.cidr`.
+- `next_hop_ip` (String) Next hop IP address. Read from `routes.nextHopIP`.
 
 
 <a id="nestedatt--subnets"></a>
@@ -60,6 +60,6 @@ Read-Only:
 
 Read-Only:
 
-- `allow_subnets` (List of String) Source CIDRs in the subnet's `allowSubnets`; null when unset.
-- `cidr` (String) IP address range (CIDR), null when unset.
-- `name` (String) Subnet name.
+- `allow_subnets` (List of String) Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Read from `subnets.allowSubnets`.
+- `cidr` (String) IP address range (CIDR). Read from `subnets.cidr`.
+- `name` (String) Subnet name. Read from `subnets.name`.
