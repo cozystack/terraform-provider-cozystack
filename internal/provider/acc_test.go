@@ -556,7 +556,7 @@ resource "cozystack_mariadb" "test" {
 				Config: base,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_mariadb.test", "id", "tenant-root/tfaccmaria"),
-					resource.TestCheckResourceAttr("cozystack_mariadb.test", "users.app.max_user_connections", "0"),
+					resource.TestCheckResourceAttr("cozystack_mariadb.test", "users.app.max_user_connections", "10"),
 					resource.TestCheckResourceAttr("cozystack_mariadb.test", "databases.appdb.roles.admin.0", "app"),
 				),
 			},

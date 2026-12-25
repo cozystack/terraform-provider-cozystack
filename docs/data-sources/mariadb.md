@@ -85,4 +85,4 @@ Read-Only:
 
 Read-Only:
 
-- `max_user_connections` (Number) Maximum connections.
+- `max_user_connections` (Number) Maximum number of simultaneous connections the user can open; reads as `10` when the spec does not set it.

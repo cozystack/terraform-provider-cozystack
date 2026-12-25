@@ -27,5 +27,5 @@ dataSource:
     tls.issuer: "The spec's `tls.issuer`."
     tls.required: "The spec's `tls.required`; null when the spec does not set it."
     users: "MariaDB users keyed by user name."
-    users.maxUserConnections: "Maximum connections."
+    users.maxUserConnections: "Maximum number of simultaneous connections the user can open; reads as `10` when the spec does not set it."
     version: "MariaDB version."
