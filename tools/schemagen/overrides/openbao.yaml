@@ -1,10 +1,24 @@
 kind: OpenBAO
 type: openbao
 definition: openbao.yaml
+keepStored: true
+attributes:
+  seal.allowMigration:
+    planModifiers: ["clearWhenLeftOut()"]
 resource:
   description: "A Cozystack managed OpenBAO (Vault-compatible) instance, deployed inside a tenant namespace."
-  replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "seal", "size", "storageClass", "ui"]
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    replicas: "Number of OpenBAO replicas. More than one runs in HA mode with Raft storage, one with file storage; switching between the two requires a data migration. Written to `replicas`. The chart default is `1`."
+    seal: "Seal configuration. An in-place update keeps the stored value of a field the configuration leaves out, except a cleared `allow_migration`. Written to `seal`."
+    seal.allowMigration: "Acknowledges a seal migration: the chart refuses to change `type` on an existing instance unless this is `true`. Leaving it out of a configured `seal` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise; set `false` to end the acknowledgement in either case. Written to `seal.allowMigration`. The chart default is `false`."
+    seal.keyId: "Identifier of the current key; change it whenever the key material changes. The chart requires it when `type` is `static`. Written to `seal.keyId`. The chart default is an empty string."
+    seal.previousKeyId: "Identifier of the previous key during a key rotation. Set `\"\"` to remove a stored value. Written to `seal.previousKeyId`. The chart default is an empty string."
+    seal.previousSecretName: "Name of the Secret holding the previous key during a key rotation. Set `\"\"` to remove a stored value. Written to `seal.previousSecretName`. The chart default is an empty string."
+    seal.secretName: "Name of an existing Secret in the tenant namespace whose `key` entry holds the current key as the base64 text of 32 random bytes. The chart requires it when `type` is `static`. Written to `seal.secretName`. The chart default is an empty string."
+    seal.type: "Seal type. `shamir` uses Shamir key shares, `static` unseals with the key in `secret_name`. Written to `seal.type`; one of `shamir`, `static`. The chart default is `shamir`."
+    storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
 dataSource:
   description: "Read an existing Cozystack OpenBAO instance by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]

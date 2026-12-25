@@ -52,7 +52,7 @@ func addSpecKeys(keys map[string]string, field *attr, parent string) {
 }
 
 func goFieldName(name string) string {
-	initialisms := []string{"acl", "api", "cpu", "dns", "http", "https", "id", "ip", "json", "ssh", "tcp", "tls", "ttl", "udp", "uid", "uri", "url", "uuid", "vm"}
+	initialisms := []string{"acl", "api", "cpu", "dns", "http", "https", "id", "ip", "json", "ssh", "tcp", "tls", "ttl", "udp", "ui", "uid", "uri", "url", "uuid", "vm"}
 
 	parts := strings.Split(name, "_")
 	for i, part := range parts {

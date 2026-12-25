@@ -1,62 +1,16 @@
 package provider
 
 import (
-	"context"
 	"maps"
-	"regexp"
-	"slices"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func openbaoSchema() rschema.Schema {
 	attributes := identityResourceAttributes("OpenBAO instance name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
-	maps.Copy(attributes, map[string]rschema.Attribute{
-		attrReplicas: rschema.Int64Attribute{
-			Optional:            true,
-			Computed:            true,
-			Default:             int64default.StaticInt64(1),
-			MarkdownDescription: "Number of OpenBAO replicas.",
-		},
-		attrSize: rschema.StringAttribute{
-			Optional:            true,
-			Computed:            true,
-			Default:             stringdefault.StaticString("10Gi"),
-			MarkdownDescription: "Persistent volume size (quantity, e.g. `10Gi`).",
-		},
-		attrStorageClass: storageClassAttribute(""),
-		attrExternal: rschema.BoolAttribute{
-			Optional:            true,
-			Computed:            true,
-			Default:             booldefault.StaticBool(false),
-			MarkdownDescription: "Enable external access from outside the cluster.",
-		},
-		"ui": rschema.BoolAttribute{
-			Optional:            true,
-			Computed:            true,
-			Default:             booldefault.StaticBool(true),
-			MarkdownDescription: "Enable the OpenBAO web UI.",
-		},
-		attrResourcesPreset: rschema.StringAttribute{
-			Optional:            true,
-			Computed:            true,
-			Default:             stringdefault.StaticString("t1.small"),
-			MarkdownDescription: "Sizing preset applied when `resources` is omitted (e.g. `t1.small`).",
-		},
-		attrResources: resourcesResourceAttribute(),
-		"seal":        openbaoSealResourceAttribute(),
-	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
@@ -69,119 +23,4 @@ func openbaoDataSourceSchema() dsschema.Schema {
 	maps.Copy(attributes, statusDataSourceAttributes())
 
 	return genOpenbaoDataSourceSchema(attributes)
-}
-
-// The API's name constraints for the seal Secrets and key identifiers.
-var (
-	openbaoSealSecretName = regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$`)
-	openbaoSealKeyID      = regexp.MustCompile(`^([a-z0-9]([-a-z0-9._]*[a-z0-9])?)?$`)
-)
-
-func openbaoSealResourceAttribute() rschema.SingleNestedAttribute {
-	secretName := []validator.String{
-		stringvalidator.LengthAtMost(52),
-		stringvalidator.RegexMatches(openbaoSealSecretName, "must be lowercase alphanumerics and hyphens, "+
-			"starting and ending with an alphanumeric"),
-	}
-	keyID := []validator.String{
-		stringvalidator.RegexMatches(openbaoSealKeyID, "must be lowercase alphanumerics, `-`, `.` and `_`, "+
-			"starting and ending with an alphanumeric"),
-	}
-
-	return rschema.SingleNestedAttribute{
-		Optional: true, Computed: true,
-		PlanModifiers:       []planmodifier.Object{openbaoSealKeepsTheKeyInUse{}},
-		MarkdownDescription: "Seal configuration, written to `seal`.",
-		Attributes: map[string]rschema.Attribute{
-			"type": rschema.StringAttribute{
-				Optional: true, Computed: true,
-				Validators: []validator.String{stringvalidator.OneOf("shamir", "static")},
-				MarkdownDescription: "Seal type, written to `seal.type`: `shamir` or `static`. " +
-					openbaoSealKeptDescription,
-			},
-			"secret_name": rschema.StringAttribute{
-				Optional: true, Computed: true, Validators: secretName,
-				MarkdownDescription: "Name of an existing Secret in the tenant namespace whose `key` entry holds the " +
-					"current key, written to `seal.secretName`. Required when `type` is `static`. " +
-					openbaoSealKeptDescription,
-			},
-			"key_id": rschema.StringAttribute{
-				Optional: true, Computed: true, Validators: keyID,
-				MarkdownDescription: "Identifier of the current key, written to `seal.keyId`. Required when `type` " +
-					"is `static`. " + openbaoSealKeptDescription,
-			},
-			"previous_secret_name": rschema.StringAttribute{
-				Optional: true, Computed: true, Validators: secretName,
-				MarkdownDescription: "Name of the Secret holding the previous key during a key rotation, written to " +
-					"`seal.previousSecretName`. " + openbaoSealKeptDescription + " To remove it, set `\"\"`.",
-			},
-			"previous_key_id": rschema.StringAttribute{
-				Optional: true, Computed: true, Validators: keyID,
-				MarkdownDescription: "Identifier of the previous key, written to `seal.previousKeyId`. " +
-					openbaoSealKeptDescription + " To remove it, set `\"\"`.",
-			},
-			"allow_migration": rschema.BoolAttribute{
-				Optional: true, Computed: true,
-				MarkdownDescription: "Acknowledgement of a seal migration, written to `seal.allowMigration`. " +
-					openbaoSealDefaultDescription,
-			},
-		},
-	}
-}
-
-const openbaoSealKeptDescription = "Unset on create, the field is left out of the request and the value the " +
-	"server applies is read back. An in-place update with it left out of the configuration keeps the stored value."
-
-const openbaoSealDefaultDescription = "Unset, the field is left out of every request and the value the server " +
-	"applies is read back. Removing a configured value plans no change: the spec keeps it until an update made " +
-	"for another reason leaves it out."
-
-// openbaoSealKeepsTheKeyInUse plans every seal field but allow_migration from
-// state whenever an existing instance's configuration leaves it out: the API
-// defaults describe a different seal than a static one in use, and a rotation
-// in progress still needs its previous key. A configured value that is not
-// known yet stays unknown.
-// Nested plan modifiers cannot do this, because the framework skips them while
-// the block itself is unknown.
-type openbaoSealKeepsTheKeyInUse struct{}
-
-func (openbaoSealKeepsTheKeyInUse) Description(context.Context) string {
-	return "On an in-place update, keeps the stored seal type, Secret names and key identifiers when the " +
-		"configuration leaves them out."
-}
-
-func (m openbaoSealKeepsTheKeyInUse) MarkdownDescription(ctx context.Context) string {
-	return m.Description(ctx)
-}
-
-func (openbaoSealKeepsTheKeyInUse) PlanModifyObject(
-	_ context.Context,
-	req planmodifier.ObjectRequest,
-	resp *planmodifier.ObjectResponse,
-) {
-	if req.StateValue.IsNull() || req.StateValue.IsUnknown() || req.ConfigValue.IsUnknown() ||
-		resp.PlanValue.IsNull() {
-		return
-	}
-
-	fields := map[string]attr.Value{"allow_migration": types.BoolUnknown()}
-	for name := range openbaoSealStringFields() {
-		fields[name] = types.StringUnknown()
-	}
-
-	maps.Copy(fields, resp.PlanValue.Attributes())
-
-	stored, configured := req.StateValue.Attributes(), req.ConfigValue.Attributes()
-
-	for _, name := range slices.Sorted(maps.Keys(openbaoSealStringFields())) {
-		if value, ok := configured[name]; ok && value.IsUnknown() {
-			continue
-		}
-
-		if fields[name].IsUnknown() && !stored[name].IsNull() {
-			fields[name] = stored[name]
-		}
-	}
-
-	resp.PlanValue = types.ObjectValueMust(openbaoSealObjectType(), fields)
 }

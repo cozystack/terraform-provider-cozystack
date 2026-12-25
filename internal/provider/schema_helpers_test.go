@@ -150,6 +150,7 @@ var optionalComputedNested = []string{
 	"cozystack_kubernetes.etcd",
 	"cozystack_kubernetes.network",
 	"cozystack_mariadb.tls",
+	"cozystack_openbao.resources",
 	"cozystack_openbao.seal",
 	"cozystack_postgres.audit",
 	"cozystack_postgres.backup",

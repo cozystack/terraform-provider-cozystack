@@ -40,15 +40,15 @@ resource "cozystack_openbao" "vault" {
 
 ### Optional
 
-- `external` (Boolean) Enable external access from outside the cluster.
-- `replicas` (Number) Number of OpenBAO replicas.
-- `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset applied when `resources` is omitted (e.g. `t1.small`).
+- `external` (Boolean) Enable external access from outside the cluster. Written to `external`. The chart default is `false`.
+- `replicas` (Number) Number of OpenBAO replicas. More than one runs in HA mode with Raft storage, one with file storage; switching between the two requires a data migration. Written to `replicas`. The chart default is `1`.
+- `resources` (Attributes) Explicit CPU and memory configuration for each OpenBAO replica. Written to `resources`. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Default sizing preset used when `resources` is omitted. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `seal` (Attributes) Seal configuration, written to `seal`. (see [below for nested schema](#nestedatt--seal))
-- `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
-- `ui` (Boolean) Enable the OpenBAO web UI.
+- `seal` (Attributes) Seal configuration. An in-place update keeps the stored value of a field the configuration leaves out, except a cleared `allow_migration`. Written to `seal`. (see [below for nested schema](#nestedatt--seal))
+- `size` (String) Persistent Volume Claim size for data storage. Written to `size`. The chart default is `10Gi`.
+- `storage_class` (String) StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.
+- `ui` (Boolean) Enable the OpenBAO web UI. Written to `ui`. The chart default is `true`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -64,8 +64,8 @@ resource "cozystack_openbao" "vault" {
 
 Optional:
 
-- `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
-- `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+- `cpu` (String) CPU available to each replica. Written to `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each replica. Written to `resources.memory`.
 
 
 <a id="nestedatt--seal"></a>
@@ -73,12 +73,12 @@ Optional:
 
 Optional:
 
-- `allow_migration` (Boolean) Acknowledgement of a seal migration, written to `seal.allowMigration`. Unset, the field is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
-- `key_id` (String) Identifier of the current key, written to `seal.keyId`. Required when `type` is `static`. Unset on create, the field is left out of the request and the value the server applies is read back. An in-place update with it left out of the configuration keeps the stored value.
-- `previous_key_id` (String) Identifier of the previous key, written to `seal.previousKeyId`. Unset on create, the field is left out of the request and the value the server applies is read back. An in-place update with it left out of the configuration keeps the stored value. To remove it, set `""`.
-- `previous_secret_name` (String) Name of the Secret holding the previous key during a key rotation, written to `seal.previousSecretName`. Unset on create, the field is left out of the request and the value the server applies is read back. An in-place update with it left out of the configuration keeps the stored value. To remove it, set `""`.
-- `secret_name` (String) Name of an existing Secret in the tenant namespace whose `key` entry holds the current key, written to `seal.secretName`. Required when `type` is `static`. Unset on create, the field is left out of the request and the value the server applies is read back. An in-place update with it left out of the configuration keeps the stored value.
-- `type` (String) Seal type, written to `seal.type`: `shamir` or `static`. Unset on create, the field is left out of the request and the value the server applies is read back. An in-place update with it left out of the configuration keeps the stored value.
+- `allow_migration` (Boolean) Acknowledges a seal migration: the chart refuses to change `type` on an existing instance unless this is `true`. Leaving it out of a configured `seal` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise; set `false` to end the acknowledgement in either case. Written to `seal.allowMigration`. The chart default is `false`.
+- `key_id` (String) Identifier of the current key; change it whenever the key material changes. The chart requires it when `type` is `static`. Written to `seal.keyId`. The chart default is an empty string.
+- `previous_key_id` (String) Identifier of the previous key during a key rotation. Set `""` to remove a stored value. Written to `seal.previousKeyId`. The chart default is an empty string.
+- `previous_secret_name` (String) Name of the Secret holding the previous key during a key rotation. Set `""` to remove a stored value. Written to `seal.previousSecretName`. The chart default is an empty string.
+- `secret_name` (String) Name of an existing Secret in the tenant namespace whose `key` entry holds the current key as the base64 text of 32 random bytes. The chart requires it when `type` is `static`. Written to `seal.secretName`. The chart default is an empty string.
+- `type` (String) Seal type. `shamir` uses Shamir key shares, `static` unseals with the key in `secret_name`. Written to `seal.type`; one of `shamir`, `static`. The chart default is `shamir`.
 
 ## Import
 
