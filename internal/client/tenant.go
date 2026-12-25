@@ -5,6 +5,9 @@ func TenantResource() Resource {
 	return Resource{
 		Resource: "tenants",
 		Kind:     "Tenant",
-		Managed:  []string{"allowedSchedulingClasses", "etcd", "gateway", "host", "ingress", "monitoring", "resourceQuotas", "schedulingClass", "seaweedfs", "tracingCentral"},
+		Managed: []string{
+			"allowedSchedulingClasses", "computeplane", "etcd", "gateway", "gatewayClass", "host", "ingress", "monitoring",
+			"resourceQuotas", "schedulingClass", "seaweedfs", "tracingCentral",
+		},
 	}
 }

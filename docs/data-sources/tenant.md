@@ -38,18 +38,20 @@ output "root_tenant_gateway" {
 
 ### Read-Only
 
-- `allowed_scheduling_classes` (List of String) The tenant's `allowedSchedulingClasses`; null when it is empty. Cozystack decides which list actually applies.
-- `etcd` (Boolean) The spec's `etcd`.
-- `gateway` (Boolean) The spec's `gateway`.
-- `host` (String) Hostname used to access tenant services.
+- `allowed_scheduling_classes` (List of String) SchedulingClasses in the tenant's spec that its applications may select. Ignored while the parent tenant has a SchedulingClass or a non-empty list. Read from `allowedSchedulingClasses`.
+- `computeplane` (Boolean) Whether the tenant has its own ComputePlane. Read from `computeplane`.
+- `etcd` (Boolean) Whether the tenant has its own etcd cluster. Read from `etcd`.
+- `gateway` (Boolean) Whether the tenant has its own Gateway. Read from `gateway`.
+- `gateway_class` (String) GatewayClass of the tenant's own Gateway; empty selects the platform default. Read from `gatewayClass`.
+- `host` (String) Hostname in the tenant's spec; empty selects the tenant name as a subdomain of the parent's host. Read from `host`.
 - `id` (String) Synthetic identifier `namespace/name`.
-- `ingress` (Boolean) The spec's `ingress`.
-- `monitoring` (Boolean) The spec's `monitoring`.
+- `ingress` (Boolean) Whether the tenant has its own ingress controller. Read from `ingress`.
+- `monitoring` (Boolean) Whether the tenant has its own monitoring stack. Read from `monitoring`.
 - `ready` (Boolean) Whether the tenant's `Ready` condition is true.
-- `resource_quotas` (Map of String) Resource quotas for the tenant, as quantity strings.
-- `scheduling_class` (String) The tenant's `schedulingClass`. Cozystack decides which class actually applies.
-- `seaweedfs` (Boolean) The spec's `seaweedfs`.
+- `resource_quotas` (Map of String) Resource quotas for the tenant, as quantity strings. Read from `resourceQuotas`.
+- `scheduling_class` (String) SchedulingClass in the tenant's spec. Ignored while the parent tenant has one. Read from `schedulingClass`.
+- `seaweedfs` (Boolean) Whether the tenant has its own SeaweedFS instance. Read from `seaweedfs`.
 - `status_namespace` (String) Namespace created for the tenant.
-- `tracing_central` (Boolean) The spec's `tracingCentral`.
+- `tracing_central` (Boolean) Whether the tenant's traces go to the shared store in `tenant-root`. Read from `tracingCentral`.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Deployed chart version.

@@ -703,44 +703,6 @@ func TestUpdateLeavesAnUnsetSchedulingClassOut(t *testing.T) {
 	}
 }
 
-func TestCreateKeepsUnsetAllowedSchedulingClassesNull(t *testing.T) {
-	t.Parallel()
-
-	gpuWest := types.ListValueMust(types.StringType, []attr.Value{types.StringValue("gpu-west")})
-
-	for name, tt := range map[string]struct {
-		configured types.List
-		want       types.List
-	}{
-		"unset list filled by the installation": {configured: types.ListNull(types.StringType), want: types.ListNull(types.StringType)},
-		"configured list":                       {configured: gpuWest, want: gpuWest},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			ctx := context.Background()
-			api := installationDefaultsClient(client.TenantResource(),
-				map[string]any{specAllowedSchedulingClasses: []any{"from-defaults"}})
-
-			configured := tenantResourceModel{tenantModel: fullModel()}
-			configured.AllowedSchedulingClasses = tt.configured
-			configured.WaitForReady = types.BoolValue(false)
-			configured.WaitTimeout = types.StringValue("10m")
-
-			_, state := createThrough(ctx, t, "cozystack_tenant", NewTenantResource, api, &configured)
-
-			var got types.List
-			if diags := state.GetAttribute(ctx, path.Root("allowed_scheduling_classes"), &got); diags.HasError() {
-				t.Fatalf("reading allowed_scheduling_classes: %v", diags)
-			}
-
-			if !got.Equal(tt.want) {
-				t.Errorf("allowed_scheduling_classes = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestCreateKeepsAnUnsetTLSBlockNull(t *testing.T) {
 	t.Parallel()
 
@@ -786,4 +748,80 @@ func TestKeepPlannedNullsLeavesAnAbsentStateAbsent(t *testing.T) {
 	if !state.Raw.IsNull() || diags.HasError() {
 		t.Errorf("state = %v, diagnostics = %v, want an absent state and none", state.Raw, diags)
 	}
+}
+
+func TestParseTenantImportID(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		id        string
+		namespace string
+		tenant    string
+		ok        bool
+	}{
+		{name: "valid", id: "tenant-root/dev", namespace: "tenant-root", tenant: "dev", ok: true},
+		{name: "no separator", id: "dev", ok: false},
+		{name: "empty namespace", id: "/dev", ok: false},
+		{name: "empty name", id: "tenant-root/", ok: false},
+		{name: "empty", id: "", ok: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			namespace, name, ok := parseImportID(tc.id)
+			if ok != tc.ok {
+				t.Fatalf("ok = %v, want %v", ok, tc.ok)
+			}
+
+			if !tc.ok {
+				return
+			}
+
+			if namespace != tc.namespace || name != tc.tenant {
+				t.Errorf("got %s/%s, want %s/%s", namespace, name, tc.namespace, tc.tenant)
+			}
+		})
+	}
+}
+
+func TestParseWaitTimeout(t *testing.T) {
+	t.Parallel()
+
+	t.Run("valid duration", func(t *testing.T) {
+		t.Parallel()
+
+		got, diags := parseWaitTimeout(types.StringValue("10m"))
+		if diags.HasError() {
+			t.Fatalf("unexpected diagnostics: %v", diags)
+		}
+
+		if got != 10*time.Minute {
+			t.Errorf("duration = %s, want 10m", got)
+		}
+	})
+
+	t.Run("empty falls back to default", func(t *testing.T) {
+		t.Parallel()
+
+		got, diags := parseWaitTimeout(types.StringValue(""))
+		if diags.HasError() {
+			t.Fatalf("unexpected diagnostics: %v", diags)
+		}
+
+		if got != defaultWaitTimeout {
+			t.Errorf("duration = %s, want %s", got, defaultWaitTimeout)
+		}
+	})
+
+	t.Run("invalid duration", func(t *testing.T) {
+		t.Parallel()
+
+		_, diags := parseWaitTimeout(types.StringValue("not-a-duration"))
+		if !diags.HasError() {
+			t.Error("expected diagnostics for an invalid duration")
+		}
+	})
 }

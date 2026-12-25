@@ -1,22 +1,39 @@
 kind: Tenant
 type: tenant
 definition: tenant.yaml
-skip: ["computeplane", "gatewayClass"]
+keepStored: true
+attributes:
+  allowedSchedulingClasses:
+    validators: ["listvalidator.NoNullValues()"]
 resource:
   description: "A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed."
-  replace: ["allowedSchedulingClasses", "etcd", "gateway", "host", "ingress", "monitoring", "resourceQuotas", "schedulingClass", "seaweedfs", "tracingCentral"]
   extra: ["id", "name", "namespace", "ready", "status_namespace", "uid", "version", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    allowedSchedulingClasses: "SchedulingClasses that the tenant's applications may select through their own `scheduling_class`; an empty list allows none. Ignored while the parent tenant has a SchedulingClass or a non-empty list, because the tenant then inherits the parent's list. Written to `allowedSchedulingClasses`. The chart default is an empty list."
+    computeplane: "Deploy a ComputePlane for the tenant: a cluster managed by Cozystack for applications that run untrusted code. The tenant gets no admin kubeconfig for it. The chart fails while the `cozystack.computeplane-application` package, which ships in the platform's `iaas` bundle, is not installed. Written to `computeplane`. The chart default is `false`."
+    etcd: "Deploy a dedicated etcd cluster for the tenant. Turning it off deletes the cluster and its volumes. Written to `etcd`. The chart default is `false`."
+    gateway: "Give the tenant a Gateway API Gateway of its own, with its own load-balancer address and certificate. With `false` the tenant publishes through the nearest ancestor that owns one, whose certificate does not cover a `host` outside the ancestor's domain; such a tenant needs `true`. Written to `gateway`. The chart default is `false`."
+    gatewayClass: "GatewayClass of the tenant's own Gateway; empty selects the platform default. Used only with `gateway = true`. The tenant's gateway release fails for a class other than that default and those in the platform's `gateway.tenantSelectableClasses`. Written to `gatewayClass`. The chart default is an empty string."
+    host: "Hostname used to access tenant services; empty selects the tenant name as a subdomain of the parent's host. Written to `host`. The chart default is an empty string."
+    ingress: "Deploy a dedicated ingress controller for the tenant. Written to `ingress`. The chart default is `false`."
+    monitoring: "Deploy a dedicated monitoring stack for the tenant. Turning it off deletes the stack with its metrics and logs. Written to `monitoring`. The chart default is `false`."
+    resourceQuotas: "Resource quotas for the tenant, as quantity strings (for example `{ cpu = \"4\" }`). Removing the attribute from the configuration keeps the stored quotas; `{}` removes them. Written to `resourceQuotas`."
+    schedulingClass: "Name of a SchedulingClass CR for the tenant's workloads. Ignored while the parent tenant has one, which the tenant then inherits. Written to `schedulingClass`. The chart default is an empty string."
+    seaweedfs: "Deploy a dedicated SeaweedFS instance for the tenant. Turning it off deletes the instance and its data. Written to `seaweedfs`. The chart default is `false`."
+    tracingCentral: "Send the tenant's traces to the shared VictoriaTraces store in `tenant-root` instead of a per-tenant backend. Tenants sharing the store cannot read each other's traces. Used only with `monitoring = true`, and `tenant-root` must host the store; without that the tenant's monitoring fails to render. Written to `tracingCentral`. The chart default is `false`."
 dataSource:
   description: "Read an existing Cozystack tenant by name and parent namespace."
   extra: ["id", "name", "namespace", "ready", "status_namespace", "uid", "version"]
   descriptions:
-    allowedSchedulingClasses: "The tenant's `allowedSchedulingClasses`; null when it is empty. Cozystack decides which list actually applies."
-    etcd: "The spec's `etcd`."
-    gateway: "The spec's `gateway`."
-    host: "Hostname used to access tenant services."
-    ingress: "The spec's `ingress`."
-    monitoring: "The spec's `monitoring`."
-    resourceQuotas: "Resource quotas for the tenant, as quantity strings."
-    schedulingClass: "The tenant's `schedulingClass`. Cozystack decides which class actually applies."
-    seaweedfs: "The spec's `seaweedfs`."
-    tracingCentral: "The spec's `tracingCentral`."
+    allowedSchedulingClasses: "SchedulingClasses in the tenant's spec that its applications may select. Ignored while the parent tenant has a SchedulingClass or a non-empty list. Read from `allowedSchedulingClasses`."
+    computeplane: "Whether the tenant has its own ComputePlane. Read from `computeplane`."
+    etcd: "Whether the tenant has its own etcd cluster. Read from `etcd`."
+    gateway: "Whether the tenant has its own Gateway. Read from `gateway`."
+    gatewayClass: "GatewayClass of the tenant's own Gateway; empty selects the platform default. Read from `gatewayClass`."
+    host: "Hostname in the tenant's spec; empty selects the tenant name as a subdomain of the parent's host. Read from `host`."
+    ingress: "Whether the tenant has its own ingress controller. Read from `ingress`."
+    monitoring: "Whether the tenant has its own monitoring stack. Read from `monitoring`."
+    resourceQuotas: "Resource quotas for the tenant, as quantity strings. Read from `resourceQuotas`."
+    schedulingClass: "SchedulingClass in the tenant's spec. Ignored while the parent tenant has one. Read from `schedulingClass`."
+    seaweedfs: "Whether the tenant has its own SeaweedFS instance. Read from `seaweedfs`."
+    tracingCentral: "Whether the tenant's traces go to the shared store in `tenant-root`. Read from `tracingCentral`."
