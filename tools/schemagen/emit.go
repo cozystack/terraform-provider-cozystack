@@ -346,10 +346,11 @@ func keepStoredDescription(field *attr) string {
 	case len(field.Children) > 0 && field.Kind == kindObject && !slices.ContainsFunc(field.Children, func(child *attr) bool {
 		return !slices.Contains(child.PlanModifiers, clearWhenLeftOut)
 	}):
-		return " Leaving a field out of a configured `" + field.Name + "` clears its stored value, so `" + field.Name + " = {}` clears every one," +
+		return " On an in-place update, leaving a field out of a configured `" + field.Name + "` clears its stored value, so `" + field.Name + " = {}` clears every one," +
 			" but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object." +
 			" On an upgraded or imported object, or once an update ran with the block left out," +
-			" first apply the block with its values together with a change to another attribute, such as `wait_timeout`."
+			" first apply the block with its values together with a change to another attribute, such as `wait_timeout`." +
+			" A replacement writes only the configured fields."
 	}
 
 	return ""

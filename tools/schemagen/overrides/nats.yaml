@@ -27,7 +27,7 @@ resource:
     replicas: "Number of NATS replicas. Written to `replicas`. The chart default is `2`."
     storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
     tls: "TLS settings. Leaving the block out keeps the stored setting. Written to `tls`."
-    tls.enabled: "Whether TLS is enabled; while the spec does not hold it, TLS follows `external`. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise. Written to `tls.enabled`."
+    tls.enabled: "Whether TLS is enabled; while the spec does not hold it, TLS follows `external`. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `tls.enabled`."
     users: "NATS users keyed by user name. Leaving the attribute out removes every user from the spec, as `users = {}` does; a refreshed plan shows the removal. Written to `users`."
     users.password: "Password for the user. The chart generates a password only for a user it holds none for, so emptying a password leaves the old one valid; to revoke it, set a new value. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
 dataSource:

@@ -241,7 +241,7 @@ func TestKeepStoredBlocksAndPresetsAreDescribed(t *testing.T) {
 		preset   = "Sizing preset for the `resources` fields the spec does not hold. "
 		written  = "Written to `resourcesPreset`. The chart default is `s`."
 		keeps    = " On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset."
-		clearing = "CPU. Written to `resources`. Leaving a field out of a configured `resources` clears its stored value"
+		clearing = "CPU. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value"
 	)
 
 	for name, tt := range map[string]struct {
