@@ -11,11 +11,16 @@ import (
 
 // typeOpenObjects gives an object that accepts unknown fields the properties
 // its override lists. The list has to match the keys of the default, the only
-// place where such a definition names them.
+// place where such a definition names them. A path with json set becomes a
+// JSON string.
 func (o *kindOverrides) typeOpenObjects(root *node) error {
 	var problems []string
 
 	for path := range o.Attributes {
+		if o.Attributes[path].JSON {
+			problems = append(problems, root.markJSON(path)...)
+		}
+
 		listed := o.Attributes[path].FieldsFromDefault
 		if listed == nil {
 			continue
@@ -65,6 +70,25 @@ func (n *node) fieldsFromDefault(path string, listed []string) []string {
 	}
 
 	n.Properties, n.PreserveUnknown = properties, false
+
+	return nil
+}
+
+// markJSON looks through objects only, not into list and map elements.
+func (n *node) markJSON(path string) []string {
+	object := n
+	for key := range strings.SplitSeq(path, ".") {
+		object = object.Properties[key]
+		if object == nil {
+			return []string{path + ": not in the definition"}
+		}
+	}
+
+	if object.Type != "object" || object.Properties != nil || object.AdditionalProperties != nil {
+		return []string{path + ": json needs an object without declared properties"}
+	}
+
+	object.PreserveUnknown = true
 
 	return nil
 }
