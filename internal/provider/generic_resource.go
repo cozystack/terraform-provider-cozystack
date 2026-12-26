@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"reflect"
+	"slices"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -12,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
@@ -191,9 +193,50 @@ func markKnownServerAttributes(ctx context.Context, req resource.ModifyPlanReque
 	return missed
 }
 
+// exclusiveMembers is a plan modifier of an object that holds at most one of
+// its members.
+type exclusiveMembers interface{ exclusiveMembers() }
+
+// besideExclusiveSibling reports whether the attribute belongs to an object of
+// which only one member may be set and the plan names another one. Its null is
+// then the planned value: an unknown one would take over the live member.
+func besideExclusiveSibling(ctx context.Context, plan tfsdk.Plan, attributePath *tftypes.AttributePath) bool {
+	parentPath := attributePath.WithoutLastStep()
+
+	parent, err := plan.Schema.AttributeAtTerraformPath(ctx, parentPath)
+	if err != nil {
+		return false
+	}
+
+	object, ok := parent.(rschema.SingleNestedAttribute)
+	if !ok || !slices.ContainsFunc(object.PlanModifiers, func(modifier planmodifier.Object) bool {
+		_, exclusive := modifier.(exclusiveMembers)
+
+		return exclusive
+	}) {
+		return false
+	}
+
+	found, _, err := tftypes.WalkAttributePath(plan.Raw, parentPath)
+	value, isValue := found.(tftypes.Value)
+
+	var members map[string]tftypes.Value
+	if err != nil || !isValue || value.As(&members) != nil {
+		return false
+	}
+
+	for _, member := range members {
+		if member.IsKnown() && !member.IsNull() {
+			return true
+		}
+	}
+
+	return false
+}
+
 // markKnownNulls marks unknown each known null the plan holds for a computed
 // attribute without a default, those inside a block the configuration leaves out
-// only with inLeftOutBlocks.
+// only with inLeftOutBlocks, and those beside a set exclusive sibling never.
 func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse, inLeftOutBlocks bool) {
 	marked, err := tftypes.Transform(resp.Plan.Raw, func(attributePath *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
 		if !value.IsKnown() || !value.IsNull() || len(attributePath.Steps()) == 0 {
@@ -207,6 +250,10 @@ func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *r
 
 		// The configuration has no value at a path below a null.
 		if _, _, err := tftypes.WalkAttributePath(req.Config.Raw, attributePath); err != nil && !inLeftOutBlocks {
+			return value, nil
+		}
+
+		if besideExclusiveSibling(ctx, resp.Plan, attributePath) {
 			return value, nil
 		}
 

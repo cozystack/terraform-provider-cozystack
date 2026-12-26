@@ -2243,6 +2243,10 @@
     }
   },
   "data source vmdisk": {
+    "bind_immediately": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -2297,6 +2301,10 @@
     },
     "source.image.name": {
       "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "source.upload": {
+      "type": "SingleNestedAttribute",
       "mode": "computed"
     },
     "storage": {
@@ -5097,6 +5105,10 @@
     }
   },
   "resource vmdisk": {
+    "bind_immediately": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -5127,31 +5139,38 @@
     },
     "source": {
       "type": "SingleNestedAttribute",
-      "mode": "required"
+      "mode": "optional+computed"
     },
     "source.disk": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "source.disk.name": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "source.http": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "source.http.url": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "source.image": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "source.image.name": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "source.upload": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
     },
     "storage": {
       "type": "StringAttribute",

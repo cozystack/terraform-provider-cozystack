@@ -3,22 +3,120 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genVmdiskSchema(legacy map[string]rschema.Attribute) rschema.Schema {
-	attributes := map[string]rschema.Attribute{}
+	attributes := map[string]rschema.Attribute{
+		"bind_immediately": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Whether the volume is provisioned when the disk is created instead of waiting for a consumer. Written to `bindImmediately`. The chart default is `true`.",
+		},
+		"optical": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Defines if disk should be considered optical. Written to `optical`. The chart default is `false`.",
+		},
+		"source": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"disk": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"name": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Name of the vm-disk to clone. Written to `source.disk.name`. Required when the enclosing object is configured.",
+						},
+					},
+					MarkdownDescription: "Clone an existing disk in the same namespace. Written to `source.disk`.",
+				},
+				"http": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"url": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig()},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "URL to download the image. Written to `source.http.url`. Required when the enclosing object is configured.",
+						},
+					},
+					MarkdownDescription: "Download an image from an HTTP source. Written to `source.http`.",
+				},
+				"image": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"name": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(235), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Name of the image to use. Written to `source.image.name`. Required when the enclosing object is configured.",
+						},
+					},
+					MarkdownDescription: "Use an image by name from the default collection. Written to `source.image`.",
+				},
+				"upload": rschema.SingleNestedAttribute{
+					Optional:            true,
+					Computed:            true,
+					Attributes:          map[string]rschema.Attribute{},
+					MarkdownDescription: "Wait for an image uploaded with `virtctl image-upload`. The object takes no attributes: `upload = {}`. Written to `source.upload`.",
+				},
+			},
+			Validators:          []validator.Object{vmdiskSource{}},
+			PlanModifiers:       []planmodifier.Object{vmdiskSource{}},
+			MarkdownDescription: "Where the content of the disk comes from: at most one of `disk`, `http`, `image` and `upload`. A disk created without any of them is blank. A configured source that differs from the stored one replaces the disk and its data, except for `upload = {}` over an empty stored source, which is written in place; leaving the block out, or leaving it empty, keeps the stored source, but a replacement made for another reason then creates a blank disk. If a source that is unknown at plan time turns out to differ from the stored one, the apply stops with an inconsistent plan and keeps the disk: run the plan again, it shows the replacement. Written to `source`.",
+		},
+		"storage": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "The size of the disk allocated for the virtual machine. Written to `storage`. The chart default is `5Gi`.",
+		},
+		"storage_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "StorageClass used to store the data. A configured value that differs from the stored one replaces the disk and its data. Written to `storageClass`. The chart default is `replicated`.",
+		},
+	}
 
-	for _, name := range []string{"chart_version", "id", "name", "namespace", "optical", "ready", "scheduling_class", "source", "storage", "storage_class", "uid", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack VM disk, deployed inside a tenant namespace. The interactive upload source is not managed.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack VM disk, deployed inside a tenant namespace.", Attributes: attributes}
 }
 
 func genVmdiskDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
+		"bind_immediately": dsschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Whether the volume is provisioned when the disk is created instead of waiting for a consumer. Read from `bindImmediately`.",
+		},
 		"optical": dsschema.BoolAttribute{
 			Computed:            true,
 			MarkdownDescription: "The spec's `optical`.",
@@ -60,6 +158,11 @@ func genVmdiskDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sc
 					},
 					MarkdownDescription: "Named image source.",
 				},
+				"upload": dsschema.SingleNestedAttribute{
+					Computed:            true,
+					Attributes:          map[string]dsschema.Attribute{},
+					MarkdownDescription: "Set when the disk takes an uploaded image.",
+				},
 			},
 			MarkdownDescription: "Source image used to create the disk.",
 		},
@@ -78,4 +181,37 @@ func genVmdiskDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sc
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack VM disk by name and namespace.", Attributes: attributes}
+}
+
+type vmdiskSpec struct {
+	BindImmediately types.Bool   `tfsdk:"bind_immediately"`
+	Optical         types.Bool   `tfsdk:"optical"`
+	Source          types.Object `tfsdk:"source"`
+	Storage         types.String `tfsdk:"storage"`
+	StorageClass    types.String `tfsdk:"storage_class"`
+}
+
+var vmdiskSpecKeys = map[string]string{
+	"bind_immediately":  "bindImmediately",
+	"optical":           "optical",
+	"source":            "source",
+	"source.disk":       "disk",
+	"source.disk.name":  "name",
+	"source.http":       "http",
+	"source.http.url":   "url",
+	"source.image":      "image",
+	"source.image.name": "name",
+	"source.upload":     "upload",
+	"storage":           "storage",
+	"storage_class":     "storageClass",
+}
+
+func (*vmdiskSpec) specKeys() map[string]string { return vmdiskSpecKeys }
+
+func (s *vmdiskSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genVmdiskSchema(nil), vmdiskSpecKeys)
+}
+
+func (s *vmdiskSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genVmdiskSchema(nil), vmdiskSpecKeys)
 }

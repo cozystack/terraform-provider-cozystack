@@ -1,15 +1,36 @@
 kind: VMDisk
 type: vmdisk
 definition: vm-disk.yaml
-skip: ["bindImmediately", "source.upload"]
+keepStored: true
+attributes:
+  source:
+    planModifiers: ["vmdiskSource{}"]
+    validators: ["vmdiskSource{}"]
+  source.disk:
+    planModifiers: []
+  source.http:
+    planModifiers: []
+  source.image:
+    planModifiers: []
+  source.upload:
+    planModifiers: []
 resource:
-  description: "A Cozystack VM disk, deployed inside a tenant namespace. The interactive upload source is not managed."
-  replace: ["optical", "schedulingClass", "source", "storage", "storageClass"]
+  description: "A Cozystack VM disk, deployed inside a tenant namespace."
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    bindImmediately: "Whether the volume is provisioned when the disk is created instead of waiting for a consumer. Written to `bindImmediately`. The chart default is `true`."
+    source: "Where the content of the disk comes from: at most one of `disk`, `http`, `image` and `upload`. A disk created without any of them is blank. A configured source that differs from the stored one replaces the disk and its data, except for `upload = {}` over an empty stored source, which is written in place; leaving the block out, or leaving it empty, keeps the stored source, but a replacement made for another reason then creates a blank disk. If a source that is unknown at plan time turns out to differ from the stored one, the apply stops with an inconsistent plan and keeps the disk: run the plan again, it shows the replacement. Written to `source`."
+    source.disk: "Clone an existing disk in the same namespace. Written to `source.disk`."
+    source.http: "Download an image from an HTTP source. Written to `source.http`."
+    source.image: "Use an image by name from the default collection. Written to `source.image`."
+    source.upload: "Wait for an image uploaded with `virtctl image-upload`. The object takes no attributes: `upload = {}`. Written to `source.upload`."
+    storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the disk and its data. Written to `storageClass`. The chart default is `replicated`."
 dataSource:
   description: "Read an existing Cozystack VM disk by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
+    bindImmediately: "Whether the volume is provisioned when the disk is created instead of waiting for a consumer. Read from `bindImmediately`."
     optical: "The spec's `optical`."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
     source: "Source image used to create the disk."
@@ -19,5 +40,6 @@ dataSource:
     source.http.url: "Image download URL."
     source.image: "Named image source."
     source.image.name: "Image or disk name."
+    source.upload: "Set when the disk takes an uploaded image."
     storage: "Disk size."
     storageClass: "StorageClass used to store the data."

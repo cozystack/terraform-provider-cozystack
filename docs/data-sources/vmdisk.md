@@ -29,6 +29,7 @@ data "cozystack_vmdisk" "ubuntu" {
 
 ### Read-Only
 
+- `bind_immediately` (Boolean) Whether the volume is provisioned when the disk is created instead of waiting for a consumer. Read from `bindImmediately`.
 - `chart_version` (String) Deployed chart version.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `optical` (Boolean) The spec's `optical`.
@@ -47,6 +48,7 @@ Read-Only:
 - `disk` (Attributes) Cloned vm-disk source. (see [below for nested schema](#nestedatt--source--disk))
 - `http` (Attributes) HTTP download source. (see [below for nested schema](#nestedatt--source--http))
 - `image` (Attributes) Named image source. (see [below for nested schema](#nestedatt--source--image))
+- `upload` (Attributes) Set when the disk takes an uploaded image. (see [below for nested schema](#nestedatt--source--upload))
 
 <a id="nestedatt--source--disk"></a>
 ### Nested Schema for `source.disk`
@@ -70,3 +72,7 @@ Read-Only:
 Read-Only:
 
 - `name` (String) Image or disk name.
+
+
+<a id="nestedatt--source--upload"></a>
+### Nested Schema for `source.upload`

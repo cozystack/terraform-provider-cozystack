@@ -3,12 +3,12 @@
 page_title: "cozystack_vmdisk Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack VM disk, deployed inside a tenant namespace. The interactive upload source is not managed.
+  A Cozystack VM disk, deployed inside a tenant namespace.
 ---
 
 # cozystack_vmdisk (Resource)
 
-A Cozystack VM disk, deployed inside a tenant namespace. The interactive upload source is not managed.
+A Cozystack VM disk, deployed inside a tenant namespace.
 
 ## Example Usage
 
@@ -31,14 +31,15 @@ resource "cozystack_vmdisk" "ubuntu" {
 
 - `name` (String) VMDisk instance name (`metadata.name`). Immutable.
 - `namespace` (String) Tenant namespace the application is created in. Immutable.
-- `source` (Attributes) Source image used to create the disk. Set exactly one of `disk`, `http`, or `image`. (see [below for nested schema](#nestedatt--source))
 
 ### Optional
 
-- `optical` (Boolean) Whether the disk should be considered optical.
+- `bind_immediately` (Boolean) Whether the volume is provisioned when the disk is created instead of waiting for a consumer. Written to `bindImmediately`. The chart default is `true`.
+- `optical` (Boolean) Defines if disk should be considered optical. Written to `optical`. The chart default is `false`.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `storage` (String) Disk size allocated for the virtual machine (quantity, e.g. `5Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
+- `source` (Attributes) Where the content of the disk comes from: at most one of `disk`, `http`, `image` and `upload`. A disk created without any of them is blank. A configured source that differs from the stored one replaces the disk and its data, except for `upload = {}` over an empty stored source, which is written in place; leaving the block out, or leaving it empty, keeps the stored source, but a replacement made for another reason then creates a blank disk. If a source that is unknown at plan time turns out to differ from the stored one, the apply stops with an inconsistent plan and keeps the disk: run the plan again, it shows the replacement. Written to `source`. (see [below for nested schema](#nestedatt--source))
+- `storage` (String) The size of the disk allocated for the virtual machine. Written to `storage`. The chart default is `5Gi`.
+- `storage_class` (String) StorageClass used to store the data. A configured value that differs from the stored one replaces the disk and its data. Written to `storageClass`. The chart default is `replicated`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -54,32 +55,37 @@ resource "cozystack_vmdisk" "ubuntu" {
 
 Optional:
 
-- `disk` (Attributes) Clone an existing vm-disk. (see [below for nested schema](#nestedatt--source--disk))
-- `http` (Attributes) Download an image from an HTTP source. (see [below for nested schema](#nestedatt--source--http))
-- `image` (Attributes) Use an image by name from the default collection. (see [below for nested schema](#nestedatt--source--image))
+- `disk` (Attributes) Clone an existing disk in the same namespace. Written to `source.disk`. (see [below for nested schema](#nestedatt--source--disk))
+- `http` (Attributes) Download an image from an HTTP source. Written to `source.http`. (see [below for nested schema](#nestedatt--source--http))
+- `image` (Attributes) Use an image by name from the default collection. Written to `source.image`. (see [below for nested schema](#nestedatt--source--image))
+- `upload` (Attributes) Wait for an image uploaded with `virtctl image-upload`. The object takes no attributes: `upload = {}`. Written to `source.upload`. (see [below for nested schema](#nestedatt--source--upload))
 
 <a id="nestedatt--source--disk"></a>
 ### Nested Schema for `source.disk`
 
-Required:
+Optional:
 
-- `name` (String) Name of the vm-disk to clone.
+- `name` (String) Name of the vm-disk to clone. Written to `source.disk.name`. Required when the enclosing object is configured.
 
 
 <a id="nestedatt--source--http"></a>
 ### Nested Schema for `source.http`
 
-Required:
+Optional:
 
-- `url` (String) URL to download the image.
+- `url` (String) URL to download the image. Written to `source.http.url`. Required when the enclosing object is configured.
 
 
 <a id="nestedatt--source--image"></a>
 ### Nested Schema for `source.image`
 
-Required:
+Optional:
 
-- `name` (String) Name of the image to use.
+- `name` (String) Name of the image to use. Written to `source.image.name`. Required when the enclosing object is configured.
+
+
+<a id="nestedatt--source--upload"></a>
+### Nested Schema for `source.upload`
 
 ## Import
 
