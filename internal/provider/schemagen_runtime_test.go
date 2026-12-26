@@ -2,9 +2,13 @@ package provider
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	fwprovider "github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -218,6 +222,8 @@ func TestJSONObjectRefusesOtherJSON(t *testing.T) {
 		"an exponent":                 {types.StringValue(`{"a":{"b":1e6}}`), false},
 		"a whole number as a decimal": {types.StringValue(`{"a":1.0}`), false},
 		"a trailing zero":             {types.StringValue(`{"a":0.50}`), false},
+		"a fraction of 15 digits":     {types.StringValue(`{"a":0.666666666666667}`), true},
+		"a longer fraction":           {types.StringValue(`{"a":0.66666666666666666666}`), false},
 	} {
 		var resp validator.StringResponse
 
@@ -226,5 +232,122 @@ func TestJSONObjectRefusesOtherJSON(t *testing.T) {
 		if resp.Diagnostics.HasError() == tt.valid {
 			t.Errorf("%s: diagnostics %v, want valid = %v", name, resp.Diagnostics, tt.valid)
 		}
+	}
+}
+
+func TestJSONObjectNamesTheRefusedNumber(t *testing.T) {
+	t.Parallel()
+
+	for value, want := range map[string]string{
+		`{"a":1e6}`:   "would not read back as written",
+		`{"a":1e400}`: "outside the range of a 64-bit float",
+	} {
+		var resp validator.StringResponse
+
+		jsonObject().ValidateString(context.Background(), validator.StringRequest{ConfigValue: types.StringValue(value)}, &resp)
+
+		if len(resp.Diagnostics) != 1 || resp.Diagnostics[0].Summary() != "Unsupported JSON number" ||
+			!strings.Contains(resp.Diagnostics[0].Detail(), want) {
+			t.Errorf("%s: diagnostics %v, want one that says %q", value, resp.Diagnostics, want)
+		}
+	}
+}
+
+func TestJSONAttributesRefuseNumbersTheServerRewrites(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	found := 0
+
+	var check func(name string, attributes map[string]rschema.Attribute)
+
+	check = func(name string, attributes map[string]rschema.Attribute) {
+		for key, attribute := range attributes {
+			dotted := name + "." + key
+
+			switch attribute := attribute.(type) {
+			case rschema.StringAttribute:
+				_, sensitive := attribute.CustomType.(sensitiveJSONType)
+				if _, plain := attribute.CustomType.(jsontypes.NormalizedType); !plain && !sensitive {
+					continue
+				}
+
+				found++
+
+				for text, valid := range map[string]bool{`{"a":1000000}`: true, `{"a":1e6}`: false} {
+					var resp validator.StringResponse
+					for _, v := range attribute.Validators {
+						v.ValidateString(ctx, validator.StringRequest{ConfigValue: types.StringValue(text)}, &resp)
+					}
+
+					if resp.Diagnostics.HasError() == valid {
+						t.Errorf("%s: %s: %v, want valid = %v", dotted, text, resp.Diagnostics, valid)
+					}
+				}
+			case rschema.ListAttribute:
+				if attribute.ElementType != (jsontypes.NormalizedType{}) {
+					continue
+				}
+
+				found++
+
+				for text, valid := range map[string]bool{`{"a":1000000}`: true, `{"a":1e6}`: false} {
+					var resp validator.ListResponse
+					for _, v := range attribute.Validators {
+						v.ValidateList(ctx, validator.ListRequest{ConfigValue: types.ListValueMust(jsontypes.NormalizedType{},
+							[]attr.Value{jsontypes.NewNormalizedValue(text)})}, &resp)
+					}
+
+					if resp.Diagnostics.HasError() == valid {
+						t.Errorf("%s: %s: %v, want valid = %v", dotted, text, resp.Diagnostics, valid)
+					}
+				}
+			case rschema.SingleNestedAttribute:
+				check(dotted, attribute.Attributes)
+			case rschema.ListNestedAttribute:
+				check(dotted, attribute.NestedObject.Attributes)
+			case rschema.MapNestedAttribute:
+				check(dotted, attribute.NestedObject.Attributes)
+			}
+		}
+	}
+
+	for name, resource := range resourceSchemas(t) {
+		check(name, resource.Attributes)
+	}
+
+	if found == 0 {
+		t.Error("no JSON attribute found")
+	}
+}
+
+func TestSensitiveJSONComparesTheValue(t *testing.T) {
+	t.Parallel()
+
+	one := sensitiveJSON{jsontypes.NewNormalizedValue(`{"a":1}`)}
+
+	for name, tt := range map[string]struct {
+		other attr.Value
+		equal bool
+	}{
+		"same value":    {sensitiveJSON{jsontypes.NewNormalizedValue(`{"a":1}`)}, true},
+		"another value": {sensitiveJSON{jsontypes.NewNormalizedValue(`{"a":2}`)}, false},
+		"null":          {sensitiveJSON{jsontypes.NewNormalizedNull()}, false},
+	} {
+		if got := one.Equal(tt.other); got != tt.equal {
+			t.Errorf("%s: Equal = %v, want %v", name, got, tt.equal)
+		}
+	}
+}
+
+func TestExpandSpecJSONReportsMalformedJSON(t *testing.T) {
+	t.Parallel()
+
+	var diags diag.Diagnostics
+
+	expandSpecJSON(jsontypes.NewNormalizedValue(`{`), "config.merge", &diags)
+
+	if !diags.HasError() {
+		t.Error("malformed JSON expanded without an error")
 	}
 }

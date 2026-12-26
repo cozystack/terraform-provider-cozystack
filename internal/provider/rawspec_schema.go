@@ -8,6 +8,7 @@ import (
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
 // rawSpecSchema builds a resource schema for a cluster-scoped kind whose spec is
@@ -32,6 +33,7 @@ func rawSpecResourceAttribute(description string) rschema.StringAttribute {
 		Optional:      true,
 		Computed:      true,
 		CustomType:    jsontypes.NormalizedType{},
+		Validators:    []validator.String{jsonObject()},
 		PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 		MarkdownDescription: description + " Removing the attribute from the configuration keeps the " +
 			"stored spec on an in-place update; a replacement sends an empty spec for the new object.",

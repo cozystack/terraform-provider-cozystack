@@ -1494,8 +1494,7 @@ func TestKubernetesNodesResourceFlatten_KeepsConfiguredEmptyTalosFields(t *testi
 }
 
 // The API types registryMirrors as an object, so a document of any other shape
-// is refused while the plan is built, before a replacement destroys the pool,
-// and again before the request for a value that was unknown at plan time.
+// that was unknown at plan time is refused before the request.
 func TestKubernetesNodes_RejectsRegistryMirrorsThatAreNotAnObject(t *testing.T) {
 	t.Parallel()
 
@@ -1506,24 +1505,6 @@ func TestKubernetesNodes_RejectsRegistryMirrorsThatAreNotAnObject(t *testing.T) 
 		_, diags := model.expand(context.Background())
 		if len(diags.Errors()) != 1 || diags.Errors()[0].Summary() != "Invalid talos.registry_mirrors" {
 			t.Errorf("expand of registry_mirrors %s = %v, want only the registry_mirrors error", document, diags)
-		}
-
-		diags = model.validateConfig()
-		if len(diags.Errors()) != 1 || diags.Errors()[0].Summary() != "Invalid talos.registry_mirrors" {
-			t.Errorf("validateConfig of registry_mirrors %s = %v, want only the registry_mirrors error", document, diags)
-		}
-	}
-
-	for name, mirrors := range map[string]jsontypes.Normalized{
-		"object":  jsontypes.NewNormalizedValue(`{"ghcr.io":{"endpoints":["https://mirror.example.com"]}}`),
-		"unknown": jsontypes.NewNormalizedUnknown(),
-		"unset":   jsontypes.NewNormalizedNull(),
-	} {
-		model := fullKubernetesNodesModel()
-		model.Talos = k8sNodesTalos(map[string]attr.Value{"registry_mirrors": mirrors})
-
-		if diags := model.validateConfig(); diags.HasError() {
-			t.Errorf("validateConfig of a %s registry_mirrors = %v, want no error", name, diags)
 		}
 	}
 }

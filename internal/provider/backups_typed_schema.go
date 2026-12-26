@@ -6,6 +6,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
 func appRefResourceAttribute(desc string, required bool) rschema.SingleNestedAttribute {
@@ -89,6 +90,7 @@ func restoreJobSchema() rschema.Schema {
 		"options": rschema.StringAttribute{
 			Optional:            true,
 			CustomType:          jsontypes.NormalizedType{},
+			Validators:          []validator.String{jsonObject()},
 			MarkdownDescription: "Driver-specific restore options as JSON.",
 		},
 	})

@@ -53,7 +53,7 @@ func genOpenbaoSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Explicit CPU and memory configuration for each OpenBAO replica. Written to `resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+			MarkdownDescription: "Explicit CPU and memory configuration for each OpenBAO replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 		},
 		"resources_preset": rschema.StringAttribute{
 			Optional:            true,
@@ -70,7 +70,7 @@ func genOpenbaoSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Optional:            true,
 					Computed:            true,
 					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
-					MarkdownDescription: "Acknowledges a seal migration: the chart refuses to change `type` on an existing instance unless this is `true`. Leaving it out of a configured `seal` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise; set `false` to end the acknowledgement in either case. Written to `seal.allowMigration`. The chart default is `false`.",
+					MarkdownDescription: "Acknowledges a seal migration: the chart refuses to change `type` on an existing instance unless this is `true`. Leaving it out of a configured `seal` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; otherwise an in-place update keeps it. A replacement writes only the configured value. Set `false` to end the acknowledgement in either case. Written to `seal.allowMigration`. The chart default is `false`.",
 				},
 				"key_id": rschema.StringAttribute{
 					Optional:            true,

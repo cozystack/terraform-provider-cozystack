@@ -229,16 +229,10 @@ func decodeRabbitmqAffinity(value jsontypes.Normalized) (map[string]any, diag.Di
 	return affinity, diags
 }
 
-// validateConfig refuses an affinity that is not a JSON object, before a
-// replacement destroys the instance, and the tls combinations the chart refuses
-// to render. It reads the configuration only and leaves unknown values alone.
+// validateConfig refuses the tls combinations the chart refuses to render. It
+// reads the configuration only and leaves unknown values alone.
 func (m *rabbitmqModel) validateConfig() diag.Diagnostics {
 	var diags diag.Diagnostics
-
-	if !m.Affinity.IsNull() && !m.Affinity.IsUnknown() {
-		_, affinityDiags := decodeRabbitmqAffinity(m.Affinity)
-		diags.Append(affinityDiags...)
-	}
 
 	// ValueBool and Elements read a null or unknown value as false or empty.
 	closed, _ := m.TLS.Attributes()[attrDisableNonTLSListeners].(types.Bool)

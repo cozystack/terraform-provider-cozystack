@@ -6,6 +6,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -123,6 +124,7 @@ func k8sAPIServerResourceAttribute() rschema.SingleNestedAttribute {
 			"extra_volumes": rschema.ListAttribute{
 				Optional:    true,
 				ElementType: jsontypes.NormalizedType{},
+				Validators:  []validator.List{listvalidator.ValueStringsAre(jsonObject())},
 				MarkdownDescription: "Extra volumes on the control-plane Deployment, each a core/v1 Volume as " +
 					"JSON (`jsonencode({ name = \"…\", configMap = { name = \"…\" } })`). The control-plane pod " +
 					"runs on the management cluster, so only `configMap` and `secret` sources are accepted, each " +
@@ -133,6 +135,7 @@ func k8sAPIServerResourceAttribute() rschema.SingleNestedAttribute {
 			"extra_volume_mounts": rschema.ListAttribute{
 				Optional:    true,
 				ElementType: jsontypes.NormalizedType{},
+				Validators:  []validator.List{listvalidator.ValueStringsAre(jsonObject())},
 				MarkdownDescription: "Extra volume mounts on the kube-apiserver container, each a core/v1 " +
 					"VolumeMount as JSON. Every `name` must reference a volume declared in `extra_volumes`; the " +
 					"chart-managed Talos secret volumes cannot be mounted.",

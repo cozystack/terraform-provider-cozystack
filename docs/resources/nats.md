@@ -41,7 +41,7 @@ resource "cozystack_nats" "bus" {
 - `external` (Boolean) Enable external access from outside the cluster. Written to `external`. The chart default is `false`.
 - `jetstream` (Attributes) JetStream configuration. Written to `jetstream`. (see [below for nested schema](#nestedatt--jetstream))
 - `replicas` (Number) Number of NATS replicas. Written to `replicas`. The chart default is `2`.
-- `resources` (Attributes) Explicit CPU and memory configuration for each NATS replica. Written to `resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. (see [below for nested schema](#nestedatt--resources))
+- `resources` (Attributes) Explicit CPU and memory configuration for each NATS replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `storage_class` (String) StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.
@@ -89,7 +89,7 @@ Optional:
 
 Optional:
 
-- `enabled` (Boolean) Whether TLS is enabled; while the spec does not hold it, TLS follows `external`. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise. Written to `tls.enabled`.
+- `enabled` (Boolean) Whether TLS is enabled; while the spec does not hold it, TLS follows `external`. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `tls.enabled`.
 
 
 <a id="nestedatt--users"></a>
@@ -97,7 +97,7 @@ Optional:
 
 Optional:
 
-- `password` (String, Sensitive) Password for the user. While the spec holds none, the chart generates one. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.
+- `password` (String, Sensitive) Password for the user. The chart generates a password only for a user it holds none for, so emptying a password leaves the old one valid; to revoke it, set a new value. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.
 
 ## Import
 

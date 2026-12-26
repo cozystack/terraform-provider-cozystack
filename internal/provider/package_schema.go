@@ -7,6 +7,7 @@ import (
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -27,6 +28,7 @@ func packageSchema() rschema.Schema {
 		"components": rschema.StringAttribute{
 			Optional:   true,
 			CustomType: jsontypes.NormalizedType{},
+			Validators: []validator.String{jsonObject()},
 			MarkdownDescription: "Per-component overrides as a JSON object keyed by release name " +
 				"(`{\"<release>\": {\"enabled\": false, \"values\": {…}}}`).",
 		},

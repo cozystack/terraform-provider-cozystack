@@ -117,7 +117,7 @@ func genVminstanceSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Firmware and boot configuration (UEFI/BIOS selection, Secure Boot, persistent EFI NVRAM). Written to `firmware`. Leaving a field out of a configured `firmware` clears its stored value, so `firmware = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+			MarkdownDescription: "Firmware and boot configuration (UEFI/BIOS selection, Secure Boot, persistent EFI NVRAM). Written to `firmware`. On an in-place update, leaving a field out of a configured `firmware` clears its stored value, so `firmware = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 		},
 		"gpus": rschema.ListNestedAttribute{
 			Optional: true,

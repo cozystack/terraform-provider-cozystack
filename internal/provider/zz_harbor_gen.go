@@ -54,7 +54,7 @@ func genHarborSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Explicit CPU and memory configuration. Written to `core.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `core.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"resources_preset": rschema.StringAttribute{
 					Optional:            true,
@@ -119,7 +119,7 @@ func genHarborSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Explicit CPU and memory configuration. Written to `jobservice.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `jobservice.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"resources_preset": rschema.StringAttribute{
 					Optional:            true,
@@ -221,7 +221,7 @@ func genHarborSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Explicit CPU and memory configuration. Written to `registry.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `registry.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"resources_preset": rschema.StringAttribute{
 					Optional:            true,
@@ -271,7 +271,7 @@ func genHarborSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Explicit CPU and memory configuration. Written to `trivy.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`.",
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `trivy.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"resources_preset": rschema.StringAttribute{
 					Optional:            true,
