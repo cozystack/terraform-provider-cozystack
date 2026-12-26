@@ -3179,16 +3179,141 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "autoscaling": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "autoscaling.dry_run": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "autoscaling.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "autoscaling.max_replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "autoscaling.max_replication_lag_seconds": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "autoscaling.metric": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "autoscaling.min_replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "autoscaling.server_address": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "autoscaling.target": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "autoscaling.transition": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
     "backup": {
       "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.destination_path": {
+      "type": "StringAttribute",
       "mode": "computed"
     },
     "backup.enabled": {
       "type": "BoolAttribute",
       "mode": "computed"
     },
+    "backup.endpoint_ca": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.endpoint_ca.key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.endpoint_ca.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.endpoint_url": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.retention_policy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_access_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret.access_key_id_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_credentials_secret.secret_access_key_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_secret_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "backup.schedule": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "backup.use_system_bucket": {
       "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "bootstrap": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "bootstrap.backup_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "bootstrap.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "bootstrap.new_server_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "bootstrap.old_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "bootstrap.recovery_time": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "bootstrap.server_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "bootstrap.source_image_name": {
+      "type": "StringAttribute",
       "mode": "computed"
     },
     "chart_version": {
@@ -3250,6 +3375,30 @@
     "namespace": {
       "type": "StringAttribute",
       "mode": "required"
+    },
+    "postgresql": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "postgresql.parameters": {
+      "type": "MapAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "postgresql.shared_preload_libraries": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "quorum": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "quorum.max_sync_replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "quorum.min_sync_replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
     },
     "ready": {
       "type": "BoolAttribute",
@@ -7366,16 +7515,141 @@
       "type": "StringAttribute",
       "mode": "optional+computed"
     },
+    "autoscaling": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "autoscaling.dry_run": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "autoscaling.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "autoscaling.max_replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "autoscaling.max_replication_lag_seconds": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "autoscaling.metric": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "autoscaling.min_replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "autoscaling.server_address": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "autoscaling.target": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "autoscaling.transition": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
     "backup": {
       "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.destination_path": {
+      "type": "StringAttribute",
       "mode": "optional+computed"
     },
     "backup.enabled": {
       "type": "BoolAttribute",
       "mode": "optional+computed"
     },
+    "backup.endpoint_ca": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.endpoint_ca.key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.endpoint_ca.name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.endpoint_url": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.retention_policy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_access_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret.access_key_id_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret.name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_credentials_secret.secret_access_key_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_secret_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "backup.schedule": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "backup.use_system_bucket": {
       "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap.backup_id": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap.new_server_name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap.old_name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap.recovery_time": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap.server_name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap.source_image_name": {
+      "type": "StringAttribute",
       "mode": "optional+computed"
     },
     "chart_version": {
@@ -7384,23 +7658,23 @@
     },
     "databases": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "databases.extensions": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "databases.roles": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "databases.roles.admin": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "databases.roles.readonly": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "endpoints": {
       "type": "SingleNestedAttribute",
@@ -7438,6 +7712,30 @@
       "type": "StringAttribute",
       "mode": "required"
     },
+    "postgresql": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "postgresql.parameters": {
+      "type": "MapAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "postgresql.shared_preload_libraries": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "quorum": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "quorum.max_sync_replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "quorum.min_sync_replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
     "ready": {
       "type": "BoolAttribute",
       "mode": "computed"
@@ -7448,15 +7746,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -7476,15 +7774,15 @@
     },
     "tls": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "tls.enabled": {
       "type": "BoolAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "tls.required": {
       "type": "BoolAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "uid": {
       "type": "StringAttribute",
@@ -7492,15 +7790,15 @@
     },
     "users": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.bypass_rls": {
       "type": "BoolAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.create_role": {
       "type": "BoolAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.replication": {
       "type": "BoolAttribute",

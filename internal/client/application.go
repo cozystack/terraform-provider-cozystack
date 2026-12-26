@@ -42,13 +42,9 @@ type Resource struct {
 	// NoSpec marks a kind that has no spec (a marker resource); the spec field
 	// is omitted on create/update.
 	NoSpec bool
-	// Preserve lists dotted spec paths that Update fills from the live object
-	// wherever the expanded spec leaves them unset. The live spec carries the
-	// schema defaults, so a listed path also writes its default back as an
-	// explicit value: list only paths where that renders the same manifests.
-	Preserve []string
-	// Refuse, when set, checks the spec Update is about to send, preserved
-	// paths included, and fails the update with its error before sending it.
+	// Refuse, when set, checks the spec Update is about to send,
+	// the kept live values included, and fails the update with its error before
+	// sending it.
 	Refuse func(spec map[string]any) error
 	// Managed lists the top-level spec keys the provider writes. When it is
 	// set, Update adds to the expanded spec each live key it lacks that Managed
@@ -141,9 +137,8 @@ func (c *Client) Get(ctx context.Context, res Resource, namespace, name string) 
 	return fromUnstructured(got), nil
 }
 
-// Update writes the application spec, keeping the live values of the preserved
-// and KeepLive paths and of the spec keys the kind does not manage, except
-// superseded ones.
+// Update writes the application spec, keeping the live values of the KeepLive
+// paths and of the spec keys the kind does not manage, except superseded ones.
 // It reads the current object for its resourceVersion and retries once on an
 // optimistic-concurrency conflict.
 func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Application, error) {
@@ -195,7 +190,6 @@ func mergeSpec(res Resource, desired, live map[string]any) (map[string]any, erro
 
 	spec := fillFromLive(keepUnmanaged(desired, live, res.Managed), live, res.KeepLive)
 	spec = settleSuperseded(spec, live, res.Superseded)
-	spec = fillFromLive(spec, live, splitPaths(res.Preserve))
 
 	if res.Refuse != nil {
 		err := res.Refuse(spec)
@@ -272,15 +266,6 @@ func without(spec map[string]any, keys []string) map[string]any {
 	}
 
 	return out
-}
-
-func splitPaths(dotted []string) [][]string {
-	paths := make([][]string, 0, len(dotted))
-	for _, path := range dotted {
-		paths = append(paths, strings.Split(path, "."))
-	}
-
-	return paths
 }
 
 // fillFromLive returns spec with the live value of each path merged under it.

@@ -326,3 +326,17 @@ func TestUpdate_DropsASupersededKeyWhenItsReplacementChanges(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdate_EmittedValueWinsOverTheLiveOneAtAKeptPath(t *testing.T) {
+	t.Parallel()
+
+	fake := newFake(seedPostgres(map[string]any{"backup": map[string]any{"schedule": "live", "enabled": true}}))
+	res := client.Resource{Resource: "postgreses", Kind: "Postgres", Managed: []string{"backup"}, KeepLive: [][]string{{"backup"}}}
+
+	got := updateManaged(t, client.New(fake), res, map[string]any{"backup": map[string]any{"schedule": "emitted"}})
+	want := map[string]any{"backup": map[string]any{"schedule": "emitted", "enabled": true}}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("spec after update = %v, want %v", got, want)
+	}
+}

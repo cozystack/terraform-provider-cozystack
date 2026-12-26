@@ -36,6 +36,9 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 	mariadb := withoutMariadbSpecValues(storedMariadb())
 	mariadb.ResourcesPreset = preset
 
+	postgres := withoutPostgresqlSpecValues(storedPostgresql())
+	postgres.ResourcesPreset = preset
+
 	redis := withoutRedisSpecValues(storedRedis())
 	redis.ResourcesPreset = preset
 
@@ -59,6 +62,7 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 		"cozystack_mariadb":      {mariadbSchema(), storedMariadb(), mariadb, storedMariadb().Resources},
 		"cozystack_nats":         {natsSchema(), storedNats(), nats, storedNats().Resources},
 		"cozystack_openbao":      {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},
+		"cozystack_postgres":     {postgresSchema(), storedPostgresql(), postgres, storedPostgresql().Resources},
 		"cozystack_qdrant":       {qdrantSchema(), storedQdrant(), qdrant, storedQdrant().Resources},
 		"cozystack_redis":        {redisSchema(), storedRedis(), redis, storedRedis().Resources},
 		"cozystack_tcpbalancer":  {tcpbalancerSchema(), storedTCPBalancer(), tcpbalancer, storedTCPBalancer().Resources},

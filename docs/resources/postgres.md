@@ -30,6 +30,10 @@ resource "cozystack_postgres" "app" {
 
   audit = { enabled = true, log = "ddl, role" }
 
+  # A commit waits for one replica while a replica is ready.
+  quorum     = { min_sync_replicas = 1, max_sync_replicas = 1 }
+  postgresql = { parameters = { max_connections = "200" } }
+
   # Passwords are issued through the Cozystack credentials API, not set here.
   users = {
     app      = {}
@@ -85,21 +89,25 @@ resource "cozystack_backup_plan" "app_nightly" {
 
 ### Optional
 
-- `allow_collation_change` (Boolean) Written to `allowCollationChange`. On a cluster created on a Debian bullseye image, `true` lets the next upgrade move it to the new image without a clean locale check; until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates, so set it in a maintenance window. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
-- `audit` (Attributes) pgaudit settings, written to the spec's `audit`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out. (see [below for nested schema](#nestedatt--audit))
-- `backup` (Attributes) Backup configuration. Backups come from a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`; `enabled` is the switch for the legacy chart-managed backups, which `use_system_bucket = true` keeps off. The per-release S3 settings are deprecated upstream in favour of the platform-managed backup class and are deliberately left unmanaged. A flag left out of the configuration, by omitting the block or a flag inside it, is not written, except that a flag stored as `true` keeps being written; set it to `false` to turn it off. A replacement is planned as a create with no prior state, so a stored `true` is not written into the new object: a flag that has to survive a replacement must be set in the configuration. Other backup fields set outside Terraform are not carried over by an apply, except the S3 fields a restore reads (`destinationPath`, `endpointURL`, `s3AccessKey`, `s3SecretKey`, `s3CredentialsSecret`, `endpointCA`), which an apply keeps wherever the server holds them. An update that writes `use_system_bucket = true` fails while the spec on the server holds `bootstrap.enabled = true`, as it does during a restore. (see [below for nested schema](#nestedatt--backup))
-- `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
-- `external` (Boolean) Enable external access from outside the cluster.
-- `flavor` (String) Image flavor written to `flavor`: `postgresql`, or `postgis` for the PostGIS image. While unset on create, the key is left out of the request and the value the server applies is read back; an in-place update with the attribute unset writes back the value in state, so removing it from the configuration keeps the stored flavor. A configured value that differs from the flavor stored in state replaces the instance.
-- `replicas` (Number) Number of PostgreSQL replicas.
-- `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset applied when `resources` is omitted.
+- `allow_collation_change` (Boolean) Whether a cluster created on a Debian bullseye image may move to the new image on the next upgrade without a clean locale check. Until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates. Turn it on in a maintenance window. Written to `allowCollationChange`. The chart default is `false`.
+- `audit` (Attributes) pgaudit settings. Written to `audit`. (see [below for nested schema](#nestedatt--audit))
+- `autoscaling` (Attributes) Autoscaling of the read replicas with KEDA. Written to `autoscaling`. (see [below for nested schema](#nestedatt--autoscaling))
+- `backup` (Attributes) Backup configuration. Backups come from a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. The S3 settings, `enabled`, `retention_policy` and `schedule` are for the legacy backups that the chart manages itself; a recovery through `bootstrap` reads the S3 settings too. A restore through a BackupClass writes the S3 settings, so leave them out of the configuration to keep what it wrote. A flag that has to survive a replacement must be set in the configuration. Written to `backup`. (see [below for nested schema](#nestedatt--backup))
+- `bootstrap` (Attributes) Recovery from a backup of another PostgreSQL cluster, read when the cluster is created. The S3 settings in `backup` say where the backup is. A restore through a BackupClass writes this block, so leave it out of the configuration to keep what it wrote. An update stops before it writes anything when the block changed on the server since the state was read; refresh the state and plan again. Written to `bootstrap`. (see [below for nested schema](#nestedatt--bootstrap))
+- `databases` (Attributes Map) Databases keyed by name. Leaving the attribute out keeps the stored databases together with the access their roles grant. Leaving a database out of a configured map deletes it with its data, so `databases = {}` deletes every database; a refreshed plan shows the removal. Written to `databases`. (see [below for nested schema](#nestedatt--databases))
+- `external` (Boolean) Whether a LoadBalancer Service publishes the primary outside the cluster. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.
+- `flavor` (String) Image flavor: `postgresql`, or `postgis` for the image with the PostGIS extensions. A configured value that differs from the stored one replaces the instance. Written to `flavor`. The chart default is `postgresql`.
+- `postgresql` (Attributes) PostgreSQL server settings. Written to `postgresql`. (see [below for nested schema](#nestedatt--postgresql))
+- `quorum` (Attributes) Quorum of synchronous replication. Written to `quorum`. (see [below for nested schema](#nestedatt--quorum))
+- `replicas` (Number) Number of instances, the primary included. While autoscaling runs, it is the number to start from. Written to `replicas`. The chart default is `2`.
+- `resources` (Attributes) Explicit CPU and memory configuration for each PostgreSQL replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.micro`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
-- `tls` (Attributes) TLS settings, written to the spec's `tls`. A flag left unset, or the whole block, is left out of the request. (see [below for nested schema](#nestedatt--tls))
-- `users` (Attributes Map) PostgreSQL users keyed by user name. A password cannot be set here: Cozystack issues passwords through its credentials API (`core.cozystack.io`). (see [below for nested schema](#nestedatt--users))
-- `version` (String) PostgreSQL major version (`v18`…`v13`).
+- `size` (String) Persistent volume size of each instance. Written to `size`. The chart default is `10Gi`.
+- `storage_class` (String) StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.
+- `tls` (Attributes) TLS settings. The instance serves TLS whatever they say. Leaving the block out keeps the stored ones. Written to `tls`. (see [below for nested schema](#nestedatt--tls))
+- `users` (Attributes Map) PostgreSQL users keyed by user name. A password cannot be set here: Cozystack issues passwords through its credentials API (`core.cozystack.io`). Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) PostgreSQL major version, one of `v18`, `v17`, `v16`, `v15`, `v14` and `v13`. Written to `version`. The chart default is `v18`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -116,8 +124,24 @@ resource "cozystack_backup_plan" "app_nightly" {
 
 Optional:
 
-- `enabled` (Boolean) Written to `audit.enabled`, which enables PostgreSQL auditing.
-- `log` (String) Written to `audit.log`: a comma-separated list of the pgaudit classes `read`, `write`, `function`, `role`, `ddl`, `misc`, `misc_set`, `all` and `none`, each optionally prefixed with `-`; the API default is `write, ddl, role`.
+- `enabled` (Boolean) Whether PostgreSQL records connections and the statement classes of `log` in the instance log. A change restarts PostgreSQL. Written to `audit.enabled`. The chart default is `false`.
+- `log` (String) Comma-separated list of the pgaudit classes `read`, `write`, `function`, `role`, `ddl`, `misc`, `misc_set`, `all` and `none`, each optionally prefixed with `-`. A `pgaudit.log` in `postgresql.parameters` takes its place. Written to `audit.log`. The chart default is `write, ddl, role`.
+
+
+<a id="nestedatt--autoscaling"></a>
+### Nested Schema for `autoscaling`
+
+Optional:
+
+- `dry_run` (Boolean) Whether to run `replicas` instances and render the autoscaler with both scaling directions paused. Written to `autoscaling.dryRun`. The chart default is `false`.
+- `enabled` (Boolean) Whether KEDA sets the number of instances. The chart refuses to render it on a cluster without KEDA, which an administrator installs, and with `replicas` above `max_replicas`. Written to `autoscaling.enabled`. The chart default is `false`.
+- `max_replicas` (Number) Highest number of instances, the primary included: at most `100`, and at least `min_replicas` and `quorum.max_sync_replicas` + 1. Written to `autoscaling.maxReplicas`. The chart default is `6`.
+- `max_replication_lag_seconds` (Number) Replication lag in seconds above which scaling stops while the primary is writing; `0` sets no limit. Written to `autoscaling.maxReplicationLagSeconds`. The chart default is `0`.
+- `metric` (String) Load that drives the scaling: `ReadConnections` or `ReadCPUUtilization`. Written to `autoscaling.metric`. The chart default is `ReadConnections`.
+- `min_replicas` (Number) Lowest number of instances, the primary included. The chart raises it to `2` and to `quorum.max_sync_replicas` + 1. Written to `autoscaling.minReplicas`. The chart default is `2`.
+- `server_address` (String) URL of the Prometheus API with the load metrics; empty selects the short-term vmselect of the tenant's monitoring. The host has to be a Service, `<service>.<namespace>.svc`, in the tenant's namespace, one of its parents or `tenant-root`. Written to `autoscaling.serverAddress`. The chart default is an empty string.
+- `target` (Number) Load per read replica to aim for, at least `1`: connections for `ReadConnections`, CPU millicores for `ReadCPUUtilization`. Written to `autoscaling.target`. The chart default is `150`.
+- `transition` (Boolean) The first step of handing a running instance to the autoscaler. It renders the same as `dry_run`: set `replicas` to the current number of instances, apply with `true`, then with `false`. Written to `autoscaling.transition`. The chart default is `false`.
 
 
 <a id="nestedatt--backup"></a>
@@ -125,8 +149,49 @@ Optional:
 
 Optional:
 
-- `enabled` (Boolean) Value of `backup.enabled`, the chart's own backup switch.
-- `use_system_bucket` (Boolean) Value of `backup.useSystemBucket`: take bucket coordinates and credentials from the platform-managed system bucket instead of per-release S3 settings.
+- `destination_path` (String) Deprecated. S3 path of the backups, such as `s3://bucket/path/`. Written to `backup.destinationPath`. The chart default is `s3://bucket/path/to/folder/`.
+- `enabled` (Boolean) Whether the chart archives the WAL itself, which also needs `destination_path`, S3 credentials and `use_system_bucket = false`. Written to `backup.enabled`. The chart default is `false`.
+- `endpoint_ca` (Attributes) Deprecated. Secret with the CA bundle to trust for the S3 endpoint. Written to `backup.endpointCA`. (see [below for nested schema](#nestedatt--backup--endpoint_ca))
+- `endpoint_url` (String) Deprecated. URL of the S3 endpoint. Written to `backup.endpointURL`. The chart default is `http://minio-gateway-service:9000`.
+- `retention_policy` (String) How long to keep the backups of the chart, such as `30d`. Written to `backup.retentionPolicy`. The chart default is `30d`.
+- `s3_access_key` (String) Deprecated. S3 access key ID, used without `s3_credentials_secret.name`. Written to `backup.s3AccessKey`. The chart default is an empty string.
+- `s3_credentials_secret` (Attributes) Deprecated. Existing Secret with the S3 credentials, used in place of `s3_access_key` and `s3_secret_key`. Written to `backup.s3CredentialsSecret`. (see [below for nested schema](#nestedatt--backup--s3_credentials_secret))
+- `s3_secret_key` (String, Sensitive) Deprecated. S3 secret access key, used without `s3_credentials_secret.name`. Written to `backup.s3SecretKey`. The chart default is an empty string.
+- `schedule` (String) Legacy. Cron schedule of the chart's backups, with five fields, or six with the seconds first; empty schedules none. Use a `cozystack_backup_plan` instead. Written to `backup.schedule`. The chart default is an empty string.
+- `use_system_bucket` (Boolean) Whether the instance uses the platform-managed bucket. The chart then renders none of its own backup resources, and refuses to render with `bootstrap.enabled = true`. An update that would write both fails. Written to `backup.useSystemBucket`. The chart default is `false`.
+
+<a id="nestedatt--backup--endpoint_ca"></a>
+### Nested Schema for `backup.endpoint_ca`
+
+Optional:
+
+- `key` (String) Key of the bundle in the Secret; empty selects `ca.crt`. Written to `backup.endpointCA.key`. The chart default is an empty string.
+- `name` (String) Name of the Secret in the application namespace; empty selects the system trust store. Written to `backup.endpointCA.name`. The chart default is an empty string.
+
+
+<a id="nestedatt--backup--s3_credentials_secret"></a>
+### Nested Schema for `backup.s3_credentials_secret`
+
+Optional:
+
+- `access_key_id_key` (String) Key of the access key ID in the Secret; empty selects `AWS_ACCESS_KEY_ID`. Written to `backup.s3CredentialsSecret.accessKeyIDKey`. The chart default is an empty string.
+- `name` (String) Name of the Secret in the application namespace. Written to `backup.s3CredentialsSecret.name`. The chart default is an empty string.
+- `secret_access_key_key` (String) Key of the secret access key in the Secret; empty selects `AWS_SECRET_ACCESS_KEY`. Written to `backup.s3CredentialsSecret.secretAccessKeyKey`. The chart default is an empty string.
+
+
+
+<a id="nestedatt--bootstrap"></a>
+### Nested Schema for `bootstrap`
+
+Optional:
+
+- `backup_id` (String) ID of the base backup to recover from; empty selects the newest one that `recovery_time` allows. Written to `bootstrap.backupID`. The chart default is an empty string.
+- `enabled` (Boolean) Whether to recover from a backup. While it is on, the chart does not create or delete databases, nor create extensions or grant privileges on databases to their roles. Turn it off once the recovery is done. Written to `bootstrap.enabled`. The chart default is `false`.
+- `new_server_name` (String) Prefix under which the recovered cluster archives its WAL; empty selects `postgres-<name>`. It has to differ from `server_name`. Written to `bootstrap.newServerName`. The chart default is an empty string.
+- `old_name` (String) Name of the cluster the backup was taken from. Written to `bootstrap.oldName`. The chart default is an empty string.
+- `recovery_time` (String) RFC 3339 time to recover to; empty selects the latest. Written to `bootstrap.recoveryTime`. The chart default is an empty string.
+- `server_name` (String) Prefix under which the source cluster wrote its backups; empty selects `old_name`. Written to `bootstrap.serverName`. The chart default is an empty string.
+- `source_image_name` (String) Image of the cluster the backup was taken from. The chart uses it only for one of the Debian bullseye images it used to run, see `allow_collation_change`. Written to `bootstrap.sourceImageName`. The chart default is an empty string.
 
 
 <a id="nestedatt--databases"></a>
@@ -134,17 +199,35 @@ Optional:
 
 Optional:
 
-- `extensions` (List of String) Enabled PostgreSQL extensions.
-- `roles` (Attributes) User roles for this database. (see [below for nested schema](#nestedatt--databases--roles))
+- `extensions` (List of String) PostgreSQL extensions to create in the database. Taking one out of the list does not drop it from the database. Left out of a configured `databases` entry, it is cleared under the conditions given for `resources`. Written to `databases.extensions`.
+- `roles` (Attributes) Users with access to the database. A name without an entry in `users` has no effect. Leaving the block, or a role in it, out of a configured database revokes that access. Written to `databases.roles`. (see [below for nested schema](#nestedatt--databases--roles))
 
 <a id="nestedatt--databases--roles"></a>
 ### Nested Schema for `databases.roles`
 
 Optional:
 
-- `admin` (List of String) Users with admin privileges.
-- `readonly` (List of String) Users with read-only privileges.
+- `admin` (List of String) Users with all privileges on the database. Written to `databases.roles.admin`.
+- `readonly` (List of String) Users who can only read the database. Written to `databases.roles.readonly`.
 
+
+
+<a id="nestedatt--postgresql"></a>
+### Nested Schema for `postgresql`
+
+Optional:
+
+- `parameters` (Map of String) Server parameters by name. A configured map replaces the stored one whole. The chart refuses the parameters that run commands or load libraries, such as `archive_command` and `shared_preload_libraries`, and `ssl = "off"` while `tls.required` is in effect. Written to `postgresql.parameters`. The chart default is `{"max_connections":"100"}`.
+- `shared_preload_libraries` (List of String) Libraries to load at server start, out of `pg_stat_statements`, `auto_explain`, `pgaudit` and `pg_prewarm`. A change restarts PostgreSQL. Left out of a configured `postgresql`, it is cleared under the conditions given for `resources`. Written to `postgresql.sharedPreloadLibraries`.
+
+
+<a id="nestedatt--quorum"></a>
+### Nested Schema for `quorum`
+
+Optional:
+
+- `max_sync_replicas` (Number) Highest number of synchronous replicas. The chart refuses to render unless it is lower than `replicas`, except while autoscaling runs. Written to `quorum.maxSyncReplicas`. The chart default is `0`.
+- `min_sync_replicas` (Number) Lowest number of synchronous replicas that confirm a commit. While fewer replicas are ready, the operator lowers it to their number, down to `0`. Written to `quorum.minSyncReplicas`. The chart default is `0`.
 
 
 <a id="nestedatt--resources"></a>
@@ -152,8 +235,8 @@ Optional:
 
 Optional:
 
-- `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
-- `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+- `cpu` (String) CPU available to each replica. Written to `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each replica. Written to `resources.memory`.
 
 
 <a id="nestedatt--tls"></a>
@@ -161,8 +244,8 @@ Optional:
 
 Optional:
 
-- `enabled` (Boolean) Written to `tls.enabled`: whether the external hostnames are added to the operator-managed server certificate.
-- `required` (Boolean) Written to `tls.required`: whether the server refuses remote sessions that are not encrypted.
+- `enabled` (Boolean) Whether the server certificate of an instance with `external = true` also covers its external hostnames; while the spec does not hold it, it follows `external`. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.enabled`.
+- `required` (Boolean) Whether the server refuses remote sessions that are not encrypted; while the spec does not hold it, it follows `external`. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.required`.
 
 
 <a id="nestedatt--users"></a>
@@ -170,9 +253,9 @@ Optional:
 
 Optional:
 
-- `bypass_rls` (Boolean) Written to `bypassRls`: whether the user has the BYPASSRLS role attribute. Left out of the user's entry when unset.
-- `create_role` (Boolean) Written to `createRole`; left out of the user's entry when unset. The chart refuses to render a release in which it is `true`.
-- `replication` (Boolean) Written to `replication`: whether the user has replication privileges.
+- `bypass_rls` (Boolean) Whether the user bypasses row-level security (BYPASSRLS). Leaving it out of a configured user takes the attribute away. Written to `users.bypassRls`.
+- `create_role` (Boolean) Whether the user can create roles (CREATEROLE). The chart refuses to render `true`. Leaving it out of a configured user takes the attribute away. Written to `users.createRole`.
+- `replication` (Boolean) Whether the user can replicate (REPLICATION). Leaving it out of a configured user takes the attribute away. Written to `users.replication`.
 
 
 <a id="nestedatt--endpoints"></a>

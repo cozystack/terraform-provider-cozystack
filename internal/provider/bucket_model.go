@@ -133,7 +133,7 @@ func (m *bucketModel) expand(ctx context.Context) (*client.Application, diag.Dia
 		return nil, diags
 	}
 
-	setPgBool(spec, "publicRead", m.PublicRead)
+	setOptionalBool(spec, "publicRead", m.PublicRead)
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 
 	return &client.Application{
@@ -149,7 +149,7 @@ func (m *bucketModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
-	m.PublicRead = pgBoolOrNull(app.Spec, "publicRead")
+	m.PublicRead = specBoolOrNull(app.Spec, "publicRead")
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)

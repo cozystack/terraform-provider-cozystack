@@ -869,7 +869,7 @@ resource "cozystack_postgres" "test" {
 				Config: config,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_postgres.test", "id", "tenant-root/tfaccpg"),
-					resource.TestCheckResourceAttr("cozystack_postgres.test", "users.app.replication", "false"),
+					resource.TestCheckNoResourceAttr("cozystack_postgres.test", "users.app.replication"),
 					resource.TestCheckResourceAttr("cozystack_postgres.test", "databases.appdb.roles.admin.0", "app"),
 				),
 			},
