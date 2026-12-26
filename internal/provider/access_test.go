@@ -44,7 +44,8 @@ func roles(parent string, closed any) []accessAttribute {
 
 func accessFollowsConfig() map[string][]accessAttribute {
 	return map[string][]accessAttribute{
-		"kafka": {external()},
+		"bootbox": {{"whitelist_http", "whitelistHTTP", false, true}},
+		"kafka":   {external()},
 		"kubernetes": {
 			{"oidc", "oidc", oidcWith("mode", "System"), defaultOIDC()},
 			{"oidc.mode", "oidc.mode", "System", "None"},
@@ -82,7 +83,9 @@ func accessFollowsConfig() map[string][]accessAttribute {
 // and the blocks around an attribute that follows the configuration.
 func accessKeepsStored() map[string][]string {
 	return map[string][]string{
+		"bootbox":       {"whitelist"},
 		"harbor":        {"management_whitelist"},
+		"ingress":       {"whitelist"},
 		"kubernetes":    {"addons.ingress_nginx", "addons.ingress_nginx.enabled", "addons.ingress_nginx.expose_method", "addons.ingress_nginx.hosts", "proxmox.insecure"},
 		"openbao":       {"ui"},
 		"tcpbalancer":   {"whitelist", "whitelist_http"},
@@ -290,6 +293,10 @@ func TestAccessLeftOutOnCreateIsClosed(t *testing.T) {
 
 	eachAccessAttribute(t, func(t *testing.T, kind keepStoredKind, access accessAttribute, openSpec map[string]any) {
 		t.Helper()
+
+		if kind.schema().Attributes[attrName].IsComputed() {
+			t.Skip("creating the resource of a module changes an existing object")
+		}
 
 		stored := newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "demo-x", openSpec), kind.resource)
 		config := leftOut(t, stored.configurationOf(stored.read("demo-x")), access.attribute)

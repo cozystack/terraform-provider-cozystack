@@ -4,11 +4,131 @@ package provider
 
 import (
 	"context"
+	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+func genBootboxSchema(legacy map[string]rschema.Attribute) rschema.Schema {
+	attributes := map[string]rschema.Attribute{
+		"machines": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"arch": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.RegexMatches(regexp.MustCompile(`^[A-Za-z0-9_]*$`), "must match `^[A-Za-z0-9_]*$`")},
+					MarkdownDescription: "CPU architecture. Written to `machines.arch`. Required when the enclosing object is configured.",
+				},
+				"hostname": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`")},
+					MarkdownDescription: "Hostname, a DNS subdomain such as `node1` or `node1.rack2.example.com`. Written to `machines.hostname`. Required when the enclosing object is configured.",
+				},
+				"ip": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"address": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig()},
+							MarkdownDescription: "IP address. Written to `machines.ip.address`. Required when the enclosing object is configured.",
+						},
+						"gateway": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig()},
+							MarkdownDescription: "IP gateway. Written to `machines.ip.gateway`. Required when the enclosing object is configured.",
+						},
+						"netmask": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig()},
+							MarkdownDescription: "Netmask. Written to `machines.ip.netmask`. Required when the enclosing object is configured.",
+						},
+					},
+					Validators:          []validator.Object{requiredInConfig()},
+					MarkdownDescription: "IP address configuration. Written to `machines.ip`. Required when the enclosing object is configured.",
+				},
+				"lease_time": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.Int64{requiredInConfig()},
+					MarkdownDescription: "DHCP lease time. Written to `machines.leaseTime`. Required when the enclosing object is configured.",
+				},
+				"mac": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues()},
+					MarkdownDescription: "MAC addresses of the machine; without one it does not boot from BootBox. Written to `machines.mac`.",
+				},
+				"name_servers": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues()},
+					MarkdownDescription: "Name servers. Written to `machines.nameServers`.",
+				},
+				"time_servers": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues()},
+					MarkdownDescription: "Time servers. Written to `machines.timeServers`.",
+				},
+				"uefi": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.Bool{requiredInConfig()},
+					MarkdownDescription: "Whether the machine boots through UEFI. Written to `machines.uefi`. Required when the enclosing object is configured.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"hostname"})},
+			MarkdownDescription: "Machines to boot. An update removes a machine left out of a configured list, and `[]` removes all of them; a create stops before the write instead. A `mac`, `name_servers` or `time_servers` left out of an entry plans no change by itself and stays on create; the next in-place update drops it, and its plan shows the value. Written to `machines`. The chart default is an empty list.",
+		},
+		"scheduling_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(63)},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "The application's `schedulingClass`, an empty string for the class of the tenant. Cozystack decides which class the pods actually get. Written to `schedulingClass`.",
+		},
+		"whitelist": rschema.ListAttribute{
+			Optional:            true,
+			Computed:            true,
+			ElementType:         types.StringType,
+			Validators:          []validator.List{listvalidator.NoNullValues()},
+			PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Client networks allowed while `whitelist_http` is true; an empty list then allows none. Written to `whitelist`. The chart default is an empty list.",
+		},
+		"whitelist_http": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			Default:             booldefault.StaticBool(true),
+			MarkdownDescription: "Whether HTTP access is limited to the networks in `whitelist`. Written to `whitelistHTTP`. The chart default is `true`. Left out of the configuration, it is planned as `true`.",
+		},
+	}
+
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"} {
+		attributes[name] = legacy[name]
+	}
+
+	return rschema.Schema{MarkdownDescription: "The settings of BootBox, which boots bare-metal machines over the network. The `bootbox` package of Cozystack creates it in `tenant-root` under the name `bootbox`. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when a configured `machines` or `whitelist` leaves out a machine or a network that the object holds, or when `whitelist_http` is left out and the object holds `false`: add the value to the configuration, or import the object to see the change in the plan. An attribute left out of the configuration keeps the value the object holds. There are two exceptions: `whitelist_http` follows the configuration, and an in-place update drops a field left out of an entry of `machines`. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the `bootbox` package put there: the timeout of an install or upgrade becomes `10m` instead of `5m`, and the reconciliation interval `5m` instead of `1m`. Use one resource per namespace: two of them overwrite each other's settings.", Attributes: attributes}
+}
 
 func genBootboxDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
@@ -114,6 +234,21 @@ var bootboxSpecKeys = map[string]string{
 	"whitelist_http":        "whitelistHTTP",
 }
 
+func (*bootboxSpec) specKeys() map[string]string { return bootboxSpecKeys }
+
+func (*bootboxSpec) specDefaults() []string {
+	return []string{
+		"machines",
+		"scheduling_class",
+		"whitelist",
+		"whitelist_http",
+	}
+}
+
+func (s *bootboxSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genBootboxSchema(nil), bootboxSpecKeys)
+}
+
 func (s *bootboxSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
-	return flattenGeneratedDataSource(ctx, spec, s, genBootboxDataSourceSchema(nil), bootboxSpecKeys)
+	return flattenGeneratedSpec(ctx, spec, s, genBootboxSchema(nil), bootboxSpecKeys)
 }

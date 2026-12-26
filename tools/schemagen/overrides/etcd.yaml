@@ -1,7 +1,22 @@
 kind: Etcd
 type: etcd
 definition: etcd.yaml
-dataSourceOnly: true
+keepStored: true
+attributes:
+  affinity: {validators: ["jsonObject()"]}
+resource:
+  description: "The settings of the etcd cluster of a tenant. The tenant chart creates the cluster under the name `etcd` while `etcd = true` on `cozystack_tenant`, and deletes it with its data once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there: the release loses its dependency on the VictoriaMetrics operator and no longer waits for it, and the timeout of an install or upgrade becomes `10m` instead of `30m`. On Cozystack v1.8.0 a change of `affinity`, `resources`, `size` or `version` applies to new etcd members, not to the running ones. Use one resource per namespace: two of them overwrite each other's settings."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    affinity: "Affinity rules of the etcd pods as a JSON object, `{}` for the rules of the chart. Written to `affinity`. The chart default is `{}`."
+    replicas: "Number of etcd replicas. `0` stops etcd. Written to `replicas`. The chart default is `3`."
+    resources: "CPU and memory of each etcd replica. Written to `resources`."
+    resources.cpu: "CPU of each replica. Written to `resources.cpu`. The chart default is `1000m`."
+    resources.memory: "Memory of each replica. Written to `resources.memory`. The chart default is `512Mi`."
+    size: "Persistent volume size of each replica in `Ki`, `Mi` or `Gi`; with another unit the chart of Cozystack v1.8.0 sets the database quota of etcd to `0`. The size of an existing cluster cannot shrink. Written to `size`. The chart default is `4Gi`."
+    storageClass: "StorageClass used to store the data. It cannot change on an existing cluster: the API accepts the value, but the etcd operator refuses it after the apply. Written to `storageClass`. The chart default is an empty string."
+    version: "etcd version. Written to `version`. The chart default is `3.6.11`."
+    schedulingClass: "The application's `schedulingClass`, an empty string for the class of the tenant. Cozystack decides which class the pods actually get. Written to `schedulingClass`."
 dataSource:
   description: "Read the etcd cluster of a tenant. The tenant chart creates it under the name `etcd` while `etcd = true` on `cozystack_tenant`."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]

@@ -60,6 +60,9 @@ type Resource struct {
 	// KeepLive lists the spec paths, as keys from the top, that this one update
 	// fills from the live object wherever the expanded spec leaves them unset.
 	KeepLive [][]string
+	// FillLive, when set, returns the spec of this one update completed from
+	// the live one. It must not change either argument: a conflict calls it again.
+	FillLive func(spec, live map[string]any) map[string]any
 }
 
 func (r Resource) group() string {
@@ -131,6 +134,12 @@ func (c *Client) Create(ctx context.Context, res Resource, app *Application) (Ap
 func (c *Client) Get(ctx context.Context, res Resource, namespace, name string) (Application, error) {
 	got, err := c.resource(res, namespace).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
+		// The rate limiter of client-go refuses a request that cannot start before
+		// the deadline with an error of its own, which has no type.
+		if strings.Contains(err.Error(), "would exceed context deadline") {
+			err = errors.Mark(err, context.DeadlineExceeded)
+		}
+
 		return Application{}, err //nolint:wrapcheck // unwrapped so callers can use IsNotFound
 	}
 
@@ -190,6 +199,10 @@ func mergeSpec(res Resource, desired, live map[string]any) (map[string]any, erro
 
 	spec := fillFromLive(keepUnmanaged(desired, live, res.Managed), live, res.KeepLive)
 	spec = settleSuperseded(spec, live, res.Superseded)
+
+	if res.FillLive != nil {
+		spec = res.FillLive(spec, live)
+	}
 
 	if res.Refuse != nil {
 		err := res.Refuse(spec)

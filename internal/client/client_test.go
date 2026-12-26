@@ -13,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	"k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
 )
 
@@ -310,5 +311,34 @@ func TestWaitForReady_TimesOut(t *testing.T) {
 	_, err := c.WaitForReady(context.Background(), client.TenantResource(), "tenant-root", "dev", 50*time.Millisecond)
 	if err == nil {
 		t.Fatal("WaitForReady() error = nil, want timeout error")
+	}
+}
+
+// lateContext has a deadline that the rate limiter cannot meet, before its
+// timer has fired.
+type lateContext struct{}
+
+func (lateContext) Deadline() (time.Time, bool) { return time.Now().Add(-time.Millisecond), true }
+func (lateContext) Done() <-chan struct{}       { return nil }
+func (lateContext) Err() error                  { return nil }
+func (lateContext) Value(any) any               { return nil }
+
+func TestGet_AfterTheDeadline(t *testing.T) {
+	t.Parallel()
+
+	api, err := client.NewForConfig(&rest.Config{Host: "http://127.0.0.1:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := lateContext{}
+
+	if _, err := api.Get(ctx, client.RedisResource(), "tenant-root", "db"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error of the rate limiter = %v, want a passed deadline", err)
+	}
+
+	missing := client.New(newFake())
+	if _, err := missing.Get(ctx, client.RedisResource(), "tenant-root", "db"); !client.IsNotFound(err) || errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("answer of the server = %v, want only not found", err)
 	}
 }

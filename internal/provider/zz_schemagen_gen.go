@@ -23,16 +23,16 @@ type generatedKind struct {
 
 func generatedKinds() []generatedKind {
 	return []generatedKind{
-		{typeName: "bootbox", dataSource: genBootboxDataSourceSchema},
+		{typeName: "bootbox", resource: genBootboxSchema, dataSource: genBootboxDataSourceSchema},
 		{typeName: "bucket", resource: genBucketSchema, dataSource: genBucketDataSourceSchema},
 		{typeName: "clickhouse", resource: genClickhouseSchema, dataSource: genClickhouseDataSourceSchema},
 		{typeName: "computeplane", dataSource: genComputeplaneDataSourceSchema},
-		{typeName: "etcd", dataSource: genEtcdDataSourceSchema},
+		{typeName: "etcd", resource: genEtcdSchema, dataSource: genEtcdDataSourceSchema},
 		{typeName: "external_dns", resource: genExternalDnsSchema, dataSource: genExternalDnsDataSourceSchema},
 		{typeName: "foundationdb", resource: genFoundationdbSchema, dataSource: genFoundationdbDataSourceSchema},
 		{typeName: "harbor", resource: genHarborSchema, dataSource: genHarborDataSourceSchema},
 		{typeName: "info", dataSource: genInfoDataSourceSchema},
-		{typeName: "ingress", dataSource: genIngressDataSourceSchema},
+		{typeName: "ingress", resource: genIngressSchema, dataSource: genIngressDataSourceSchema},
 		{typeName: "kafka", resource: genKafkaSchema, dataSource: genKafkaDataSourceSchema},
 		{typeName: "kubernetes", resource: genKubernetesSchema, dataSource: genKubernetesDataSourceSchema},
 		{typeName: "kubernetes_nodes", resource: genKubernetesNodesSchema, dataSource: genKubernetesNodesDataSourceSchema},

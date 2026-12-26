@@ -1,7 +1,17 @@
 kind: Ingress
 type: ingress
 definition: ingress.yaml
-dataSourceOnly: true
+keepStored: true
+attributes:
+  whitelist: {validators: ["listvalidator.NoNullValues()"]}
+resource:
+  description: "The settings of the ingress controller of a tenant. The tenant chart creates the controller under the name `ingress` while `ingress = true` on `cozystack_tenant`, and deletes it once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when a configured `whitelist` leaves out a network that the object holds: add it to the configuration, or import the object to see the change in the plan. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. The exception is a field left out of a configured `resources`, which follows the rule described on that attribute. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there: the release loses its dependency on the VictoriaMetrics operator and no longer waits for it. Use one resource per namespace: two of them overwrite each other's settings."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    cloudflareProxy: "Whether the controller restores the visitor addresses of requests that come through the Cloudflare proxy. Cannot be `true` together with `proxy_protocol`, or while the platform settings turn the PROXY protocol on for this ingress. Written to `cloudflareProxy`. The chart default is `false`."
+    proxyProtocol: "Whether the controller expects the PROXY protocol. The load balancer in front of it has to send it, or every request fails. Cannot be `true` together with `cloudflare_proxy`. The chart does not render with `true` for the ingress that exposes the platform; the platform settings turn the protocol on there. Written to `proxyProtocol`. The chart default is `false`."
+    whitelist: "Source address list that the chart writes to the global setting of ingress-nginx; an empty list leaves the setting out. Written to `whitelist`. The chart default is an empty list."
+    schedulingClass: "The application's `schedulingClass`, an empty string for the class of the tenant. Cozystack decides which class the pods actually get. Written to `schedulingClass`."
 dataSource:
   description: "Read the ingress controller of a tenant. The tenant chart creates it under the name `ingress` while `ingress = true` on `cozystack_tenant`."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]

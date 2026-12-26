@@ -4,12 +4,95 @@ package provider
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+func genEtcdSchema(legacy map[string]rschema.Attribute) rschema.Schema {
+	attributes := map[string]rschema.Attribute{
+		"affinity": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			CustomType:          jsontypes.NormalizedType{},
+			Validators:          []validator.String{jsonObject()},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Affinity rules of the etcd pods as a JSON object, `{}` for the rules of the chart. Written to `affinity`. The chart default is `{}`.",
+		},
+		"replicas": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Number of etcd replicas. `0` stops etcd. Written to `replicas`. The chart default is `3`.",
+		},
+		"resources": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "CPU of each replica. Written to `resources.cpu`. The chart default is `1000m`.",
+				},
+				"memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Memory of each replica. Written to `resources.memory`. The chart default is `512Mi`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "CPU and memory of each etcd replica. Written to `resources`.",
+		},
+		"scheduling_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(63)},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "The application's `schedulingClass`, an empty string for the class of the tenant. Cozystack decides which class the pods actually get. Written to `schedulingClass`.",
+		},
+		"size": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Persistent volume size of each replica in `Ki`, `Mi` or `Gi`; with another unit the chart of Cozystack v1.8.0 sets the database quota of etcd to `0`. The size of an existing cluster cannot shrink. Written to `size`. The chart default is `4Gi`.",
+		},
+		"storage_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "StorageClass used to store the data. It cannot change on an existing cluster: the API accepts the value, but the etcd operator refuses it after the apply. Written to `storageClass`. The chart default is an empty string.",
+		},
+		"version": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)?$`), "must match `^([0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "etcd version. Written to `version`. The chart default is `3.6.11`.",
+		},
+	}
+
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"} {
+		attributes[name] = legacy[name]
+	}
+
+	return rschema.Schema{MarkdownDescription: "The settings of the etcd cluster of a tenant. The tenant chart creates the cluster under the name `etcd` while `etcd = true` on `cozystack_tenant`, and deletes it with its data once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there: the release loses its dependency on the VictoriaMetrics operator and no longer waits for it, and the timeout of an install or upgrade becomes `10m` instead of `30m`. On Cozystack v1.8.0 a change of `affinity`, `resources`, `size` or `version` applies to new etcd members, not to the running ones. Use one resource per namespace: two of them overwrite each other's settings.", Attributes: attributes}
+}
 
 func genEtcdDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
@@ -83,6 +166,26 @@ var etcdSpecKeys = map[string]string{
 	"version":          "version",
 }
 
+func (*etcdSpec) specKeys() map[string]string { return etcdSpecKeys }
+
+func (*etcdSpec) specDefaults() []string {
+	return []string{
+		"affinity",
+		"replicas",
+		"resources",
+		"resources.cpu",
+		"resources.memory",
+		"scheduling_class",
+		"size",
+		"storage_class",
+		"version",
+	}
+}
+
+func (s *etcdSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genEtcdSchema(nil), etcdSpecKeys)
+}
+
 func (s *etcdSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
-	return flattenGeneratedDataSource(ctx, spec, s, genEtcdDataSourceSchema(nil), etcdSpecKeys)
+	return flattenGeneratedSpec(ctx, spec, s, genEtcdSchema(nil), etcdSpecKeys)
 }

@@ -30,14 +30,13 @@ import (
 )
 
 var generatedTypeNames = []string{
-	"bucket", "clickhouse", "external_dns", "foundationdb", "harbor", "kafka", "kubernetes", "kubernetes_nodes", "mariadb",
+	"bootbox", "bucket", "clickhouse", "etcd", "external_dns", "foundationdb", "harbor", "ingress", "kafka", "kubernetes", "kubernetes_nodes", "mariadb",
 	"mongodb", "nats", "openbao", "opensearch", "postgres", "qdrant", "rabbitmq", "redis", "tcpbalancer",
 	"tenant", "valkey", "vmdisk", "vminstance", "vpc", "vpc_cozyplane", "vpn",
 }
 
-// dataSourceOnlyTypeNames lists the generated Kinds that must not have a
-// resource, because the platform creates and deletes their objects.
-var dataSourceOnlyTypeNames = []string{"bootbox", "computeplane", "etcd", "info", "ingress", "monitoring", "seaweedfs"}
+// dataSourceOnlyTypeNames lists the generated Kinds without a resource.
+var dataSourceOnlyTypeNames = []string{"computeplane", "info", "monitoring", "seaweedfs"}
 
 func registeredSchemas(t *testing.T) (map[string]rschema.Schema, map[string]dsschema.Schema) {
 	t.Helper()

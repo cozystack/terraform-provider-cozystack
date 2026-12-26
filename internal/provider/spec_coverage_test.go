@@ -349,3 +349,20 @@ func TestSpecCoverageEmptyStructIsChecked(t *testing.T) {
 		t.Errorf("coverage errors = %v, want %v", got, want)
 	}
 }
+
+func TestManagedKeysOfModulesAreTheKeysOfTheModel(t *testing.T) {
+	t.Parallel()
+
+	for _, typeSuffix := range []string{"etcd", "ingress", "bootbox"} {
+		kind := keepStoredKinds()[typeSuffix]
+		emitted := map[string]any{}
+
+		for name, key := range kind.spec.specKeys() {
+			if !strings.Contains(name, ".") {
+				emitted[key] = nil
+			}
+		}
+
+		assertManagedKeys(t, emitted, kind.res)
+	}
+}
