@@ -49,12 +49,7 @@ func generate(definitionsDir, overridesDir, source string) (map[string][]byte, e
 				path, overrides.Definition, def.Spec.Application.Kind, overrides.Kind)
 		}
 
-		attrs, err := buildRoot(def.schema)
-		if err != nil {
-			return nil, errors.Wrapf(err, "%s", overrides.Definition)
-		}
-
-		attrs, err = overrides.apply(attrs)
+		attrs, err := overrides.build(def.schema)
 		if err != nil {
 			return nil, err
 		}

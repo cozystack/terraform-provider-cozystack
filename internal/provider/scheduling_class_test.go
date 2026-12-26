@@ -25,6 +25,7 @@ type expandableModel interface {
 var schedulingClassKinds = map[string]func() expandableModel{
 	"bucket":       func() expandableModel { m := fullBucketModel(); return &m },
 	"clickhouse":   func() expandableModel { m := fullClickhouseModel(); return &m },
+	"external_dns": func() expandableModel { m := fullExternalDNSModel(); return &m },
 	"foundationdb": func() expandableModel { m := fullFoundationDBModel(); return &m },
 	"harbor":       func() expandableModel { m := fullHarborModel(); return &m },
 	"kafka":        func() expandableModel { m := fullKafkaModel(); return &m },

@@ -1,0 +1,71 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+const openObjectSchema = `{"type":"object","properties":{
+	"cloud":{"type":"object","default":{"proxied":false,"token":""},"x-kubernetes-preserve-unknown-fields":true},
+	"closed":{"type":"object","default":{},"properties":{"a":{"type":"string"}}},
+	"bare":{"type":"object","x-kubernetes-preserve-unknown-fields":true},
+	"counted":{"type":"object","default":{"n":1},"x-kubernetes-preserve-unknown-fields":true},
+	"vendor":{"type":"string"}
+}}`
+
+func TestFieldsFromDefaultTypeAnOpenObject(t *testing.T) {
+	t.Parallel()
+
+	definitions, overridesDir := writeFixture(t, openObjectSchema, fixtureIdentity+`keepStored: true
+attributes:
+  cloud: {fieldsFromDefault: ["proxied", "token"]}
+  cloud.token: {sensitive: true}
+`)
+
+	files, err := generate(definitions, overridesDir, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resource, dataSource, _ := strings.Cut(string(files["zz_widget_gen.go"]), "func genWidgetDataSourceSchema")
+
+	for _, want := range []string{
+		"\"cloud\": rschema.SingleNestedAttribute{",
+		"\"proxied\": rschema.BoolAttribute{\n\t\t\t\t\tOptional: true,\n\t\t\t\t\tComputed: true,",
+		"\"token\": rschema.StringAttribute{\n\t\t\t\t\tOptional: true,\n\t\t\t\t\tComputed: true,\n\t\t\t\t\tSensitive: true,",
+		"PlanModifiers: []planmodifier.String{clearWhenLeftOut()}",
+	} {
+		if !strings.Contains(squeezed(resource), squeezed(want)) {
+			t.Errorf("the resource lacks %q:\n%s", want, resource)
+		}
+	}
+
+	if !strings.Contains(squeezed(dataSource), squeezed("\"token\": dsschema.StringAttribute{\nComputed: true,\nSensitive: true,")) {
+		t.Errorf("the data source token is not sensitive:\n%s", dataSource)
+	}
+}
+
+func squeezed(code string) string { return strings.Join(strings.Fields(code), " ") }
+
+func TestFieldsFromDefaultFollowTheDefinition(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct{ override, message string }{
+		"the default has another key":    {`cloud: {fieldsFromDefault: ["token"]}`, "cloud: the default has the keys proxied, token, fieldsFromDefault lists token"},
+		"the default lost a key":         {`cloud: {fieldsFromDefault: ["proxied", "token", "zone"]}`, "fieldsFromDefault lists proxied, token, zone"},
+		"the object declares properties": {`closed: {fieldsFromDefault: ["a"]}`, "closed: fieldsFromDefault needs an object that accepts unknown fields"},
+		"the object has no default":      {`bare: {fieldsFromDefault: ["a"]}`, "bare: fieldsFromDefault needs a default that is an object"},
+		"a value has no attribute type":  {`counted: {fieldsFromDefault: ["n"]}`, "counted.n: fieldsFromDefault cannot take a type from 1"},
+		"the attribute is not an object": {`vendor: {fieldsFromDefault: ["a"]}`, "vendor: fieldsFromDefault needs an object that accepts unknown fields"},
+		"the attribute is not top level": {`closed.a: {fieldsFromDefault: ["a"]}`, "closed.a: fieldsFromDefault takes top-level keys only"},
+	}
+
+	for name, tt := range tests {
+		definitions, overridesDir := writeFixture(t, openObjectSchema, fixtureIdentity+"attributes:\n  "+tt.override+"\n")
+
+		_, err := generate(definitions, overridesDir, "fixture")
+		if err == nil || !strings.Contains(err.Error(), tt.message) {
+			t.Errorf("%s: error = %v, want one containing %q", name, err, tt.message)
+		}
+	}
+}

@@ -18,6 +18,9 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 	clickhouse := withoutClickhouseSpecValues(storedClickhouse())
 	clickhouse.ResourcesPreset = preset
 
+	externalDNS := withoutExternalDNSSpecValues(storedExternalDNS())
+	externalDNS.ResourcesPreset = preset
+
 	foundationdb := withoutFoundationDBSpecValues(storedFoundationDB())
 	foundationdb.ResourcesPreset = preset
 
@@ -45,6 +48,7 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 		stored        types.Object
 	}{
 		"cozystack_clickhouse":   {clickhouseSchema(), storedClickhouse(), clickhouse, storedClickhouse().Resources},
+		"cozystack_external_dns": {externalDNSSchema(), storedExternalDNS(), externalDNS, storedExternalDNS().Resources},
 		"cozystack_foundationdb": {foundationdbSchema(), storedFoundationDB(), foundationdb, storedFoundationDB().Resources},
 		"cozystack_nats":         {natsSchema(), storedNats(), nats, storedNats().Resources},
 		"cozystack_openbao":      {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},

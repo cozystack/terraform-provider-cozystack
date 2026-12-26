@@ -248,9 +248,9 @@ func newChangelogKind(def *appDefinition, overrides *kindOverrides) (changelogKi
 	}
 
 	index := indexAttributes(attrs)
-	for specPath, override := range overrides.Attributes {
-		if field, ok := index[specPath]; ok && override.Name != "" {
-			field.Name = override.Name
+	for specPath := range overrides.Attributes {
+		if name := overrides.Attributes[specPath].Name; index[specPath] != nil && name != "" {
+			index[specPath].Name = name
 		}
 	}
 
