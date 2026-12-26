@@ -39,11 +39,12 @@ func newKeepStoredKind[M any, PM interface {
 
 func keepStoredKinds() map[string]keepStoredKind {
 	return map[string]keepStoredKind{
-		"bucket":      newKeepStoredKind[bucketResourceModel](client.BucketResource(), "bucket", bucketSchema, fullBucketSpec()),
-		"nats":        newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
-		"openbao":     newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
-		"qdrant":      newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),
-		"tcpbalancer": newKeepStoredKind[tcpbalancerResourceModel](client.TCPBalancerResource(), "tcpbalancer", tcpbalancerSchema, fullTCPBalancerSpec()),
+		"bucket":       newKeepStoredKind[bucketResourceModel](client.BucketResource(), "bucket", bucketSchema, fullBucketSpec()),
+		"foundationdb": newKeepStoredKind[foundationdbResourceModel](client.FoundationDBResource(), "foundationdb", foundationdbSchema, fullFoundationDBSpec()),
+		"nats":         newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
+		"openbao":      newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
+		"qdrant":       newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),
+		"tcpbalancer":  newKeepStoredKind[tcpbalancerResourceModel](client.TCPBalancerResource(), "tcpbalancer", tcpbalancerSchema, fullTCPBalancerSpec()),
 		"vmdisk": newKeepStoredKind[vmdiskResourceModel](client.VMDiskResource(), "vmdisk", vmdiskSchema, fullVMDiskSpec(),
 			map[string]any{"source": map[string]any{"disk": map[string]any{"name": "base"}}},
 			map[string]any{"source": map[string]any{"http": map[string]any{"url": "https://example.com/os.img"}}},

@@ -1,16 +1,51 @@
 kind: FoundationDB
 type: foundationdb
 definition: foundationdb.yaml
-skip: ["backup", "cluster", "monitoring", "securityContext"]
+keepStored: true
+attributes:
+  backup.s3.credentials.secretAccessKey:
+    sensitive: true
 resource:
-  description: "A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled. An update that changes `version` drops a stored `cluster.version`."
-  replace: ["automaticReplacements", "customParameters", "imageType", "resources", "resourcesPreset", "schedulingClass", "storage", "version"]
+  description: "A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. An update that changes `version` drops a stored `cluster.version`."
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    backup: "Deprecated in-chart backups; use a `cozystack_backup_plan` or a `cozystack_backup_job` with a BackupClass that has a FoundationDB strategy instead; the `cozy-default` class has none. Written to `backup`."
+    backup.enabled: "Deprecated. Whether the chart renders a FoundationDBBackup object for `s3`. The CRD of the FoundationDB operator in Cozystack v1.8.0 refuses that object, so with `true` the release fails and no backup runs. Written to `backup.enabled`. The chart default is `false`."
+    backup.retentionPolicy: "Deprecated. Retention policy for backups; the chart does not use it. Written to `backup.retentionPolicy`. The chart default is `7d`."
+    backup.s3: "Deprecated. S3 storage for the in-chart backups. Written to `backup.s3`."
+    backup.s3.bucket: "Deprecated. S3 bucket name. Written to `backup.s3.bucket`."
+    backup.s3.credentials: "Deprecated. S3 credentials. Written to `backup.s3.credentials`."
+    backup.s3.credentials.accessKeyId: "Deprecated. S3 access key ID. Written to `backup.s3.credentials.accessKeyId`."
+    backup.s3.credentials.secretAccessKey: "Deprecated. S3 secret access key. Written to `backup.s3.credentials.secretAccessKey`."
+    backup.s3.endpoint: "Deprecated. S3 endpoint URL. Written to `backup.s3.endpoint`."
+    backup.s3.region: "Deprecated. S3 region; the chart does not use it. Written to `backup.s3.region`. The chart default is `us-east-1`."
+    cluster: "Cluster topology. Written to `cluster`."
+    cluster.processCounts.stateless: "Number of stateless processes. With `-1` the operator provisions none of that class, with `0` it computes the number. Written to `cluster.processCounts.stateless`. The chart default is `-1`."
+    cluster.redundancyMode: "Database redundancy mode; the operator accepts `single`, `double`, `triple` and `three_data_hall`. Written to `cluster.redundancyMode`. The chart default is `double`."
+    cluster.storageEngine: "Storage engine, such as `ssd-2`, `ssd-redwood-1`, `ssd-rocksdb-v1` or `memory`. Written to `cluster.storageEngine`. The chart default is `ssd-2`."
+    storage: "Persistent storage configuration. Written to `storage`."
+    storage.storageClass: "StorageClass used to store the data; empty selects the cluster default. A configured value that differs from the stored one replaces the instance. Written to `storage.storageClass`. The chart default is an empty string."
+    version: "FoundationDB major.minor version. The FoundationDB operator refuses to move a cluster to an older minor version. Written to `version`. The chart default is `v7.3`."
 dataSource:
   description: "Read an existing Cozystack FoundationDB cluster by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
     automaticReplacements: "The spec's `automaticReplacements`."
+    backup: "Deprecated in-chart backups."
+    backup.enabled: "Deprecated. Whether the chart renders a FoundationDBBackup object for `s3`. The CRD of the FoundationDB operator in Cozystack v1.8.0 refuses that object, so with `true` the release fails and no backup runs."
+    backup.retentionPolicy: "Deprecated. Retention policy for backups."
+    backup.s3: "Deprecated. S3 storage for the in-chart backups."
+    backup.s3.bucket: "Deprecated. S3 bucket name."
+    backup.s3.credentials: "Deprecated. S3 credentials."
+    backup.s3.credentials.accessKeyId: "Deprecated. S3 access key ID."
+    backup.s3.credentials.secretAccessKey: "Deprecated. S3 secret access key."
+    backup.s3.endpoint: "Deprecated. S3 endpoint URL."
+    backup.s3.region: "Deprecated. S3 region."
+    cluster: "Cluster topology."
+    cluster.processCounts.stateless: "Number of stateless processes. With `-1` the operator provisions none of that class, with `0` it computes the number."
+    cluster.redundancyMode: "Database redundancy mode; the operator accepts `single`, `double`, `triple` and `three_data_hall`."
+    cluster.storageEngine: "Storage engine, such as `ssd-2`, `ssd-redwood-1`, `ssd-rocksdb-v1` or `memory`."
     customParameters: "Custom parameters."
     imageType: "Container image deployment type."
     resources: "Explicit CPU and memory per replica, when set."

@@ -356,7 +356,88 @@
       "type": "BoolAttribute",
       "mode": "computed"
     },
+    "backup": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "backup.retention_policy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.s3.bucket": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3.credentials": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.s3.credentials.access_key_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3.credentials.secret_access_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "backup.s3.endpoint": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3.region": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cluster": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "cluster.fault_domain": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "cluster.fault_domain.key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cluster.fault_domain.value_from": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cluster.process_counts": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "cluster.process_counts.cluster_controller": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "cluster.process_counts.stateless": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "cluster.process_counts.storage": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "cluster.redundancy_mode": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cluster.storage_engine": {
       "type": "StringAttribute",
       "mode": "computed"
     },
@@ -370,6 +451,14 @@
     },
     "image_type": {
       "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "monitoring": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "monitoring.enabled": {
+      "type": "BoolAttribute",
       "mode": "computed"
     },
     "name": {
@@ -402,6 +491,18 @@
     },
     "scheduling_class": {
       "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "security_context": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "security_context.run_as_group": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "security_context.run_as_user": {
+      "type": "Int64Attribute",
       "mode": "computed"
     },
     "storage": {
@@ -3024,13 +3125,94 @@
       "type": "BoolAttribute",
       "mode": "optional+computed"
     },
+    "backup": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.retention_policy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3.bucket": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3.credentials": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3.credentials.access_key_id": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3.credentials.secret_access_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "backup.s3.endpoint": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3.region": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "cluster": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "cluster.fault_domain": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "cluster.fault_domain.key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "cluster.fault_domain.value_from": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "cluster.process_counts": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "cluster.process_counts.cluster_controller": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "cluster.process_counts.stateless": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "cluster.process_counts.storage": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "cluster.redundancy_mode": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "cluster.storage_engine": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "custom_parameters": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "id": {
       "type": "StringAttribute",
@@ -3038,6 +3220,14 @@
     },
     "image_type": {
       "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "monitoring": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "monitoring.enabled": {
+      "type": "BoolAttribute",
       "mode": "optional+computed"
     },
     "name": {
@@ -3054,15 +3244,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -3071,6 +3261,18 @@
     "scheduling_class": {
       "type": "StringAttribute",
       "mode": "optional"
+    },
+    "security_context": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "security_context.run_as_group": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "security_context.run_as_user": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
     },
     "storage": {
       "type": "SingleNestedAttribute",

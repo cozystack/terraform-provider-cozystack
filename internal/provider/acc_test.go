@@ -869,24 +869,44 @@ resource "cozystack_kafka" "test" {
 }
 
 func TestAccFoundationDBResource(t *testing.T) {
-	config := `
+	config := func(attributes string) string {
+		return fmt.Sprintf(`
 resource "cozystack_foundationdb" "test" {
   name      = "tfaccfdb"
   namespace = "tenant-root"
   storage   = { size = "1Gi" }
+%s
 }
-`
+`, attributes)
+	}
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy:             checkApplicationDestroy(client.FoundationDBResource(), "cozystack_foundationdb"),
 		Steps: []resource.TestStep{
 			{
-				Config: config,
+				Config: config(""),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_foundationdb.test", "id", "tenant-root/tfaccfdb"),
 					resource.TestCheckResourceAttr("cozystack_foundationdb.test", "storage.size", "1Gi"),
-					resource.TestCheckResourceAttr("cozystack_foundationdb.test", "image_type", "unified"),
+					resource.TestCheckResourceAttr("cozystack_foundationdb.test", "image_type", "split"),
+				),
+			},
+			{
+				Config: config(`
+  cluster   = { process_counts = { stateless = 2 } }
+  resources = { memory = "1Gi" }`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_foundationdb.test", "cluster.process_counts.stateless", "2"),
+					resource.TestCheckResourceAttr("cozystack_foundationdb.test", "cluster.redundancy_mode", "double"),
+					resource.TestCheckResourceAttr("cozystack_foundationdb.test", "resources.memory", "1Gi"),
+				),
+			},
+			{
+				Config: config("  resources = {}"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_foundationdb.test", "cluster.process_counts.stateless", "2"),
+					resource.TestCheckNoResourceAttr("cozystack_foundationdb.test", "resources.memory"),
 				),
 			},
 			{

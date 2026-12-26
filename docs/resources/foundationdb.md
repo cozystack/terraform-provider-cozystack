@@ -3,12 +3,12 @@
 page_title: "cozystack_foundationdb Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled. An update that changes version drops a stored cluster.version.
+  A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. An update that changes version drops a stored cluster.version.
 ---
 
 # cozystack_foundationdb (Resource)
 
-A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. The cluster topology, deprecated backup, monitoring, and securityContext blocks are not modelled. An update that changes `version` drops a stored `cluster.version`.
+A Cozystack managed FoundationDB cluster, deployed inside a tenant namespace. An update that changes `version` drops a stored `cluster.version`.
 
 ## Example Usage
 
@@ -21,6 +21,11 @@ resource "cozystack_foundationdb" "fdb" {
   storage          = { size = "32Gi" }
   image_type       = "unified"
   version          = "v7.4"
+
+  cluster = {
+    redundancy_mode = "triple"
+    process_counts  = { storage = 5 }
+  }
 }
 ```
 
@@ -34,14 +39,18 @@ resource "cozystack_foundationdb" "fdb" {
 
 ### Optional
 
-- `automatic_replacements` (Boolean) Enable automatic pod replacements.
-- `custom_parameters` (List of String) Custom parameters passed to FoundationDB.
-- `image_type` (String) Container image deployment type (`unified` or `split`).
-- `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset applied when `resources` is omitted.
+- `automatic_replacements` (Boolean) Enable automatic pod replacements. Written to `automaticReplacements`. The chart default is `true`.
+- `backup` (Attributes) Deprecated in-chart backups; use a `cozystack_backup_plan` or a `cozystack_backup_job` with a BackupClass that has a FoundationDB strategy instead; the `cozy-default` class has none. Written to `backup`. (see [below for nested schema](#nestedatt--backup))
+- `cluster` (Attributes) Cluster topology. Written to `cluster`. (see [below for nested schema](#nestedatt--cluster))
+- `custom_parameters` (List of String) Custom parameters to pass to FoundationDB. Written to `customParameters`.
+- `image_type` (String) Container image deployment type. Written to `imageType`; one of `unified`, `split`. The chart default is `split`.
+- `monitoring` (Attributes) Monitoring configuration. Written to `monitoring`. (see [below for nested schema](#nestedatt--monitoring))
+- `resources` (Attributes) Explicit CPU and memory configuration for each FoundationDB instance. Written to `resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `c1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `storage` (Attributes) Persistent storage configuration. (see [below for nested schema](#nestedatt--storage))
-- `version` (String) FoundationDB major.minor version (`v7.4` or `v7.3`), written to the spec's `version`. When unset, the provider leaves it to the server default `v7.3` on create and writes back the version in state on update. The FoundationDB operator refuses to move a cluster to an older minor version.
+- `security_context` (Attributes) Security context for containers. Written to `securityContext`. (see [below for nested schema](#nestedatt--security_context))
+- `storage` (Attributes) Persistent storage configuration. Written to `storage`. (see [below for nested schema](#nestedatt--storage))
+- `version` (String) FoundationDB major.minor version. The FoundationDB operator refuses to move a cluster to an older minor version. Written to `version`. The chart default is `v7.3`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -52,13 +61,90 @@ resource "cozystack_foundationdb" "fdb" {
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `uid` (String) Server-assigned object UID (`metadata.uid`). Stable across updates; changes on recreate.
 
+<a id="nestedatt--backup"></a>
+### Nested Schema for `backup`
+
+Optional:
+
+- `enabled` (Boolean) Deprecated. Whether the chart renders a FoundationDBBackup object for `s3`. The CRD of the FoundationDB operator in Cozystack v1.8.0 refuses that object, so with `true` the release fails and no backup runs. Written to `backup.enabled`. The chart default is `false`.
+- `retention_policy` (String) Deprecated. Retention policy for backups; the chart does not use it. Written to `backup.retentionPolicy`. The chart default is `7d`.
+- `s3` (Attributes) Deprecated. S3 storage for the in-chart backups. Written to `backup.s3`. (see [below for nested schema](#nestedatt--backup--s3))
+
+<a id="nestedatt--backup--s3"></a>
+### Nested Schema for `backup.s3`
+
+Optional:
+
+- `bucket` (String) Deprecated. S3 bucket name. Written to `backup.s3.bucket`.
+- `credentials` (Attributes) Deprecated. S3 credentials. Written to `backup.s3.credentials`. (see [below for nested schema](#nestedatt--backup--s3--credentials))
+- `endpoint` (String) Deprecated. S3 endpoint URL. Written to `backup.s3.endpoint`.
+- `region` (String) Deprecated. S3 region; the chart does not use it. Written to `backup.s3.region`. The chart default is `us-east-1`.
+
+<a id="nestedatt--backup--s3--credentials"></a>
+### Nested Schema for `backup.s3.credentials`
+
+Optional:
+
+- `access_key_id` (String) Deprecated. S3 access key ID. Written to `backup.s3.credentials.accessKeyId`.
+- `secret_access_key` (String, Sensitive) Deprecated. S3 secret access key. Written to `backup.s3.credentials.secretAccessKey`.
+
+
+
+
+<a id="nestedatt--cluster"></a>
+### Nested Schema for `cluster`
+
+Optional:
+
+- `fault_domain` (Attributes) Fault domain configuration. Written to `cluster.faultDomain`. (see [below for nested schema](#nestedatt--cluster--fault_domain))
+- `process_counts` (Attributes) Process counts for different roles. Written to `cluster.processCounts`. (see [below for nested schema](#nestedatt--cluster--process_counts))
+- `redundancy_mode` (String) Database redundancy mode; the operator accepts `single`, `double`, `triple` and `three_data_hall`. Written to `cluster.redundancyMode`. The chart default is `double`.
+- `storage_engine` (String) Storage engine, such as `ssd-2`, `ssd-redwood-1`, `ssd-rocksdb-v1` or `memory`. Written to `cluster.storageEngine`. The chart default is `ssd-2`.
+
+<a id="nestedatt--cluster--fault_domain"></a>
+### Nested Schema for `cluster.fault_domain`
+
+Optional:
+
+- `key` (String) Fault domain key. Written to `cluster.faultDomain.key`. The chart default is `kubernetes.io/hostname`.
+- `value_from` (String) Fault domain value source. Written to `cluster.faultDomain.valueFrom`. The chart default is `spec.nodeName`.
+
+
+<a id="nestedatt--cluster--process_counts"></a>
+### Nested Schema for `cluster.process_counts`
+
+Optional:
+
+- `cluster_controller` (Number) Number of cluster controller processes. Written to `cluster.processCounts.cluster_controller`. The chart default is `1`.
+- `stateless` (Number) Number of stateless processes. With `-1` the operator provisions none of that class, with `0` it computes the number. Written to `cluster.processCounts.stateless`. The chart default is `-1`.
+- `storage` (Number) Number of storage processes (determines cluster size). Written to `cluster.processCounts.storage`. The chart default is `3`.
+
+
+
+<a id="nestedatt--monitoring"></a>
+### Nested Schema for `monitoring`
+
+Optional:
+
+- `enabled` (Boolean) Enable WorkloadMonitor integration. Written to `monitoring.enabled`. The chart default is `true`.
+
+
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
 
 Optional:
 
-- `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
-- `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+- `cpu` (String) CPU available to each instance. Written to `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each instance. Written to `resources.memory`.
+
+
+<a id="nestedatt--security_context"></a>
+### Nested Schema for `security_context`
+
+Optional:
+
+- `run_as_group` (Number) Group ID to run the container. Written to `securityContext.runAsGroup`. The chart default is `4059`.
+- `run_as_user` (Number) User ID to run the container. Written to `securityContext.runAsUser`. The chart default is `4059`.
 
 
 <a id="nestedatt--storage"></a>
@@ -66,8 +152,8 @@ Optional:
 
 Optional:
 
-- `size` (String) Size of persistent volumes for each instance.
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
+- `size` (String) Size of persistent volumes for each instance. Written to `storage.size`. The chart default is `16Gi`.
+- `storage_class` (String) StorageClass used to store the data; empty selects the cluster default. A configured value that differs from the stored one replaces the instance. Written to `storage.storageClass`. The chart default is an empty string.
 
 ## Import
 

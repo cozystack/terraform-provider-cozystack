@@ -30,17 +30,89 @@ data "cozystack_foundationdb" "fdb" {
 ### Read-Only
 
 - `automatic_replacements` (Boolean) The spec's `automaticReplacements`.
+- `backup` (Attributes) Deprecated in-chart backups. (see [below for nested schema](#nestedatt--backup))
 - `chart_version` (String) Deployed chart version.
+- `cluster` (Attributes) Cluster topology. (see [below for nested schema](#nestedatt--cluster))
 - `custom_parameters` (List of String) Custom parameters.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `image_type` (String) Container image deployment type.
+- `monitoring` (Attributes) Monitoring configuration. Read from `monitoring`. (see [below for nested schema](#nestedatt--monitoring))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
+- `security_context` (Attributes) Security context for containers. Read from `securityContext`. (see [below for nested schema](#nestedatt--security_context))
 - `storage` (Attributes) Persistent storage configuration. (see [below for nested schema](#nestedatt--storage))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) FoundationDB major.minor version in the spec.
+
+<a id="nestedatt--backup"></a>
+### Nested Schema for `backup`
+
+Read-Only:
+
+- `enabled` (Boolean) Deprecated. Whether the chart renders a FoundationDBBackup object for `s3`. The CRD of the FoundationDB operator in Cozystack v1.8.0 refuses that object, so with `true` the release fails and no backup runs.
+- `retention_policy` (String) Deprecated. Retention policy for backups.
+- `s3` (Attributes) Deprecated. S3 storage for the in-chart backups. (see [below for nested schema](#nestedatt--backup--s3))
+
+<a id="nestedatt--backup--s3"></a>
+### Nested Schema for `backup.s3`
+
+Read-Only:
+
+- `bucket` (String) Deprecated. S3 bucket name.
+- `credentials` (Attributes) Deprecated. S3 credentials. (see [below for nested schema](#nestedatt--backup--s3--credentials))
+- `endpoint` (String) Deprecated. S3 endpoint URL.
+- `region` (String) Deprecated. S3 region.
+
+<a id="nestedatt--backup--s3--credentials"></a>
+### Nested Schema for `backup.s3.credentials`
+
+Read-Only:
+
+- `access_key_id` (String) Deprecated. S3 access key ID.
+- `secret_access_key` (String, Sensitive) Deprecated. S3 secret access key.
+
+
+
+
+<a id="nestedatt--cluster"></a>
+### Nested Schema for `cluster`
+
+Read-Only:
+
+- `fault_domain` (Attributes) Fault domain configuration. Read from `cluster.faultDomain`. (see [below for nested schema](#nestedatt--cluster--fault_domain))
+- `process_counts` (Attributes) Process counts for different roles. Read from `cluster.processCounts`. (see [below for nested schema](#nestedatt--cluster--process_counts))
+- `redundancy_mode` (String) Database redundancy mode; the operator accepts `single`, `double`, `triple` and `three_data_hall`.
+- `storage_engine` (String) Storage engine, such as `ssd-2`, `ssd-redwood-1`, `ssd-rocksdb-v1` or `memory`.
+
+<a id="nestedatt--cluster--fault_domain"></a>
+### Nested Schema for `cluster.fault_domain`
+
+Read-Only:
+
+- `key` (String) Fault domain key. Read from `cluster.faultDomain.key`. The chart default is `kubernetes.io/hostname`.
+- `value_from` (String) Fault domain value source. Read from `cluster.faultDomain.valueFrom`. The chart default is `spec.nodeName`.
+
+
+<a id="nestedatt--cluster--process_counts"></a>
+### Nested Schema for `cluster.process_counts`
+
+Read-Only:
+
+- `cluster_controller` (Number) Number of cluster controller processes. Read from `cluster.processCounts.cluster_controller`. The chart default is `1`.
+- `stateless` (Number) Number of stateless processes. With `-1` the operator provisions none of that class, with `0` it computes the number.
+- `storage` (Number) Number of storage processes (determines cluster size). Read from `cluster.processCounts.storage`. The chart default is `3`.
+
+
+
+<a id="nestedatt--monitoring"></a>
+### Nested Schema for `monitoring`
+
+Read-Only:
+
+- `enabled` (Boolean) Enable WorkloadMonitor integration. Read from `monitoring.enabled`. The chart default is `true`.
+
 
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
@@ -49,6 +121,15 @@ Read-Only:
 
 - `cpu` (String) CPU available to each replica.
 - `memory` (String) Memory available to each replica.
+
+
+<a id="nestedatt--security_context"></a>
+### Nested Schema for `security_context`
+
+Read-Only:
+
+- `run_as_group` (Number) Group ID to run the container. Read from `securityContext.runAsGroup`. The chart default is `4059`.
+- `run_as_user` (Number) User ID to run the container. Read from `securityContext.runAsUser`. The chart default is `4059`.
 
 
 <a id="nestedatt--storage"></a>

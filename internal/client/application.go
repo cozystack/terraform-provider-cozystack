@@ -55,7 +55,8 @@ type Resource struct {
 	// does not list; when it is nil, Update replaces the spec.
 	Managed []string
 	// Superseded maps a deprecated dotted spec path to the top-level key that
-	// replaces it. Update drops the path when it changes that key's value.
+	// replaces it. Update drops the path when it changes that key's value and
+	// keeps the live one otherwise, also below a key the provider manages.
 	Superseded map[string]string
 	// RefuseLive, when set, checks the live spec that this one update is about
 	// to change. An error stops the update before anything is sent.
@@ -193,7 +194,7 @@ func mergeSpec(res Resource, desired, live map[string]any) (map[string]any, erro
 	}
 
 	spec := fillFromLive(keepUnmanaged(desired, live, res.Managed), live, res.KeepLive)
-	spec = dropSuperseded(spec, live, res.Superseded)
+	spec = settleSuperseded(spec, live, res.Superseded)
 	spec = fillFromLive(spec, live, splitPaths(res.Preserve))
 
 	if res.Refuse != nil {
@@ -225,10 +226,14 @@ func keepUnmanaged(spec, live map[string]any, managed []string) map[string]any {
 	return out
 }
 
-func dropSuperseded(spec, live map[string]any, superseded map[string]string) map[string]any {
+func settleSuperseded(spec, live map[string]any, superseded map[string]string) map[string]any {
 	for path, replacement := range superseded {
-		if !sameSetting(spec[replacement], live[replacement]) {
-			spec = without(spec, strings.Split(path, "."))
+		keys := strings.Split(path, ".")
+
+		if sameSetting(spec[replacement], live[replacement]) {
+			spec = fillFromLive(spec, live, [][]string{keys})
+		} else {
+			spec = without(spec, keys)
 		}
 	}
 
