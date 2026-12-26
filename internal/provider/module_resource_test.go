@@ -309,8 +309,13 @@ func moduleCollections() map[string]map[string]string {
 			"machines": "hostname", "machines.mac": wholeList, "machines.name_servers": wholeList, "machines.time_servers": wholeList,
 			"whitelist": leftOutValue, "whitelist_http": follows,
 		},
-		"cozystack_etcd":    {},
-		"cozystack_ingress": {"whitelist": leftOutValue},
+		"cozystack_etcd":         {},
+		"cozystack_ingress":      {"whitelist": leftOutValue},
+		"cozystack_computeplane": {"node_groups": mapEntries, "node_groups.gpus": "name", "node_groups.roles": wholeList},
+		"cozystack_seaweedfs": {
+			"filer.whitelist": leftOutValue + ", " + follows,
+			"volume.pools":    mapEntries, "volume.zones": mapEntries, "volume.zones.pools": mapEntries,
+		},
 		"cozystack_monitoring": {
 			"logs_storages": "name", "metrics_storages": "name", "tracing_storages": "name", "oidc": follows, "oidc.users": "email",
 			"alerta.alerts.email.alertnames": wholeList, "alerta.alerts.email.severities": wholeList,
@@ -397,6 +402,15 @@ func TestModuleCreateStopsOverAnUnseenChange(t *testing.T) {
 		}
 	}
 
+	pool := map[string]any{"diskType": "ssd"}
+	group := func(gpus ...string) any {
+		names := make([]any, 0, len(gpus))
+		for _, name := range gpus {
+			names = append(names, map[string]any{"name": name})
+		}
+
+		return map[string]any{"maxReplicas": int64(1), "roles": []any{"ingress-nginx"}, "gpus": names}
+	}
 	stack := func(name string) any { return map[string]any{"name": name, "storage": "10Gi"} }
 	user := func(email, role string) map[string]any { return map[string]any{"email": email, "role": role} }
 
@@ -456,6 +470,36 @@ func TestModuleCreateStopsOverAnUnseenChange(t *testing.T) {
 		},
 		"OIDC": {
 			"monitoring", "oidc", map[string]any{"oidc": grafanaOIDC("System", user("a@example.com", "Admin"))}, nil, "oidc",
+		},
+		"node groups": {
+			"computeplane", "node_groups",
+			map[string]any{"nodeGroups": map[string]any{"general": group(), "other": group("a"), "third": group()}},
+			map[string]any{"nodeGroups": map[string]any{"other": group("a")}},
+			`node_groups["general"], node_groups["third"]`,
+		},
+		"GPUs of a node group": {
+			"computeplane", "node_groups",
+			map[string]any{"nodeGroups": map[string]any{"general": group("a", "b", "b")}},
+			map[string]any{"nodeGroups": map[string]any{"general": group("b")}},
+			`node_groups["general"].gpus["a"], node_groups["general"].gpus["b"]`,
+		},
+		"zones and pools": {
+			"seaweedfs", "volume",
+			map[string]any{"volume": map[string]any{
+				"pools": map[string]any{"fast": pool, "slow": pool},
+				"zones": map[string]any{"a": map[string]any{"pools": map[string]any{"fast": pool, "slow": pool}}, "b": map[string]any{}},
+			}},
+			map[string]any{"volume": map[string]any{
+				"pools": map[string]any{"fast": pool},
+				"zones": map[string]any{"a": map[string]any{"pools": map[string]any{"slow": pool}}},
+			}},
+			`volume.pools["slow"], volume.zones["a"].pools["fast"], volume.zones["b"]`,
+		},
+		"networks of a filer": {
+			"seaweedfs", "filer",
+			map[string]any{"filer": map[string]any{"replicas": int64(2), "whitelist": []any{"192.0.2.0/24", "198.51.100.0/24"}}},
+			map[string]any{"filer": map[string]any{"replicas": int64(2), "whitelist": []any{"198.51.100.0/24"}}},
+			`filer.whitelist["192.0.2.0/24"]`,
 		},
 		"no machines": {
 			"bootbox", "machines",
@@ -700,6 +744,26 @@ func TestModuleCreateWritesTheConfiguredValueOverAnother(t *testing.T) {
 			map[string]any{"whitelist": []any{"198.51.100.0/24", "192.0.2.0/24"}},
 			map[string]any{"whitelist": []any{"198.51.100.0/24", "192.0.2.0/24"}},
 		},
+		"a new group and another size": {
+			"computeplane", "node_groups",
+			map[string]any{"nodeGroups": map[string]any{"a": map[string]any{"diskSize": "20Gi", "storageClass": "own", "unknownToTheProvider": "kept"}}},
+			map[string]any{"nodeGroups": map[string]any{"a": map[string]any{"diskSize": "30Gi"}, "b": map[string]any{"diskSize": "40Gi"}}},
+			map[string]any{"nodeGroups": map[string]any{
+				"a": map[string]any{"diskSize": "30Gi", "storageClass": "own", "unknownToTheProvider": "kept"}, "b": map[string]any{"diskSize": "40Gi"},
+			}},
+		},
+		"a new pool of a zone": {
+			"seaweedfs", "volume",
+			map[string]any{"volume": map[string]any{"zones": map[string]any{"a": map[string]any{
+				"size": "10Gi", "pools": map[string]any{"fast": map[string]any{"diskType": "ssd", "size": "5Gi"}},
+			}}}},
+			map[string]any{"volume": map[string]any{"zones": map[string]any{"a": map[string]any{
+				"pools": map[string]any{"fast": map[string]any{"diskType": "nvme"}, "slow": map[string]any{"diskType": "hdd"}},
+			}}}},
+			map[string]any{"volume": map[string]any{"zones": map[string]any{"a": map[string]any{
+				"size": "10Gi", "pools": map[string]any{"fast": map[string]any{"diskType": "nvme", "size": "5Gi"}, "slow": map[string]any{"diskType": "hdd"}},
+			}}}},
+		},
 		"another JSON object": {
 			"etcd", "affinity",
 			map[string]any{"affinity": map[string]any{"nodeAffinity": map[string]any{}}},
@@ -732,17 +796,33 @@ func TestModuleCreateWritesTheConfiguredValueOverAnother(t *testing.T) {
 func TestModuleCreateStopsOverAnUnreadableValue(t *testing.T) {
 	t.Parallel()
 
-	api := applicationAPI(client.EtcdResource(), "etcd", map[string]any{"replicas": "many"})
-	h, _ := moduleServer(t, "etcd", api)
-	none, config := tftypes.NewValue(h.objectType, nil), h.moduleConfig(map[string]tftypes.Value{"size": tftypes.NewValue(tftypes.String, "5Gi")})
+	for name, test := range map[string]struct {
+		live map[string]any
+		path string
+	}{
+		"etcd":         {map[string]any{"replicas": "many"}, "replicas"},
+		"ingress":      {map[string]any{"replicas": "many"}, "replicas"},
+		"bootbox":      {map[string]any{"machines": "many"}, "machines"},
+		"monitoring":   {map[string]any{"grafana": []any{}}, "grafana"},
+		"seaweedfs":    {map[string]any{"filer": []any{}}, "filer"},
+		"computeplane": {map[string]any{"nodeGroups": []any{}}, "node_groups"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	applied, _ := h.apply(none, config, h.plan("plan", none, config, nil))
-	if got := summaries(applied.Diagnostics); !strings.Contains(got, "ERROR ") || !strings.Contains(got, "replicas") {
-		t.Errorf("create diagnostics = %q, want an error about replicas", got)
-	}
+			api := applicationAPI(keepStoredKinds()[name].res, name, test.live)
+			h, _ := moduleServer(t, name, api)
+			none, config := tftypes.NewValue(h.objectType, nil), h.moduleConfig(nil)
 
-	if got := writes(api); len(got) > 0 {
-		t.Errorf("the create sent %v", got)
+			applied, _ := h.apply(none, config, h.plan("plan", none, config, nil))
+			if got := summaries(applied.Diagnostics); !strings.Contains(got, "ERROR ") || !strings.Contains(got, test.path) {
+				t.Errorf("create diagnostics = %q, want an error about %s", got, test.path)
+			}
+
+			if got := writes(api); len(got) > 0 {
+				t.Errorf("the create sent %v", got)
+			}
+		})
 	}
 }
 
@@ -818,10 +898,71 @@ func TestModuleCreateKeepsTheFieldsOfAListedStorage(t *testing.T) {
 	}
 }
 
+func TestModuleCreateKeepsTheFieldsOfAnEntryOfAMap(t *testing.T) {
+	t.Parallel()
+
+	pool := map[string]any{"diskType": "ssd", "replicas": int64(4), "size": "5Gi", "storageClass": "own"}
+
+	for name, test := range map[string]struct {
+		kind, attribute  string
+		live, configured map[string]any
+	}{
+		"node groups": {
+			"computeplane", "node_groups",
+			map[string]any{"nodeGroups": map[string]any{"general": map[string]any{
+				"minReplicas": int64(2), "maxReplicas": int64(5), "instanceType": "u1.large", "diskSize": "90Gi", "storageClass": "own",
+				"maxUnavailable": int64(1), "roles": []any{"ingress-nginx"}, "gpus": []any{map[string]any{"name": "a"}},
+				"resources": map[string]any{"cpu": "4", "memory": "8Gi"},
+			}}},
+			map[string]any{"nodeGroups": map[string]any{"general": map[string]any{"maxReplicas": int64(5)}}},
+		},
+		"zones and pools": {
+			"seaweedfs", "volume",
+			map[string]any{"volume": map[string]any{
+				"diskType": "hdd",
+				"pools":    map[string]any{"fast": pool},
+				"zones": map[string]any{"a": map[string]any{
+					"dataCenter": "dc1", "nodeSelector": "x: y", "replicas": int64(1), "size": "50Gi", "storageClass": "own",
+					"pools": map[string]any{"fast": pool},
+				}},
+			}},
+			map[string]any{"volume": map[string]any{
+				"pools": map[string]any{"fast": map[string]any{"diskType": "ssd"}},
+				"zones": map[string]any{"a": map[string]any{"pools": map[string]any{"fast": map[string]any{"diskType": "ssd"}}}},
+			}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			res := keepStoredKinds()[test.kind].res
+			reference, _ := moduleServer(t, test.kind, applicationAPI(res, test.kind, runtime.DeepCopyJSON(test.configured)))
+			api := applicationAPI(res, test.kind, runtime.DeepCopyJSON(test.live))
+			h, _ := moduleServer(t, test.kind, api)
+			none := tftypes.NewValue(h.objectType, nil)
+			config := h.moduleConfig(map[string]tftypes.Value{test.attribute: rawAttribute(t, reference.read(test.kind), test.attribute)})
+
+			applied, state := h.apply(none, config, h.plan("plan", none, config, nil))
+			h.failOn("create", applied.Diagnostics)
+
+			spec := liveSpec(t, client.New(api), res, test.kind)
+			for key, want := range test.live {
+				if !reflect.DeepEqual(spec[key], want) {
+					t.Errorf("%s = %v, want %v", key, spec[key], want)
+				}
+			}
+
+			if again := h.plannedValue(state, config); !again.Equal(state) {
+				t.Errorf("the plan after the create changes %v to %v", state, again)
+			}
+		})
+	}
+}
+
 func TestModuleClearsTheSchedulingClass(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{"etcd", "ingress", "bootbox", "monitoring"} {
+	for _, name := range []string{"etcd", "ingress", "bootbox", "monitoring", "seaweedfs"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -935,6 +1076,69 @@ func TestMonitoringCreateReadsThePartsOfOIDC(t *testing.T) {
 
 			if stopped := len(writes(api)) == 0; stopped != (test.names != "") {
 				t.Errorf("the create sent %v", writes(api))
+			}
+		})
+	}
+}
+
+// The filer whitelist follows a configured filer block, which a create over a
+// stored one stops at, and is kept without the block.
+func TestFilerWhitelistFollowsAConfiguredFiler(t *testing.T) {
+	t.Parallel()
+
+	stored := map[string]any{"filer": map[string]any{"replicas": int64(2), "whitelist": []any{"192.0.2.0/24"}}}
+
+	for name, test := range map[string]struct {
+		configured, update bool
+		want               []any
+	}{
+		"create without the block": {false, false, []any{"192.0.2.0/24"}},
+		"create with the block":    {true, false, nil},
+		"update without the block": {false, true, []any{"192.0.2.0/24"}},
+		"update with the block":    {true, true, []any{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			api := applicationAPI(client.SeaweedFSResource(), "seaweedfs", runtime.DeepCopyJSON(stored))
+			h, kind := moduleServer(t, "seaweedfs", api)
+
+			prior, attributes := tftypes.NewValue(h.objectType, nil), map[string]tftypes.Value{
+				"replication_factor": tftypes.NewValue(tftypes.Number, 3),
+			}
+			if test.update {
+				prior = h.read("seaweedfs")
+			}
+
+			if test.configured {
+				object, _ := h.objectType.(tftypes.Object)
+				filer, _ := object.AttributeTypes["filer"].(tftypes.Object)
+				fields := map[string]tftypes.Value{}
+
+				for field, typ := range filer.AttributeTypes {
+					fields[field] = tftypes.NewValue(typ, nil)
+				}
+
+				fields["replicas"] = tftypes.NewValue(tftypes.Number, 2)
+				attributes["filer"] = tftypes.NewValue(filer, fields)
+			}
+
+			config := h.moduleConfig(attributes)
+
+			applied, _ := h.apply(prior, config, h.plan("plan", prior, config, nil))
+			if test.want == nil {
+				if got := summaries(applied.Diagnostics); !strings.Contains(got, "/seaweedfs: filer.whitelist: "+errUnseenChange.Error()) || len(writes(api)) > 0 {
+					t.Errorf("apply diagnostics = %q, writes %v, want a stop", got, writes(api))
+				}
+
+				return
+			}
+
+			h.failOn("apply", applied.Diagnostics)
+
+			filer, _ := liveSpec(t, client.New(api), kind.res, "seaweedfs")["filer"].(map[string]any)
+			if got := filer["whitelist"]; !reflect.DeepEqual(got, test.want) {
+				t.Errorf("whitelist = %v, want %v", got, test.want)
 			}
 		})
 	}

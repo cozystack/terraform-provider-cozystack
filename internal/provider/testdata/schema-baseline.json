@@ -5748,6 +5748,121 @@
       "mode": "optional+computed"
     }
   },
+  "resource computeplane": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "node_groups": {
+      "type": "MapNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.disk_size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.gpus": {
+      "type": "ListNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.gpus.name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "node_groups.instance_type": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.kubelet": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.kubelet.eviction_hard_memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.kubelet.eviction_soft_memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.kubelet.kube_reserved_cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.kubelet.kube_reserved_memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.kubelet.system_reserved_cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.kubelet.system_reserved_memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.max_replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.max_unavailable": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.min_replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.roles": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "node_groups.storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
   "resource etcd": {
     "affinity": {
       "type": "StringAttribute custom jsontypes.NormalizedType",
@@ -9316,6 +9431,334 @@
     "uid": {
       "type": "StringAttribute",
       "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource seaweedfs": {
+    "bucket_lifecycle": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "bucket_lifecycle.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "bucket_lifecycle.storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cosi": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "cosi.orphan_identities": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "db": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "db.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "db.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "db.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "db.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "db.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "db.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "db.storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "filer": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "filer.grpc_host": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "filer.grpc_port": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "filer.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "filer.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "filer.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "filer.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "filer.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "filer.whitelist": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "master": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "master.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "master.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "master.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "master.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "master.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "master.topology_spread_policy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "master.volume_size_limit_mb": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replication_factor": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "s3": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "s3.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "s3.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "s3.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "s3.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "s3.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "topology": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.disk_type": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.pools": {
+      "type": "MapNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.pools.disk_type": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "volume.pools.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "volume.pools.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.pools.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.pools.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.pools.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.pools.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.pools.storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "volume.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones": {
+      "type": "MapNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.data_center": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.node_selector": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.pools": {
+      "type": "MapNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.pools.disk_type": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "volume.zones.pools.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.pools.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.pools.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.pools.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.pools.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.pools.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.pools.storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "volume.zones.storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
     },
     "wait_for_ready": {
       "type": "BoolAttribute",

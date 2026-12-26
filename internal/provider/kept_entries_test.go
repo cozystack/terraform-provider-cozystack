@@ -18,6 +18,7 @@ import (
 func keptEntries() map[string][]string {
 	return map[string][]string{
 		"bootbox":      {"machines", "whitelist"},
+		"computeplane": {"node_groups"},
 		"external_dns": {"domain_filters", "extra_args"},
 		"foundationdb": {"custom_parameters"},
 		"harbor":       {"management_whitelist"},
@@ -35,6 +36,7 @@ func keptEntries() map[string][]string {
 		"monitoring":       {"alerta.alerts.email.alertnames", "alerta.alerts.email.severities", "alerta.alerts.slack.disabled_severity", "alerta.alerts.telegram.disabled_severity", "logs_storages", "metrics_storages", "tracing_collector.redact_attributes", "tracing_storages"},
 		"postgres":         {"databases", "databases.extensions", "postgresql.parameters", "postgresql.shared_preload_libraries"},
 		"rabbitmq":         {"vhosts"},
+		"seaweedfs":        {"volume.pools", "volume.zones"},
 		"tcpbalancer":      {"http_and_https.endpoints", "whitelist"},
 		"tenant":           {"allowed_scheduling_classes", "resource_quotas"},
 		"vminstance":       {"disks", "external_ports", "gpus", "networks", "ssh_keys"},
@@ -51,6 +53,7 @@ func followingEntries() map[string][]string {
 		"bootbox":          {"machines.mac", "machines.name_servers", "machines.time_servers"},
 		"bucket":           {"users"},
 		"clickhouse":       {"users"},
+		"computeplane":     {"node_groups.gpus", "node_groups.roles"},
 		"kafka":            {"users"},
 		"kubernetes":       {"oidc.users"},
 		"kubernetes_nodes": {"kernel_modules", "kernel_modules.parameters"},
@@ -61,6 +64,7 @@ func followingEntries() map[string][]string {
 		"opensearch":       {"users", "users.roles"},
 		"postgres":         {"databases.roles.admin", "databases.roles.readonly", "users"},
 		"rabbitmq":         {"users", "vhosts.roles.admin", "vhosts.roles.readonly"},
+		"seaweedfs":        {"filer.whitelist", "volume.zones.pools"},
 		"vpc":              {"peers", "subnets.allow_subnets"},
 		"vpc_cozyplane":    {"cidrs", "peers"},
 		"vpn":              {"users"},

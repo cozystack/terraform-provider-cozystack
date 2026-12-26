@@ -4,11 +4,550 @@ package provider
 
 import (
 	"context"
+	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+func genSeaweedfsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
+	attributes := map[string]rschema.Attribute{
+		"cosi": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"orphan_identities": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("auto", "delete", "report")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "What installs and upgrades do with S3 identities left behind by deleted BucketAccesses: `delete` removes them, `report` only lists them in an Event, `auto` reports when `filer.grpc_host` is set and removes them otherwise. Set `report` when other clusters use this filer in another way, or their identities are removed. Written to `cosi.orphanIdentities`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Bucket provisioning configuration. Written to `cosi`.",
+		},
+		"db": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of database replicas. Written to `db.replicas`. The chart default is `2`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Number of CPU cores allocated. Written to `db.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Amount of memory allocated. Written to `db.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `db.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `db.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+				},
+				"size": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Persistent Volume size. Written to `db.size`. The chart default is `10Gi`.",
+				},
+				"storage_class": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "StorageClass used to store the data. Written to `db.storageClass`. The chart default is an empty string.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Database configuration. Written to `db`.",
+		},
+		"filer": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"grpc_host": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Hostname that exposes the filer to other clusters through the ingress; an empty string exposes nothing. With the topology `Client`, the host of the remote filer to use. Written to `filer.grpcHost`. The chart default is an empty string.",
+				},
+				"grpc_port": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Port of the remote filer with the topology `Client`. Written to `filer.grpcPort`. The chart default is `443`.",
+				},
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of filer replicas. Written to `filer.replicas`. The chart default is `2`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Number of CPU cores allocated. Written to `filer.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Amount of memory allocated. Written to `filer.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `filer.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `filer.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+				},
+				"whitelist": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues()},
+					PlanModifiers:       []planmodifier.List{emptyWhenLeftOut()},
+					MarkdownDescription: "Source address list that the chart writes to the ingress of the filer. Written to `filer.whitelist`. Left out of a configured `filer`, it is planned as an empty list.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Filer service configuration. Written to `filer`.",
+		},
+		"host": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "The hostname used to access SeaweedFS externally (defaults to 's3' subdomain for the tenant host). Written to `host`. The chart default is an empty string.",
+		},
+		"bucket_lifecycle": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Run the SeaweedFS admin server and a worker that applies bucket lifecycle rules, once a day. Written to `lifecycle.enabled`. The chart default is `false`.",
+				},
+				"storage_class": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "StorageClass of the 1Gi volume of the admin server; an empty string stands for the cluster default. Set it before `enabled`: while `enabled` is true, a change makes every upgrade of the storage fail until it is reverted. Written to `lifecycle.storageClass`. The chart default is an empty string.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "S3 bucket lifecycle configuration. Written to `lifecycle`.",
+		},
+		"master": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of master replicas. Written to `master.replicas`. The chart default is `3`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Number of CPU cores allocated. Written to `master.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Amount of memory allocated. Written to `master.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `master.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `master.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+				},
+				"topology_spread_policy": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("hard", "soft")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "How strictly the masters are kept one per node. `hard` keeps them apart through a drain, but counts every node, including one the masters cannot run on such as a tainted control plane, so with such a node the masters need as many usable nodes as replicas. `soft` drops the spread constraint and keeps only the preferred anti-affinity, for clusters with fewer usable nodes than masters. Written to `master.topologySpreadPolicy`; one of `hard`, `soft`. The chart default is `hard`.",
+				},
+				"volume_size_limit_mb": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.Int64{int64validator.Between(1, 30000)},
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Size in MB, from 1 to 30000, at which a volume stops taking writes. A change on a storage that holds data can stop writes to existing buckets or leave less room for new ones. Written to `master.volumeSizeLimitMB`. The chart default is `400`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Master service configuration. Written to `master`.",
+		},
+		"replication_factor": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Number of replicas of each volume; with the topology `MultiZone` at most the number of `volume.zones`. Written to `replicationFactor`. The chart default is `2`.",
+		},
+		"s3": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of S3 replicas. Written to `s3.replicas`. The chart default is `2`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Number of CPU cores allocated. Written to `s3.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Amount of memory allocated. Written to `s3.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `s3.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `s3.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "S3 service configuration. Written to `s3`.",
+		},
+		"scheduling_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(63)},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "The application's `schedulingClass`, an empty string for the class of the tenant. Cozystack decides which class the pods actually get. Written to `schedulingClass`.",
+		},
+		"topology": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("Client", "MultiZone", "Simple")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Topology of the storage. The chart does not render with another topology than the deployed one, and the tenant chart starts the deployment with `Simple`. `MultiZone` needs `volume.zones`, `Client` needs `filer.grpc_host`. Written to `topology`.",
+		},
+		"volume": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"disk_type": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "SeaweedFS disk type tag for the default volume servers (e.g., \"hdd\", \"ssd\"). Written to `volume.diskType`. The chart default is an empty string.",
+				},
+				"pools": rschema.MapNestedAttribute{
+					Optional: true,
+					Computed: true,
+					NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+						"disk_type": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig()},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "SeaweedFS disk type tag (e.g., \"ssd\", \"hdd\", \"nvme\"). Written to `volume.pools.diskType`. Required when the enclosing object is configured.",
+						},
+						"replicas": rschema.Int64Attribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.Int64{clearWhenLeftOut()},
+							MarkdownDescription: "Number of volume replicas. Written to `volume.pools.replicas`.",
+						},
+						"resources": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+									MarkdownDescription: "Number of CPU cores allocated. Written to `volume.pools.resources.cpu`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+									MarkdownDescription: "Amount of memory allocated. Written to `volume.pools.resources.memory`.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{clearWhenLeftOut()},
+							MarkdownDescription: "Explicit CPU and memory configuration. Written to `volume.pools.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+						},
+						"resources_preset": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `volume.pools.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. On an in-place update, leaving `resources` out of a configured entry removes the whole stored block when the last apply set it, and the preset applies again; otherwise the stored values stay and still override the preset.",
+						},
+						"size": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Persistent Volume size. Written to `volume.pools.size`.",
+						},
+						"storage_class": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Kubernetes StorageClass for the pool. Written to `volume.pools.storageClass`.",
+						},
+					}},
+					PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Storage pools, keyed by name, each with its own volume servers and disk type. Only for the topology `Simple`; with `MultiZone` use the `pools` of a zone. An update removes an entry left out of a configured map; a create stops before the write instead. Written to `volume.pools`. The chart default is an empty map.",
+				},
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of volume replicas. Written to `volume.replicas`. The chart default is `2`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Number of CPU cores allocated. Written to `volume.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Amount of memory allocated. Written to `volume.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `volume.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `volume.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+				},
+				"size": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Persistent Volume size. Written to `volume.size`. The chart default is `10Gi`.",
+				},
+				"storage_class": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "StorageClass used to store the data. Written to `volume.storageClass`. The chart default is an empty string.",
+				},
+				"zones": rschema.MapNestedAttribute{
+					Optional: true,
+					Computed: true,
+					NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+						"data_center": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`), "must match `^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "SeaweedFS data center name for this zone. Written to `volume.zones.dataCenter`.",
+						},
+						"node_selector": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Node selector of the zone as YAML text; the chart uses `topology.kubernetes.io/zone: <zone name>` without it. Written to `volume.zones.nodeSelector`.",
+						},
+						"pools": rschema.MapNestedAttribute{
+							Optional: true,
+							Computed: true,
+							NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+								"disk_type": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{requiredInConfig()},
+									PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+									MarkdownDescription: "SeaweedFS disk type tag (e.g., \"ssd\", \"hdd\", \"nvme\"). Written to `volume.zones.pools.diskType`. Required when the enclosing object is configured.",
+								},
+								"replicas": rschema.Int64Attribute{
+									Optional:            true,
+									Computed:            true,
+									PlanModifiers:       []planmodifier.Int64{clearWhenLeftOut()},
+									MarkdownDescription: "Number of volume replicas. Written to `volume.zones.pools.replicas`.",
+								},
+								"resources": rschema.SingleNestedAttribute{
+									Optional: true,
+									Computed: true,
+									Attributes: map[string]rschema.Attribute{
+										"cpu": rschema.StringAttribute{
+											Optional:            true,
+											Computed:            true,
+											Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+											PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+											MarkdownDescription: "Number of CPU cores allocated. Written to `volume.zones.pools.resources.cpu`.",
+										},
+										"memory": rschema.StringAttribute{
+											Optional:            true,
+											Computed:            true,
+											Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+											PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+											MarkdownDescription: "Amount of memory allocated. Written to `volume.zones.pools.resources.memory`.",
+										},
+									},
+									PlanModifiers:       []planmodifier.Object{clearWhenLeftOut()},
+									MarkdownDescription: "Explicit CPU and memory configuration. Written to `volume.zones.pools.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+								},
+								"resources_preset": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+									PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+									MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `volume.zones.pools.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. On an in-place update, leaving `resources` out of a configured entry removes the whole stored block when the last apply set it, and the preset applies again; otherwise the stored values stay and still override the preset.",
+								},
+								"size": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+									MarkdownDescription: "Persistent Volume size. Written to `volume.zones.pools.size`.",
+								},
+								"storage_class": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+									PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+									MarkdownDescription: "Kubernetes StorageClass for the pool. Written to `volume.zones.pools.storageClass`.",
+								},
+							}},
+							PlanModifiers:       []planmodifier.Map{clearWhenLeftOut()},
+							MarkdownDescription: "A map of storage pools for this zone. Written to `volume.zones.pools`.",
+						},
+						"replicas": rschema.Int64Attribute{
+							Optional:            true,
+							Computed:            true,
+							PlanModifiers:       []planmodifier.Int64{clearWhenLeftOut()},
+							MarkdownDescription: "Number of replicas in the zone. Written to `volume.zones.replicas`.",
+						},
+						"size": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Persistent Volume size of a volume server in the zone; a pool can set its own. Written to `volume.zones.size`.",
+						},
+						"storage_class": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "StorageClass used to store zone data. Written to `volume.zones.storageClass`.",
+						},
+					}},
+					PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Zones of the topology `MultiZone`, keyed by name. An update removes an entry left out of a configured map; a create stops before the write instead. Written to `volume.zones`. The chart default is an empty map.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Volume service configuration. Written to `volume`.",
+		},
+	}
+
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"} {
+		attributes[name] = legacy[name]
+	}
+
+	return rschema.Schema{MarkdownDescription: "The settings of the SeaweedFS object storage of a tenant. The tenant chart creates it under the name `seaweedfs` while `seaweedfs = true` on `cozystack_tenant`, and deletes it with its data once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when the object holds an entry that a configured map leaves out, or a value of `filer.whitelist` that a configured `filer` leaves out: add it to the configuration, or import the object to see the change in the plan. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. There are three exceptions: `whitelist` of a configured `filer` follows the configuration, a field left out of a configured `resources` follows the rule described on that attribute, and an in-place update drops a field left out of a configured zone or pool when the last apply set it. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there. Use one resource per namespace: two of them overwrite each other's settings.", Attributes: attributes}
+}
 
 func genSeaweedfsDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
@@ -438,6 +977,58 @@ var seaweedfsSpecKeys = map[string]string{
 	"volume.zones.storage_class":          "storageClass",
 }
 
+func (*seaweedfsSpec) specKeys() map[string]string { return seaweedfsSpecKeys }
+
+func (*seaweedfsSpec) specDefaults() []string {
+	return []string{
+		"bucket_lifecycle",
+		"bucket_lifecycle.enabled",
+		"bucket_lifecycle.storage_class",
+		"cosi",
+		"cosi.orphan_identities",
+		"db",
+		"db.replicas",
+		"db.resources",
+		"db.resources_preset",
+		"db.size",
+		"db.storage_class",
+		"filer",
+		"filer.grpc_host",
+		"filer.grpc_port",
+		"filer.replicas",
+		"filer.resources",
+		"filer.resources_preset",
+		"filer.whitelist",
+		"host",
+		"master",
+		"master.replicas",
+		"master.resources",
+		"master.resources_preset",
+		"master.topology_spread_policy",
+		"master.volume_size_limit_mb",
+		"replication_factor",
+		"s3",
+		"s3.replicas",
+		"s3.resources",
+		"s3.resources_preset",
+		"scheduling_class",
+		"topology",
+		"volume",
+		"volume.disk_type",
+		"volume.pools",
+		"volume.replicas",
+		"volume.resources",
+		"volume.resources_preset",
+		"volume.size",
+		"volume.storage_class",
+		"volume.zones",
+	}
+}
+
+func (s *seaweedfsSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genSeaweedfsSchema(nil), seaweedfsSpecKeys)
+}
+
 func (s *seaweedfsSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
-	return flattenGeneratedDataSource(ctx, spec, s, genSeaweedfsDataSourceSchema(nil), seaweedfsSpecKeys)
+	return flattenGeneratedSpec(ctx, spec, s, genSeaweedfsSchema(nil), seaweedfsSpecKeys)
 }

@@ -425,7 +425,18 @@ func (o *kindOverrides) keepStored(attrs []*attr, belowList bool) []string {
 		problems = append(problems, o.keepStored(field.Children, belowList || listOfObjects || planned)...)
 	}
 
+	markClearedSizing(attrs)
+
 	return problems
+}
+
+func markClearedSizing(attrs []*attr) {
+	clears := slices.ContainsFunc(attrs, func(field *attr) bool {
+		return field.SpecKey == "resources" && slices.Contains(field.PlanModifiers, clearWhenLeftOut)
+	})
+	for _, field := range attrs {
+		field.ClearsSizing = clears && field.SpecKey == presetKey
+	}
 }
 
 func (o *kindOverrides) declarationProblems(field *attr, override attributeOverride, belowList, listOfObjects bool) []string {

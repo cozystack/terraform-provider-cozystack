@@ -20,7 +20,7 @@ func IngressResource() Resource {
 
 // ComputePlaneResource describes the apps.cozystack.io ComputePlane resource.
 func ComputePlaneResource() Resource {
-	return Resource{Resource: "computeplanes", Kind: "ComputePlane"}
+	return Resource{Resource: "computeplanes", Kind: "ComputePlane", Managed: []string{"nodeGroups"}}
 }
 
 // InfoResource describes the apps.cozystack.io Info resource.
@@ -48,4 +48,12 @@ func MonitoringResource() Resource {
 }
 
 // SeaweedFSResource describes the apps.cozystack.io SeaweedFS resource.
-func SeaweedFSResource() Resource { return Resource{Resource: "seaweedfses", Kind: "SeaweedFS"} }
+func SeaweedFSResource() Resource {
+	return Resource{
+		Resource: "seaweedfses",
+		Kind:     "SeaweedFS",
+		Managed: []string{
+			"cosi", "db", "filer", "host", "lifecycle", "master", "replicationFactor", "s3", "schedulingClass", "topology", "volume",
+		},
+	}
+}

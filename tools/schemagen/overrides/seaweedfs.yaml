@@ -1,9 +1,27 @@
 kind: SeaweedFS
 type: seaweedfs
 definition: seaweedfs.yaml
-dataSourceOnly: true
+keepStored: true
 attributes:
+  filer.whitelist: {followConfig: true, validators: ["listvalidator.NoNullValues()"]}
   lifecycle: {name: bucket_lifecycle}
+resource:
+  description: "The settings of the SeaweedFS object storage of a tenant. The tenant chart creates it under the name `seaweedfs` while `seaweedfs = true` on `cozystack_tenant`, and deletes it with its data once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when the object holds an entry that a configured map leaves out, or a value of `filer.whitelist` that a configured `filer` leaves out: add it to the configuration, or import the object to see the change in the plan. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. There are three exceptions: `whitelist` of a configured `filer` follows the configuration, a field left out of a configured `resources` follows the rule described on that attribute, and an in-place update drops a field left out of a configured zone or pool when the last apply set it. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there. Use one resource per namespace: two of them overwrite each other's settings."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    cosi.orphanIdentities: "What installs and upgrades do with S3 identities left behind by deleted BucketAccesses: `delete` removes them, `report` only lists them in an Event, `auto` reports when `filer.grpc_host` is set and removes them otherwise. Set `report` when other clusters use this filer in another way, or their identities are removed. Written to `cosi.orphanIdentities`."
+    filer.grpcHost: "Hostname that exposes the filer to other clusters through the ingress; an empty string exposes nothing. With the topology `Client`, the host of the remote filer to use. Written to `filer.grpcHost`. The chart default is an empty string."
+    filer.grpcPort: "Port of the remote filer with the topology `Client`. Written to `filer.grpcPort`. The chart default is `443`."
+    filer.whitelist: "Source address list that the chart writes to the ingress of the filer. Written to `filer.whitelist`."
+    lifecycle.storageClass: "StorageClass of the 1Gi volume of the admin server; an empty string stands for the cluster default. Set it before `enabled`: while `enabled` is true, a change makes every upgrade of the storage fail until it is reverted. Written to `lifecycle.storageClass`. The chart default is an empty string."
+    master.volumeSizeLimitMB: "Size in MB, from 1 to 30000, at which a volume stops taking writes. A change on a storage that holds data can stop writes to existing buckets or leave less room for new ones. Written to `master.volumeSizeLimitMB`. The chart default is `400`."
+    replicationFactor: "Number of replicas of each volume; with the topology `MultiZone` at most the number of `volume.zones`. Written to `replicationFactor`. The chart default is `2`."
+    schedulingClass: "The application's `schedulingClass`, an empty string for the class of the tenant. Cozystack decides which class the pods actually get. Written to `schedulingClass`."
+    topology: "Topology of the storage. The chart does not render with another topology than the deployed one, and the tenant chart starts the deployment with `Simple`. `MultiZone` needs `volume.zones`, `Client` needs `filer.grpc_host`. Written to `topology`."
+    volume.pools: "Storage pools, keyed by name, each with its own volume servers and disk type. Only for the topology `Simple`; with `MultiZone` use the `pools` of a zone. An update removes an entry left out of a configured map; a create stops before the write instead. Written to `volume.pools`. The chart default is an empty map."
+    volume.zones: "Zones of the topology `MultiZone`, keyed by name. An update removes an entry left out of a configured map; a create stops before the write instead. Written to `volume.zones`. The chart default is an empty map."
+    volume.zones.nodeSelector: "Node selector of the zone as YAML text; the chart uses `topology.kubernetes.io/zone: <zone name>` without it. Written to `volume.zones.nodeSelector`."
+    volume.zones.size: "Persistent Volume size of a volume server in the zone; a pool can set its own. Written to `volume.zones.size`."
 dataSource:
   description: "Read the SeaweedFS object storage of a tenant. The tenant chart creates it under the name `seaweedfs` while `seaweedfs = true` on `cozystack_tenant`."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
