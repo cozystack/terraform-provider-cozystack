@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -11,69 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
-
-// fullOIDCObject sets every OIDC key so the coverage guards see the whole
-// surface. An inline config and a secretRef are mutually exclusive in practice;
-// the schema validators reject that pairing, expand does not police it.
-func fullOIDCObject() types.Object {
-	user := types.ObjectValueMust(k8sOIDCUserObjectType(), map[string]attr.Value{
-		"email": types.StringValue("operator@example.test"),
-		"role":  types.StringValue("admin"),
-	})
-
-	secretRef := types.ObjectValueMust(k8sOIDCSecretRefObjectType(), map[string]attr.Value{
-		attrName: types.StringValue("tenant-authentication-config"),
-	})
-
-	customConfig := types.ObjectValueMust(k8sOIDCCustomConfigObjectType(), map[string]attr.Value{
-		"config":     types.StringValue("apiVersion: apiserver.config.k8s.io/v1beta1\n"),
-		"secret_ref": secretRef,
-	})
-
-	return types.ObjectValueMust(k8sOIDCObjectType(), map[string]attr.Value{
-		"mode":          types.StringValue("System"),
-		"users":         types.ListValueMust(types.ObjectType{AttrTypes: k8sOIDCUserObjectType()}, []attr.Value{user}),
-		"custom_config": customConfig,
-	})
-}
-
-func fullControlPlaneObject() types.Object {
-	apiServer := types.ObjectValueMust(k8sAPIServerObjectType(), map[string]attr.Value{
-		"extra_args": types.ListValueMust(types.StringType, []attr.Value{
-			types.StringValue("--requestheader-uid-headers=X-Remote-Uid"),
-		}),
-		"extra_volumes": types.ListValueMust(jsontypes.NormalizedType{}, []attr.Value{
-			jsontypes.NewNormalizedValue(`{"configMap":{"name":"auth-config"},"name":"auth-config"}`),
-		}),
-		"extra_volume_mounts": types.ListValueMust(jsontypes.NormalizedType{}, []attr.Value{
-			jsontypes.NewNormalizedValue(`{"mountPath":"/etc/kubernetes/auth","name":"auth-config"}`),
-		}),
-	})
-
-	return types.ObjectValueMust(k8sControlPlaneObjectType(), map[string]attr.Value{
-		"api_server": apiServer,
-	})
-}
-
-func fullKubernetesModel() kubernetesModel {
-	return kubernetesModel{
-		Name:         types.StringValue("cluster"),
-		Namespace:    types.StringValue("tenant-root"),
-		StorageClass: types.StringValue("replicated"),
-		Version:      types.StringValue("v1.35"),
-		Host:         types.StringValue("cluster.example.com"),
-		OIDC:         fullOIDCObject(),
-		ControlPlane: fullControlPlaneObject(),
-		Network: types.ObjectValueMust(k8sNetworkObjectType(), map[string]attr.Value{
-			attrName: types.StringValue("vpc-a"),
-		}),
-		Etcd: types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{
-			attrReplicas: types.Int64Value(1),
-		}),
-
-		SchedulingClass: types.StringValue("gpu-west"),
-	}
-}
 
 // nestedSpec walks into a nested block of the emitted spec.
 func nestedSpec(t *testing.T, spec map[string]any, path ...string) map[string]any {
@@ -93,19 +31,167 @@ func nestedSpec(t *testing.T, spec map[string]any, path ...string) map[string]an
 	return current
 }
 
-func TestKubernetesExpand_OmitsEmptyHost(t *testing.T) {
+func clusterBlock(values map[string]attr.Value, names ...string) types.Object {
+	return schemaBlock(kubernetesSchema(), values, names...)
+}
+
+func fullKubernetesSpec() map[string]any {
+	addon := func(chart string) map[string]any {
+		return map[string]any{"enabled": true, "valuesOverride": map[string]any{chart: map[string]any{"replicas": int64(2)}}}
+	}
+	component := func(cpu string) map[string]any {
+		return map[string]any{"resources": map[string]any{"cpu": cpu, "memory": "1Gi"}, "resourcesPreset": "t1.small"}
+	}
+
+	apiServer := component("500m")
+	apiServer["admissionControllers"] = []any{"NodeRestriction", "PodSecurity"}
+	apiServer["extraArgs"] = []any{"--v=2", "--requestheader-uid-headers=X-Remote-Uid"}
+	apiServer["extraVolumes"] = []any{
+		map[string]any{"configMap": map[string]any{"name": "auth-config"}, "name": "auth-config"},
+		map[string]any{"name": "audit", "secret": map[string]any{"secretName": "audit"}},
+	}
+	apiServer["extraVolumeMounts"] = []any{
+		map[string]any{"mountPath": "/etc/kubernetes/auth", "name": "auth-config"},
+		map[string]any{"mountPath": "/etc/kubernetes/audit", "name": "audit"},
+	}
+
+	ingress := addon("ingress-nginx")
+	ingress["exposeMethod"], ingress["hosts"] = "LoadBalancer", []any{"a.example.com", "b.example.com"}
+
+	return map[string]any{
+		"addons": map[string]any{
+			"certManager": addon("cert-manager"), "gpuOperator": addon("gpu-operator"), "hami": addon("hami"),
+			"ingressNginx": ingress, "monitoringAgents": addon("fluent-bit"), "ouroboros": addon("ouroboros"), "velero": addon("velero"),
+			"cilium":                map[string]any{"valuesOverride": map[string]any{"cilium": map[string]any{"mtu": int64(1400)}}},
+			"coredns":               map[string]any{"valuesOverride": map[string]any{"coredns": map[string]any{"replicaCount": int64(3)}}},
+			"gatewayAPI":            map[string]any{"enabled": true},
+			"verticalPodAutoscaler": map[string]any{"valuesOverride": map[string]any{"recommender": map[string]any{}}},
+		},
+		"controlPlane": map[string]any{
+			"apiServer": apiServer, "controllerManager": component("250m"), "konnectivity": map[string]any{"server": component("100m")},
+			"kubelet": map[string]any{"preferredAddressTypes": []any{"Hostname", "InternalIP"}}, "replicas": int64(3), "scheduler": component("150m"),
+		},
+		"etcd": map[string]any{"replicas": int64(1)}, "host": "cluster.example.com", "network": map[string]any{"name": "vpc-a"},
+		"oidc": map[string]any{
+			"mode":  "System",
+			"users": []any{map[string]any{"email": "operator@example.test", "role": "admin"}},
+			"customConfig": map[string]any{
+				"config":    "apiVersion: apiserver.config.k8s.io/v1beta1\n",
+				"secretRef": map[string]any{"name": "tenant-authentication-config"},
+			},
+		},
+		"proxmox": map[string]any{
+			"allowedNodes": []any{"pve1", "pve2"}, "ccm": map[string]any{"credentialsSecretName": "pve-ccm"},
+			"csi": map[string]any{
+				"credentialsSecretName": "pve-csi", "enabled": false,
+				"storageClasses": []any{
+					map[string]any{"name": "fast", "storage": "local-zfs", "fstype": "xfs", "reclaimPolicy": "Retain", "ssd": true},
+					map[string]any{"name": "slow", "storage": "nfs"},
+				},
+			},
+			"dnsServers": []any{"192.0.2.53", "198.51.100.53"}, "insecure": true,
+			"ipv4Config": map[string]any{"addresses": []any{"192.0.2.16/28", "192.0.2.64-192.0.2.96"}, "gateway": "192.0.2.1", "prefix": int64(25)},
+		},
+		"schedulingClass": "gpu-west", "storageClass": "local", "substrate": "proxmox", "version": "v1.34",
+	}
+}
+
+func fullKubernetesModel() kubernetesModel {
+	var model kubernetesModel
+
+	if diags := model.flatten(&client.Application{Name: "cluster", Namespace: "tenant-root", Spec: fullKubernetesSpec()}); diags.HasError() {
+		panic(diags)
+	}
+
+	return model
+}
+
+func TestKubernetesFlattenThenExpandKeepsTheSpec(t *testing.T) {
 	t.Parallel()
 
 	model := fullKubernetesModel()
-	model.Host = types.StringValue("")
 
 	got, diags := model.expand(context.Background())
 	if diags.HasError() {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	if _, ok := got.Spec[attrHost]; ok {
-		t.Errorf("host key present for empty host, want omitted")
+	want := fullKubernetesSpec()
+	if !reflect.DeepEqual(got.Spec, want) {
+		t.Errorf("spec after a round trip = %v, want %v", got.Spec, want)
+	}
+
+	assertManagedKeys(t, got.Spec, client.KubernetesResource())
+	assertSpecCoverage(t, got.Spec, kubernetes.ConfigSpec{})
+
+	class, _ := got.Spec["proxmox"].(map[string]any)["csi"].(map[string]any)["storageClasses"].([]any)[0].(map[string]any)
+	assertSpecCoverage(t, class, kubernetes.ProxmoxStorageClass{})
+}
+
+func TestKubernetesFlattenReportsAValueOfAnotherType(t *testing.T) {
+	t.Parallel()
+
+	spec := map[string]any{"controlPlane": map[string]any{"apiServer": map[string]any{"extraArgs": []any{true}}}}
+
+	var model kubernetesModel
+
+	if diags := model.flatten(&client.Application{Spec: spec}); !diags.HasError() {
+		t.Error("no error for an argument that is not a string")
+	}
+}
+
+func TestKubernetesFlattenReadsTheAttributes(t *testing.T) {
+	t.Parallel()
+
+	model := fullKubernetesModel()
+
+	if model.Version.ValueString() != "v1.34" || model.StorageClass.ValueString() != "local" || model.Host.ValueString() != "cluster.example.com" {
+		t.Errorf("version, storage_class and host = %v, %v and %v", model.Version, model.StorageClass, model.Host)
+	}
+
+	apiServer, _ := model.ControlPlane.Attributes()["api_server"].(types.Object)
+	if got := apiServer.Attributes()["extra_args"]; !got.Equal(stringList("--v=2", "--requestheader-uid-headers=X-Remote-Uid")) {
+		t.Errorf("control_plane.api_server.extra_args = %v", got)
+	}
+
+	cilium, _ := model.Addons.Attributes()["cilium"].(types.Object)
+	if got := cilium.Attributes()["values_override"]; !got.Equal(sensitiveJSON{jsontypes.NewNormalizedValue(`{"cilium":{"mtu":1400}}`)}) {
+		t.Errorf("addons.cilium.values_override = %v", got)
+	}
+}
+
+func TestKubernetesResourceFlatten_KeepsUnconfiguredOIDCOut(t *testing.T) {
+	t.Parallel()
+
+	app := &client.Application{Name: "cluster", Namespace: "tenant-root", Spec: map[string]any{
+		"oidc":         defaultOIDC(),
+		"controlPlane": map[string]any{"replicas": int64(2)},
+	}}
+
+	var (
+		resourceModel   kubernetesResourceModel
+		dataSourceModel kubernetesModel
+	)
+
+	if diags := resourceModel.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if !resourceModel.OIDC.IsNull() {
+		t.Errorf("oidc = %v after a read of an unconfigured cluster, want null", resourceModel.OIDC)
+	}
+
+	if got := resourceModel.ControlPlane.Attributes()[attrReplicas]; !types.Int64Value(2).Equal(got) {
+		t.Errorf("control_plane.replicas = %v, want the stored 2", got)
+	}
+
+	if diags := dataSourceModel.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	mode, _ := dataSourceModel.OIDC.Attributes()["mode"].(types.String)
+	if mode.ValueString() != "None" {
+		t.Errorf("data source oidc.mode = %q, want the platform's None", mode.ValueString())
 	}
 }
 
@@ -241,180 +327,7 @@ func TestKubernetesExpandOIDCUserKeysMatchUserSpec(t *testing.T) {
 	assertSpecCoverage(t, user, kubernetes.OIDCUser{})
 }
 
-// controlPlane is a passthrough to the KamajiControlPlane. Everything except
-// apiServer stays server-defaulted, so an unset block must not appear.
-func TestKubernetesExpand_ControlPlane(t *testing.T) {
-	t.Parallel()
-
-	model := fullKubernetesModel()
-	model.ControlPlane = types.ObjectNull(k8sControlPlaneObjectType())
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if _, ok := got.Spec["controlPlane"]; ok {
-		t.Fatalf("controlPlane key present for an unset block, want omitted")
-	}
-
-	model = fullKubernetesModel()
-
-	got, diags = model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	apiServer := nestedSpec(t, got.Spec, "controlPlane", "apiServer")
-
-	args, _ := apiServer["extraArgs"].([]any)
-	if len(args) != 1 || args[0] != "--requestheader-uid-headers=X-Remote-Uid" {
-		t.Errorf("apiServer.extraArgs = %v, want the single passthrough flag", args)
-	}
-
-	volumes, _ := apiServer["extraVolumes"].([]any)
-
-	volume, _ := volumes[0].(map[string]any)
-	if volume["name"] != "auth-config" {
-		t.Errorf("apiServer.extraVolumes[0] = %v, want the auth-config volume", volume)
-	}
-}
-
-func TestKubernetesFlatten_ControlPlane(t *testing.T) {
-	t.Parallel()
-
-	null, diags := flattenControlPlane(nil)
-	if diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	if !null.IsNull() {
-		t.Errorf("control_plane = %v for an absent key, want null", null)
-	}
-
-	got, diags := flattenControlPlane(map[string]any{
-		"apiServer": map[string]any{
-			"extraArgs":         []any{},
-			"extraVolumes":      []any{map[string]any{"name": "auth-config"}},
-			"extraVolumeMounts": []any{},
-		},
-	})
-	if diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	apiServer, _ := got.Attributes()["api_server"].(types.Object)
-
-	// The platform defaults these to empty lists, so an empty list read back is
-	// a real value and must not collapse to null.
-	args, _ := apiServer.Attributes()["extra_args"].(types.List)
-	if args.IsNull() {
-		t.Errorf("extra_args = null for a stored empty list, want an empty list")
-	}
-
-	volumes, _ := apiServer.Attributes()["extra_volumes"].(types.List)
-	if len(volumes.Elements()) != 1 {
-		t.Fatalf("extra_volumes has %d elements, want 1", len(volumes.Elements()))
-	}
-
-	encoded, _ := volumes.Elements()[0].(jsontypes.Normalized)
-	if encoded.ValueString() != `{"name":"auth-config"}` {
-		t.Errorf("extra_volumes[0] = %s, want the auth-config volume as JSON", encoded.ValueString())
-	}
-}
-
-func TestKubernetesFlatten_RoundTrip(t *testing.T) {
-	t.Parallel()
-
-	app := &client.Application{
-		Name:      "cluster",
-		Namespace: "tenant-root",
-		Spec: map[string]any{
-			"storageClass": "replicated",
-			"version":      "v1.34",
-			"host":         "cluster.example.com",
-		},
-		Status: client.ApplicationStatus{Version: "1.0.0", Ready: true},
-	}
-
-	var model kubernetesModel
-
-	if diags := model.flatten(app); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	if model.Version.ValueString() != "v1.34" {
-		t.Errorf("version = %q, want v1.34", model.Version.ValueString())
-	}
-}
-
-func TestKubernetesExpandKeysMatchConfigSpec(t *testing.T) {
-	t.Parallel()
-
-	model := fullKubernetesModel()
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	assertManagedKeys(t, got.Spec, client.KubernetesResource())
-	assertSpecCoverage(t, got.Spec, kubernetes.ConfigSpec{}, "addons", "substrate", "proxmox",
-		"controlPlane.controllerManager", "controlPlane.konnectivity",
-		"controlPlane.replicas", "controlPlane.scheduler", "controlPlane.kubelet",
-		"controlPlane.apiServer.resources", "controlPlane.apiServer.resourcesPreset",
-		"controlPlane.apiServer.admissionControllers",
-	)
-}
-
-func TestKubernetesResourceFlatten_KeepsUnconfiguredOIDCAndControlPlaneOut(t *testing.T) {
-	t.Parallel()
-
-	app := &client.Application{
-		Name:      "cluster",
-		Namespace: "tenant-root",
-		Spec: map[string]any{
-			"storageClass": "replicated",
-			"version":      "v1.35",
-			// The oidc and controlPlane surface the server materialises for a
-			// cluster whose configuration pinned none of it.
-			"oidc":         map[string]any{"mode": "None", "users": []any{}},
-			"controlPlane": map[string]any{"apiServer": map[string]any{"extraArgs": []any{}}},
-		},
-	}
-
-	var resourceModel kubernetesResourceModel
-
-	if diags := resourceModel.flatten(app); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	for name, value := range map[string]types.Object{
-		"oidc":          resourceModel.OIDC,
-		"control_plane": resourceModel.ControlPlane,
-	} {
-		if !value.IsNull() {
-			t.Errorf("%s = %v after a read of an unconfigured cluster, want null", name, value)
-		}
-	}
-
-	// Same server response through the data source model, which is what the
-	// effective values are for.
-	var dataSourceModel kubernetesModel
-
-	if diags := dataSourceModel.flatten(app); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	mode, _ := dataSourceModel.OIDC.Attributes()["mode"].(types.String)
-	if mode.ValueString() != "None" {
-		t.Errorf("data source oidc.mode = %q, want the platform's None", mode.ValueString())
-	}
-}
-
-// A configured field still refreshes, so drift against it stays visible; its
-// unconfigured siblings stay null rather than being adopted from the server.
-func TestKubernetesResourceFlatten_RefreshesConfiguredFieldsOnly(t *testing.T) {
+func TestKubernetesResourceFlatten_ShowsOIDCDrift(t *testing.T) {
 	t.Parallel()
 
 	resourceModel := kubernetesResourceModel{kubernetesModel: kubernetesModel{
@@ -446,8 +359,58 @@ func TestKubernetesResourceFlatten_RefreshesConfiguredFieldsOnly(t *testing.T) {
 	}
 
 	users, _ := resourceModel.OIDC.Attributes()["users"].(types.List)
-	if !users.IsNull() {
-		t.Errorf("oidc.users = %v, want null — the configuration never named it", users)
+	if len(users.Elements()) != 1 {
+		t.Errorf("oidc.users = %v, want the server's entry so its removal is planned", users)
+	}
+}
+
+func TestKubernetesResourceFlatten_MergesOIDCWithStoredDefaults(t *testing.T) {
+	t.Parallel()
+
+	oidc := func(mode string, customConfig types.Object) types.Object {
+		return types.ObjectValueMust(k8sOIDCObjectType(), map[string]attr.Value{
+			"mode":          types.StringValue(mode),
+			"users":         types.ListNull(types.ObjectType{AttrTypes: k8sOIDCUserObjectType()}),
+			"custom_config": customConfig,
+		})
+	}
+	customConfig := func(secretRef types.Object) types.Object {
+		return types.ObjectValueMust(k8sOIDCCustomConfigObjectType(), map[string]attr.Value{
+			"config": types.StringValue("jwt: []"), "secret_ref": secretRef,
+		})
+	}
+	secretRef := types.ObjectValueMust(k8sOIDCSecretRefObjectType(), map[string]attr.Value{attrName: types.StringValue("auth")})
+
+	for name, tt := range map[string]struct {
+		stored, want types.Object
+		live         map[string]any
+	}{
+		"a configured default stays": {
+			oidc("None", types.ObjectNull(k8sOIDCCustomConfigObjectType())),
+			oidc("None", types.ObjectNull(k8sOIDCCustomConfigObjectType())),
+			defaultOIDC(),
+		},
+		"an attribute set in a nested block shows": {
+			oidc("CustomConfig", customConfig(types.ObjectNull(k8sOIDCSecretRefObjectType()))),
+			oidc("CustomConfig", customConfig(secretRef)),
+			map[string]any{
+				"mode": "CustomConfig", "users": []any{},
+				"customConfig": map[string]any{"config": "jwt: []", "secretRef": map[string]any{attrName: "auth"}},
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			model := kubernetesResourceModel{kubernetesModel: kubernetesModel{OIDC: tt.stored}}
+			if diags := model.flatten(&client.Application{Name: "cluster", Namespace: "tenant-root", Spec: map[string]any{attrOIDC: tt.live}}); diags.HasError() {
+				t.Fatalf("flatten diagnostics: %v", diags)
+			}
+
+			if !model.OIDC.Equal(tt.want) {
+				t.Errorf("oidc = %v, want %v", model.OIDC, tt.want)
+			}
+		})
 	}
 }
 
@@ -510,75 +473,6 @@ func TestKubernetesResourceFlatten_TrimsNestedObjects(t *testing.T) {
 	}
 }
 
-// A null or unknown storage_class leaves the key out, so a create that does not
-// name it gets the platform's own class. A provider default would instead
-// rewrite the class of a cluster created on another one, whose
-// PersistentVolumeClaims can never follow it.
-func TestKubernetesExpand_StorageClassOmittedWhenUnset(t *testing.T) {
-	t.Parallel()
-
-	model := fullKubernetesModel()
-
-	for name, unset := range map[string]types.String{"null": types.StringNull(), "unknown": types.StringUnknown()} {
-		model.StorageClass = unset
-
-		got, diags := model.expand(context.Background())
-		if diags.HasError() {
-			t.Fatalf("%s: expand diagnostics: %v", name, diags)
-		}
-
-		if _, ok := got.Spec[specStorageClass]; ok {
-			t.Errorf("%s: storageClass present for an unset attribute, want omitted", name)
-		}
-	}
-
-	model.StorageClass = types.StringValue("local")
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if got.Spec[specStorageClass] != "local" {
-		t.Errorf("storageClass = %v, want local", got.Spec[specStorageClass])
-	}
-}
-
-func TestKubernetesExpandFlatten_RoundTripsEveryBlock(t *testing.T) {
-	t.Parallel()
-
-	want := fullKubernetesModel()
-
-	app, diags := want.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	var got kubernetesModel
-
-	if diags := got.flatten(app); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	blocks := map[string][2]attr.Value{
-		"oidc":          {want.OIDC, got.OIDC},
-		"control_plane": {want.ControlPlane, got.ControlPlane},
-		"network":       {want.Network, got.Network},
-		"etcd":          {want.Etcd, got.Etcd},
-	}
-
-	for name, pair := range blocks {
-		if !pair[0].Equal(pair[1]) {
-			t.Errorf("%s did not survive expand→flatten:\n sent %v\n back %v", name, pair[0], pair[1])
-		}
-	}
-
-	if got.StorageClass != want.StorageClass || got.Version != want.Version || got.Host != want.Host {
-		t.Errorf("scalars did not survive: storage_class=%v version=%v host=%v",
-			got.StorageClass, got.Version, got.Host)
-	}
-}
-
 func TestKeepConfiguredAttributes_NullsMatchTheAttributeType(t *testing.T) {
 	t.Parallel()
 
@@ -610,172 +504,5 @@ func TestKeepConfiguredAttributes_NullsMatchTheAttributeType(t *testing.T) {
 
 	if !got.Equal(server) {
 		t.Errorf("trimmed object = %v, want every attribute null at its own type", got)
-	}
-}
-
-func TestKubernetesExpand_Network(t *testing.T) {
-	t.Parallel()
-
-	model := fullKubernetesModel()
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if name := nestedSpec(t, got.Spec, attrNetwork)[attrName]; name != "vpc-a" {
-		t.Errorf("network.name = %v, want vpc-a", name)
-	}
-
-	for name, unset := range map[string]types.Object{
-		"null block":    types.ObjectNull(k8sNetworkObjectType()),
-		"unknown block": types.ObjectUnknown(k8sNetworkObjectType()),
-	} {
-		model.Network = unset
-
-		got, diags := model.expand(context.Background())
-		if diags.HasError() {
-			t.Fatalf("%s: expand diagnostics: %v", name, diags)
-		}
-
-		if _, ok := got.Spec[attrNetwork]; ok {
-			t.Errorf("%s: network key present, want omitted", name)
-		}
-	}
-}
-
-// The platform defaults network to an empty object, which is what a cluster on
-// the default network reads back. It must flatten to null like an absent block:
-// an empty object in state would be carried into every in-place update and
-// written as `name: ""`.
-func TestKubernetesFlatten_Network(t *testing.T) {
-	t.Parallel()
-
-	for name, raw := range map[string]any{
-		"absent":     nil,
-		"empty":      map[string]any{},
-		"empty name": map[string]any{attrName: ""},
-	} {
-		got, diags := flattenK8sNetwork(raw)
-		if diags.HasError() {
-			t.Fatalf("%s: flatten diagnostics: %v", name, diags)
-		}
-
-		if !got.IsNull() {
-			t.Errorf("%s: network = %v, want null", name, got)
-		}
-	}
-
-	got, diags := flattenK8sNetwork(map[string]any{attrName: "vpc-a"})
-	if diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	name, _ := got.Attributes()[attrName].(types.String)
-	if name.ValueString() != "vpc-a" {
-		t.Errorf("network.name = %v, want vpc-a", name)
-	}
-}
-
-// network is not trimmed to the configured shape: state keeps the VPC the
-// server reports, which an update that leaves the block unset writes back.
-func TestKubernetesResourceFlatten_KeepsUnconfiguredNetwork(t *testing.T) {
-	t.Parallel()
-
-	resourceModel := kubernetesResourceModel{kubernetesModel: kubernetesModel{
-		Network: types.ObjectNull(k8sNetworkObjectType()),
-	}}
-
-	app := &client.Application{
-		Name:      "cluster",
-		Namespace: "tenant-root",
-		Spec:      map[string]any{attrNetwork: map[string]any{attrName: "vpc-a"}},
-	}
-
-	if diags := resourceModel.flatten(app); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	name, _ := resourceModel.Network.Attributes()[attrName].(types.String)
-	if name.ValueString() != "vpc-a" {
-		t.Errorf("network = %v, want the server's vpc-a", resourceModel.Network)
-	}
-}
-
-func TestKubernetesExpand_Etcd(t *testing.T) {
-	t.Parallel()
-
-	model := fullKubernetesModel()
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if replicas := nestedSpec(t, got.Spec, attrEtcd)[attrReplicas]; replicas != int64(1) {
-		t.Errorf("etcd.replicas = %#v, want 1", replicas)
-	}
-
-	unset := map[string]types.Object{
-		"null block":       types.ObjectNull(k8sEtcdObjectType()),
-		"unknown block":    types.ObjectUnknown(k8sEtcdObjectType()),
-		"null replicas":    types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{attrReplicas: types.Int64Null()}),
-		"unknown replicas": types.ObjectValueMust(k8sEtcdObjectType(), map[string]attr.Value{attrReplicas: types.Int64Unknown()}),
-	}
-
-	for name, etcd := range unset {
-		model.Etcd = etcd
-
-		got, diags := model.expand(context.Background())
-		if diags.HasError() {
-			t.Fatalf("%s: expand diagnostics: %v", name, diags)
-		}
-
-		if _, ok := got.Spec[attrEtcd]; ok {
-			t.Errorf("%s: etcd key present, want omitted", name)
-		}
-	}
-}
-
-// etcd.replicas has a schema default the server returns on every read; the
-// resource keeps it in state instead of trimming it like the oidc block.
-func TestKubernetesFlatten_EtcdReadsBackServerDefault(t *testing.T) {
-	t.Parallel()
-
-	app := &client.Application{
-		Name:      "cluster",
-		Namespace: "tenant-root",
-		Spec:      map[string]any{attrEtcd: map[string]any{attrReplicas: float64(3)}},
-	}
-
-	resourceModel := kubernetesResourceModel{kubernetesModel: kubernetesModel{
-		Etcd: types.ObjectUnknown(k8sEtcdObjectType()),
-	}}
-
-	if diags := resourceModel.flatten(app); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	replicas, _ := resourceModel.Etcd.Attributes()[attrReplicas].(types.Int64)
-	if replicas.ValueInt64() != 3 {
-		t.Errorf("etcd = %v, want the server's 3 replicas", resourceModel.Etcd)
-	}
-
-	null, diags := flattenK8sEtcd(nil)
-	if diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	if !null.IsNull() {
-		t.Errorf("etcd = %v for an absent key, want null", null)
-	}
-
-	empty, diags := flattenK8sEtcd(map[string]any{})
-	if diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	if replicas, _ := empty.Attributes()[attrReplicas].(types.Int64); !replicas.IsNull() {
-		t.Errorf("etcd.replicas = %v for a block without the key, want null", replicas)
 	}
 }

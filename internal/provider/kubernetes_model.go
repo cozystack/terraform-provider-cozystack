@@ -4,9 +4,10 @@ import (
 	"context"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
-	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -16,41 +17,22 @@ import (
 // one constant serves the schema, expand, and flatten alike.
 const attrOIDC = "oidc"
 
-// Attribute name of the block whose spec key is the camelCase form.
-const attrControlPlane = "control_plane"
-
-const attrNetwork = "network"
-
-// Spec keys of the cozystack_kubernetes blocks whose camelCase form differs
-// from the snake_case attribute name.
 const (
 	specCustomConfig = "customConfig"
 	specSecretRef    = "secretRef"
-	specControlPlane = "controlPlane"
-	specAPIServer    = "apiServer"
 )
 
 // kubernetesModel maps the cozystack_kubernetes schema to Go types. Worker
 // pools, and with them the Talos image settings, are not part of this Kind:
 // they are cozystack_kubernetes_nodes resources.
-//
-// The nested blocks are modelled without provider-side defaults: a null or
-// unknown block is left out of the emitted spec. This model reports what the
-// server returns, which is what a data source wants; the managed resource
-// narrows the oidc and control_plane blocks to the configured fields in its
-// own flatten.
 type kubernetesModel struct {
-	ID           types.String `tfsdk:"id"`
-	Name         types.String `tfsdk:"name"`
-	Namespace    types.String `tfsdk:"namespace"`
-	StorageClass types.String `tfsdk:"storage_class"`
-	Version      types.String `tfsdk:"version"`
-	Host         types.String `tfsdk:"host"`
+	kubernetesSpec
 
-	OIDC         types.Object `tfsdk:"oidc"`
-	ControlPlane types.Object `tfsdk:"control_plane"`
-	Network      types.Object `tfsdk:"network"`
-	Etcd         types.Object `tfsdk:"etcd"`
+	ID        types.String `tfsdk:"id"`
+	Name      types.String `tfsdk:"name"`
+	Namespace types.String `tfsdk:"namespace"`
+
+	OIDC types.Object `tfsdk:"oidc"`
 
 	Ready        types.Bool   `tfsdk:"ready"`
 	ChartVersion types.String `tfsdk:"chart_version"`
@@ -71,63 +53,128 @@ func (m *kubernetesResourceModel) waitConfig() (types.Bool, types.String) {
 	return m.WaitForReady, m.WaitTimeout
 }
 
-// flatten keeps the managed resource's view of the oidc and control_plane
-// blocks limited to what the configuration asked for.
-//
-// The aggregated apiserver materialises this Kind's schema defaults on every
-// read, so the plain model flatten — the one the data source wants — reports the
-// whole oidc and controlPlane surface whether or not anybody configured it.
-// Letting that into a managed resource's state makes Terraform's own rules work
-// against the practitioner: the value becomes the prior state, the prior state
-// becomes the plan wherever the configuration is silent, and the next update
-// writes the platform's defaults into the release as though they had been
-// chosen — freezing the cluster on whatever the platform defaulted that day.
-//
-// Trimming those blocks back to their configured shape keeps an unwritten field
-// out of the request for the life of the resource. A field that was configured
-// still refreshes, so drift against it is still visible; a field that was not
-// stays null, and the platform stays in charge of it. The data source is the
-// place to read the effective values.
+// flatten leaves the API defaults of an oidc block nobody configured out of
+// state, where the next update would write them back and stop them from
+// following the platform. Every other value the server holds goes into state,
+// so that the plan shows its removal.
 func (m *kubernetesResourceModel) flatten(app *client.Application) diag.Diagnostics {
 	ctx := context.Background()
-
-	// Snapshot the configured values before the embedded flatten overwrites
-	// them from the server response — that ordering is the whole mechanism. One
-	// slice of pairs rather than two parallel ones, so a block added to the
-	// targets and forgotten in the configured values cannot silently trim
-	// against its neighbour.
-	//
-	// network stays untrimmed: state holds the VPC the server reports, which an
-	// in-place update writes back while the configuration leaves the block out.
-	// etcd stays untrimmed too: it is computed, so state carries the server's
-	// value, and an update that leaves it unset plans it unknown, which keeps
-	// it out of the request.
-	blocks := []struct {
-		configured types.Object
-		target     *types.Object
-	}{
-		{configured: m.OIDC, target: &m.OIDC},
-		{configured: m.ControlPlane, target: &m.ControlPlane},
-	}
+	held := m.OIDC
+	applying := m.Ready.IsUnknown()
 
 	diags := m.kubernetesModel.flatten(app)
+	server := m.OIDC
 
-	for _, block := range blocks {
-		trimmed, trimDiags := keepConfiguredAttributes(ctx, block.configured, *block.target)
-		diags.Append(trimDiags...)
+	trimmed, trimDiags := keepConfiguredAttributes(ctx, held, server)
+	diags.Append(trimDiags...)
 
-		*block.target = trimmed
+	// The result of an apply has to match the plan, whatever the installation's
+	// defaults filled in.
+	if !applying {
+		trimmed = withSetOIDC(ctx, trimmed, withoutOIDCDefaults(ctx, server))
 	}
+
+	m.OIDC = trimmed
 
 	return diags
 }
 
-// keepConfiguredAttributes returns the server's view of a block with every
-// attribute the configuration left unset reset to null, so state never gains a
-// value the practitioner did not ask for. A block that was not configured at all
-// stays absent. Nested objects are trimmed the same way. Every other configured
-// attribute — a list included — takes the server's value, which is what makes
-// drift against something the configuration does name visible.
+// withoutOIDCDefaults returns the block with each value that equals the API
+// default set to null, and null when none is left.
+func withoutOIDCDefaults(ctx context.Context, block types.Object) types.Object {
+	values := block.Attributes()
+	left := false
+
+	for name, value := range values {
+		switch typed := value.(type) {
+		case types.String:
+			if text := typed.ValueString(); text == "" || name == "mode" && text == "None" {
+				values[name] = types.StringNull()
+			}
+		case types.List:
+			if len(typed.Elements()) == 0 {
+				values[name] = types.ListNull(typed.ElementType(ctx))
+			}
+		case types.Object:
+			values[name] = withoutOIDCDefaults(ctx, typed)
+		}
+
+		left = left || !values[name].IsNull()
+	}
+
+	if !left {
+		return types.ObjectNull(block.AttributeTypes(ctx))
+	}
+
+	return types.ObjectValueMust(block.AttributeTypes(ctx), values)
+}
+
+func withSetOIDC(ctx context.Context, held, set types.Object) types.Object {
+	if held.IsNull() {
+		return set
+	}
+
+	if set.IsNull() {
+		return held
+	}
+
+	values := held.Attributes()
+
+	for name, value := range values {
+		if block, ok := value.(types.Object); ok {
+			other, _ := set.Attributes()[name].(types.Object)
+			values[name] = withSetOIDC(ctx, block, other)
+		} else if value.IsNull() {
+			values[name] = set.Attributes()[name]
+		}
+	}
+
+	return types.ObjectValueMust(held.AttributeTypes(ctx), values)
+}
+
+func (m *kubernetesResourceModel) unplannedLive(ctx context.Context, state tfsdk.State, diags *diag.Diagnostics) func(live map[string]any) []string {
+	var stored types.Object
+
+	diags.Append(state.GetAttribute(ctx, path.Root(attrOIDC), &stored)...)
+
+	return func(live map[string]any) []string {
+		block, liveDiags := flattenOIDC(live[attrOIDC])
+		if liveDiags.HasError() {
+			return []string{attrOIDC}
+		}
+
+		return unplannedOIDC(m.OIDC, stored, withoutOIDCDefaults(ctx, block), path.Root(attrOIDC))
+	}
+}
+
+func unplannedOIDC(planned, stored, live types.Object, blockPath path.Path) []string {
+	if live.IsNull() {
+		return nil
+	}
+
+	if planned.IsNull() && stored.IsNull() {
+		return []string{blockPath.String()}
+	}
+
+	var out []string
+
+	for name, value := range live.Attributes() {
+		plannedValue, storedValue := planned.Attributes()[name], stored.Attributes()[name]
+
+		if block, ok := value.(types.Object); ok {
+			plannedBlock, _ := plannedValue.(types.Object)
+			storedBlock, _ := storedValue.(types.Object)
+			out = append(out, unplannedOIDC(plannedBlock, storedBlock, block, blockPath.AtName(name))...)
+		} else if !value.IsNull() && (plannedValue == nil || plannedValue.IsNull()) && (storedValue == nil || storedValue.IsNull()) {
+			out = append(out, blockPath.AtName(name).String())
+		}
+	}
+
+	return out
+}
+
+// keepConfiguredAttributes returns the server's view of a block without the
+// attributes that are null in configured.
 func keepConfiguredAttributes(ctx context.Context, configured, server types.Object) (types.Object, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
@@ -209,34 +256,20 @@ func (m *kubernetesModel) identity() (string, string) {
 }
 
 func (m *kubernetesModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	spec := map[string]any{
-		attrVersion: m.Version.ValueString(),
+	spec, diags := m.expandSpec(ctx)
+	if diags.HasError() {
+		return nil, diags
 	}
 
-	// storageClass carries no provider-side default, so a create that does not
-	// name it leaves the key out and the server supplies its own class. On
-	// later in-place updates the schema's UseNonNullStateForUnknown keeps the
-	// value last read in the plan, including an update that changes only other
-	// attributes, so the key is written back unchanged. A materialised default
-	// would instead pull the plan to "replicated" for a cluster created on
-	// another class, silently rewriting a field whose PersistentVolumeClaims
-	// can never follow.
-	setOptionalString(spec, specStorageClass, m.StorageClass)
-
-	// The chart treats an empty host like a missing one, so an empty host is
-	// left out like an unset one. The schema's UseNonNullStateForUnknown keeps
-	// a stored custom host in the plan of an unrelated update, and a stored
-	// empty host keeps the key out.
-	if host := m.Host.ValueString(); host != "" {
-		spec[attrHost] = host
-	}
-
-	diags.Append(m.expandBlocks(ctx, spec)...)
+	oidc, oidcDiags := expandOIDC(ctx, m.OIDC)
+	diags.Append(oidcDiags...)
 
 	if diags.HasError() {
 		return nil, diags
+	}
+
+	if oidc != nil {
+		spec[attrOIDC] = oidc
 	}
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
@@ -249,35 +282,17 @@ func (m *kubernetesModel) expand(ctx context.Context) (*client.Application, diag
 }
 
 func (m *kubernetesModel) flatten(app *client.Application) diag.Diagnostics {
-	var diags diag.Diagnostics
+	diags := m.flattenSpec(context.Background(), app.Spec)
 
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
-	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
-	m.Version = types.StringValue(specString(app.Spec, attrVersion))
-	m.Host = types.StringValue(specString(app.Spec, attrHost))
 
 	oidc, oidcDiags := flattenOIDC(app.Spec[attrOIDC])
 	diags.Append(oidcDiags...)
 
 	m.OIDC = oidc
-
-	controlPlane, cpDiags := flattenControlPlane(app.Spec[specControlPlane])
-	diags.Append(cpDiags...)
-
-	m.ControlPlane = controlPlane
-
-	network, networkDiags := flattenK8sNetwork(app.Spec[attrNetwork])
-	diags.Append(networkDiags...)
-
-	m.Network = network
-
-	etcd, etcdDiags := flattenK8sEtcd(app.Spec[attrEtcd])
-	diags.Append(etcdDiags...)
-
-	m.Etcd = etcd
 
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
@@ -315,35 +330,6 @@ func (m *kubernetesModel) readOutputs(ctx context.Context, api *client.Client) d
 // outputsPending reports whether the admin kubeconfig Secret is still absent.
 func (m *kubernetesModel) outputsPending() bool {
 	return m.Kubeconfig.IsNull()
-}
-
-// expandBlocks renders the optional nested blocks into spec. Each block is
-// written only when the planned value holds it; a null or unknown block leaves
-// the key out.
-func (m *kubernetesModel) expandBlocks(ctx context.Context, spec map[string]any) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	blocks := []struct {
-		key    string
-		value  types.Object
-		expand func(context.Context, types.Object) (map[string]any, diag.Diagnostics)
-	}{
-		{key: attrOIDC, value: m.OIDC, expand: expandOIDC},
-		{key: specControlPlane, value: m.ControlPlane, expand: expandControlPlane},
-		{key: attrNetwork, value: m.Network, expand: expandK8sNetwork},
-		{key: attrEtcd, value: m.Etcd, expand: expandK8sEtcd},
-	}
-
-	for _, block := range blocks {
-		out, blockDiags := block.expand(ctx, block.value)
-		diags.Append(blockDiags...)
-
-		if out != nil {
-			spec[block.key] = out
-		}
-	}
-
-	return diags
 }
 
 func k8sOIDCObjectType() map[string]attr.Type {
@@ -538,182 +524,4 @@ func flattenOIDCCustomConfig(raw any) (types.Object, diag.Diagnostics) {
 	diags.Append(valueDiags...)
 
 	return value, diags
-}
-
-func k8sControlPlaneObjectType() map[string]attr.Type {
-	return map[string]attr.Type{"api_server": types.ObjectType{AttrTypes: k8sAPIServerObjectType()}}
-}
-
-func k8sAPIServerObjectType() map[string]attr.Type {
-	return map[string]attr.Type{
-		"extra_args":          types.ListType{ElemType: types.StringType},
-		"extra_volumes":       types.ListType{ElemType: jsontypes.NormalizedType{}},
-		"extra_volume_mounts": types.ListType{ElemType: jsontypes.NormalizedType{}},
-	}
-}
-
-type k8sControlPlaneData struct {
-	APIServer types.Object `tfsdk:"api_server"`
-}
-
-type k8sAPIServerData struct {
-	ExtraArgs         types.List `tfsdk:"extra_args"`
-	ExtraVolumes      types.List `tfsdk:"extra_volumes"`
-	ExtraVolumeMounts types.List `tfsdk:"extra_volume_mounts"`
-}
-
-// expandControlPlane renders the controlPlane block, or nil when it is unset.
-// Only the apiServer passthrough is modelled.
-func expandControlPlane(ctx context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	if obj.IsNull() || obj.IsUnknown() {
-		return nil, diags
-	}
-
-	var data k8sControlPlaneData
-
-	diags.Append(obj.As(ctx, &data, basetypes.ObjectAsOptions{})...)
-
-	if diags.HasError() {
-		return nil, diags
-	}
-
-	apiServer, apiDiags := expandAPIServer(ctx, data.APIServer)
-	diags.Append(apiDiags...)
-
-	if apiServer == nil {
-		return nil, diags
-	}
-
-	return map[string]any{specAPIServer: apiServer}, diags
-}
-
-func expandAPIServer(ctx context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	if obj.IsNull() || obj.IsUnknown() {
-		return nil, diags
-	}
-
-	var data k8sAPIServerData
-
-	diags.Append(obj.As(ctx, &data, basetypes.ObjectAsOptions{})...)
-
-	if diags.HasError() {
-		return nil, diags
-	}
-
-	out := map[string]any{}
-
-	diags.Append(setOptionalStringList(ctx, out, "extraArgs", data.ExtraArgs)...)
-	diags.Append(setOptionalJSONList(ctx, out, "extraVolumes", data.ExtraVolumes)...)
-	diags.Append(setOptionalJSONList(ctx, out, "extraVolumeMounts", data.ExtraVolumeMounts)...)
-
-	return out, diags
-}
-
-// flattenControlPlane builds the controlPlane block from a spec submap.
-func flattenControlPlane(raw any) (types.Object, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	controlPlane, ok := raw.(map[string]any)
-	if !ok {
-		return types.ObjectNull(k8sControlPlaneObjectType()), diags
-	}
-
-	apiServer, apiDiags := flattenAPIServer(controlPlane[specAPIServer])
-	diags.Append(apiDiags...)
-
-	value, valueDiags := types.ObjectValue(k8sControlPlaneObjectType(), map[string]attr.Value{
-		"api_server": apiServer,
-	})
-	diags.Append(valueDiags...)
-
-	return value, diags
-}
-
-func flattenAPIServer(raw any) (types.Object, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	apiServer, ok := raw.(map[string]any)
-	if !ok {
-		return types.ObjectNull(k8sAPIServerObjectType()), diags
-	}
-
-	volumes, volumeDiags := specJSONListOrNull(apiServer["extraVolumes"])
-	diags.Append(volumeDiags...)
-
-	mounts, mountDiags := specJSONListOrNull(apiServer["extraVolumeMounts"])
-	diags.Append(mountDiags...)
-
-	value, valueDiags := types.ObjectValue(k8sAPIServerObjectType(), map[string]attr.Value{
-		"extra_args":          specStringListOrNull(apiServer["extraArgs"]),
-		"extra_volumes":       volumes,
-		"extra_volume_mounts": mounts,
-	})
-	diags.Append(valueDiags...)
-
-	return value, diags
-}
-
-func k8sNetworkObjectType() map[string]attr.Type {
-	return map[string]attr.Type{attrName: types.StringType}
-}
-
-func expandK8sNetwork(_ context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	if obj.IsNull() || obj.IsUnknown() {
-		return nil, diags
-	}
-
-	name, _ := obj.Attributes()[attrName].(types.String)
-
-	return map[string]any{attrName: name.ValueString()}, diags
-}
-
-// flattenK8sNetwork reads the network block back as null unless it names a VPC:
-// the platform defaults the block to an empty object, which is what a cluster on
-// the default network reports.
-func flattenK8sNetwork(raw any) (types.Object, diag.Diagnostics) {
-	network, _ := raw.(map[string]any)
-
-	name := specString(network, attrName)
-	if name == "" {
-		return types.ObjectNull(k8sNetworkObjectType()), nil
-	}
-
-	return types.ObjectValue(k8sNetworkObjectType(), map[string]attr.Value{attrName: types.StringValue(name)})
-}
-
-func k8sEtcdObjectType() map[string]attr.Type {
-	return map[string]attr.Type{attrReplicas: types.Int64Type}
-}
-
-func expandK8sEtcd(_ context.Context, obj types.Object) (map[string]any, diag.Diagnostics) {
-	if obj.IsNull() || obj.IsUnknown() {
-		return nil, nil
-	}
-
-	replicas, _ := obj.Attributes()[attrReplicas].(types.Int64)
-	if replicas.IsNull() || replicas.IsUnknown() {
-		return nil, nil
-	}
-
-	return map[string]any{attrReplicas: replicas.ValueInt64()}, nil
-}
-
-func flattenK8sEtcd(raw any) (types.Object, diag.Diagnostics) {
-	etcd, ok := raw.(map[string]any)
-	if !ok {
-		return types.ObjectNull(k8sEtcdObjectType()), nil
-	}
-
-	replicas := types.Int64Null()
-	if _, present := etcd[attrReplicas]; present {
-		replicas = types.Int64Value(specInt64(etcd, attrReplicas))
-	}
-
-	return types.ObjectValue(k8sEtcdObjectType(), map[string]attr.Value{attrReplicas: replicas})
 }

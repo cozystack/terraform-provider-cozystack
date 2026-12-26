@@ -2,11 +2,8 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"strconv"
 
-	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -42,11 +39,6 @@ const (
 	specStorageClass    = "storageClass"
 	specResourcesPreset = "resourcesPreset"
 	specAuthEnabled     = "authEnabled"
-)
-
-const (
-	attrHost = "host"
-	attrEtcd = "etcd"
 )
 
 // Attribute and spec-key names of the tls and backup blocks.
@@ -480,49 +472,6 @@ func specNonEmptyStringOrNull(spec map[string]any, key string) types.String {
 	return types.StringNull()
 }
 
-// setOptionalStringList writes a string list into spec under key. A null or
-// unknown attribute leaves the key out; an empty list writes an empty list.
-func setOptionalStringList(
-	ctx context.Context,
-	spec map[string]any,
-	key string,
-	value types.List,
-) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	if value.IsNull() || value.IsUnknown() {
-		return diags
-	}
-
-	items, itemDiags := expandStringList(ctx, value)
-	diags.Append(itemDiags...)
-
-	if diags.HasError() {
-		return diags
-	}
-
-	spec[key] = items
-
-	return diags
-}
-
-// specStringListOrNull builds a string list from a spec value, flattening an
-// absent key to null and a present empty list to an empty list.
-func specStringListOrNull(raw any) types.List {
-	items, ok := raw.([]any)
-	if !ok {
-		return types.ListNull(types.StringType)
-	}
-
-	elements := make([]attr.Value, 0, len(items))
-	for _, item := range items {
-		text, _ := item.(string)
-		elements = append(elements, types.StringValue(text))
-	}
-
-	return types.ListValueMust(types.StringType, elements)
-}
-
 // setOptionalObjectList writes a nested-object list into spec under key,
 // delegating per-element conversion to build. A null or unknown attribute leaves
 // the key out; an empty list writes an empty list.
@@ -653,78 +602,4 @@ func optionalBlockFlag(value types.Object, name string) (bool, bool) {
 	}
 
 	return flag.ValueBool(), true
-}
-
-// setOptionalJSONList writes a list of JSON documents into spec under key. The
-// upstream fields are free-form core/v1 objects, so they travel as normalized
-// JSON strings rather than a hand-modelled Volume schema.
-func setOptionalJSONList(
-	ctx context.Context,
-	spec map[string]any,
-	key string,
-	value types.List,
-) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	if value.IsNull() || value.IsUnknown() {
-		return diags
-	}
-
-	var items []jsontypes.Normalized
-
-	diags.Append(value.ElementsAs(ctx, &items, false)...)
-
-	if diags.HasError() {
-		return diags
-	}
-
-	out := make([]any, 0, len(items))
-
-	for index, item := range items {
-		var document any
-
-		if err := json.Unmarshal([]byte(item.ValueString()), &document); err != nil {
-			diags.AddError(
-				"Invalid JSON document in "+key,
-				fmt.Sprintf("Element %d is not a JSON document: %s", index, err),
-			)
-
-			return diags
-		}
-
-		out = append(out, document)
-	}
-
-	spec[key] = out
-
-	return diags
-}
-
-// specJSONListOrNull builds a list of JSON documents from a spec value. An
-// absent key flattens to null; a present empty list stays an empty list.
-func specJSONListOrNull(raw any) (types.List, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	items, ok := raw.([]any)
-	if !ok {
-		return types.ListNull(jsontypes.NormalizedType{}), diags
-	}
-
-	elements := make([]attr.Value, 0, len(items))
-
-	for _, item := range items {
-		encoded, err := json.Marshal(item)
-		if err != nil {
-			diags.AddError("Unable to encode a spec document", err.Error())
-
-			return types.ListNull(jsontypes.NormalizedType{}), diags
-		}
-
-		elements = append(elements, jsontypes.NewNormalizedValue(string(encoded)))
-	}
-
-	value, listDiags := types.ListValue(jsontypes.NormalizedType{}, elements)
-	diags.Append(listDiags...)
-
-	return value, diags
 }

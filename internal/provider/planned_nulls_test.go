@@ -44,6 +44,7 @@ func keepStoredKinds() map[string]keepStoredKind {
 		"foundationdb": newKeepStoredKind[foundationdbResourceModel](client.FoundationDBResource(), "foundationdb", foundationdbSchema, fullFoundationDBSpec()),
 		"harbor":       newKeepStoredKind[harborResourceModel](client.HarborResource(), "harbor", harborSchema, fullHarborSpec()),
 		"kafka":        newKeepStoredKind[kafkaResourceModel](client.KafkaResource(), "kafka", kafkaSchema, fullKafkaSpec()),
+		"kubernetes":   newKeepStoredKind[kubernetesResourceModel](client.KubernetesResource(), "kubernetes", kubernetesSchema, fullKubernetesSpec()),
 		"kubernetes_nodes": newKeepStoredKind[kubernetesNodesResourceModel](client.KubernetesNodesResource(), "kubernetes_nodes", kubernetesNodesSchema,
 			withoutKey(fullKubernetesNodesSpec(), "routeTable"), withoutKey(kubernetesNodesSpecFromFactory(), "routeTable")),
 		"nats":        newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
@@ -119,6 +120,22 @@ func validatesRequiredInConfig(attribute any) bool {
 		if _, ok := validators.Index(i).Interface().(requiredInConfigValidator); ok {
 			return true
 		}
+	}
+
+	return false
+}
+
+func (k keepStoredKind) belowList(dotted string) bool {
+	parts := strings.Split(dotted, ".")
+
+	var attribute any = k.schema().Attributes[parts[0]]
+
+	for _, part := range parts[1:] {
+		if _, isList := attribute.(rschema.ListNestedAttribute); isList {
+			return true
+		}
+
+		attribute = childAttribute(attribute, part)
 	}
 
 	return false
@@ -346,7 +363,7 @@ func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lack
 	// A configured list is written whole and an attribute that is not computed
 	// follows the configuration, so the plan shows the removal.
 	attribute := kind.schema().Attributes[root]
-	if _, isList := attribute.(rschema.ListNestedAttribute); isList && !leftOut || !attribute.IsComputed() {
+	if kind.belowList(dotted) && !leftOut || !attribute.IsComputed() {
 		if rawAttribute(t, proposed, root).Equal(rawAttribute(t, state, root)) {
 			t.Errorf("the plan after a refresh does not show that %s goes", dotted)
 		}

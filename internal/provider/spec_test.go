@@ -3,11 +3,9 @@ package provider
 import (
 	"context"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
-	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -23,19 +21,19 @@ import (
 func kernelModuleObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
 		attrName:     types.StringType,
-		"parameters": types.ListType{ElemType: types.StringType},
+		"parameters": types.StringType,
 	}
 }
 
 type kernelModuleData struct {
 	Name       types.String `tfsdk:"name"`
-	Parameters types.List   `tfsdk:"parameters"`
+	Parameters types.String `tfsdk:"parameters"`
 }
 
 func buildKernelModule(module kernelModuleData) map[string]any {
 	entry := map[string]any{attrName: module.Name.ValueString()}
 
-	_ = setOptionalStringList(context.Background(), entry, "parameters", module.Parameters)
+	setOptionalString(entry, "parameters", module.Parameters)
 
 	return entry
 }
@@ -120,7 +118,7 @@ func TestSetOptionalObjectList_PopulatedWritesEntries(t *testing.T) {
 
 	module := types.ObjectValueMust(kernelModuleObjectType(), map[string]attr.Value{
 		attrName:     types.StringValue("nvidia"),
-		"parameters": types.ListValueMust(types.StringType, []attr.Value{types.StringValue("NVreg_NvLinkDisable=1")}),
+		"parameters": types.StringValue("NVreg_NvLinkDisable=1"),
 	})
 
 	spec := map[string]any{}
@@ -146,9 +144,8 @@ func TestSetOptionalObjectList_PopulatedWritesEntries(t *testing.T) {
 		t.Errorf("name = %v, want nvidia", entry[attrName])
 	}
 
-	parameters, _ := entry["parameters"].([]any)
-	if len(parameters) != 1 || parameters[0] != "NVreg_NvLinkDisable=1" {
-		t.Errorf("parameters = %v, want [NVreg_NvLinkDisable=1]", parameters)
+	if entry["parameters"] != "NVreg_NvLinkDisable=1" {
+		t.Errorf("parameters = %v, want NVreg_NvLinkDisable=1", entry["parameters"])
 	}
 }
 
@@ -190,7 +187,7 @@ func TestSpecObjectListOrNull_RoundTripsEntries(t *testing.T) {
 	t.Parallel()
 
 	spec := map[string]any{"kernelModules": []any{
-		map[string]any{attrName: "nvidia", "parameters": []any{"NVreg_NvLinkDisable=1"}},
+		map[string]any{attrName: "nvidia", "parameters": "NVreg_NvLinkDisable=1"},
 		map[string]any{attrName: "nvidia_uvm"},
 	}}
 
@@ -214,7 +211,7 @@ func TestSpecObjectListOrNull_RoundTripsEntries(t *testing.T) {
 	}
 
 	// A module carrying no parameters keeps the attribute null rather than
-	// materialising an empty list the config never wrote.
+	// materialising an empty string the config never wrote.
 	if !modules[1].Parameters.IsNull() {
 		t.Errorf("second module parameters = %v, want null", modules[1].Parameters)
 	}
@@ -223,75 +220,7 @@ func TestSpecObjectListOrNull_RoundTripsEntries(t *testing.T) {
 func flattenKernelModule(entry map[string]any) map[string]attr.Value {
 	return map[string]attr.Value{
 		attrName:     types.StringValue(specString(entry, attrName)),
-		"parameters": specStringListOrNull(entry["parameters"]),
-	}
-}
-
-func TestSetOptionalStringList_ThreeStates(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name    string
-		value   types.List
-		present bool
-		length  int
-	}{
-		{name: "null omits the key", value: types.ListNull(types.StringType)},
-		{name: "unknown omits the key", value: types.ListUnknown(types.StringType)},
-		{
-			name:    "empty writes an empty list",
-			value:   types.ListValueMust(types.StringType, []attr.Value{}),
-			present: true,
-		},
-		{
-			name:    "populated writes the entries",
-			value:   types.ListValueMust(types.StringType, []attr.Value{types.StringValue("quiet")}),
-			present: true,
-			length:  1,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			spec := map[string]any{}
-
-			if diags := setOptionalStringList(context.Background(), spec, "parameters", tt.value); diags.HasError() {
-				t.Fatalf("diagnostics: %v", diags)
-			}
-
-			raw, ok := spec["parameters"]
-			if ok != tt.present {
-				t.Fatalf("parameters present = %v, want %v", ok, tt.present)
-			}
-
-			if !tt.present {
-				return
-			}
-
-			items, _ := raw.([]any)
-			if len(items) != tt.length {
-				t.Errorf("parameters has %d entries, want %d", len(items), tt.length)
-			}
-		})
-	}
-}
-
-func TestSpecStringListOrNull_DistinguishesAbsentFromEmpty(t *testing.T) {
-	t.Parallel()
-
-	if got := specStringListOrNull(nil); !got.IsNull() {
-		t.Errorf("absent key = %v, want null", got)
-	}
-
-	got := specStringListOrNull([]any{})
-	if got.IsNull() {
-		t.Fatalf("stored empty list flattened to null, want an empty list")
-	}
-
-	if len(got.Elements()) != 0 {
-		t.Errorf("stored empty list has %d elements, want 0", len(got.Elements()))
+		"parameters": specStringOrNull(entry, "parameters"),
 	}
 }
 
@@ -714,124 +643,5 @@ func TestBackupBlockIsComputed(t *testing.T) {
 
 	if seen != len(kinds) {
 		t.Errorf("checked %d kinds, want %d", seen, len(kinds))
-	}
-}
-
-// jsonList builds a list of JSON documents in the shape the schema declares.
-func jsonList(t *testing.T, documents ...string) types.List {
-	t.Helper()
-
-	elements := make([]attr.Value, 0, len(documents))
-	for _, document := range documents {
-		elements = append(elements, jsontypes.NewNormalizedValue(document))
-	}
-
-	return types.ListValueMust(jsontypes.NormalizedType{}, elements)
-}
-
-func TestSetOptionalJSONList_ThreeStates(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name    string
-		value   types.List
-		present bool
-		length  int
-	}{
-		{name: "null omits the key", value: types.ListNull(jsontypes.NormalizedType{})},
-		{name: "unknown omits the key", value: types.ListUnknown(jsontypes.NormalizedType{})},
-		{name: "empty writes an empty list", value: jsonList(t), present: true},
-		{
-			name:    "populated writes the documents",
-			value:   jsonList(t, `{"name":"auth-config"}`),
-			present: true,
-			length:  1,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			spec := map[string]any{}
-
-			if diags := setOptionalJSONList(context.Background(), spec, "extraVolumes", tt.value); diags.HasError() {
-				t.Fatalf("diagnostics: %v", diags)
-			}
-
-			raw, ok := spec["extraVolumes"]
-			if ok != tt.present {
-				t.Fatalf("extraVolumes present = %v, want %v", ok, tt.present)
-			}
-
-			if !tt.present {
-				return
-			}
-
-			items, _ := raw.([]any)
-			if len(items) != tt.length {
-				t.Errorf("extraVolumes has %d entries, want %d", len(items), tt.length)
-			}
-		})
-	}
-}
-
-// A list element that is not a JSON document is reachable from configuration —
-// `extra_volumes = [null]` is enough — so the diagnostic has to say which
-// element, not just which key.
-func TestSetOptionalJSONList_ReportsTheOffendingElement(t *testing.T) {
-	t.Parallel()
-
-	value := types.ListValueMust(jsontypes.NormalizedType{}, []attr.Value{
-		jsontypes.NewNormalizedValue(`{"name":"auth-config"}`),
-		jsontypes.NewNormalizedNull(),
-	})
-
-	spec := map[string]any{}
-
-	diags := setOptionalJSONList(context.Background(), spec, "extraVolumes", value)
-	if !diags.HasError() {
-		t.Fatalf("a null element produced no error")
-	}
-
-	detail := diags.Errors()[0].Detail()
-	if !strings.Contains(detail, "Element 1") {
-		t.Errorf("detail = %q, want it to name element 1", detail)
-	}
-
-	if _, ok := spec["extraVolumes"]; ok {
-		t.Errorf("extraVolumes written despite the error")
-	}
-}
-
-func TestSpecJSONListOrNull_DistinguishesAbsentFromEmpty(t *testing.T) {
-	t.Parallel()
-
-	absent, diags := specJSONListOrNull(nil)
-	if diags.HasError() {
-		t.Fatalf("diagnostics: %v", diags)
-	}
-
-	if !absent.IsNull() {
-		t.Errorf("absent key = %v, want null", absent)
-	}
-
-	empty, diags := specJSONListOrNull([]any{})
-	if diags.HasError() {
-		t.Fatalf("diagnostics: %v", diags)
-	}
-
-	if empty.IsNull() || len(empty.Elements()) != 0 {
-		t.Errorf("stored empty list = %v, want an empty list", empty)
-	}
-
-	got, diags := specJSONListOrNull([]any{map[string]any{"name": "auth-config"}})
-	if diags.HasError() {
-		t.Fatalf("diagnostics: %v", diags)
-	}
-
-	document, _ := got.Elements()[0].(jsontypes.Normalized)
-	if document.ValueString() != `{"name":"auth-config"}` {
-		t.Errorf("document = %s, want the auth-config volume", document.ValueString())
 	}
 }

@@ -193,8 +193,8 @@ func TestBuildAttributesEmitsWhatTheSchemaPins(t *testing.T) {
 		"numberMax":         {validators: []string{"float64validator.AtMost(2)"}},
 		"listMin":           {validators: []string{"listvalidator.SizeAtLeast(1)"}},
 		"listMax":           {validators: []string{"listvalidator.SizeAtMost(2)"}},
-		"listEnum":          {validators: []string{`listvalidator.ValueStringsAre(stringvalidator.OneOf("a"))`}},
-		"mapPattern":        {validators: []string{"mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^v$`), \"must match `^v$`\"))"}},
+		"listEnum":          {validators: []string{"listvalidator.NoNullValues()", `listvalidator.ValueStringsAre(stringvalidator.OneOf("a"))`}},
+		"mapPattern":        {validators: []string{"mapvalidator.NoNullValues()", "mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^v$`), \"must match `^v$`\"))"}},
 		"intFixed":          {planModifiers: []string{"int64planmodifier.RequiresReplaceIfConfigured()"}},
 		"objectFixed":       {planModifiers: []string{"objectplanmodifier.RequiresReplaceIfConfigured()"}},
 		"listFixed":         {planModifiers: []string{"listplanmodifier.RequiresReplaceIfConfigured()"}},
@@ -208,6 +208,7 @@ func TestBuildAttributesEmitsWhatTheSchemaPins(t *testing.T) {
 		"intMin":            {validators: []string{"int64validator.AtLeast(1)"}},
 		"numberBetween":     {validators: []string{"float64validator.Between(0.5, 2)"}},
 		"quantities": {validators: []string{
+			"listvalidator.NoNullValues()",
 			`listvalidator.ValueStringsAre(stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity"))`,
 		}},
 	}

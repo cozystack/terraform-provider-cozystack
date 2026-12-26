@@ -25,6 +25,14 @@ type generatedSpec interface {
 	specDefaults() []string
 }
 
+// handWrittenSpec is implemented by a generated model with a spec attribute that
+// it writes itself, which the check of the generated attributes does not cover.
+type handWrittenSpec interface {
+	// unplannedLive returns a function that lists the paths of the live values
+	// that neither the plan nor state holds.
+	unplannedLive(ctx context.Context, state tfsdk.State, diags *diag.Diagnostics) func(live map[string]any) []string
+}
+
 var errLiveValueNotRefreshed = errors.New("the object holds a value that the plan was made without; refresh the state and plan again")
 
 // planKnownNulls plans null, on an update, for each attribute without an API
@@ -164,10 +172,16 @@ func unsetIn(planned, configured, stored attr.Value) bool {
 // plan and the state it was made from both hold null, and for another value of
 // an immutable attribute where state holds null. The update would remove or
 // change such a value, and the plan did not show it.
-func refuseUnplannedValues(ctx context.Context, plan tfsdk.Plan, state tfsdk.State, keys map[string]string, diags *diag.Diagnostics) func(live map[string]any) error {
+func refuseUnplannedValues(ctx context.Context, plan tfsdk.Plan, state tfsdk.State, spec generatedSpec, diags *diag.Diagnostics) func(live map[string]any) error {
 	type attributeValues struct{ planned, stored attr.Value }
 
+	keys := spec.specKeys()
 	values := map[string]attributeValues{}
+	handWritten := func(map[string]any) []string { return nil }
+
+	if own, ok := spec.(handWrittenSpec); ok {
+		handWritten = own.unplannedLive(ctx, state, diags)
+	}
 
 	for name := range keys {
 		if strings.Contains(name, ".") {
@@ -183,7 +197,7 @@ func refuseUnplannedValues(ctx context.Context, plan tfsdk.Plan, state tfsdk.Sta
 	}
 
 	return func(live map[string]any) error {
-		unplanned := make([]string, 0, len(values))
+		unplanned := handWritten(live)
 
 		for name, value := range values {
 			unplanned = append(unplanned, unplannedValues(plan.Schema.GetAttributes()[name],
@@ -212,7 +226,7 @@ func unplannedValues(attribute any, planned, stored attr.Value, live any, attrib
 			return []string{attributePath.String()}
 		}
 
-		return unreadImmutables(attribute, planned, live, attributePath)
+		return unreadImmutables(attribute, planned, live, attributePath, dotted, keys)
 	}
 
 	var out []string
@@ -247,18 +261,34 @@ func unplannedValues(attribute any, planned, stored attr.Value, live any, attrib
 	return out
 }
 
-// unreadImmutables lists the path of an immutable attribute that state holds no
-// value of and whose planned value differs from the live one.
-func unreadImmutables(attribute any, planned attr.Value, live any, attributePath path.Path) []string {
-	text, _ := attribute.(rschema.StringAttribute)
-	immutable := slices.ContainsFunc(text.PlanModifiers, func(modifier planmodifier.String) bool {
-		_, ok := modifier.(immutableString)
+// unreadImmutables lists the paths at and below planned of the immutable
+// attributes that state holds no value of and whose planned value differs from
+// the live one.
+func unreadImmutables(attribute any, planned attr.Value, live any, attributePath path.Path, dotted string, keys map[string]string) []string {
+	switch value := planned.(type) {
+	case types.Object:
+		fields, _ := live.(map[string]any)
 
-		return ok
-	})
+		parts := value.Attributes()
+		out := make([]string, 0, len(parts))
 
-	if value, ok := planned.(types.String); ok && immutable && value.ValueString() != live {
-		return []string{attributePath.String()}
+		for name, part := range parts {
+			child := childPath(dotted, name)
+			out = append(out, unreadImmutables(childAttribute(attribute, name), part, fields[keys[child]], attributePath.AtName(name), child, keys)...)
+		}
+
+		return out
+	case types.String:
+		text, _ := attribute.(rschema.StringAttribute)
+		immutable := slices.ContainsFunc(text.PlanModifiers, func(modifier planmodifier.String) bool {
+			_, ok := modifier.(immutableString)
+
+			return ok
+		})
+
+		if immutable && value.ValueString() != live {
+			return []string{attributePath.String()}
+		}
 	}
 
 	return nil

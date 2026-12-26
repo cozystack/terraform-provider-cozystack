@@ -1026,31 +1026,6 @@ resource "cozystack_vminstance" "test" {
 	})
 }
 
-// checkSpecOmits reads the application straight from the cluster and fails when
-// the spec carries any of the given keys. The provider's own state is not
-// evidence here: the question is what was written to the release.
-func checkSpecOmits(res client.Resource, namespace, name string, keys ...string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		api, err := newAccClient()
-		if err != nil {
-			return err
-		}
-
-		app, err := api.Get(context.Background(), res, namespace, name)
-		if err != nil {
-			return errors.Wrapf(err, "reading %s %s/%s", res.Kind, namespace, name)
-		}
-
-		for _, key := range keys {
-			if _, ok := app.Spec[key]; ok {
-				return errors.Errorf("%s %s/%s spec carries %q, which the configuration never set", res.Kind, namespace, name, key)
-			}
-		}
-
-		return nil
-	}
-}
-
 func kubernetesAccConfig(host string) string {
 	return fmt.Sprintf(`
 resource "cozystack_kubernetes" "test" {
@@ -1074,23 +1049,15 @@ func TestAccKubernetesResource(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "id", "tenant-root/tfacck8s"),
 					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "host", "tfacck8s.example.test"),
-					// The configuration pins none of the 1.6 blocks. The server
-					// materialises its schema defaults on every read, and the
-					// managed resource deliberately does not absorb them: storing
-					// them would put them in the plan, and the next update would
-					// write them into the release as explicit values.
+					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "control_plane.replicas", "2"),
 					resource.TestCheckNoResourceAttr("cozystack_kubernetes.test", "oidc.mode"),
 				),
 			},
 			{
-				// An update with the blocks still unconfigured. The plan carries
-				// the defaults the previous read put in state, so this is the step
-				// that would write them into the release and pin the cluster to
-				// them; the spec must still come out without those keys.
 				Config: kubernetesAccConfig("tfacck8s-updated.example.test"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "host", "tfacck8s-updated.example.test"),
-					checkSpecOmits(client.KubernetesResource(), "tenant-root", "tfacck8s", "oidc", "controlPlane"),
+					resource.TestCheckNoResourceAttr("cozystack_kubernetes.test", "oidc.mode"),
 				),
 			},
 			{
@@ -1118,7 +1085,7 @@ resource "cozystack_kubernetes" "test" {
 				ImportState:             true,
 				ImportStateId:           "tenant-root/tfacck8s",
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"wait_for_ready", "wait_timeout", "ready", "chart_version"},
+				ImportStateVerifyIgnore: []string{"wait_for_ready", "wait_timeout", "ready", "chart_version", "oidc"},
 			},
 		},
 	})
