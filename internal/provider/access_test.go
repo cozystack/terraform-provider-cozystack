@@ -9,8 +9,6 @@ import (
 	"testing"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
-	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -51,7 +49,7 @@ func accessFollowsConfig() map[string][]accessAttribute {
 		"mongodb":    append(roles("databases", map[string]any{}), external()),
 		"nats":       {external()},
 		"openbao":    {external()},
-		"opensearch": {external()},
+		"opensearch": {external(), {"users.roles", "users.*.roles", []any{"all_access"}, nil}},
 		"postgres": append(roles("databases", nil), external(),
 			accessAttribute{"users.bypass_rls", "users.*.bypassRls", true, nil},
 			accessAttribute{"users.create_role", "users.*.createRole", true, nil},
@@ -105,28 +103,6 @@ func TestEveryAccessAttributeIsListed(t *testing.T) {
 			}
 		}
 	}
-}
-
-// accessKind returns a Kind to test, a hand-written model with an empty spec.
-func accessKind(t *testing.T, typeSuffix string) keepStoredKind {
-	t.Helper()
-
-	if kind, ok := keepStoredKinds()[typeSuffix]; ok {
-		return kind
-	}
-
-	handWritten := func(res client.Resource, schema func() rschema.Schema, newResource func() resource.Resource) keepStoredKind {
-		return keepStoredKind{res: res, typeName: "cozystack_" + typeSuffix, schema: schema, resource: newResource, specs: []map[string]any{{}}}
-	}
-
-	switch typeSuffix {
-	case "opensearch":
-		return handWritten(client.OpenSearchResource(), opensearchSchema, newAppResource[opensearchResourceModel, *opensearchResourceModel](client.OpenSearchResource(), typeSuffix, opensearchSchema))
-	}
-
-	t.Fatalf("no Kind for %s", typeSuffix)
-
-	return keepStoredKind{}
 }
 
 // atAttribute reports whether at names the attribute at dotted, in whatever
@@ -284,7 +260,7 @@ func eachAccessAttribute(t *testing.T, check func(t *testing.T, kind keepStoredK
 			t.Run(typeSuffix+"/"+access.attribute, func(t *testing.T) {
 				t.Parallel()
 
-				kind := accessKind(t, typeSuffix)
+				kind := keepStoredKinds()[typeSuffix]
 				spec := runtime.DeepCopyJSON(kind.specs[0])
 				setKey(spec, access.key, access.open)
 				check(t, kind, access, spec)
@@ -418,7 +394,7 @@ func TestAccessRemovedFromTheConfigurationIsKept(t *testing.T) {
 			t.Run(typeSuffix+"/"+attribute, func(t *testing.T) {
 				t.Parallel()
 
-				kind := accessKind(t, typeSuffix)
+				kind := keepStoredKinds()[typeSuffix]
 				if _, found := kind.without(kind.specs[0], attribute); !found {
 					t.Fatalf("the spec lacks %s", attribute)
 				}

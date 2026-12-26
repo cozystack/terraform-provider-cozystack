@@ -3,29 +3,284 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genOpensearchSchema(legacy map[string]rschema.Attribute) rschema.Schema {
-	attributes := map[string]rschema.Attribute{}
+	attributes := map[string]rschema.Attribute{
+		"dashboards": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether Dashboards runs next to the instance; with `external = true` it gets a LoadBalancer Service of its own. The chart then refuses a `name` longer than 41 characters, or 32 with `external = true`. Written to `dashboards.enabled`. The chart default is `false`.",
+				},
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of Dashboards replicas. Written to `dashboards.replicas`. The chart default is `1`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "CPU available to each Dashboards replica. Written to `dashboards.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Memory available to each Dashboards replica. Written to `dashboards.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Explicit CPU and memory for each Dashboards replica. A field left out of a configured `resources` is cleared under the conditions given for the top-level `resources`. Written to `dashboards.resources`. The chart default is `{}`.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Sizing preset for Dashboards. It takes the values that the top-level `resources_preset` accepts. Written to `dashboards.resourcesPreset`. The chart default is `c1.small`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "OpenSearch Dashboards. Leaving the block out keeps the stored settings. Written to `dashboards`.",
+		},
+		"external": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			Default:             booldefault.StaticBool(false),
+			MarkdownDescription: "Whether the instance is reachable from outside the cluster through a LoadBalancer Service. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.",
+		},
+		"node_roles": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"data": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether the nodes store data. Written to `nodeRoles.data`. The chart default is `true`.",
+				},
+				"ingest": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether the nodes run ingest pipelines. Written to `nodeRoles.ingest`. The chart default is `true`.",
+				},
+				"master": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether the nodes can be elected to manage the cluster, the `cluster_manager` role of OpenSearch. With `false`, no node can. Written to `nodeRoles.master`. The chart default is `true`.",
+				},
+				"ml": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether the nodes run machine learning tasks. Written to `nodeRoles.ml`. The chart default is `false`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Roles of the nodes. Every node of the instance has the same ones. The chart refuses to render with all four off. Leaving the block out keeps the stored roles. Written to `nodeRoles`.",
+		},
+		"replicas": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Number of OpenSearch nodes. Written to `replicas`. The chart default is `3`.",
+		},
+		"resources": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU available to each node. Written to `resources.cpu`.",
+				},
+				"memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Memory (RAM) available to each node. Written to `resources.memory`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Explicit CPU and memory configuration for each OpenSearch node. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+		},
+		"resources_preset": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `c1.medium`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+		},
+		"size": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Persistent volume size of each node. Written to `size`. The chart default is `10Gi`.",
+		},
+		"storage_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "StorageClass used to store the data. When it is empty, the chart uses `replicated` for an instance with one replica and `local` otherwise. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.",
+		},
+		"tls": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"issuer": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("cert-manager", "operator")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Who issues the certificate: `operator` for the CA that the OpenSearch operator manages, `cert-manager` for a CA of the instance's own. While the spec does not hold it, it follows `external`: `cert-manager` with `external = true`, unless `version` is `v1`, and `operator` otherwise. The chart refuses an explicit `cert-manager` with `version = \"v1\"`. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.issuer`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Settings of the certificate that OpenSearch and Dashboards serve; they serve TLS whatever it says. Leaving the block out keeps the stored setting. Written to `tls`.",
+		},
+		"topology_spread_policy": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("hard", "soft")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "How the nodes are spread over hosts and zones: `soft` prefers an even spread, `hard` leaves a pod unscheduled when it would break it. Written to `topologySpreadPolicy`. The chart default is `soft`.",
+		},
+		"users": rschema.MapNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"password": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Password for the user. The chart generates one for a user it holds none for. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.",
+				},
+				"roles": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					PlanModifiers:       []planmodifier.List{nullWhenLeftOut()},
+					MarkdownDescription: "OpenSearch roles of the user. Without any, the chart uses `readall`. Leaving it out of a configured user removes the stored roles. Written to `users.roles`.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.Map{emptyWhenLeftOut()},
+			MarkdownDescription: "OpenSearch users keyed by user name. On Cozystack v1.8.0 the chart only writes a Secret for each entry and creates no account in OpenSearch. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`.",
+		},
+		"version": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("v1", "v2", "v3")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "OpenSearch major version, one of `v3`, `v2` and `v1`. Written to `version`. The chart default is `v2`.",
+		},
+	}
 
-	for _, name := range []string{"chart_version", "external", "id", "name", "namespace", "ready", "replicas", "resources", "resources_preset", "scheduling_class", "size", "storage_class", "tls", "topology_spread_policy", "uid", "users", "version", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. The nodeRoles and dashboards blocks are not modelled.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack managed OpenSearch instance, deployed inside a tenant namespace.", Attributes: attributes}
 }
 
 func genOpensearchDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
+		"dashboards": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether Dashboards runs next to the instance; with `external = true` it gets a LoadBalancer Service of its own. Read from `dashboards.enabled`.",
+				},
+				"replicas": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Number of Dashboards replicas. Read from `dashboards.replicas`.",
+				},
+				"resources": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"cpu": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "CPU available to each Dashboards replica. Read from `dashboards.resources.cpu`.",
+						},
+						"memory": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Memory available to each Dashboards replica. Read from `dashboards.resources.memory`.",
+						},
+					},
+					MarkdownDescription: "Explicit CPU and memory for each Dashboards replica. Read from `dashboards.resources`.",
+				},
+				"resources_preset": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Sizing preset for Dashboards. Read from `dashboards.resourcesPreset`.",
+				},
+			},
+			MarkdownDescription: "OpenSearch Dashboards. Read from `dashboards`.",
+		},
 		"external": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `external`.",
+			MarkdownDescription: "Whether the instance is reachable from outside the cluster through a LoadBalancer Service. Read from `external`.",
+		},
+		"node_roles": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"data": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether the nodes store data. Read from `nodeRoles.data`.",
+				},
+				"ingest": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether the nodes run ingest pipelines. Read from `nodeRoles.ingest`.",
+				},
+				"master": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether the nodes can be elected to manage the cluster, the `cluster_manager` role of OpenSearch. Read from `nodeRoles.master`.",
+				},
+				"ml": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether the nodes run machine learning tasks. Read from `nodeRoles.ml`.",
+				},
+			},
+			MarkdownDescription: "Roles of the nodes. Every node of the instance has the same ones. Read from `nodeRoles`.",
 		},
 		"replicas": dsschema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "Number of replicas.",
+			MarkdownDescription: "Number of OpenSearch nodes. Read from `replicas`.",
 		},
 		"resources": dsschema.SingleNestedAttribute{
 			Computed: true,
@@ -51,35 +306,131 @@ func genOpensearchDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 		},
 		"size": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Persistent volume size.",
+			MarkdownDescription: "Persistent volume size of each node. Read from `size`.",
 		},
 		"storage_class": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "StorageClass used to store the data.",
+			MarkdownDescription: "StorageClass used to store the data. Read from `storageClass`.",
 		},
 		"tls": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
 				"issuer": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "The spec's `tls.issuer`.",
+					MarkdownDescription: "Who issues the certificate: `operator` for the CA that the OpenSearch operator manages, `cert-manager` for a CA of the instance's own. While the spec does not hold it, it follows `external`: `cert-manager` with `external = true`, unless `version` is `v1`, and `operator` otherwise. Read from `tls.issuer`.",
 				},
 			},
-			MarkdownDescription: "HTTP TLS settings. Null when the spec sets no issuer.",
+			MarkdownDescription: "Settings of the certificate that OpenSearch and Dashboards serve; they serve TLS whatever it says. Read from `tls`.",
 		},
 		"topology_spread_policy": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Pod topology spread policy.",
+			MarkdownDescription: "How the nodes are spread over hosts and zones: `soft` prefers an even spread, `hard` leaves a pod unscheduled when it would break it. Read from `topologySpreadPolicy`.",
+		},
+		"users": dsschema.MapNestedAttribute{
+			Computed: true,
+			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
+				"password": dsschema.StringAttribute{
+					Computed:            true,
+					Sensitive:           true,
+					MarkdownDescription: "Password for the user. Read from `users.password`.",
+				},
+				"roles": dsschema.ListAttribute{
+					Computed:            true,
+					ElementType:         types.StringType,
+					MarkdownDescription: "OpenSearch roles of the user. Without any, the chart uses `readall`. Read from `users.roles`.",
+				},
+			}},
+			MarkdownDescription: "OpenSearch users keyed by user name. On Cozystack v1.8.0 the chart only writes a Secret for each entry and creates no account in OpenSearch. Read from `users`.",
 		},
 		"version": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "OpenSearch major version.",
+			MarkdownDescription: "OpenSearch major version, one of `v3`, `v2` and `v1`. Read from `version`.",
 		},
 	}
 
-	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid", "users"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid"} {
 		attributes[name] = legacy[name]
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack OpenSearch instance by name and namespace.", Attributes: attributes}
+}
+
+type opensearchSpec struct {
+	Dashboards           types.Object `tfsdk:"dashboards"`
+	External             types.Bool   `tfsdk:"external"`
+	NodeRoles            types.Object `tfsdk:"node_roles"`
+	Replicas             types.Int64  `tfsdk:"replicas"`
+	Resources            types.Object `tfsdk:"resources"`
+	ResourcesPreset      types.String `tfsdk:"resources_preset"`
+	Size                 types.String `tfsdk:"size"`
+	StorageClass         types.String `tfsdk:"storage_class"`
+	TLS                  types.Object `tfsdk:"tls"`
+	TopologySpreadPolicy types.String `tfsdk:"topology_spread_policy"`
+	Users                types.Map    `tfsdk:"users"`
+	Version              types.String `tfsdk:"version"`
+}
+
+var opensearchSpecKeys = map[string]string{
+	"dashboards":                  "dashboards",
+	"dashboards.enabled":          "enabled",
+	"dashboards.replicas":         "replicas",
+	"dashboards.resources":        "resources",
+	"dashboards.resources.cpu":    "cpu",
+	"dashboards.resources.memory": "memory",
+	"dashboards.resources_preset": "resourcesPreset",
+	"external":                    "external",
+	"node_roles":                  "nodeRoles",
+	"node_roles.data":             "data",
+	"node_roles.ingest":           "ingest",
+	"node_roles.master":           "master",
+	"node_roles.ml":               "ml",
+	"replicas":                    "replicas",
+	"resources":                   "resources",
+	"resources.cpu":               "cpu",
+	"resources.memory":            "memory",
+	"resources_preset":            "resourcesPreset",
+	"size":                        "size",
+	"storage_class":               "storageClass",
+	"tls":                         "tls",
+	"tls.issuer":                  "issuer",
+	"topology_spread_policy":      "topologySpreadPolicy",
+	"users":                       "users",
+	"users.password":              "password",
+	"users.roles":                 "roles",
+	"version":                     "version",
+}
+
+func (*opensearchSpec) specKeys() map[string]string { return opensearchSpecKeys }
+
+func (*opensearchSpec) specDefaults() []string {
+	return []string{
+		"dashboards",
+		"dashboards.enabled",
+		"dashboards.replicas",
+		"dashboards.resources",
+		"dashboards.resources_preset",
+		"external",
+		"node_roles",
+		"node_roles.data",
+		"node_roles.ingest",
+		"node_roles.master",
+		"node_roles.ml",
+		"replicas",
+		"resources",
+		"resources_preset",
+		"size",
+		"storage_class",
+		"tls",
+		"topology_spread_policy",
+		"users",
+		"version",
+	}
+}
+
+func (s *opensearchSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genOpensearchSchema(nil), opensearchSpecKeys)
+}
+
+func (s *opensearchSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genOpensearchSchema(nil), opensearchSpecKeys)
 }

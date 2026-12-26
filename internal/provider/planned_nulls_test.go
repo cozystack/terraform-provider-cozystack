@@ -53,6 +53,7 @@ func keepStoredKinds() map[string]keepStoredKind {
 		"mongodb":     newKeepStoredKind[mongodbResourceModel](client.MongoDBResource(), "mongodb", mongodbSchema, fullMongodbSpec()),
 		"nats":        newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
 		"openbao":     newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
+		"opensearch":  newKeepStoredKind[opensearchResourceModel](client.OpenSearchResource(), "opensearch", opensearchSchema, fullOpensearchSpec()),
 		"postgres":    newKeepStoredKind[postgresqlResourceModel](client.PostgresResource(), "postgres", postgresSchema, fullPostgresSpec()),
 		"qdrant":      newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),
 		"rabbitmq":    newKeepStoredKind[rabbitmqResourceModel](client.RabbitMQResource(), "rabbitmq", rabbitmqSchema, fullRabbitmqSpec()),

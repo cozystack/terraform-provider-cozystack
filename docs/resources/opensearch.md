@@ -3,12 +3,12 @@
 page_title: "cozystack_opensearch Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. The nodeRoles and dashboards blocks are not modelled.
+  A Cozystack managed OpenSearch instance, deployed inside a tenant namespace.
 ---
 
 # cozystack_opensearch (Resource)
 
-A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. The nodeRoles and dashboards blocks are not modelled.
+A Cozystack managed OpenSearch instance, deployed inside a tenant namespace.
 
 ## Example Usage
 
@@ -23,6 +23,9 @@ resource "cozystack_opensearch" "search" {
 
   # A CA of the release's own for the HTTP certificate, whatever `external` is.
   tls = { issuer = "cert-manager" }
+
+  # Dashboards runs next to the instance and serves TLS from the same CA.
+  dashboards = { enabled = true, replicas = 1 }
 
   users = {
     app = { password = "change-me", roles = ["admin"] }
@@ -40,17 +43,19 @@ resource "cozystack_opensearch" "search" {
 
 ### Optional
 
-- `external` (Boolean) Enable external access from outside the cluster.
-- `replicas` (Number) Number of OpenSearch replicas.
-- `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset applied when `resources` is omitted.
+- `dashboards` (Attributes) OpenSearch Dashboards. Leaving the block out keeps the stored settings. Written to `dashboards`. (see [below for nested schema](#nestedatt--dashboards))
+- `external` (Boolean) Whether the instance is reachable from outside the cluster through a LoadBalancer Service. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.
+- `node_roles` (Attributes) Roles of the nodes. Every node of the instance has the same ones. The chart refuses to render with all four off. Leaving the block out keeps the stored roles. Written to `nodeRoles`. (see [below for nested schema](#nestedatt--node_roles))
+- `replicas` (Number) Number of OpenSearch nodes. Written to `replicas`. The chart default is `3`.
+- `resources` (Attributes) Explicit CPU and memory configuration for each OpenSearch node. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `c1.medium`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
-- `tls` (Attributes) HTTP TLS settings, written to the spec's `tls`. Leaving the block out keeps `tls` out of every request. (see [below for nested schema](#nestedatt--tls))
-- `topology_spread_policy` (String) Pod topology spread policy (`soft` or `hard`).
-- `users` (Attributes Map) OpenSearch users keyed by user name. (see [below for nested schema](#nestedatt--users))
-- `version` (String) OpenSearch major version (`v3`, `v2`, `v1`), written to `version`. While unset on create, the key is left out of the request and the value the server applies is read back; an in-place update with the attribute unset keeps the version in state.
+- `size` (String) Persistent volume size of each node. Written to `size`. The chart default is `10Gi`.
+- `storage_class` (String) StorageClass used to store the data. When it is empty, the chart uses `replicated` for an instance with one replica and `local` otherwise. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.
+- `tls` (Attributes) Settings of the certificate that OpenSearch and Dashboards serve; they serve TLS whatever it says. Leaving the block out keeps the stored setting. Written to `tls`. (see [below for nested schema](#nestedatt--tls))
+- `topology_spread_policy` (String) How the nodes are spread over hosts and zones: `soft` prefers an even spread, `hard` leaves a pod unscheduled when it would break it. Written to `topologySpreadPolicy`. The chart default is `soft`.
+- `users` (Attributes Map) OpenSearch users keyed by user name. On Cozystack v1.8.0 the chart only writes a Secret for each entry and creates no account in OpenSearch. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) OpenSearch major version, one of `v3`, `v2` and `v1`. Written to `version`. The chart default is `v2`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -61,21 +66,52 @@ resource "cozystack_opensearch" "search" {
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `uid` (String) Server-assigned object UID (`metadata.uid`). Stable across updates; changes on recreate.
 
+<a id="nestedatt--dashboards"></a>
+### Nested Schema for `dashboards`
+
+Optional:
+
+- `enabled` (Boolean) Whether Dashboards runs next to the instance; with `external = true` it gets a LoadBalancer Service of its own. The chart then refuses a `name` longer than 41 characters, or 32 with `external = true`. Written to `dashboards.enabled`. The chart default is `false`.
+- `replicas` (Number) Number of Dashboards replicas. Written to `dashboards.replicas`. The chart default is `1`.
+- `resources` (Attributes) Explicit CPU and memory for each Dashboards replica. A field left out of a configured `resources` is cleared under the conditions given for the top-level `resources`. Written to `dashboards.resources`. The chart default is `{}`. (see [below for nested schema](#nestedatt--dashboards--resources))
+- `resources_preset` (String) Sizing preset for Dashboards. It takes the values that the top-level `resources_preset` accepts. Written to `dashboards.resourcesPreset`. The chart default is `c1.small`.
+
+<a id="nestedatt--dashboards--resources"></a>
+### Nested Schema for `dashboards.resources`
+
+Optional:
+
+- `cpu` (String) CPU available to each Dashboards replica. Written to `dashboards.resources.cpu`.
+- `memory` (String) Memory available to each Dashboards replica. Written to `dashboards.resources.memory`.
+
+
+
+<a id="nestedatt--node_roles"></a>
+### Nested Schema for `node_roles`
+
+Optional:
+
+- `data` (Boolean) Whether the nodes store data. Written to `nodeRoles.data`. The chart default is `true`.
+- `ingest` (Boolean) Whether the nodes run ingest pipelines. Written to `nodeRoles.ingest`. The chart default is `true`.
+- `master` (Boolean) Whether the nodes can be elected to manage the cluster, the `cluster_manager` role of OpenSearch. With `false`, no node can. Written to `nodeRoles.master`. The chart default is `true`.
+- `ml` (Boolean) Whether the nodes run machine learning tasks. Written to `nodeRoles.ml`. The chart default is `false`.
+
+
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
 
 Optional:
 
-- `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
-- `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+- `cpu` (String) CPU available to each node. Written to `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each node. Written to `resources.memory`.
 
 
 <a id="nestedatt--tls"></a>
 ### Nested Schema for `tls`
 
-Required:
+Optional:
 
-- `issuer` (String) Written to `tls.issuer`: `operator` for the CA the opster operator manages, or `cert-manager` for a CA of the release's own. The chart refuses `cert-manager` while the spec's `version` is `v1`.
+- `issuer` (String) Who issues the certificate: `operator` for the CA that the OpenSearch operator manages, `cert-manager` for a CA of the instance's own. While the spec does not hold it, it follows `external`: `cert-manager` with `external = true`, unless `version` is `v1`, and `operator` otherwise. The chart refuses an explicit `cert-manager` with `version = "v1"`. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.issuer`.
 
 
 <a id="nestedatt--users"></a>
@@ -83,8 +119,8 @@ Required:
 
 Optional:
 
-- `password` (String, Sensitive) Password for the user (autogenerated when omitted). Removing it from the configuration keeps the password stored in the spec on an in-place update.
-- `roles` (List of String) OpenSearch roles assigned to the user.
+- `password` (String, Sensitive) Password for the user. The chart generates one for a user it holds none for. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.
+- `roles` (List of String) OpenSearch roles of the user. Without any, the chart uses `readall`. Leaving it out of a configured user removes the stored roles. Written to `users.roles`.
 
 ## Import
 

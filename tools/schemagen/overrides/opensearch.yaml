@@ -1,26 +1,71 @@
 kind: OpenSearch
 type: opensearch
 definition: opensearch.yaml
-skip: ["dashboards", "nodeRoles"]
+keepStored: true
+attributes:
+  external: {followConfig: true}
+  users: {followConfig: true}
+  users.password:
+    sensitive: true
+    planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]
+  users.roles: {followConfig: true}
 resource:
-  description: "A Cozystack managed OpenSearch instance, deployed inside a tenant namespace. The nodeRoles and dashboards blocks are not modelled."
-  replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "topologySpreadPolicy", "users", "version"]
+  description: "A Cozystack managed OpenSearch instance, deployed inside a tenant namespace."
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    dashboards: "OpenSearch Dashboards. Leaving the block out keeps the stored settings. Written to `dashboards`."
+    dashboards.enabled: "Whether Dashboards runs next to the instance; with `external = true` it gets a LoadBalancer Service of its own. The chart then refuses a `name` longer than 41 characters, or 32 with `external = true`. Written to `dashboards.enabled`. The chart default is `false`."
+    dashboards.replicas: "Number of Dashboards replicas. Written to `dashboards.replicas`. The chart default is `1`."
+    dashboards.resources: "Explicit CPU and memory for each Dashboards replica. A field left out of a configured `resources` is cleared under the conditions given for the top-level `resources`. Written to `dashboards.resources`. The chart default is `{}`."
+    dashboards.resources.cpu: "CPU available to each Dashboards replica. Written to `dashboards.resources.cpu`."
+    dashboards.resources.memory: "Memory available to each Dashboards replica. Written to `dashboards.resources.memory`."
+    dashboards.resourcesPreset: "Sizing preset for Dashboards. It takes the values that the top-level `resources_preset` accepts. Written to `dashboards.resourcesPreset`. The chart default is `c1.small`."
+    external: "Whether the instance is reachable from outside the cluster through a LoadBalancer Service. Written to `external`. The chart default is `false`."
+    nodeRoles: "Roles of the nodes. Every node of the instance has the same ones. The chart refuses to render with all four off. Leaving the block out keeps the stored roles. Written to `nodeRoles`."
+    nodeRoles.data: "Whether the nodes store data. Written to `nodeRoles.data`. The chart default is `true`."
+    nodeRoles.ingest: "Whether the nodes run ingest pipelines. Written to `nodeRoles.ingest`. The chart default is `true`."
+    nodeRoles.master: "Whether the nodes can be elected to manage the cluster, the `cluster_manager` role of OpenSearch. With `false`, no node can. Written to `nodeRoles.master`. The chart default is `true`."
+    nodeRoles.ml: "Whether the nodes run machine learning tasks. Written to `nodeRoles.ml`. The chart default is `false`."
+    replicas: "Number of OpenSearch nodes. Written to `replicas`. The chart default is `3`."
+    size: "Persistent volume size of each node. Written to `size`. The chart default is `10Gi`."
+    storageClass: "StorageClass used to store the data. When it is empty, the chart uses `replicated` for an instance with one replica and `local` otherwise. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
+    tls: "Settings of the certificate that OpenSearch and Dashboards serve; they serve TLS whatever it says. Leaving the block out keeps the stored setting. Written to `tls`."
+    tls.issuer: "Who issues the certificate: `operator` for the CA that the OpenSearch operator manages, `cert-manager` for a CA of the instance's own. While the spec does not hold it, it follows `external`: `cert-manager` with `external = true`, unless `version` is `v1`, and `operator` otherwise. The chart refuses an explicit `cert-manager` with `version = \"v1\"`. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.issuer`."
+    topologySpreadPolicy: "How the nodes are spread over hosts and zones: `soft` prefers an even spread, `hard` leaves a pod unscheduled when it would break it. Written to `topologySpreadPolicy`. The chart default is `soft`."
+    users: "OpenSearch users keyed by user name. On Cozystack v1.8.0 the chart only writes a Secret for each entry and creates no account in OpenSearch. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`."
+    users.password: "Password for the user. The chart generates one for a user it holds none for. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
+    users.roles: "OpenSearch roles of the user. Without any, the chart uses `readall`. Leaving it out of a configured user removes the stored roles. Written to `users.roles`."
+    version: "OpenSearch major version, one of `v3`, `v2` and `v1`. Written to `version`. The chart default is `v2`."
 dataSource:
   description: "Read an existing Cozystack OpenSearch instance by name and namespace."
-  replace: ["users"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
-    external: "The spec's `external`."
-    replicas: "Number of replicas."
+    dashboards: "OpenSearch Dashboards. Read from `dashboards`."
+    dashboards.enabled: "Whether Dashboards runs next to the instance; with `external = true` it gets a LoadBalancer Service of its own. Read from `dashboards.enabled`."
+    dashboards.replicas: "Number of Dashboards replicas. Read from `dashboards.replicas`."
+    dashboards.resources: "Explicit CPU and memory for each Dashboards replica. Read from `dashboards.resources`."
+    dashboards.resources.cpu: "CPU available to each Dashboards replica. Read from `dashboards.resources.cpu`."
+    dashboards.resources.memory: "Memory available to each Dashboards replica. Read from `dashboards.resources.memory`."
+    dashboards.resourcesPreset: "Sizing preset for Dashboards. Read from `dashboards.resourcesPreset`."
+    external: "Whether the instance is reachable from outside the cluster through a LoadBalancer Service. Read from `external`."
+    nodeRoles: "Roles of the nodes. Every node of the instance has the same ones. Read from `nodeRoles`."
+    nodeRoles.data: "Whether the nodes store data. Read from `nodeRoles.data`."
+    nodeRoles.ingest: "Whether the nodes run ingest pipelines. Read from `nodeRoles.ingest`."
+    nodeRoles.master: "Whether the nodes can be elected to manage the cluster, the `cluster_manager` role of OpenSearch. Read from `nodeRoles.master`."
+    nodeRoles.ml: "Whether the nodes run machine learning tasks. Read from `nodeRoles.ml`."
+    replicas: "Number of OpenSearch nodes. Read from `replicas`."
     resources: "Explicit CPU and memory per replica, when set."
     resources.cpu: "CPU available to each replica."
     resources.memory: "Memory available to each replica."
     resourcesPreset: "Sizing preset."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
-    size: "Persistent volume size."
-    storageClass: "StorageClass used to store the data."
-    tls: "HTTP TLS settings. Null when the spec sets no issuer."
-    tls.issuer: "The spec's `tls.issuer`."
-    topologySpreadPolicy: "Pod topology spread policy."
-    version: "OpenSearch major version."
+    size: "Persistent volume size of each node. Read from `size`."
+    storageClass: "StorageClass used to store the data. Read from `storageClass`."
+    tls: "Settings of the certificate that OpenSearch and Dashboards serve; they serve TLS whatever it says. Read from `tls`."
+    tls.issuer: "Who issues the certificate: `operator` for the CA that the OpenSearch operator manages, `cert-manager` for a CA of the instance's own. While the spec does not hold it, it follows `external`: `cert-manager` with `external = true`, unless `version` is `v1`, and `operator` otherwise. Read from `tls.issuer`."
+    topologySpreadPolicy: "How the nodes are spread over hosts and zones: `soft` prefers an even spread, `hard` leaves a pod unscheduled when it would break it. Read from `topologySpreadPolicy`."
+    users: "OpenSearch users keyed by user name. On Cozystack v1.8.0 the chart only writes a Secret for each entry and creates no account in OpenSearch. Read from `users`."
+    users.password: "Password for the user. Read from `users.password`."
+    users.roles: "OpenSearch roles of the user. Without any, the chart uses `readall`. Read from `users.roles`."
+    version: "OpenSearch major version, one of `v3`, `v2` and `v1`. Read from `version`."

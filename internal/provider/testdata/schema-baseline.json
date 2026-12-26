@@ -3105,6 +3105,34 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "dashboards": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "dashboards.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "dashboards.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "dashboards.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "dashboards.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "dashboards.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "dashboards.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "external": {
       "type": "BoolAttribute",
       "mode": "computed"
@@ -3120,6 +3148,26 @@
     "namespace": {
       "type": "StringAttribute",
       "mode": "required"
+    },
+    "node_roles": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "node_roles.data": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "node_roles.ingest": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "node_roles.master": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "node_roles.ml": {
+      "type": "BoolAttribute",
+      "mode": "computed"
     },
     "ready": {
       "type": "BoolAttribute",
@@ -7509,6 +7557,34 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "dashboards": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "dashboards.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "dashboards.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "dashboards.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "dashboards.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "dashboards.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "dashboards.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "external": {
       "type": "BoolAttribute",
       "mode": "optional+computed"
@@ -7525,6 +7601,26 @@
       "type": "StringAttribute",
       "mode": "required"
     },
+    "node_roles": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "node_roles.data": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "node_roles.ingest": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "node_roles.master": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "node_roles.ml": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
     "ready": {
       "type": "BoolAttribute",
       "mode": "computed"
@@ -7535,15 +7631,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -7563,11 +7659,11 @@
     },
     "tls": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "tls.issuer": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed"
     },
     "topology_spread_policy": {
       "type": "StringAttribute",
@@ -7579,7 +7675,7 @@
     },
     "users": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.password": {
       "type": "StringAttribute",
@@ -7588,7 +7684,7 @@
     },
     "users.roles": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "version": {
       "type": "StringAttribute",
