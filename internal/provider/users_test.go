@@ -32,6 +32,11 @@ var usersKinds = map[string]usersKind{
 		newAppResource[clickhouseResourceModel, *clickhouseResourceModel](client.ClickHouseResource(), "clickhouse", clickhouseSchema),
 		fullClickhouseSpec,
 	},
+	"cozystack_kafka": {
+		client.KafkaResource(), kafkaSchema,
+		newAppResource[kafkaResourceModel, *kafkaResourceModel](client.KafkaResource(), "kafka", kafkaSchema),
+		fullKafkaSpec,
+	},
 	"cozystack_nats": {
 		client.NATSResource(), natsSchema,
 		newAppResource[natsResourceModel, *natsResourceModel](client.NATSResource(), "nats", natsSchema),

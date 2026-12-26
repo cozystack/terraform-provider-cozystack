@@ -30,34 +30,36 @@ data "cozystack_kafka" "events" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
-- `external` (Boolean) The spec's `external`.
+- `external` (Boolean) Whether the external listener on port 9094 is enabled. Read from `external`.
 - `id` (String) Synthetic identifier `namespace/name`.
-- `kafka` (Attributes) Kafka broker configuration. (see [below for nested schema](#nestedatt--kafka))
+- `kafka` (Attributes) Kafka broker configuration. Read from `kafka`. (see [below for nested schema](#nestedatt--kafka))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
-- `tls` (Attributes) TLS configuration for the external listener. (see [below for nested schema](#nestedatt--tls))
-- `topics` (Attributes List) Provisioned topics. (see [below for nested schema](#nestedatt--topics))
+- `tls` (Attributes) TLS settings of the external listener. Read from `tls`. (see [below for nested schema](#nestedatt--tls))
+- `topics` (Attributes List) Provisioned topics. Read from `topics`. (see [below for nested schema](#nestedatt--topics))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
-- `users` (Attributes Map) SCRAM-SHA-512 users of the external listener, keyed by user name. Each user's password is in the `kafka-<name>.<user>` Secret. (see [below for nested schema](#nestedatt--users))
+- `users` (Attributes Map) SCRAM-SHA-512 users of the external listener, keyed by user name. Each user's password is in the `kafka-<name>.<user>` Secret. Read from `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) Kafka version in the spec. Read from `version`.
 
 <a id="nestedatt--kafka"></a>
 ### Nested Schema for `kafka`
 
 Read-Only:
 
-- `replicas` (Number) Number of replicas.
-- `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--kafka--resources))
-- `resources_preset` (String) Sizing preset.
-- `size` (String) Persistent volume size.
-- `storage_class` (String) StorageClass used to store the data.
+- `controller_storage_size` (String) Persistent Volume size for the metadata of each KRaft controller. Read from `kafka.controllerStorageSize`.
+- `replicas` (Number) Number of Kafka brokers. Read from `kafka.replicas`.
+- `resources` (Attributes) Explicit CPU and memory of each broker and controller. Read from `kafka.resources`. (see [below for nested schema](#nestedatt--kafka--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `kafka.resourcesPreset`.
+- `size` (String) Persistent Volume size for each broker. Read from `kafka.size`.
+- `storage_class` (String) StorageClass for the volumes of the brokers and the controllers. Read from `kafka.storageClass`.
 
 <a id="nestedatt--kafka--resources"></a>
 ### Nested Schema for `kafka.resources`
 
 Read-Only:
 
-- `cpu` (String) CPU available to each replica.
-- `memory` (String) Memory available to each replica.
+- `cpu` (String) CPU available to each broker and controller. Read from `kafka.resources.cpu`.
+- `memory` (String) Memory available to each broker and controller. Read from `kafka.resources.memory`.
 
 
 
@@ -66,7 +68,7 @@ Read-Only:
 
 Read-Only:
 
-- `enabled` (Boolean) Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`.
+- `enabled` (Boolean) Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`. Read from `tls.enabled`.
 
 
 <a id="nestedatt--topics"></a>
@@ -74,9 +76,10 @@ Read-Only:
 
 Read-Only:
 
-- `name` (String) Topic name.
-- `partitions` (Number) Number of partitions.
-- `replicas` (Number) Number of replicas.
+- `config` (String) Topic settings as a JSON object; null when the spec holds none. Read from `topics.config`.
+- `name` (String) Topic name. Read from `topics.name`.
+- `partitions` (Number) Number of partitions. Read from `topics.partitions`.
+- `replicas` (Number) Number of replicas. Read from `topics.replicas`.
 
 
 <a id="nestedatt--users"></a>

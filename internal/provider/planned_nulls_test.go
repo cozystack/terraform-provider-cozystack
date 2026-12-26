@@ -43,6 +43,7 @@ func keepStoredKinds() map[string]keepStoredKind {
 		"clickhouse":   newKeepStoredKind[clickhouseResourceModel](client.ClickHouseResource(), "clickhouse", clickhouseSchema, fullClickhouseSpec()),
 		"foundationdb": newKeepStoredKind[foundationdbResourceModel](client.FoundationDBResource(), "foundationdb", foundationdbSchema, fullFoundationDBSpec()),
 		"harbor":       newKeepStoredKind[harborResourceModel](client.HarborResource(), "harbor", harborSchema, fullHarborSpec()),
+		"kafka":        newKeepStoredKind[kafkaResourceModel](client.KafkaResource(), "kafka", kafkaSchema, fullKafkaSpec()),
 		"nats":         newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
 		"openbao":      newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
 		"qdrant":       newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),

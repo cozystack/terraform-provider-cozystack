@@ -169,6 +169,8 @@ var optionalComputedNested = []string{
 	"cozystack_harbor.trivy.resources",
 	"cozystack_kafka.kafka",
 	"cozystack_kafka.kafka.resources",
+	"cozystack_kafka.tls",
+	"cozystack_kafka.topics",
 	"cozystack_kafka.users",
 	"cozystack_kubernetes.etcd",
 	"cozystack_kubernetes.network",

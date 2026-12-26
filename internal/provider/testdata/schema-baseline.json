@@ -819,6 +819,10 @@
       "type": "SingleNestedAttribute",
       "mode": "computed"
     },
+    "kafka.controller_storage_size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "kafka.replicas": {
       "type": "Int64Attribute",
       "mode": "computed"
@@ -875,6 +879,10 @@
       "type": "ListNestedAttribute",
       "mode": "computed"
     },
+    "topics.config": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
     "topics.name": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -893,6 +901,10 @@
     },
     "users": {
       "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
       "mode": "computed"
     }
   },
@@ -3806,6 +3818,10 @@
       "type": "SingleNestedAttribute",
       "mode": "optional+computed"
     },
+    "kafka.controller_storage_size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "kafka.replicas": {
       "type": "Int64Attribute",
       "mode": "optional+computed"
@@ -3816,11 +3832,11 @@
     },
     "kafka.resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "kafka.resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "kafka.resources_preset": {
       "type": "StringAttribute",
@@ -3852,27 +3868,34 @@
     },
     "tls": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "tls.enabled": {
       "type": "BoolAttribute",
-      "mode": "required"
+      "mode": "optional+computed"
     },
     "topics": {
       "type": "ListNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
+    },
+    "topics.config": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
     },
     "topics.name": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "topics.partitions": {
       "type": "Int64Attribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "topics.replicas": {
       "type": "Int64Attribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "uid": {
       "type": "StringAttribute",
@@ -3880,6 +3903,10 @@
     },
     "users": {
       "type": "MapNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "version": {
+      "type": "StringAttribute",
       "mode": "optional+computed"
     },
     "wait_for_ready": {

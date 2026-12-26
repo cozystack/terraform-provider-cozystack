@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cockroachdb/errors"
@@ -402,6 +403,39 @@ func (m clearWhenLeftOutModifier) PlanModifyObject(ctx context.Context, req plan
 		resp.PlanValue = types.ObjectUnknown(req.PlanValue.AttributeTypes(ctx))
 	} else if keep {
 		resp.PlanValue = req.StateValue
+	}
+}
+
+// limitName makes a plan that creates an object refuse a name longer than
+// limit. A replacement counts: Terraform plans its create without a prior
+// state. An existing object with a longer name keeps planning, because the API
+// checks the length only on create.
+func limitName(attribute rschema.Attribute, limit int) rschema.Attribute {
+	name, ok := attribute.(rschema.StringAttribute)
+	if !ok || slices.Contains(name.PlanModifiers, planmodifier.String(nameLimit(limit))) {
+		return attribute
+	}
+
+	name.MarkdownDescription += " " + nameLimit(limit).sentence()
+	name.PlanModifiers = append(name.PlanModifiers, nameLimit(limit))
+
+	return name
+}
+
+type nameLimit int
+
+func (l nameLimit) sentence() string {
+	return "At most " + strconv.Itoa(int(l)) + " characters for a new object."
+}
+
+func (l nameLimit) Description(context.Context) string { return l.sentence() }
+
+func (l nameLimit) MarkdownDescription(context.Context) string { return l.sentence() }
+
+func (l nameLimit) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if length := len(req.PlanValue.ValueString()); req.State.Raw.IsNull() && length > int(l) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Name too long", "The Cozystack API creates this object only with a name of at most "+
+			strconv.Itoa(int(l))+" characters, and "+strconv.Quote(req.PlanValue.ValueString())+" has "+strconv.Itoa(length)+".")
 	}
 }
 

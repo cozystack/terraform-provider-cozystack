@@ -231,32 +231,44 @@ func TestOverridesRequireTheirIdentity(t *testing.T) {
 	}
 }
 
-func TestNameConstraintsNeedAnAcknowledgement(t *testing.T) {
+func TestNameConstraintsReachTheNameAttribute(t *testing.T) {
 	t.Parallel()
 
-	named := `{"type":"object","x-cozystack-name":{"type":"string","maxLength":3},"properties":{"a":{"type":"string"}}}`
-	unnamed := `{"type":"object","properties":{"a":{"type":"string"}}}`
-	message := "ignoreNameConstraints must be set exactly when the definition declares x-cozystack-name"
+	const (
+		limited   = `"x-cozystack-name":{"type":"string","description":"Short.","maxLength":3},`
+		patterned = `"x-cozystack-name":{"type":"string","maxLength":3,"pattern":"^a"},`
+		limit     = "attributes[\"name\"] = limitName(attributes[\"name\"], 3)"
+		acked     = "ignoreNameConstraints: true\n"
+	)
 
 	tests := map[string]struct {
-		schema, body, message string
+		constraint, body, message string
+		limits                    int
 	}{
-		"declared, not acknowledged":   {named, "", message},
-		"declared and acknowledged":    {named, "ignoreNameConstraints: true\n", ""},
-		"acknowledged, not declared":   {unnamed, "ignoreNameConstraints: true\n", message},
-		"neither declared nor flagged": {unnamed, "", ""},
+		"a length limit":              {limited, "", "", 1},
+		"a length limit, ignored":     {limited, acked, "", 0},
+		"another constraint":          {patterned, "", "x-cozystack-name declares something other than a maxLength", 0},
+		"another constraint, ignored": {patterned, acked, "", 0},
+		"no constraint at all":        {`"x-cozystack-name":{"type":"string"},`, "", "x-cozystack-name declares something other than a maxLength", 0},
+		"nothing declared":            {"", "", "", 0},
+		"nothing to ignore":           {"", acked, "ignoreNameConstraints is set but the definition declares no x-cozystack-name", 0},
 	}
 
 	for name, tt := range tests {
-		definitions, overridesDir := writeFixture(t, tt.schema, fixtureIdentity+tt.body)
+		schema := `{"type":"object",` + tt.constraint + `"properties":{"a":{"type":"string"}}}`
+		definitions, overridesDir := writeFixture(t, schema, fixtureIdentity+tt.body+"resource:\n  extra: [\"name\"]\n")
 
-		_, err := generate(definitions, overridesDir, "fixture")
+		files, err := generate(definitions, overridesDir, "fixture")
 
 		switch {
 		case tt.message == "" && err != nil:
 			t.Errorf("%s: unexpected error %v", name, err)
 		case tt.message != "" && (err == nil || !strings.Contains(err.Error(), tt.message)):
 			t.Errorf("%s: error = %v, want one containing %q", name, err, tt.message)
+		}
+
+		if got := strings.Count(string(files["zz_widget_gen.go"]), limit); got != tt.limits {
+			t.Errorf("%s: %d name limits generated, want %d", name, got, tt.limits)
 		}
 	}
 }

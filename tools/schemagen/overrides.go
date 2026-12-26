@@ -3,6 +3,7 @@ package main
 import (
 	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,8 +27,8 @@ type kindOverrides struct {
 	Skip []string `json:"skip"`
 
 	// IgnoreNameConstraints acknowledges that the definition limits the
-	// object name through x-cozystack-name and that the generator does not
-	// map that onto the name attribute.
+	// object name through x-cozystack-name and leaves that out of the name
+	// attribute.
 	IgnoreNameConstraints bool `json:"ignoreNameConstraints"`
 
 	// KeepStored adds plan modifiers that keep stored values.
@@ -64,6 +65,21 @@ type schemaOverride struct {
 	Extra []string `json:"extra"`
 	// Descriptions replace the generated description of a spec path.
 	Descriptions map[string]string `json:"descriptions"`
+}
+
+// nameLimit returns the longest object name that the definition allows, 0 for
+// no limit.
+func (o *kindOverrides) nameLimit(name *node) (int64, error) {
+	switch {
+	case name == nil && o.IgnoreNameConstraints:
+		return 0, errors.Newf("%s: ignoreNameConstraints is set but the definition declares no x-cozystack-name", o.Type)
+	case name == nil || o.IgnoreNameConstraints:
+		return 0, nil
+	case name.MaxLength == nil || !reflect.DeepEqual(*name, node{Type: "string", Description: name.Description, MaxLength: name.MaxLength}):
+		return 0, errors.Newf("%s: x-cozystack-name declares something other than a maxLength, which has no mapping", o.Type)
+	}
+
+	return *name.MaxLength, nil
 }
 
 func loadOverrides(path string) (*kindOverrides, error) {

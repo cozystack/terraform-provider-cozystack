@@ -128,7 +128,7 @@ func setRedisTLS(spec map[string]any, value types.Object) {
 }
 
 // flattenRedisTLS reads the empty block the schema default produces as an empty
-// object rather than null, unlike flattenTLS.
+// object rather than null.
 func flattenRedisTLS(raw any) types.Object {
 	block, ok := raw.(map[string]any)
 	if !ok {

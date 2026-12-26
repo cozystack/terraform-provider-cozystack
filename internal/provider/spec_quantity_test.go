@@ -92,6 +92,7 @@ func TestFlatten_ReadsIntegerQuantities(t *testing.T) {
 		foundationdb               foundationdbModel
 		vmdisk                     vmdiskModel
 		kubernetesNodes            kubernetesNodesModel
+		kafka                      kafkaModel
 	)
 
 	readers := map[string]func(t *testing.T) string{
@@ -117,9 +118,9 @@ func TestFlatten_ReadsIntegerQuantities(t *testing.T) {
 		"kafka broker size": func(t *testing.T) string {
 			t.Helper()
 
-			broker, diags := flattenKafkaBroker(map[string]any{"size": number})
+			flattenSpec(t, &kafka, map[string]any{"kafka": map[string]any{"size": number}})
 
-			return objectString(t, broker, diags, "size")
+			return objectString(t, kafka.Kafka, nil, "size")
 		},
 	}
 
