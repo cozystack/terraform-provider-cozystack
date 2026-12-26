@@ -14,6 +14,7 @@ import (
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -48,6 +49,7 @@ func keepStoredKinds() map[string]keepStoredKind {
 		"kubernetes":   newKeepStoredKind[kubernetesResourceModel](client.KubernetesResource(), "kubernetes", kubernetesSchema, fullKubernetesSpec()),
 		"kubernetes_nodes": newKeepStoredKind[kubernetesNodesResourceModel](client.KubernetesNodesResource(), "kubernetes_nodes", kubernetesNodesSchema,
 			withoutKey(fullKubernetesNodesSpec(), "routeTable"), withoutKey(kubernetesNodesSpecFromFactory(), "routeTable")),
+		"mariadb":     newKeepStoredKind[mariadbResourceModel](client.MariaDBResource(), "mariadb", mariadbSchema, fullMariadbSpec()),
 		"nats":        newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
 		"openbao":     newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
 		"qdrant":      newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),
@@ -94,15 +96,10 @@ func (k keepStoredKind) optionalWithoutDefault() []string {
 	var out []string
 
 	for dotted := range k.spec.specKeys() {
-		parts := strings.Split(dotted, ".")
-
-		var attribute any = k.schema().Attributes[parts[0]]
-		for _, part := range parts[1:] {
-			attribute = childAttribute(attribute, part)
-		}
+		attribute := k.attribute(dotted)
 
 		typed, _ := attribute.(rschema.Attribute)
-		if typed.IsRequired() || validatesRequiredInConfig(attribute) || slices.Contains(k.spec.specDefaults(), dotted) {
+		if typed.IsRequired() || hasField(attribute, "Default") || validatesRequiredInConfig(attribute) || slices.Contains(k.spec.specDefaults(), dotted) {
 			continue
 		}
 
@@ -112,6 +109,30 @@ func (k keepStoredKind) optionalWithoutDefault() []string {
 	slices.Sort(out)
 
 	return out
+}
+
+func (k keepStoredKind) attribute(dotted string) any {
+	parts := strings.Split(dotted, ".")
+
+	var attribute any = k.schema().Attributes[parts[0]]
+	for _, part := range parts[1:] {
+		attribute = childAttribute(attribute, part)
+	}
+
+	return attribute
+}
+
+// followsConfiguredParent reports whether the attribute at dotted goes when a
+// configured parent leaves it out.
+func (k keepStoredKind) followsConfiguredParent(dotted string) bool {
+	switch typed := k.attribute(dotted).(type) {
+	case rschema.SingleNestedAttribute:
+		return slices.Contains(typed.PlanModifiers, planmodifier.Object(nullWhenLeftOut()))
+	case rschema.ListAttribute:
+		return slices.Contains(typed.PlanModifiers, planmodifier.List(nullWhenLeftOut()))
+	}
+
+	return false
 }
 
 func validatesRequiredInConfig(attribute any) bool {
@@ -364,10 +385,11 @@ func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lack
 		t.Fatal(err)
 	}
 
-	// A configured list is written whole and an attribute that is not computed
-	// follows the configuration, so the plan shows the removal.
+	// A configured list is written whole and an attribute that follows the
+	// configuration goes, so the plan shows the removal. Every map stays
+	// configured, the lists only without leftOut.
 	attribute := kind.schema().Attributes[root]
-	if kind.belowList(dotted) && !leftOut || !attribute.IsComputed() {
+	if kind.belowList(dotted) && !leftOut || kind.followsConfiguredParent(dotted) && !kind.belowList(dotted) || !attribute.IsComputed() {
 		if rawAttribute(t, proposed, root).Equal(rawAttribute(t, state, root)) {
 			t.Errorf("the plan after a refresh does not show that %s goes", dotted)
 		}

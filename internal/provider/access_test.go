@@ -34,10 +34,19 @@ func authEnabled() accessAttribute {
 	return accessAttribute{"auth_enabled", "authEnabled", false, true}
 }
 
+// roles are the attributes that name the users of a database or a virtual host.
+func roles(parent string) []accessAttribute {
+	return []accessAttribute{
+		{parent + ".roles", parent + ".*.roles", map[string]any{"admin": []any{"app"}}, nil},
+		{parent + ".roles.admin", parent + ".*.roles.admin", []any{"app"}, nil},
+		{parent + ".roles.readonly", parent + ".*.roles.readonly", []any{"app"}, nil},
+	}
+}
+
 func accessFollowsConfig() map[string][]accessAttribute {
 	return map[string][]accessAttribute{
 		"kafka":       {external()},
-		"mariadb":     {external()},
+		"mariadb":     append(roles("databases"), external()),
 		"mongodb":     {external()},
 		"nats":        {external()},
 		"openbao":     {external()},
@@ -106,8 +115,6 @@ func accessKind(t *testing.T, typeSuffix string) keepStoredKind {
 	}
 
 	switch typeSuffix {
-	case "mariadb":
-		return handWritten(client.MariaDBResource(), mariadbSchema, newAppResource[mariadbResourceModel, *mariadbResourceModel](client.MariaDBResource(), typeSuffix, mariadbSchema))
 	case "mongodb":
 		return handWritten(client.MongoDBResource(), mongodbSchema, newAppResource[mongodbResourceModel, *mongodbResourceModel](client.MongoDBResource(), typeSuffix, mongodbSchema))
 	case "opensearch":
@@ -220,10 +227,19 @@ func (h *kindServer) configurationOf(state tftypes.Value) tftypes.Value {
 	return tftypes.NewValue(h.objectType, values)
 }
 
-// setKey sets the dotted key of spec, in every element of a list on the way,
-// or with a nil value removes it.
+// setKey sets the dotted key of spec, in every element of a list and, for a `*`,
+// every entry of a map on the way, or with a nil value removes it.
 func setKey(spec map[string]any, dotted string, value any) {
 	key, rest, nested := strings.Cut(dotted, ".")
+
+	if key == "*" {
+		for _, entry := range spec {
+			fields, _ := entry.(map[string]any)
+			setKey(fields, rest, value)
+		}
+
+		return
+	}
 
 	switch child := spec[key].(type) {
 	case map[string]any:

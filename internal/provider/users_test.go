@@ -37,6 +37,12 @@ var usersKinds = map[string]usersKind{
 		newAppResource[kafkaResourceModel, *kafkaResourceModel](client.KafkaResource(), "kafka", kafkaSchema),
 		fullKafkaSpec,
 	},
+	"cozystack_mariadb": {
+		client.MariaDBResource(), mariadbSchema,
+		newAppResource[mariadbResourceModel, *mariadbResourceModel](client.MariaDBResource(), "mariadb", mariadbSchema),
+		// The plan refuses to remove a user whom a role names.
+		func() map[string]any { return withoutKey(fullMariadbSpec(), "databases") },
+	},
 	"cozystack_nats": {
 		client.NATSResource(), natsSchema,
 		newAppResource[natsResourceModel, *natsResourceModel](client.NATSResource(), "nats", natsSchema),

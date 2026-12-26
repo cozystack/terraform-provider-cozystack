@@ -6758,19 +6758,19 @@
     },
     "databases": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "databases.roles": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "databases.roles.admin": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "databases.roles.readonly": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "external": {
       "type": "BoolAttribute",
@@ -6798,15 +6798,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -6842,7 +6842,7 @@
     },
     "users": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.max_user_connections": {
       "type": "Int64Attribute",

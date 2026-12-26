@@ -76,7 +76,7 @@ func (m *vminstanceModel) flatten(app *client.Application) diag.Diagnostics {
 // when the configuration leaves them out. A table the configuration has no part
 // in passes: the chart also accepts one over the deprecated subnets, which the
 // provider does not read.
-func (m *vminstanceModel) validatePlan(ctx context.Context, config tfsdk.Config) diag.Diagnostics {
+func (m *vminstanceModel) validatePlan(ctx context.Context, config tfsdk.Config, _ tfsdk.State) diag.Diagnostics {
 	var diags diag.Diagnostics
 
 	if m.RouteTable.ValueString() == "" {

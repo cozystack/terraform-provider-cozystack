@@ -958,7 +958,7 @@ func TestKubernetesNodesRouteTableNeedsAPlannedNetwork(t *testing.T) {
 		planned.RouteTable, planned.Network = tt.table, tt.network
 		config.RouteTable, config.Network = tt.configuredTable, tt.configured
 
-		diags := planned.validatePlan(ctx, tfsdk.Config{Schema: schema, Raw: modelRaw(ctx, t, schema, config)})
+		diags := planned.validatePlan(ctx, tfsdk.Config{Schema: schema, Raw: modelRaw(ctx, t, schema, config)}, tfsdk.State{})
 		if diags.HasError() != tt.wantError {
 			t.Errorf("%s: diagnostics %v, want error = %v", name, diags, tt.wantError)
 		}

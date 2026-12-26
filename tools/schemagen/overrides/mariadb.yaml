@@ -2,10 +2,29 @@ kind: MariaDB
 type: mariadb
 definition: mariadb.yaml
 skip: ["backup"]
+keepStored: true
+attributes:
+  databases.roles: {followConfig: true}
+  databases.roles.admin: {followConfig: true}
+  databases.roles.readonly: {followConfig: true}
+  external: {followConfig: true}
+  users: {followConfig: true}
+  users.maxUserConnections: {planDefault: 0}
 resource:
   description: "A Cozystack managed MariaDB instance, deployed inside a tenant namespace. The deprecated inline backup block is not managed; use the BackupClass / Plan flow instead."
-  replace: ["databases", "external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "users", "version"]
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    databases: "Databases keyed by name. Leaving the attribute out keeps the stored databases together with the access their roles grant. Leaving a database out of a configured map deletes it with its data, so `databases = {}` deletes every database; a refreshed plan shows the removal. Written to `databases`."
+    databases.roles: "Users with access to the database. Every name except `root` needs an entry in `users`. Leaving the block, or a role in it, out of a configured database revokes that access. Written to `databases.roles`."
+    databases.roles.admin: "Users with all privileges on the database. Written to `databases.roles.admin`."
+    databases.roles.readonly: "Users who can only read the database. Written to `databases.roles.readonly`."
+    storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
+    tls: "TLS settings. TLS is served whatever they say. Leaving the block out keeps the stored ones. Written to `tls`."
+    tls.issuer: "Who issues the server certificate: `operator` for the CA that mariadb-operator manages, `cert-manager` for a CA of the instance's own, which with `external = true` also covers the external hostname. Written to `tls.issuer`. The chart default is `operator`."
+    tls.required: "Whether the server refuses plaintext connections (MariaDB's `require_secure_transport`); turn it on once every remote client connects over TLS. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.required`."
+    users: "MariaDB users keyed by user name. The platform generates every user's password and keeps it in the `mariadb-<name>-credentials` Secret; it cannot be set here. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. The plan fails when it removes a user whom the roles of `databases` still name. Written to `users`."
+    users.maxUserConnections: "Maximum number of simultaneous connections of the user; `0` sets none for this user. Written to `users.maxUserConnections`."
 dataSource:
   description: "Read an existing Cozystack MariaDB instance by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]

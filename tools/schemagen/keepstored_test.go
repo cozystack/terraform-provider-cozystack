@@ -146,11 +146,11 @@ func TestKeepStoredRejectsWhatItCannotKeep(t *testing.T) {
 		},
 		"key on a list the resource replaces": {
 			func(o *kindOverrides) { o.Attributes["legacy"] = attributeOverride{Key: []string{"name"}} },
-			"legacy: validators, plan modifiers, key, keepWhole or followConfig of an attribute the resource replaces",
+			"legacy: validators, plan modifiers, key, keepWhole, followConfig or planDefault of an attribute the resource replaces",
 		},
 		"keepWhole on a list the resource replaces": {
 			func(o *kindOverrides) { o.Attributes["legacy"] = attributeOverride{KeepWhole: true} },
-			"legacy: validators, plan modifiers, key, keepWhole or followConfig of an attribute the resource replaces",
+			"legacy: validators, plan modifiers, key, keepWhole, followConfig or planDefault of an attribute the resource replaces",
 		},
 		"key on a list cleared when left out": {
 			func(o *kindOverrides) { o.Attributes["resources.peers"] = attributeOverride{Key: []string{"name"}} },
@@ -295,7 +295,7 @@ const followConfigSchema = `{"type":"object","properties":{
 	"note":{"type":"string"},
 	"count":{"type":"integer","default":1},
 	"peers":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"open":{"type":"boolean","default":false}}}},
-	"users":{"type":"object","default":{},"additionalProperties":{"type":"object","properties":{"role":{"type":"string"}}}},
+	"users":{"type":"object","default":{},"additionalProperties":{"type":"object","required":["limit"],"properties":{"role":{"type":"string"},"limit":{"type":"integer"},"grants":{"type":"object","properties":{"admin":{"type":"array","items":{"type":"string"}}}}}}},
 	"disks":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"allow":{"type":"array","items":{"type":"string"}}}}},
 	"gateway":{"type":"object","default":{},"properties":{"open":{"type":"boolean","default":false},"nat":{"type":"boolean","default":true},"class":{"type":"string"}}}
 }}`
@@ -309,6 +309,9 @@ attributes:
   method: {followConfig: true}
   peers: {followConfig: true}
   users: {followConfig: true}
+  users.limit: {planDefault: 0}
+  users.grants: {followConfig: true}
+  users.grants.admin: {followConfig: true}
   disks: {key: ["name"]}
   disks.allow: {followConfig: true}
   gateway.open: {followConfig: true}
@@ -329,6 +332,9 @@ attributes:
 		`planmodifier\.List\{emptyWhenLeftOut\(\)\}`,
 		`planmodifier\.Map\{emptyWhenLeftOut\(\)\}`,
 		`planmodifier\.List\{nullWhenLeftOut\(\)\}`,
+		`planmodifier\.Object\{nullWhenLeftOut\(\)\}`,
+		`Default:\s+int64default\.StaticInt64\(0\),`,
+		"Left out of the configuration, it is planned as `0`\\.\"",
 		"Left out of a configured `gateway`, it is planned as `false`\\.\"",
 		`planmodifier\.Bool\{falseWhenLeftOut\(\)\}`,
 		`"github\.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"`,
@@ -355,6 +361,14 @@ func TestFollowConfigIsRefusedWithoutARule(t *testing.T) {
 			"keepStored: true\nattributes: {peers: {followConfig: true, key: [\"name\"]}}",
 			"peers: followConfig excludes planModifiers, key and keepWhole",
 		},
+		"planDefault over a default": {
+			"keepStored: true\nattributes: {count: {planDefault: 0}}",
+			"count: planDefault needs a computed integer without a default",
+		},
+		"planDefault of a string": {
+			"keepStored: true\nattributes: {gateway.class: {planDefault: 0}}",
+			"gateway.class: planDefault needs a computed integer without a default",
+		},
 		"no default":        {"keepStored: true\nattributes: {note: {followConfig: true}}", "note: followConfig needs a default"},
 		"number":            {"keepStored: true\nattributes: {count: {followConfig: true}}", "count: " + noRule},
 		"block":             {"keepStored: true\nattributes: {gateway: {followConfig: true}}", "gateway: " + noRule},
@@ -363,7 +377,7 @@ func TestFollowConfigIsRefusedWithoutARule(t *testing.T) {
 		"switch in a list":  {"keepStored: true\nattributes: {peers.open: {followConfig: true}}", "peers.open: " + noNestedRule},
 		"replaced": {
 			"keepStored: true\nattributes: {open: {followConfig: true}}\nresource: {replace: [\"open\"]}",
-			"open: validators, plan modifiers, key, keepWhole or followConfig of an attribute the resource replaces",
+			"open: validators, plan modifiers, key, keepWhole, followConfig or planDefault of an attribute the resource replaces",
 		},
 	} {
 		definitions, overridesDir := writeFixture(t, followConfigSchema, fixtureIdentity+tt.overrides+"\n")

@@ -177,7 +177,7 @@ func (m *kubernetesNodesModel) validateConfig() diag.Diagnostics {
 	return diags
 }
 
-func (m *kubernetesNodesModel) validatePlan(ctx context.Context, config tfsdk.Config) diag.Diagnostics {
+func (m *kubernetesNodesModel) validatePlan(ctx context.Context, config tfsdk.Config, _ tfsdk.State) diag.Diagnostics {
 	var diags diag.Diagnostics
 
 	if m.RouteTable.ValueString() == "" {

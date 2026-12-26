@@ -340,7 +340,7 @@ func description(field *attr, override schemaOverride) string {
 
 	switch {
 	case field.PlanDefault != "":
-		text += " Left out of the configuration, it is planned as `" + strings.Trim(field.Default, `"`) + "`."
+		text += " Left out of the configuration, it is planned as `" + field.PlannedAs + "`."
 	case slices.Contains(field.PlanModifiers, falseWhenLeftOut):
 		text += " Left out of a configured `" + strings.TrimSuffix(field.SpecPath, "."+field.SpecKey) + "`, it is planned as `false`."
 	case field.Kind == kindList && slices.Contains(field.PlanModifiers, emptyWhenLeftOut):
@@ -443,7 +443,7 @@ func (e *emitter) useReferencedPackages(expressions []string) {
 
 	for _, pkg := range []string{
 		"stringplanmodifier", "int64planmodifier", "float64planmodifier", "boolplanmodifier",
-		"objectplanmodifier", "listplanmodifier", "mapplanmodifier", "booldefault", "stringdefault",
+		"objectplanmodifier", "listplanmodifier", "mapplanmodifier", "booldefault", "int64default", "stringdefault",
 	} {
 		if strings.Contains(joined, pkg+".") {
 			e.use(`"github.com/hashicorp/terraform-plugin-framework/resource/schema/` + pkg + `"`)

@@ -2,43 +2,33 @@ package provider
 
 import (
 	"context"
+	"iter"
+	"slices"
+	"strings"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // mariadbModel maps the cozystack_mariadb schema to Go types. The deprecated
-// inline `backup` block is intentionally not managed (use the BackupClass flow).
+// inline `backup` block is not managed (use the BackupClass flow).
 type mariadbModel struct {
-	ID              types.String `tfsdk:"id"`
-	Name            types.String `tfsdk:"name"`
-	Namespace       types.String `tfsdk:"namespace"`
-	Replicas        types.Int64  `tfsdk:"replicas"`
-	Resources       types.Object `tfsdk:"resources"`
-	ResourcesPreset types.String `tfsdk:"resources_preset"`
-	Size            types.String `tfsdk:"size"`
-	StorageClass    types.String `tfsdk:"storage_class"`
-	External        types.Bool   `tfsdk:"external"`
-	Version         types.String `tfsdk:"version"`
-	Users           types.Map    `tfsdk:"users"`
-	Databases       types.Map    `tfsdk:"databases"`
-	Ready           types.Bool   `tfsdk:"ready"`
-	ChartVersion    types.String `tfsdk:"chart_version"`
-	UID             types.String `tfsdk:"uid"`
+	mariadbSpec
+
+	ID           types.String `tfsdk:"id"`
+	Name         types.String `tfsdk:"name"`
+	Namespace    types.String `tfsdk:"namespace"`
+	Ready        types.Bool   `tfsdk:"ready"`
+	ChartVersion types.String `tfsdk:"chart_version"`
+	UID          types.String `tfsdk:"uid"`
 
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
-
-	TLS types.Object `tfsdk:"tls"`
 }
 
-const attrIssuer = "issuer"
-
-func mariadbTLSObjectType() map[string]attr.Type {
-	return map[string]attr.Type{attrIssuer: types.StringType, attrRequired: types.BoolType}
-}
-
+// mariadbResourceModel is the resource model with wait behaviour.
 type mariadbResourceModel struct {
 	mariadbModel
 
@@ -54,90 +44,13 @@ func (m *mariadbModel) identity() (string, string) {
 	return m.Namespace.ValueString(), m.Name.ValueString()
 }
 
-func mariadbUserObjectType() map[string]attr.Type {
-	return map[string]attr.Type{
-		"max_user_connections": types.Int64Type,
-	}
-}
-
-type mariadbUserData struct {
-	MaxUserConnections types.Int64 `tfsdk:"max_user_connections"`
-}
-
-func expandMariadbUsers(ctx context.Context, value types.Map) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	out := map[string]any{}
-
-	if value.IsNull() || value.IsUnknown() {
-		return out, diags
-	}
-
-	elements := map[string]mariadbUserData{}
-	diags.Append(value.ElementsAs(ctx, &elements, false)...)
-
-	if diags.HasError() {
-		return out, diags
-	}
-
-	for name, user := range elements {
-		out[name] = map[string]any{"maxUserConnections": user.MaxUserConnections.ValueInt64()}
-	}
-
-	return out, diags
-}
-
-func flattenMariadbUsers(raw any) (types.Map, diag.Diagnostics) {
-	return flattenObjectMap(raw, mariadbUserObjectType(), func(user map[string]any) map[string]attr.Value {
-		return map[string]attr.Value{
-			"max_user_connections": types.Int64Value(anyToInt64(user["maxUserConnections"])),
-		}
-	})
-}
-
-func anyToInt64(value any) int64 {
-	switch v := value.(type) {
-	case int64:
-		return v
-	case int:
-		return int64(v)
-	case float64:
-		return int64(v)
-	default:
-		return 0
-	}
-}
-
 func (m *mariadbModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	resources, rDiags := expandResources(ctx, m.Resources)
-	diags.Append(rDiags...)
-
-	users, uDiags := expandMariadbUsers(ctx, m.Users)
-	diags.Append(uDiags...)
-
-	databases, dDiags := expandRolesMap(ctx, m.Databases)
-	diags.Append(dDiags...)
-
+	spec, diags := m.expandSpec(ctx)
 	if diags.HasError() {
 		return nil, diags
 	}
 
-	spec := map[string]any{
-		attrReplicas:        m.Replicas.ValueInt64(),
-		attrResources:       resources,
-		specResourcesPreset: m.ResourcesPreset.ValueString(),
-		attrSize:            m.Size.ValueString(),
-		specStorageClass:    m.StorageClass.ValueString(),
-		attrExternal:        m.External.ValueBool(),
-		attrVersion:         m.Version.ValueString(),
-		"users":             users,
-		"databases":         databases,
-	}
-
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
-	setMariadbTLS(spec, m.TLS)
 
 	return &client.Application{
 		Name:      m.Name.ValueString(),
@@ -147,35 +60,12 @@ func (m *mariadbModel) expand(ctx context.Context) (*client.Application, diag.Di
 }
 
 func (m *mariadbModel) flatten(app *client.Application) diag.Diagnostics {
-	var diags diag.Diagnostics
+	diags := m.flattenSpec(context.Background(), app.Spec)
 
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
-	m.Replicas = types.Int64Value(specInt64(app.Spec, attrReplicas))
-	m.ResourcesPreset = types.StringValue(specString(app.Spec, specResourcesPreset))
-	m.Size = types.StringValue(specQuantity(app.Spec, attrSize))
-	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
-	m.External = types.BoolValue(specBool(app.Spec, attrExternal))
-	m.Version = types.StringValue(specString(app.Spec, attrVersion))
-
-	resources, rDiags := flattenResources(app.Spec[attrResources])
-	diags.Append(rDiags...)
-
-	m.Resources = resources
-
-	users, uDiags := flattenMariadbUsers(app.Spec["users"])
-	diags.Append(uDiags...)
-
-	m.Users = users
-
-	databases, dDiags := flattenRolesMap(app.Spec["databases"])
-	diags.Append(dDiags...)
-
-	m.Databases = databases
-	m.TLS = flattenMariadbTLS(app.Spec[specTLS])
-
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)
@@ -183,41 +73,104 @@ func (m *mariadbModel) flatten(app *client.Application) diag.Diagnostics {
 	return diags
 }
 
-// setMariadbTLS writes the set fields of the tls block, leaving the key out
-// when none is set.
-func setMariadbTLS(spec map[string]any, value types.Object) {
-	if value.IsNull() || value.IsUnknown() {
-		return
+// validatePlan compares the names in the roles of the planned databases with
+// the planned users. A name that the plan drops from users is an error, any
+// other missing one a warning. The server always has the root user. The roles
+// stored in an object that is replaced do not count: the new one starts without.
+func (m *mariadbModel) validatePlan(ctx context.Context, config tfsdk.Config, state tfsdk.State) diag.Diagnostics {
+	var diags diag.Diagnostics
+
+	if m.Users.IsNull() || m.Users.IsUnknown() || m.dropsStoredDatabases(ctx, config, state, &diags) {
+		return diags
 	}
 
-	tls := map[string]any{}
-
-	if issuer, ok := value.Attributes()[attrIssuer].(types.String); ok {
-		setOptionalString(tls, attrIssuer, issuer)
+	stored := types.MapNull(m.Users.ElementType(ctx))
+	if !state.Raw.IsNull() {
+		diags.Append(state.GetAttribute(ctx, path.Root("users"), &stored)...)
 	}
 
-	if required, ok := value.Attributes()[attrRequired].(types.Bool); ok && !required.IsNull() && !required.IsUnknown() {
-		tls[attrRequired] = required.ValueBool()
+	users, before := m.Users.Elements(), stored.Elements()
+
+	var removed, missing []string
+
+	for database, name := range roleMembers(m.Databases) {
+		_, planned := users[name]
+		_, existed := before[name]
+
+		switch entry := name + " (" + database + ")"; {
+		case planned || name == "root":
+		case existed:
+			removed = append(removed, entry)
+		default:
+			missing = append(missing, entry)
+		}
 	}
 
-	if len(tls) > 0 {
-		spec[specTLS] = tls
+	slices.Sort(removed)
+	slices.Sort(missing)
+
+	if len(removed) > 0 {
+		diags.AddAttributeError(path.Root("databases"), "A removed user keeps a role",
+			"The plan removes users whom the roles of databases still name: "+strings.Join(slices.Compact(removed), ", ")+". "+
+				"Remove the names from the roles too. When the configuration leaves databases out, the stored roles stay, "+
+				"so set databases without these names, or keep the users.")
 	}
+
+	if len(missing) > 0 {
+		diags.AddAttributeWarning(path.Root("databases"), "A role names a user that users lacks",
+			"The roles of databases name users without an entry in users: "+strings.Join(slices.Compact(missing), ", ")+". "+
+				"Add the users or remove the names.")
+	}
+
+	return diags
 }
 
-func flattenMariadbTLS(raw any) types.Object {
-	block, ok := raw.(map[string]any)
-	if !ok {
-		return types.ObjectNull(mariadbTLSObjectType())
+// dropsStoredDatabases reports whether the plan replaces the object while the
+// configuration leaves databases out.
+func (m *mariadbModel) dropsStoredDatabases(ctx context.Context, config tfsdk.Config, state tfsdk.State, diags *diag.Diagnostics) bool {
+	if state.Raw.IsNull() {
+		return false
 	}
 
-	required := types.BoolNull()
-	if flag, ok := block[attrRequired].(bool); ok {
-		required = types.BoolValue(flag)
+	replaced := false
+
+	for name, planned := range map[string]types.String{attrName: m.Name, attrNamespace: m.Namespace, attrStorageClass: m.StorageClass} {
+		var stored types.String
+
+		diags.Append(state.GetAttribute(ctx, path.Root(name), &stored)...)
+
+		replaced = replaced || !planned.Equal(stored)
 	}
 
-	return types.ObjectValueMust(mariadbTLSObjectType(), map[string]attr.Value{
-		attrIssuer:   specStringOrNull(block, attrIssuer),
-		attrRequired: required,
-	})
+	if !replaced {
+		return false
+	}
+
+	var databases types.Map
+
+	diags.Append(config.GetAttribute(ctx, path.Root("databases"), &databases)...)
+
+	return databases.IsNull()
+}
+
+// roleMembers yields the entry of a databases map and each known name in its
+// roles.
+func roleMembers(databases types.Map) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for database, element := range databases.Elements() {
+			entry, _ := element.(types.Object)
+			roles, _ := entry.Attributes()["roles"].(types.Object)
+
+			for _, role := range roles.Attributes() {
+				list, _ := role.(types.List)
+
+				for _, member := range list.Elements() {
+					name, _ := member.(types.String)
+					if name.ValueString() != "" && !yield(database, name.ValueString()) {
+						return
+					}
+				}
+			}
+		}
+	}
 }

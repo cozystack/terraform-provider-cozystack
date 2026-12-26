@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -487,17 +488,17 @@ func (emptyWhenLeftOutModifier) PlanModifyList(ctx context.Context, req planmodi
 	}
 }
 
-// nullWhenLeftOut is for a list that grants access in the elements of a list of
-// objects and that the API leaves out while it is unset: a configured element
-// without it plans null, so the update leaves the key out. An element of a list
-// the configuration leaves out keeps its value with the list. A stored empty
-// list, which grants nothing, is no reason for an update.
+// nullWhenLeftOut is for a nested list, or an object of lists, that grants
+// access and that the API leaves out while it is unset: a configured parent
+// without it plans null, so the update leaves the key out. Below a parent the
+// configuration leaves out it keeps its stored value. A stored value that
+// grants nothing is no reason for an update.
 func nullWhenLeftOut() nullWhenLeftOutModifier { return nullWhenLeftOutModifier{} }
 
 type nullWhenLeftOutModifier struct{}
 
 func (nullWhenLeftOutModifier) Description(context.Context) string {
-	return "plans null when a configured element leaves the list out"
+	return "plans null when a configured parent leaves the attribute out"
 }
 
 func (m nullWhenLeftOutModifier) MarkdownDescription(ctx context.Context) string {
@@ -507,6 +508,22 @@ func (m nullWhenLeftOutModifier) MarkdownDescription(ctx context.Context) string
 func (nullWhenLeftOutModifier) PlanModifyList(ctx context.Context, req planmodifier.ListRequest, resp *planmodifier.ListResponse) {
 	if req.ConfigValue.IsNull() && configuresParent(ctx, req.Config, req.Path) && (resp.PlanValue.IsUnknown() || len(resp.PlanValue.Elements()) > 0) {
 		resp.PlanValue = types.ListNull(req.PlanValue.ElementType(ctx))
+	}
+}
+
+func (nullWhenLeftOutModifier) PlanModifyObject(ctx context.Context, req planmodifier.ObjectRequest, resp *planmodifier.ObjectResponse) {
+	if !req.ConfigValue.IsNull() || !configuresParent(ctx, req.Config, req.Path) {
+		return
+	}
+
+	grants := func(value attr.Value) bool {
+		list, _ := value.(types.List)
+
+		return value.IsUnknown() || len(list.Elements()) > 0
+	}
+
+	if resp.PlanValue.IsUnknown() || slices.ContainsFunc(slices.Collect(maps.Values(resp.PlanValue.Attributes())), grants) {
+		resp.PlanValue = types.ObjectNull(req.PlanValue.AttributeTypes(ctx))
 	}
 }
 

@@ -31,7 +31,7 @@ func (m *gatedModel) waitConfig() (types.Bool, types.String) {
 	return types.BoolValue(false), types.StringNull()
 }
 
-func (m *gatedModel) validatePlan(ctx context.Context, config tfsdk.Config) diag.Diagnostics {
+func (m *gatedModel) validatePlan(ctx context.Context, config tfsdk.Config, _ tfsdk.State) diag.Diagnostics {
 	table := m.Table
 
 	diags := diag.Diagnostics{}

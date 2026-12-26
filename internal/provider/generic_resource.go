@@ -107,9 +107,9 @@ func (r *appResource[M, PM]) ValidateConfig(
 // each other checks them on the planned values, which plan modifiers can take
 // from state where the configuration leaves an attribute out. The
 // configuration tells an unknown planned value the server fills apart from
-// one the configuration does not know yet.
+// one the configuration does not know yet; the state shows what an update drops.
 type planValidator interface {
-	validatePlan(ctx context.Context, config tfsdk.Config) diag.Diagnostics
+	validatePlan(ctx context.Context, config tfsdk.Config, state tfsdk.State) diag.Diagnostics
 }
 
 func (r *appResource[M, PM]) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
@@ -130,7 +130,7 @@ func (r *appResource[M, PM]) ModifyPlan(ctx context.Context, req resource.Modify
 	resp.Diagnostics.Append(resp.Plan.Get(ctx, &model)...)
 
 	if !resp.Diagnostics.HasError() {
-		resp.Diagnostics.Append(validator.validatePlan(ctx, req.Config)...)
+		resp.Diagnostics.Append(validator.validatePlan(ctx, req.Config, req.State)...)
 	}
 }
 
