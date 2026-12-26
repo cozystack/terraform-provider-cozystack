@@ -180,6 +180,12 @@ func TestSchedulingClass_SchemaCoverage(t *testing.T) {
 		t.Errorf("resources with scheduling_class = %v, want %v", resources, want)
 	}
 
+	for kind, module := range moduleKinds() {
+		if module.keys[attrSchedulingClass] != "" {
+			want[kind] = true
+		}
+	}
+
 	if !reflect.DeepEqual(dataSources, want) {
 		t.Errorf("data sources with scheduling_class = %v, want %v", dataSources, want)
 	}

@@ -1,0 +1,7 @@
+kind: Info
+type: info
+definition: info.yaml
+dataSourceOnly: true
+dataSource:
+  description: "Read the Info object of a tenant, whose spec is empty. The tenant chart creates it in every tenant under the name `info`."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]

@@ -34,6 +34,18 @@ The provider is built to grow one kind at a time. A kind is a model, a schema, a
 | Managed Kubernetes | [`cozystack_kubernetes`](docs/resources/kubernetes.md) | [`cozystack_kubernetes`](docs/data-sources/kubernetes.md) |
 | Managed Kubernetes worker node pool | [`cozystack_kubernetes_nodes`](docs/resources/kubernetes_nodes.md) | [`cozystack_kubernetes_nodes`](docs/data-sources/kubernetes_nodes.md) |
 
+### Tenant modules
+
+Cozystack creates these objects itself: BootBox comes with a platform package, and the others with a tenant, most of them under a flag of `cozystack_tenant`. The provider reads them and has no resource for them.
+
+| Kind | Data source |
+| --- | --- |
+| Etcd | [`cozystack_etcd`](docs/data-sources/etcd.md) |
+| Ingress controller | [`cozystack_ingress`](docs/data-sources/ingress.md) |
+| ComputePlane | [`cozystack_computeplane`](docs/data-sources/computeplane.md) |
+| Info | [`cozystack_info`](docs/data-sources/info.md) |
+| BootBox | [`cozystack_bootbox`](docs/data-sources/bootbox.md) |
+
 ## Platform resources (`cozystack.io` group)
 
 Beyond the namespaced tenant apps, the provider also manages the cluster-scoped platform resources in the `cozystack.io` group — useful for platform-as-code:

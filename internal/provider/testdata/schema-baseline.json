@@ -169,6 +169,92 @@
       "mode": "computed"
     }
   },
+  "data source bootbox": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "machines": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "machines.arch": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "machines.hostname": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "machines.ip": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "machines.ip.address": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "machines.ip.gateway": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "machines.ip.netmask": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "machines.lease_time": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "machines.mac": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "machines.name_servers": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "machines.time_servers": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "machines.uefi": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "whitelist": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "whitelist_http": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    }
+  },
   "data source bucket": {
     "chart_version": {
       "type": "StringAttribute",
@@ -442,6 +528,174 @@
     },
     "users.readonly": {
       "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source computeplane": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "node_groups": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "node_groups.disk_size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.gpus": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "node_groups.gpus.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.instance_type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.kubelet": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "node_groups.kubelet.eviction_hard_memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.kubelet.eviction_soft_memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.kubelet.kube_reserved_cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.kubelet.kube_reserved_memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.kubelet.system_reserved_cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.kubelet.system_reserved_memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.max_replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "node_groups.max_unavailable": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "node_groups.min_replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "node_groups.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "node_groups.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.roles": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "node_groups.storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source etcd": {
+    "affinity": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
       "mode": "computed"
     },
     "version": {
@@ -1020,6 +1274,94 @@
     },
     "uid": {
       "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source info": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source ingress": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cloudflare_proxy": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "proxy_protocol": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "whitelist": {
+      "type": "ListAttribute of basetypes.StringType",
       "mode": "computed"
     }
   },

@@ -10,6 +10,7 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -21,7 +22,7 @@ import (
 )
 
 func expandGeneratedSpec(ctx context.Context, model any, schema rschema.Schema, keys map[string]string) (map[string]any, diag.Diagnostics) {
-	object, diags := types.ObjectValueFrom(ctx, specAttributeTypes(schema, keys), model)
+	object, diags := types.ObjectValueFrom(ctx, specAttributeTypes(schema.Attributes, keys), model)
 	if diags.HasError() {
 		return nil, diags
 	}
@@ -91,9 +92,19 @@ func appendKeepLive(paths [][]string, planned, stored attr.Value, dotted string,
 // flattenGeneratedSpec reads the spec attributes of a generated model from a
 // spec; an absent key reads as null.
 func flattenGeneratedSpec(ctx context.Context, spec map[string]any, model any, schema rschema.Schema, keys map[string]string) diag.Diagnostics {
+	return flattenSpecModel(ctx, spec, model, specAttributeTypes(schema.Attributes, keys), keys)
+}
+
+// flattenGeneratedDataSource is flattenGeneratedSpec for a Kind that has only a
+// data source.
+func flattenGeneratedDataSource(ctx context.Context, spec map[string]any, model any, schema dsschema.Schema, keys map[string]string) diag.Diagnostics {
+	return flattenSpecModel(ctx, spec, model, specAttributeTypes(schema.Attributes, keys), keys)
+}
+
+func flattenSpecModel(ctx context.Context, spec map[string]any, model any, attributeTypes map[string]attr.Type, keys map[string]string) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	value := flattenSpecValue(ctx, spec, types.ObjectType{AttrTypes: specAttributeTypes(schema, keys)}, "", keys, &diags)
+	value := flattenSpecValue(ctx, spec, types.ObjectType{AttrTypes: attributeTypes}, "", keys, &diags)
 	if diags.HasError() {
 		return diags
 	}
@@ -104,12 +115,12 @@ func flattenGeneratedSpec(ctx context.Context, spec map[string]any, model any, s
 	return diags
 }
 
-func specAttributeTypes(schema rschema.Schema, keys map[string]string) map[string]attr.Type {
+func specAttributeTypes[A interface{ GetType() attr.Type }](attributes map[string]A, keys map[string]string) map[string]attr.Type {
 	attributeTypes := map[string]attr.Type{}
 
 	for name := range keys {
 		if !strings.Contains(name, ".") {
-			attributeTypes[name] = schema.Attributes[name].GetType()
+			attributeTypes[name] = attributes[name].GetType()
 		}
 	}
 

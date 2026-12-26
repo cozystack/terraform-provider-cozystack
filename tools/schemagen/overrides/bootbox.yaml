@@ -1,0 +1,15 @@
+kind: BootBox
+type: bootbox
+definition: bootbox.yaml
+dataSourceOnly: true
+dataSource:
+  description: "Read the BootBox instance, which boots bare-metal machines over the network. The `bootbox` package of Cozystack creates it in `tenant-root` under the name `bootbox`."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    machines: "Machines to boot. Read from `machines`."
+    machines.arch: "CPU architecture. Read from `machines.arch`."
+    machines.leaseTime: "DHCP lease time. Read from `machines.leaseTime`."
+    machines.uefi: "Whether the machine boots through UEFI. Read from `machines.uefi`."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    whitelist: "Client networks allowed while `whitelist_http` is true; an empty list then allows none. Read from `whitelist`."
+    whitelistHTTP: "Whether HTTP access is limited to the networks in `whitelist`. Read from `whitelistHTTP`. The chart default is `true`."

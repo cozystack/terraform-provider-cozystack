@@ -14,9 +14,9 @@ const (
 type specField struct{ goName, goType, name string }
 
 // specModel returns the fields of a Kind's generated spec model, one per
-// spec attribute of its generated resource schema, and the spec key of each
-// of their attribute paths, list and map elements left out of the path, and
-// those paths the API has a default for.
+// spec attribute that the resource section does not replace, and the spec key
+// of each of their attribute paths, list and map elements left out of the path,
+// and those paths the API has a default for.
 func (o *kindOverrides) specModel(attrs []*attr) ([]specField, map[string]string, []string) {
 	var (
 		fields   []specField
@@ -107,6 +107,14 @@ func (e *emitter) specModel(overrides *kindOverrides, attrs []*attr) {
 	}
 
 	e.printf("}\n\n")
+
+	if overrides.DataSourceOnly {
+		e.printf("func (s *%s) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {\n"+
+			"return flattenGeneratedDataSource(ctx, spec, s, gen%sDataSourceSchema(nil), %sKeys)\n}\n", model, name, model)
+
+		return
+	}
+
 	e.printf("func (*%s) specKeys() map[string]string { return %sKeys }\n\n", model, model)
 	e.printf("func (*%s) specDefaults() []string {\nreturn []string{\n", model)
 
