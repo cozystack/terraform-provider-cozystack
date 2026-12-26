@@ -571,25 +571,6 @@ func backupCases() map[string]blockCase {
 				return model.Backup
 			},
 		},
-		"clickhouse": {
-			expand: func(t *testing.T, value types.Object) map[string]any {
-				t.Helper()
-
-				model := fullClickhouseModel()
-				model.Backup = value
-
-				return expandSpec(t, &model)
-			},
-			flatten: func(t *testing.T, spec map[string]any) types.Object {
-				t.Helper()
-
-				var model clickhouseModel
-
-				flattenSpec(t, &model, spec)
-
-				return model.Backup
-			},
-		},
 	}
 }
 
@@ -683,20 +664,6 @@ func TestBackupBlock_DataSourceSchemas(t *testing.T) {
 			t.Fatalf("state.Get: %v", diags)
 		}
 	}
-
-	t.Run("clickhouse", func(t *testing.T) {
-		t.Parallel()
-
-		in := fullClickhouseModel()
-
-		var out clickhouseModel
-
-		roundTrip(t, clickhouseDataSourceSchema(), &in, &out)
-
-		if !out.Backup.Equal(backupBlock(true, true)) {
-			t.Errorf("backup = %v, want both flags true", out.Backup)
-		}
-	})
 
 	t.Run("postgresql", func(t *testing.T) {
 		t.Parallel()

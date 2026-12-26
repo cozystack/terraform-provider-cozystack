@@ -140,6 +140,11 @@ func namedAttributes(t *testing.T, name string) map[string]map[string]schema.Att
 var optionalComputedNested = []string{
 	"cozystack_bucket.users",
 	"cozystack_clickhouse.backup",
+	"cozystack_clickhouse.backup.endpoint_ca",
+	"cozystack_clickhouse.backup.s3_credentials_secret",
+	"cozystack_clickhouse.clickhouse_keeper",
+	"cozystack_clickhouse.resources",
+	"cozystack_clickhouse.users",
 	"cozystack_foundationdb.backup",
 	"cozystack_foundationdb.backup.s3",
 	"cozystack_foundationdb.backup.s3.credentials",

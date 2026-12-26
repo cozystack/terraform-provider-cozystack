@@ -7,31 +7,20 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// clickhouseModel maps the cozystack_clickhouse schema to Go types. The
-// clickhouseKeeper block is not managed, and of the backup block only the
-// enabled and system-bucket flags are, and upstream deprecated its per-release
-// S3 fields in favour of the platform-managed default BackupClass.
+// clickhouseModel maps the cozystack_clickhouse schema to Go types.
 type clickhouseModel struct {
-	ID              types.String `tfsdk:"id"`
-	Name            types.String `tfsdk:"name"`
-	Namespace       types.String `tfsdk:"namespace"`
-	Replicas        types.Int64  `tfsdk:"replicas"`
-	Shards          types.Int64  `tfsdk:"shards"`
-	Resources       types.Object `tfsdk:"resources"`
-	ResourcesPreset types.String `tfsdk:"resources_preset"`
-	Size            types.String `tfsdk:"size"`
-	StorageClass    types.String `tfsdk:"storage_class"`
-	LogStorageSize  types.String `tfsdk:"log_storage_size"`
-	LogTTL          types.Int64  `tfsdk:"log_ttl"`
-	Version         types.String `tfsdk:"version"`
-	Backup          types.Object `tfsdk:"backup"`
-	Users           types.Map    `tfsdk:"users"`
-	Ready           types.Bool   `tfsdk:"ready"`
-	ChartVersion    types.String `tfsdk:"chart_version"`
-	UID             types.String `tfsdk:"uid"`
+	clickhouseSpec
+
+	ID           types.String `tfsdk:"id"`
+	Name         types.String `tfsdk:"name"`
+	Namespace    types.String `tfsdk:"namespace"`
+	Ready        types.Bool   `tfsdk:"ready"`
+	ChartVersion types.String `tfsdk:"chart_version"`
+	UID          types.String `tfsdk:"uid"`
 
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
 }
@@ -51,112 +40,131 @@ func (m *clickhouseModel) identity() (string, string) {
 	return m.Namespace.ValueString(), m.Name.ValueString()
 }
 
-var _ configValidator = (*clickhouseResourceModel)(nil)
+var _ planValidator = (*clickhouseResourceModel)(nil)
 
-// validateConfig rejects backup.enabled without the system bucket, which needs
-// the per-release S3 settings: the model leaves them out, so an update drops
-// them. A null or unknown block or enabled flag, and a null use_system_bucket,
-// read as false; an unknown use_system_bucket skips the check.
-func (m *clickhouseModel) validateConfig() diag.Diagnostics {
-	var diags diag.Diagnostics
+const (
+	attrS3PathOverride = "s3_path_override"
+	attrResticPassword = "restic_password"
+)
 
-	enabled, _ := m.Backup.Attributes()[attrEnabled].(types.Bool)
-	systemBucket, _ := m.Backup.Attributes()[attrUseSystemBucket].(types.Bool)
+// clickhouseBackupPlaceholders returns the API defaults of the backup settings
+// that name no real bucket or credential.
+func clickhouseBackupPlaceholders() map[string]string {
+	return map[string]string{
+		attrResticPassword: "<password>",
+		"s3_access_key":    "<your-access-key>",
+		"s3_bucket":        "s3.example.org/clickhouse-backups",
+		"s3_secret_key":    "<your-secret-key>",
+	}
+}
 
-	if systemBucket.IsUnknown() || !enabled.ValueBool() || systemBucket.ValueBool() {
+// validatePlan refuses planned backup settings that the chart refuses or that
+// would back up with placeholders. A configuration without a backup block
+// passes, whatever the stored block holds.
+func (m *clickhouseModel) validatePlan(ctx context.Context, config tfsdk.Config) diag.Diagnostics {
+	var configured types.Object
+
+	block := path.Root(specBackup)
+
+	diags := config.GetAttribute(ctx, block, &configured)
+	if diags.HasError() || configured.IsNull() {
 		return diags
 	}
 
-	diags.AddAttributeError(
-		path.Root(specBackup).AtName(attrEnabled),
-		"Unsupported ClickHouse backup configuration",
-		"backup.enabled = true needs backup.use_system_bucket = true: without the system bucket the chart "+
-			"reads the per-release S3 settings, which this provider does not manage, and backs up with "+
-			"placeholder values. Set use_system_bucket = true, or enabled = false.",
-	)
+	value := func(names ...string) attr.Value { return plannedOrConfigured(m.Backup, configured, names...) }
+
+	enabled, _ := value(attrEnabled).(types.Bool)
+	systemBucket, _ := value(attrUseSystemBucket).(types.Bool)
+
+	switch {
+	case !enabled.ValueBool() || systemBucket.IsUnknown():
+	case !systemBucket.ValueBool():
+		for _, name := range missingClickhouseBackupSettings(value) {
+			diags.AddAttributeError(block.AtName(name), "Missing ClickHouse backup setting",
+				"backup.enabled = true without backup.use_system_bucket = true needs backup."+name+", which is unset, "+
+					"empty or the placeholder that Cozystack defaults to. Set it, or set use_system_bucket = true. "+
+					"If the object already holds it, refresh the state.")
+		}
+	case knownText(value(attrS3PathOverride)):
+		diags.AddAttributeError(block.AtName(attrS3PathOverride), "Conflicting ClickHouse backup configuration",
+			"The chart refuses backup.s3_path_override together with backup.use_system_bucket = true. "+
+				"Set s3_path_override = \"\", or use_system_bucket = false.")
+	}
 
 	return diags
 }
 
-func clickhouseUserObjectType() map[string]attr.Type {
-	return map[string]attr.Type{
-		"password": types.StringType,
-		"readonly": types.BoolType,
-	}
-}
-
-type clickhouseUserData struct {
-	Password types.String `tfsdk:"password"`
-	Readonly types.Bool   `tfsdk:"readonly"`
-}
-
-func expandClickhouseUsers(ctx context.Context, value types.Map) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	out := map[string]any{}
-
-	if value.IsNull() || value.IsUnknown() {
-		return out, diags
+// missingClickhouseBackupSettings names the settings that backups to a
+// per-release bucket read and that hold no usable value. The backup sidecar
+// reads them unless a Secret is named; the CronJob of a schedule reads them
+// always, and the restic password with them. A schedule not known yet demands
+// nothing. The region, for the sidecar, and the cleanup strategy, for the
+// CronJob, have usable API defaults, so only an empty one counts.
+func missingClickhouseBackupSettings(value func(names ...string) attr.Value) []string {
+	scheduled, secretNamed := knownText(value("schedule")), !unsetText(value("s3_credentials_secret", attrName))
+	if !scheduled && secretNamed {
+		return nil
 	}
 
-	elements := map[string]clickhouseUserData{}
-	diags.Append(value.ElementsAs(ctx, &elements, false)...)
-
-	if diags.HasError() {
-		return out, diags
+	needed := []string{"s3_access_key", "s3_bucket", "s3_secret_key"}
+	if scheduled {
+		needed = append(needed, attrResticPassword)
 	}
 
-	for name, user := range elements {
-		entry := map[string]any{"readonly": user.Readonly.ValueBool()}
-		if password := user.Password.ValueString(); password != "" {
-			entry["password"] = password
+	placeholders := clickhouseBackupPlaceholders()
+
+	var missing []string
+
+	for _, name := range needed {
+		if setting := value(name); unsetText(setting) || setting.Equal(types.StringValue(placeholders[name])) {
+			missing = append(missing, name)
 		}
-
-		out[name] = entry
 	}
 
-	return out, diags
+	for name, needed := range map[string]bool{"cleanup_strategy": scheduled, "s3_region": !secretNamed} {
+		if setting := value(name); needed && setting != nil && setting.Equal(types.StringValue("")) {
+			missing = append(missing, name)
+		}
+	}
+
+	return missing
 }
 
-func flattenClickhouseUsers(raw any) (types.Map, diag.Diagnostics) {
-	return flattenObjectMap(raw, clickhouseUserObjectType(), func(user map[string]any) map[string]attr.Value {
-		password, _ := user["password"].(string)
-		readonly, _ := user["readonly"].(bool)
+// knownText reports whether value is a known text that is not empty.
+func knownText(value attr.Value) bool {
+	return !unsetText(value) && !value.IsUnknown()
+}
 
-		return map[string]attr.Value{
-			"password": types.StringValue(password),
-			"readonly": types.BoolValue(readonly),
-		}
-	})
+// unsetText reports whether value is null or an empty string; an unknown value
+// counts as set.
+func unsetText(value attr.Value) bool {
+	return value == nil || value.IsNull() || value.Equal(types.StringValue(""))
+}
+
+// plannedOrConfigured returns the planned value of the attribute at names, or
+// the configured one where the plan does not know it: null if the server fills
+// it in, unknown if the configuration does not know it yet.
+func plannedOrConfigured(planned, configured types.Object, names ...string) attr.Value {
+	value, fallback := planned.Attributes()[names[0]], configured.Attributes()[names[0]]
+	if value == nil || value.IsUnknown() {
+		value = fallback
+	}
+
+	if len(names) == 1 || value == nil || value.IsUnknown() {
+		return value
+	}
+
+	block, _ := value.(types.Object)
+	configuredBlock, _ := fallback.(types.Object)
+
+	return plannedOrConfigured(block, configuredBlock, names[1:]...)
 }
 
 func (m *clickhouseModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	resources, rDiags := expandResources(ctx, m.Resources)
-	diags.Append(rDiags...)
-
-	users, uDiags := expandClickhouseUsers(ctx, m.Users)
-	diags.Append(uDiags...)
-
+	spec, diags := m.expandSpec(ctx)
 	if diags.HasError() {
 		return nil, diags
 	}
-
-	spec := map[string]any{
-		attrReplicas:        m.Replicas.ValueInt64(),
-		"shards":            m.Shards.ValueInt64(),
-		attrResources:       resources,
-		specResourcesPreset: m.ResourcesPreset.ValueString(),
-		attrSize:            m.Size.ValueString(),
-		specStorageClass:    m.StorageClass.ValueString(),
-		"logStorageSize":    m.LogStorageSize.ValueString(),
-		"logTTL":            m.LogTTL.ValueInt64(),
-		"users":             users,
-	}
-
-	setOptionalString(spec, attrVersion, m.Version)
-	setOptionalBackup(spec, m.Backup)
 
 	setOptionalString(spec, specSchedulingClass, m.SchedulingClass)
 
@@ -168,32 +176,12 @@ func (m *clickhouseModel) expand(ctx context.Context) (*client.Application, diag
 }
 
 func (m *clickhouseModel) flatten(app *client.Application) diag.Diagnostics {
-	var diags diag.Diagnostics
+	diags := m.flattenSpec(context.Background(), app.Spec)
 
 	m.ID = types.StringValue(app.Namespace + "/" + app.Name)
 	m.Name = types.StringValue(app.Name)
 	m.Namespace = types.StringValue(app.Namespace)
 	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
-	m.Replicas = types.Int64Value(specInt64(app.Spec, attrReplicas))
-	m.Shards = types.Int64Value(specInt64(app.Spec, "shards"))
-	m.ResourcesPreset = types.StringValue(specString(app.Spec, specResourcesPreset))
-	m.Size = types.StringValue(specQuantity(app.Spec, attrSize))
-	m.StorageClass = types.StringValue(specString(app.Spec, specStorageClass))
-	m.LogStorageSize = types.StringValue(specQuantity(app.Spec, "logStorageSize"))
-	m.LogTTL = types.Int64Value(specInt64(app.Spec, "logTTL"))
-	m.Version = specStringOrNull(app.Spec, attrVersion)
-	m.Backup = flattenBackup(app.Spec[specBackup])
-
-	resources, rDiags := flattenResources(app.Spec[attrResources])
-	diags.Append(rDiags...)
-
-	m.Resources = resources
-
-	users, uDiags := flattenClickhouseUsers(app.Spec["users"])
-	diags.Append(uDiags...)
-
-	m.Users = users
-
 	m.Ready = types.BoolValue(app.Status.Ready)
 	m.ChartVersion = types.StringValue(app.Status.Version)
 	m.UID = types.StringValue(app.UID)

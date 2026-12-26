@@ -88,6 +88,14 @@ func (h *kindServer) failOn(step string, diagnostics []*tfprotov6.Diagnostic) {
 }
 
 func (h *kindServer) plan(step string, prior, config tftypes.Value, private []byte) *tfprotov6.PlanResourceChangeResponse {
+	planned := h.planUnchecked(prior, config, private)
+	h.failOn(step, planned.Diagnostics)
+
+	return planned
+}
+
+// planUnchecked returns a plan with its errors.
+func (h *kindServer) planUnchecked(prior, config tftypes.Value, private []byte) *tfprotov6.PlanResourceChangeResponse {
 	proposed := config
 	if !prior.IsNull() {
 		proposed = proposedNewState(context.Background(), h.t, h.schema, prior, config)
@@ -100,8 +108,6 @@ func (h *kindServer) plan(step string, prior, config tftypes.Value, private []by
 	if err != nil {
 		h.t.Fatal(err)
 	}
-
-	h.failOn(step, planned.Diagnostics)
 
 	return planned
 }

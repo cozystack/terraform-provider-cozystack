@@ -15,6 +15,9 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 	ctx := context.Background()
 	preset := types.StringValue("t1.large")
 
+	clickhouse := withoutClickhouseSpecValues(storedClickhouse())
+	clickhouse.ResourcesPreset = preset
+
 	foundationdb := withoutFoundationDBSpecValues(storedFoundationDB())
 	foundationdb.ResourcesPreset = preset
 
@@ -38,6 +41,7 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 		prior, config any
 		stored        types.Object
 	}{
+		"cozystack_clickhouse":   {clickhouseSchema(), storedClickhouse(), clickhouse, storedClickhouse().Resources},
 		"cozystack_foundationdb": {foundationdbSchema(), storedFoundationDB(), foundationdb, storedFoundationDB().Resources},
 		"cozystack_nats":         {natsSchema(), storedNats(), nats, storedNats().Resources},
 		"cozystack_openbao":      {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},

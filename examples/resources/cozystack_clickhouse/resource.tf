@@ -7,6 +7,8 @@ resource "cozystack_clickhouse" "analytics" {
   size     = "50Gi"
   version  = "v25.8"
 
+  clickhouse_keeper = { replicas = 3, size = "2Gi" }
+
   backup = { enabled = true, use_system_bucket = true }
 
   users = {

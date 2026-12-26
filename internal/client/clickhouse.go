@@ -5,6 +5,9 @@ func ClickHouseResource() Resource {
 	return Resource{
 		Resource: "clickhouses",
 		Kind:     "ClickHouse",
-		Managed:  []string{"backup", "logStorageSize", "logTTL", "replicas", "resources", "resourcesPreset", "schedulingClass", "shards", "size", "storageClass", "users", "version"},
+		Managed: []string{
+			"backup", "clickhouseKeeper", "logStorageSize", "logTTL", "replicas", "resources", "resourcesPreset",
+			"schedulingClass", "shards", "size", "storageClass", "users", "version",
+		},
 	}
 }

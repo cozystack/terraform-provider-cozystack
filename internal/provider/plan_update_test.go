@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
@@ -540,158 +541,15 @@ func TestRawSpecExplicitEmptySpecReadsBackAsPlanned(t *testing.T) {
 	}
 }
 
-// clickhouseUsers builds a users map from per-user passwords; every user is
-// read-only, which is not under test.
-func clickhouseUsers(passwords map[string]types.String) types.Map {
-	users := map[string]attr.Value{}
-	for name, password := range passwords {
-		users[name] = types.ObjectValueMust(clickhouseUserObjectType(), map[string]attr.Value{
-			"password": password,
-			"readonly": types.BoolValue(true),
-		})
-	}
-
-	return types.MapValueMust(types.ObjectType{AttrTypes: clickhouseUserObjectType()}, users)
-}
-
-// A password the configuration leaves out is sent as stored. A user added
-// without one has nothing stored: its password stays unknown for the chart to
-// generate, because a known null would not match the empty string read back
-// after the apply.
-func TestClickhousePasswordKeptWhenUnconfigured(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name        string
-		config      map[string]types.String
-		wantOnWire  map[string]any
-		wantUnknown string
-	}{
-		{
-			name:       "unset password keeps the stored one",
-			config:     map[string]types.String{"reader": types.StringNull()},
-			wantOnWire: map[string]any{"reader": "stored"},
-		},
-		{
-			name:       "configured password wins",
-			config:     map[string]types.String{"reader": types.StringValue("rotated")},
-			wantOnWire: map[string]any{"reader": "rotated"},
-		},
-		{
-			name:        "new user without a password is left to the chart",
-			config:      map[string]types.String{"reader": types.StringNull(), "writer": types.StringNull()},
-			wantOnWire:  map[string]any{"reader": "stored", "writer": nil},
-			wantUnknown: "writer",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			ctx := context.Background()
-
-			prior := &clickhouseResourceModel{
-				clickhouseModel: fullClickhouseModel(),
-				WaitForReady:    types.BoolValue(false),
-				WaitTimeout:     types.StringValue("10m"),
-			}
-			prior.ID = types.StringValue("tenant-root/ch")
-			prior.Ready = types.BoolValue(true)
-			prior.ChartVersion = types.StringValue("1.0.0")
-			prior.UID = types.StringValue("uid-1")
-			prior.Users = clickhouseUsers(map[string]types.String{"reader": types.StringValue("stored")})
-
-			config := *prior
-			config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
-			config.Ready = types.BoolNull()
-			config.Users = clickhouseUsers(tt.config)
-			config.WaitTimeout = types.StringValue("20m")
-
-			plan := planUpdate(t, "cozystack_clickhouse", clickhouseSchema(), prior, &config)
-
-			var planned clickhouseResourceModel
-			if diags := plan.Get(ctx, &planned); diags.HasError() {
-				t.Fatalf("plan.Get: %v", diags)
-			}
-
-			if tt.wantUnknown != "" {
-				users := map[string]clickhouseUserData{}
-				if diags := planned.Users.ElementsAs(ctx, &users, false); diags.HasError() {
-					t.Fatalf("users: %v", diags)
-				}
-
-				if !users[tt.wantUnknown].Password.IsUnknown() {
-					t.Errorf("planned %s password = %v, want unknown", tt.wantUnknown, users[tt.wantUnknown].Password)
-				}
-			}
-
-			app, diags := planned.expand(ctx)
-			if diags.HasError() {
-				t.Fatalf("expand: %v", diags)
-			}
-
-			sent, _ := app.Spec["users"].(map[string]any)
-			for name, want := range tt.wantOnWire {
-				user, ok := sent[name].(map[string]any)
-				if !ok {
-					t.Errorf("spec.users.%s is missing", name)
-
-					continue
-				}
-
-				if got := user["password"]; got != want {
-					t.Errorf("spec.users.%s.password = %v, want %v", name, got, want)
-				}
-			}
-		})
-	}
-}
-
 // backupPlanner plans an update from a stored backup block to a configured one,
 // with another attribute changed when changeOther is set, and returns the
 // planned block with the backup key the apply would send, nil when it is left
 // out.
 type backupPlanner func(t *testing.T, stored, configured types.Object, changeOther bool) (types.Object, any)
 
-// backupPlanners holds a planner for each kind with a backup block.
+// backupPlanners holds a planner for each kind with a hand-written backup block.
 func backupPlanners() map[string]backupPlanner {
 	return map[string]backupPlanner{
-		"cozystack_clickhouse": func(t *testing.T, stored, configured types.Object, changeOther bool) (types.Object, any) {
-			t.Helper()
-
-			ctx := context.Background()
-
-			prior := &clickhouseResourceModel{
-				clickhouseModel: fullClickhouseModel(),
-				WaitForReady:    types.BoolValue(false),
-				WaitTimeout:     types.StringValue("10m"),
-			}
-			prior.ID, prior.ChartVersion, prior.UID = types.StringValue("tenant-root/ch"), types.StringValue("1.0.0"), types.StringValue("uid-1")
-			prior.Ready = types.BoolValue(true)
-			prior.Backup = stored
-
-			config := *prior
-			config.ID, config.ChartVersion, config.UID = types.StringNull(), types.StringNull(), types.StringNull()
-			config.Ready = types.BoolNull()
-			config.Backup = configured
-
-			if changeOther {
-				config.WaitTimeout = types.StringValue("20m")
-			}
-
-			var planned clickhouseResourceModel
-			if diags := planUpdate(t, "cozystack_clickhouse", clickhouseSchema(), prior, &config).Get(ctx, &planned); diags.HasError() {
-				t.Fatalf("plan.Get: %v", diags)
-			}
-
-			app, diags := planned.expand(ctx)
-			if diags.HasError() {
-				t.Fatalf("expand: %v", diags)
-			}
-
-			return planned.Backup, app.Spec[specBackup]
-		},
 		"cozystack_postgres": func(t *testing.T, stored, configured types.Object, changeOther bool) (types.Object, any) {
 			t.Helper()
 
@@ -821,10 +679,14 @@ func TestBackupOptInKeptWhenUnconfigured(t *testing.T) {
 	planners := backupPlanners()
 
 	covered := slices.Sorted(maps.Keys(planners))
-	withBlock := slices.Sorted(maps.Keys(namedAttributes(t, attrUseSystemBucket)))
+	withBlock := slices.DeleteFunc(slices.Sorted(maps.Keys(namedAttributes(t, attrUseSystemBucket))), func(typeName string) bool {
+		_, generated := keepStoredKinds()[strings.TrimPrefix(typeName, "cozystack_")]
+
+		return generated
+	})
 
 	if !slices.Equal(covered, withBlock) {
-		t.Fatalf("kinds planned here = %v, kinds with a backup opt-in = %v", covered, withBlock)
+		t.Fatalf("kinds planned here = %v, kinds with a hand-written backup opt-in = %v", covered, withBlock)
 	}
 
 	for kind, plan := range planners {
@@ -893,19 +755,6 @@ func configFromState(ctx context.Context, t *testing.T, schema rschema.Schema, s
 func TestPlanWithoutChangesKeepsStoredBlock(t *testing.T) {
 	t.Parallel()
 
-	clickhouse := func(backup types.Object) any {
-		state := &clickhouseResourceModel{
-			clickhouseModel: fullClickhouseModel(),
-			WaitForReady:    types.BoolValue(false),
-			WaitTimeout:     types.StringValue("10m"),
-		}
-		state.ID, state.ChartVersion, state.UID = types.StringValue("tenant-root/ch"), types.StringValue("1.0.0"), types.StringValue("uid-1")
-		state.Ready = types.BoolValue(true)
-		state.Backup = backup
-
-		return state
-	}
-
 	postgres := func(backup types.Object) any {
 		state := &postgresqlResourceModel{
 			postgresqlModel: fullPostgresqlModel(),
@@ -943,8 +792,6 @@ func TestPlanWithoutChangesKeepsStoredBlock(t *testing.T) {
 		// validation, which the plan path does not run.
 		removedOnly bool
 	}{
-		{"clickhouse backup defaults", "cozystack_clickhouse", clickhouseSchema(), clickhouse(backupBlock(false, false)), specBackup, false},
-		{"clickhouse backup opt-in", "cozystack_clickhouse", clickhouseSchema(), clickhouse(backupBlock(true, true)), specBackup, false},
 		{"postgres backup defaults", "cozystack_postgres", postgresSchema(), postgres(backupBlock(false, false)), specBackup, false},
 		{"postgres backup opt-in", "cozystack_postgres", postgresSchema(), postgres(backupBlock(true, true)), specBackup, false},
 		{"redis tls enabled", "cozystack_redis", redisSchema(), redis(redisTLS(types.BoolValue(true), types.StringNull())), specTLS, false},
