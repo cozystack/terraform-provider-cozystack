@@ -46,16 +46,14 @@ resource "cozystack_tenant" "test" {
 
 // testAccTenantConfigQuotas exercises a spec update with a lightweight field
 // (resource quotas) rather than one that deploys an infrastructure stack.
-func testAccTenantConfigQuotas(name string) string {
+func testAccTenantConfigQuotas(name, quotas string) string {
 	return fmt.Sprintf(`
 resource "cozystack_tenant" "test" {
   name      = %[1]q
   namespace = "tenant-root"
-  resource_quotas = {
-    cpu = "4"
-  }
+  resource_quotas = %[2]s
 }
-`, name)
+`, name, quotas)
 }
 
 func newAccClient() (*client.Client, error) {
@@ -128,8 +126,6 @@ func TestAccTenantResource(t *testing.T) {
 					resource.TestCheckResourceAttr("cozystack_tenant.test", "monitoring", "false"),
 					resource.TestCheckResourceAttr("cozystack_tenant.test", "id", "tenant-root/tfacc"),
 					resource.TestCheckResourceAttrSet("cozystack_tenant.test", "status_namespace"),
-					// gateway is unset here, so the schema default applies and has
-					// to match what the server reads back.
 					resource.TestCheckResourceAttr("cozystack_tenant.test", "gateway", "false"),
 				),
 			},
@@ -143,9 +139,21 @@ func TestAccTenantResource(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"wait_for_ready", "wait_timeout", "ready", "version"},
 			},
 			{
-				Config: testAccTenantConfigQuotas("tfacc"),
+				Config: testAccTenantConfigQuotas("tfacc", `{ cpu = "4" }`),
 				Check: resource.TestCheckResourceAttr(
 					"cozystack_tenant.test", "resource_quotas.cpu", "4",
+				),
+			},
+			{
+				Config: testAccTenantConfigBasic("tfacc"),
+				Check: resource.TestCheckResourceAttr(
+					"cozystack_tenant.test", "resource_quotas.cpu", "4",
+				),
+			},
+			{
+				Config: testAccTenantConfigQuotas("tfacc", "{}"),
+				Check: resource.TestCheckResourceAttr(
+					"cozystack_tenant.test", "resource_quotas.%", "0",
 				),
 			},
 		},

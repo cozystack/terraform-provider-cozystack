@@ -228,7 +228,7 @@ func (m *providerModel) connectionConfig() client.Config {
 // Resources returns the resource types implemented by the provider.
 func (p *CozystackProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
-		NewTenantResource,
+		newAppResource[tenantResourceModel, *tenantResourceModel](client.TenantResource(), "tenant", tenantSchema),
 		NewRedisResource,
 		newAppResource[qdrantResourceModel, *qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema),
 		newAppResource[bucketResourceModel, *bucketResourceModel](client.BucketResource(), "bucket", bucketSchema),
@@ -269,7 +269,7 @@ func (p *CozystackProvider) Resources(_ context.Context) []func() resource.Resou
 // DataSources returns the data source types implemented by the provider.
 func (p *CozystackProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
-		NewTenantDataSource,
+		newAppDataSource[tenantModel, *tenantModel](client.TenantResource(), "tenant", tenantDataSourceSchema),
 		NewRedisDataSource,
 		newAppDataSource[qdrantModel, *qdrantModel](client.QdrantResource(), "qdrant", qdrantDataSourceSchema),
 		newAppDataSource[bucketModel, *bucketModel](client.BucketResource(), "bucket", bucketDataSourceSchema),

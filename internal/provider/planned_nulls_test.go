@@ -48,6 +48,7 @@ func keepStoredKinds() map[string]keepStoredKind {
 		"openbao":      newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
 		"qdrant":       newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),
 		"tcpbalancer":  newKeepStoredKind[tcpbalancerResourceModel](client.TCPBalancerResource(), "tcpbalancer", tcpbalancerSchema, fullTCPBalancerSpec()),
+		"tenant":       newKeepStoredKind[tenantResourceModel](client.TenantResource(), "tenant", tenantSchema, fullTenantSpec()),
 		"vmdisk": newKeepStoredKind[vmdiskResourceModel](client.VMDiskResource(), "vmdisk", vmdiskSchema, fullVMDiskSpec(),
 			map[string]any{"source": map[string]any{"disk": map[string]any{"name": "base"}}},
 			map[string]any{"source": map[string]any{"http": map[string]any{"url": "https://example.com/os.img"}}},

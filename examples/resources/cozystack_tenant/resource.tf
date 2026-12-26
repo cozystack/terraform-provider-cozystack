@@ -1,5 +1,5 @@
 resource "cozystack_tenant" "team_a" {
-  name      = "team-a"
+  name      = "teama"
   namespace = "tenant-root"
 
   monitoring = true
@@ -13,30 +13,32 @@ resource "cozystack_tenant" "team_a" {
 
 # Optionally block until the tenant is reconciled and Ready.
 resource "cozystack_tenant" "team_b" {
-  name      = "team-b"
+  name      = "teamb"
   namespace = "tenant-root"
 
   wait_for_ready = true
   wait_timeout   = "15m"
 }
 
-# Leave gateway out and the tenant publishes through the nearest ancestor that
-# owns a Gateway. Set it to true to give this tenant its own — which a tenant
-# with a custom apex has to do, because the ancestor's certificate does not
-# cover that apex.
+# Without a Gateway of its own, a tenant publishes through the nearest ancestor
+# that owns one. A tenant with a host outside the ancestor's domain needs its
+# own, because the ancestor's certificate does not cover that host. The platform
+# lists the classes a tenant may name in gateway.tenantSelectableClasses.
 resource "cozystack_tenant" "team_c" {
-  name      = "team-c"
+  name      = "teamc"
   namespace = "tenant-root"
 
-  host    = "team-c.example.com"
+  host    = "teamc.example.com"
   gateway = true
+
+  gateway_class = "internal"
 }
 
 # Keep the tenant's traces in the shared store in tenant-root rather than in a
 # store of its own. It needs the tenant's own monitoring, and tenant-root must
 # host the store.
 resource "cozystack_tenant" "team_d" {
-  name      = "team-d"
+  name      = "teamd"
   namespace = "tenant-root"
 
   monitoring      = true
@@ -46,8 +48,17 @@ resource "cozystack_tenant" "team_d" {
 # SchedulingClasses this tenant's applications may select through their own
 # scheduling_class.
 resource "cozystack_tenant" "team_e" {
-  name      = "team-e"
+  name      = "teame"
   namespace = "tenant-root"
 
   allowed_scheduling_classes = ["fast-nodes"]
+}
+
+# A ComputePlane for applications that run untrusted code. The platform must have
+# the cozystack.computeplane-application package installed.
+resource "cozystack_tenant" "team_f" {
+  name      = "teamf"
+  namespace = "tenant-root"
+
+  computeplane = true
 }

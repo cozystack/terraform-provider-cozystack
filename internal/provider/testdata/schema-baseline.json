@@ -2387,12 +2387,20 @@
       "type": "ListAttribute of basetypes.StringType",
       "mode": "computed"
     },
+    "computeplane": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
     "etcd": {
       "type": "BoolAttribute",
       "mode": "computed"
     },
     "gateway": {
       "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "gateway_class": {
+      "type": "StringAttribute",
       "mode": "computed"
     },
     "host": {
@@ -5523,7 +5531,11 @@
   "resource tenant": {
     "allowed_scheduling_classes": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
+    },
+    "computeplane": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
     },
     "etcd": {
       "type": "BoolAttribute",
@@ -5531,6 +5543,10 @@
     },
     "gateway": {
       "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "gateway_class": {
+      "type": "StringAttribute",
       "mode": "optional+computed"
     },
     "host": {

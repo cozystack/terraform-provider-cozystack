@@ -3,15 +3,107 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genTenantSchema(legacy map[string]rschema.Attribute) rschema.Schema {
-	attributes := map[string]rschema.Attribute{}
+	attributes := map[string]rschema.Attribute{
+		"allowed_scheduling_classes": rschema.ListAttribute{
+			Optional:            true,
+			Computed:            true,
+			ElementType:         types.StringType,
+			Validators:          []validator.List{listvalidator.NoNullValues()},
+			PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "SchedulingClasses that the tenant's applications may select through their own `scheduling_class`; an empty list allows none. Ignored while the parent tenant has a SchedulingClass or a non-empty list, because the tenant then inherits the parent's list. Written to `allowedSchedulingClasses`. The chart default is an empty list.",
+		},
+		"computeplane": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Deploy a ComputePlane for the tenant: a cluster managed by Cozystack for applications that run untrusted code. The tenant gets no admin kubeconfig for it. The chart fails while the `cozystack.computeplane-application` package, which ships in the platform's `iaas` bundle, is not installed. Written to `computeplane`. The chart default is `false`.",
+		},
+		"etcd": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Deploy a dedicated etcd cluster for the tenant. Turning it off deletes the cluster and its volumes. Written to `etcd`. The chart default is `false`.",
+		},
+		"gateway": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Give the tenant a Gateway API Gateway of its own, with its own load-balancer address and certificate. With `false` the tenant publishes through the nearest ancestor that owns one, whose certificate does not cover a `host` outside the ancestor's domain; such a tenant needs `true`. Written to `gateway`. The chart default is `false`.",
+		},
+		"gateway_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "GatewayClass of the tenant's own Gateway; empty selects the platform default. Used only with `gateway = true`. The tenant's gateway release fails for a class other than that default and those in the platform's `gateway.tenantSelectableClasses`. Written to `gatewayClass`. The chart default is an empty string.",
+		},
+		"host": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Hostname used to access tenant services; empty selects the tenant name as a subdomain of the parent's host. Written to `host`. The chart default is an empty string.",
+		},
+		"ingress": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Deploy a dedicated ingress controller for the tenant. Written to `ingress`. The chart default is `false`.",
+		},
+		"monitoring": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Deploy a dedicated monitoring stack for the tenant. Turning it off deletes the stack with its metrics and logs. Written to `monitoring`. The chart default is `false`.",
+		},
+		"resource_quotas": rschema.MapAttribute{
+			Optional:            true,
+			Computed:            true,
+			ElementType:         types.StringType,
+			Validators:          []validator.Map{mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity"))},
+			PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Resource quotas for the tenant, as quantity strings (for example `{ cpu = \"4\" }`). Removing the attribute from the configuration keeps the stored quotas; `{}` removes them. Written to `resourceQuotas`.",
+		},
+		"scheduling_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Name of a SchedulingClass CR for the tenant's workloads. Ignored while the parent tenant has one, which the tenant then inherits. Written to `schedulingClass`. The chart default is an empty string.",
+		},
+		"seaweedfs": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Deploy a dedicated SeaweedFS instance for the tenant. Turning it off deletes the instance and its data. Written to `seaweedfs`. The chart default is `false`.",
+		},
+		"tracing_central": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Send the tenant's traces to the shared VictoriaTraces store in `tenant-root` instead of a per-tenant backend. Tenants sharing the store cannot read each other's traces. Used only with `monitoring = true`, and `tenant-root` must host the store; without that the tenant's monitoring fails to render. Written to `tracingCentral`. The chart default is `false`.",
+		},
+	}
 
-	for _, name := range []string{"allowed_scheduling_classes", "etcd", "gateway", "host", "id", "ingress", "monitoring", "name", "namespace", "ready", "resource_quotas", "scheduling_class", "seaweedfs", "status_namespace", "tracing_central", "uid", "version", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"id", "name", "namespace", "ready", "status_namespace", "uid", "version", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
@@ -23,44 +115,52 @@ func genTenantDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sc
 		"allowed_scheduling_classes": dsschema.ListAttribute{
 			Computed:            true,
 			ElementType:         types.StringType,
-			MarkdownDescription: "The tenant's `allowedSchedulingClasses`; null when it is empty. Cozystack decides which list actually applies.",
+			MarkdownDescription: "SchedulingClasses in the tenant's spec that its applications may select. Ignored while the parent tenant has a SchedulingClass or a non-empty list. Read from `allowedSchedulingClasses`.",
+		},
+		"computeplane": dsschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Whether the tenant has its own ComputePlane. Read from `computeplane`.",
 		},
 		"etcd": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `etcd`.",
+			MarkdownDescription: "Whether the tenant has its own etcd cluster. Read from `etcd`.",
 		},
 		"gateway": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `gateway`.",
+			MarkdownDescription: "Whether the tenant has its own Gateway. Read from `gateway`.",
+		},
+		"gateway_class": dsschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "GatewayClass of the tenant's own Gateway; empty selects the platform default. Read from `gatewayClass`.",
 		},
 		"host": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Hostname used to access tenant services.",
+			MarkdownDescription: "Hostname in the tenant's spec; empty selects the tenant name as a subdomain of the parent's host. Read from `host`.",
 		},
 		"ingress": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `ingress`.",
+			MarkdownDescription: "Whether the tenant has its own ingress controller. Read from `ingress`.",
 		},
 		"monitoring": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `monitoring`.",
+			MarkdownDescription: "Whether the tenant has its own monitoring stack. Read from `monitoring`.",
 		},
 		"resource_quotas": dsschema.MapAttribute{
 			Computed:            true,
 			ElementType:         types.StringType,
-			MarkdownDescription: "Resource quotas for the tenant, as quantity strings.",
+			MarkdownDescription: "Resource quotas for the tenant, as quantity strings. Read from `resourceQuotas`.",
 		},
 		"scheduling_class": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The tenant's `schedulingClass`. Cozystack decides which class actually applies.",
+			MarkdownDescription: "SchedulingClass in the tenant's spec. Ignored while the parent tenant has one. Read from `schedulingClass`.",
 		},
 		"seaweedfs": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `seaweedfs`.",
+			MarkdownDescription: "Whether the tenant has its own SeaweedFS instance. Read from `seaweedfs`.",
 		},
 		"tracing_central": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `tracingCentral`.",
+			MarkdownDescription: "Whether the tenant's traces go to the shared store in `tenant-root`. Read from `tracingCentral`.",
 		},
 	}
 
@@ -69,4 +169,61 @@ func genTenantDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sc
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack tenant by name and parent namespace.", Attributes: attributes}
+}
+
+type tenantSpec struct {
+	AllowedSchedulingClasses types.List   `tfsdk:"allowed_scheduling_classes"`
+	Computeplane             types.Bool   `tfsdk:"computeplane"`
+	Etcd                     types.Bool   `tfsdk:"etcd"`
+	Gateway                  types.Bool   `tfsdk:"gateway"`
+	GatewayClass             types.String `tfsdk:"gateway_class"`
+	Host                     types.String `tfsdk:"host"`
+	Ingress                  types.Bool   `tfsdk:"ingress"`
+	Monitoring               types.Bool   `tfsdk:"monitoring"`
+	ResourceQuotas           types.Map    `tfsdk:"resource_quotas"`
+	SchedulingClass          types.String `tfsdk:"scheduling_class"`
+	Seaweedfs                types.Bool   `tfsdk:"seaweedfs"`
+	TracingCentral           types.Bool   `tfsdk:"tracing_central"`
+}
+
+var tenantSpecKeys = map[string]string{
+	"allowed_scheduling_classes": "allowedSchedulingClasses",
+	"computeplane":               "computeplane",
+	"etcd":                       "etcd",
+	"gateway":                    "gateway",
+	"gateway_class":              "gatewayClass",
+	"host":                       "host",
+	"ingress":                    "ingress",
+	"monitoring":                 "monitoring",
+	"resource_quotas":            "resourceQuotas",
+	"scheduling_class":           "schedulingClass",
+	"seaweedfs":                  "seaweedfs",
+	"tracing_central":            "tracingCentral",
+}
+
+func (*tenantSpec) specKeys() map[string]string { return tenantSpecKeys }
+
+func (*tenantSpec) specDefaults() []string {
+	return []string{
+		"allowed_scheduling_classes",
+		"computeplane",
+		"etcd",
+		"gateway",
+		"gateway_class",
+		"host",
+		"ingress",
+		"monitoring",
+		"resource_quotas",
+		"scheduling_class",
+		"seaweedfs",
+		"tracing_central",
+	}
+}
+
+func (s *tenantSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genTenantSchema(nil), tenantSpecKeys)
+}
+
+func (s *tenantSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genTenantSchema(nil), tenantSpecKeys)
 }

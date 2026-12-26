@@ -162,16 +162,15 @@ func TestVMInstanceFlattenReadsResourceNumbers(t *testing.T) {
 	}
 }
 
-func TestFlattenQuotas_FormatsNumbersWithoutExponent(t *testing.T) {
+func TestTenantQuotas_FormatNumbersWithoutExponent(t *testing.T) {
 	t.Parallel()
 
-	quotas, diags := flattenQuotas(map[string]any{"memory": float64(1e9), attrCPU: int64(4)})
-	if diags.HasError() {
-		t.Fatalf("flattenQuotas diagnostics: %v", diags)
-	}
+	var model tenantModel
 
-	want := map[string]attr.Value{"memory": types.StringValue("1000000000"), attrCPU: types.StringValue("4")}
-	if got := quotas.Elements(); len(got) != len(want) || !got["memory"].Equal(want["memory"]) || !got[attrCPU].Equal(want[attrCPU]) {
-		t.Errorf("quotas = %v, want %v", got, want)
+	flattenSpec(t, &model, map[string]any{"resourceQuotas": map[string]any{"memory": float64(1e9), attrCPU: int64(4)}})
+
+	want := tenantQuotas(map[string]attr.Value{"memory": types.StringValue("1000000000"), attrCPU: types.StringValue("4")})
+	if !model.ResourceQuotas.Equal(want) {
+		t.Errorf("quotas = %v, want %v", model.ResourceQuotas, want)
 	}
 }

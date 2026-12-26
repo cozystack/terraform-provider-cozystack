@@ -44,6 +44,11 @@ const (
 	specAuthEnabled     = "authEnabled"
 )
 
+const (
+	attrHost = "host"
+	attrEtcd = "etcd"
+)
+
 // Attribute and spec-key names of the tls and backup blocks.
 const (
 	attrEnabled         = "enabled"
@@ -53,9 +58,6 @@ const (
 	specBackup          = "backup"
 	specUseSystemBucket = "useSystemBucket"
 )
-
-// Spec key of the tenant's list of classes its applications may select.
-const specAllowedSchedulingClasses = "allowedSchedulingClasses"
 
 // Attribute and spec-key names of the per-application scheduling class.
 const (
@@ -177,6 +179,14 @@ func specQuantity(spec map[string]any, key string) string {
 	text, _ := quantityString(spec[key])
 
 	return text
+}
+
+func quantityToString(value any) string {
+	if text, ok := quantityString(value); ok {
+		return text
+	}
+
+	return fmt.Sprintf("%v", value)
 }
 
 // quantityString renders a quantity read from spec. The schemas declare

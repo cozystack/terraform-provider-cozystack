@@ -8,295 +8,281 @@ import (
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/tenant"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-func fullModel() tenantModel {
+func tenantQuotas(quotas map[string]attr.Value) types.Map {
+	return types.MapValueMust(types.StringType, quotas)
+}
+
+func fullTenantModel() tenantModel {
+	str, flag := types.StringValue, types.BoolValue
+
 	return tenantModel{
-		Name:            types.StringValue("dev"),
-		Namespace:       types.StringValue("tenant-root"),
-		Host:            types.StringValue("dev.example.test"),
-		Etcd:            types.BoolValue(true),
-		Monitoring:      types.BoolValue(true),
-		TracingCentral:  types.BoolValue(true),
-		Ingress:         types.BoolValue(false),
-		Gateway:         types.BoolValue(true),
-		Seaweedfs:       types.BoolValue(false),
-		SchedulingClass: types.StringValue("default"),
-		AllowedSchedulingClasses: types.ListValueMust(types.StringType, []attr.Value{
-			types.StringValue("gpu-west"),
-		}),
-		ResourceQuotas: types.MapValueMust(types.StringType, map[string]attr.Value{
-			"cpu":    types.StringValue("4"),
-			"memory": types.StringValue("8Gi"),
-		}),
+		Name:      str("dev"),
+		Namespace: str("tenant-root"),
+		tenantSpec: tenantSpec{
+			AllowedSchedulingClasses: types.ListValueMust(types.StringType, []attr.Value{str("gpu-west"), str("gpu-east")}),
+			Computeplane:             flag(true),
+			Etcd:                     flag(true),
+			Gateway:                  flag(true),
+			GatewayClass:             str("edge"),
+			Host:                     str("dev.example.test"),
+			Ingress:                  flag(true),
+			Monitoring:               flag(true),
+			ResourceQuotas:           tenantQuotas(map[string]attr.Value{"cpu": str("4"), "memory": str("8Gi")}),
+			SchedulingClass:          str("default"),
+			Seaweedfs:                flag(true),
+			TracingCentral:           flag(true),
+		},
 	}
 }
 
-func TestExpand_CoreFields(t *testing.T) {
+func fullTenantSpec() map[string]any {
+	return map[string]any{
+		"allowedSchedulingClasses": []any{"gpu-west", "gpu-east"},
+		"computeplane":             true,
+		"etcd":                     true,
+		"gateway":                  true,
+		"gatewayClass":             "edge",
+		"host":                     "dev.example.test",
+		"ingress":                  true,
+		"monitoring":               true,
+		"resourceQuotas":           map[string]any{"cpu": "4", "memory": "8Gi"},
+		"schedulingClass":          "default",
+		"seaweedfs":                true,
+		"tracingCentral":           true,
+	}
+}
+
+func TestTenantExpand(t *testing.T) {
 	t.Parallel()
 
-	model := fullModel()
+	model := fullTenantModel()
 
 	got, diags := model.expand(context.Background())
 	if diags.HasError() {
 		t.Fatalf("expand diagnostics: %v", diags)
+	}
+
+	if want := fullTenantSpec(); !reflect.DeepEqual(got.Spec, want) {
+		t.Errorf("spec = %#v, want %#v", got.Spec, want)
 	}
 
 	if got.Name != "dev" || got.Namespace != "tenant-root" {
 		t.Errorf("identity = %s/%s, want tenant-root/dev", got.Namespace, got.Name)
 	}
-	if got.Spec["host"] != "dev.example.test" {
-		t.Errorf("spec.host = %v, want dev.example.test", got.Spec["host"])
-	}
-	if got.Spec["etcd"] != true {
-		t.Errorf("spec.etcd = %v, want true", got.Spec["etcd"])
-	}
-	if got.Spec["ingress"] != false {
-		t.Errorf("spec.ingress = %v, want false", got.Spec["ingress"])
-	}
-	if got.Spec["tracingCentral"] != true {
-		t.Errorf("spec.tracingCentral = %v, want true", got.Spec["tracingCentral"])
-	}
-	if got.Spec["schedulingClass"] != "default" {
-		t.Errorf("spec.schedulingClass = %v, want default", got.Spec["schedulingClass"])
-	}
-}
-
-func TestExpand_ResourceQuotas(t *testing.T) {
-	t.Parallel()
-
-	model := fullModel()
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	quotas, ok := got.Spec["resourceQuotas"].(map[string]any)
-	if !ok {
-		t.Fatalf("spec.resourceQuotas type = %T, want map[string]any", got.Spec["resourceQuotas"])
-	}
-	if quotas["cpu"] != "4" || quotas["memory"] != "8Gi" {
-		t.Errorf("resourceQuotas = %v, want cpu=4 memory=8Gi", quotas)
-	}
-}
-
-func TestExpand_NullQuotasYieldEmptyMap(t *testing.T) {
-	t.Parallel()
-
-	model := fullModel()
-	model.ResourceQuotas = types.MapNull(types.StringType)
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	quotas, ok := got.Spec["resourceQuotas"].(map[string]any)
-	if !ok {
-		t.Fatalf("spec.resourceQuotas type = %T, want map[string]any", got.Spec["resourceQuotas"])
-	}
-	if len(quotas) != 0 {
-		t.Errorf("resourceQuotas = %v, want empty", quotas)
-	}
-}
-
-// gateway is a plain bool with a false default, like the other toggles: both
-// values are written, so the spec states the choice instead of leaving it to the
-// chart.
-func TestExpand_GatewayWritesBothValues(t *testing.T) {
-	t.Parallel()
-
-	for _, want := range []bool{true, false} {
-		model := fullModel()
-		model.Gateway = types.BoolValue(want)
-
-		got, diags := model.expand(context.Background())
-		if diags.HasError() {
-			t.Fatalf("expand diagnostics: %v", diags)
-		}
-
-		if raw, ok := got.Spec["gateway"]; !ok || raw != want {
-			t.Errorf("gateway = %v (present %v), want %v", raw, ok, want)
-		}
-	}
-}
-
-func TestFlatten_RoundTrip(t *testing.T) {
-	t.Parallel()
-
-	tn := &client.Application{
-		Name:      "dev",
-		Namespace: "tenant-root",
-		Spec: map[string]any{
-			"host":            "dev.example.test",
-			"etcd":            true,
-			"monitoring":      false,
-			"tracingCentral":  true,
-			"ingress":         true,
-			"gateway":         true,
-			"seaweedfs":       false,
-			"schedulingClass": "default",
-			"resourceQuotas":  map[string]any{"cpu": "4"},
-		},
-		Status: client.ApplicationStatus{
-			Version: "1.4.2",
-			Ready:   true,
-			Raw:     map[string]any{"namespace": "tenant-dev"},
-		},
-	}
-
-	var model tenantModel
-
-	diags := model.flatten(tn)
-	if diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	if model.ID.ValueString() != "tenant-root/dev" {
-		t.Errorf("id = %q, want tenant-root/dev", model.ID.ValueString())
-	}
-	if model.Host.ValueString() != "dev.example.test" {
-		t.Errorf("host = %q, want dev.example.test", model.Host.ValueString())
-	}
-	if !model.Etcd.ValueBool() || model.Monitoring.ValueBool() {
-		t.Errorf("etcd/monitoring = %v/%v, want true/false", model.Etcd.ValueBool(), model.Monitoring.ValueBool())
-	}
-	if !model.TracingCentral.ValueBool() {
-		t.Errorf("tracing_central = false, want true")
-	}
-	if !model.Gateway.ValueBool() {
-		t.Errorf("gateway = false, want true")
-	}
-	if !model.Ready.ValueBool() {
-		t.Errorf("ready = false, want true")
-	}
-	if model.StatusNamespace.ValueString() != "tenant-dev" {
-		t.Errorf("status_namespace = %q, want tenant-dev", model.StatusNamespace.ValueString())
-	}
-	if model.Version.ValueString() != "1.4.2" {
-		t.Errorf("version = %q, want 1.4.2", model.Version.ValueString())
-	}
-
-	quotas := model.ResourceQuotas.Elements()
-	if got := quotas["cpu"]; got == nil || got.(types.String).ValueString() != "4" {
-		t.Errorf("resource_quotas[cpu] = %v, want 4", got)
-	}
-}
-
-func TestFlatten_MissingBoolDefaultsFalse(t *testing.T) {
-	t.Parallel()
-
-	tn := &client.Application{
-		Name:      "dev",
-		Namespace: "tenant-root",
-		Spec:      map[string]any{},
-	}
-
-	var model tenantModel
-
-	if diags := model.flatten(tn); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	if model.Etcd.ValueBool() || model.Monitoring.ValueBool() || model.TracingCentral.ValueBool() {
-		t.Errorf("missing bools should default to false")
-	}
-
-	// A null here would contradict the schema default the plan carries and fail
-	// the apply as an inconsistent result.
-	if model.Gateway.IsNull() || model.Gateway.ValueBool() {
-		t.Errorf("gateway = %v for an absent key, want false", model.Gateway)
-	}
-	if model.Host.ValueString() != "" {
-		t.Errorf("missing host should default to empty, got %q", model.Host.ValueString())
-	}
-}
-
-// TestExpandKeysMatchConfigSpec guards against field-name drift: every spec key
-// the provider emits must be a json tag on the pinned tenant.ConfigSpec, and
-// every tag outside the listed omissions must be emitted.
-func TestExpandKeysMatchConfigSpec(t *testing.T) {
-	t.Parallel()
-
-	model := fullModel()
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
 
 	assertManagedKeys(t, got.Spec, client.TenantResource())
-
-	// Added by the pinned API and not modelled yet.
-	assertSpecCoverage(t, got.Spec, tenant.ConfigSpec{}, "gatewayClass", "computeplane")
+	assertSpecCoverage(t, got.Spec, tenant.ConfigSpec{})
 }
 
-// An unset list leaves the key out of the spec.
-func TestExpand_AllowedSchedulingClasses(t *testing.T) {
+func TestTenantFlatten_RoundTrip(t *testing.T) {
 	t.Parallel()
 
-	model := fullModel()
+	var model tenantModel
 
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
+	app := &client.Application{
+		Name: "dev", Namespace: "tenant-root", UID: "uid-1", Spec: fullTenantSpec(),
+		Status: client.ApplicationStatus{Version: "1.4.2", Ready: true, Raw: map[string]any{"namespace": "tenant-dev"}},
+	}
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	if classes := got.Spec[specAllowedSchedulingClasses]; !reflect.DeepEqual(classes, []any{"gpu-west"}) {
-		t.Errorf("allowedSchedulingClasses = %#v, want [gpu-west]", classes)
-	}
+	want := fullTenantModel()
+	want.ID, want.UID = types.StringValue("tenant-root/dev"), types.StringValue("uid-1")
+	want.StatusNamespace, want.Version, want.Ready = types.StringValue("tenant-dev"), types.StringValue("1.4.2"), types.BoolValue(true)
 
-	model.AllowedSchedulingClasses = types.ListNull(types.StringType)
-
-	got, diags = model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if classes, ok := got.Spec[specAllowedSchedulingClasses]; ok {
-		t.Errorf("allowedSchedulingClasses = %#v for an unset attribute, want the key left out", classes)
+	if !reflect.DeepEqual(model, want) {
+		t.Errorf("model = %v, want %v", model, want)
 	}
 }
 
-// The server's empty default reads back as null, so an unset attribute does not
-// drift.
-func TestFlatten_AllowedSchedulingClasses(t *testing.T) {
+func TestTenantFlattenReadsEmptyCollections(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name string
-		spec map[string]any
-		want types.List
+	var model tenantModel
+
+	app := &client.Application{Spec: map[string]any{"allowedSchedulingClasses": []any{}, "resourceQuotas": map[string]any{}}}
+	if diags := model.flatten(app); diags.HasError() {
+		t.Fatalf("flatten diagnostics: %v", diags)
+	}
+
+	if want := types.ListValueMust(types.StringType, []attr.Value{}); !model.AllowedSchedulingClasses.Equal(want) {
+		t.Errorf("allowed_scheduling_classes = %v, want an empty list", model.AllowedSchedulingClasses)
+	}
+
+	if want := tenantQuotas(nil); !model.ResourceQuotas.Equal(want) {
+		t.Errorf("resource_quotas = %v, want an empty map", model.ResourceQuotas)
+	}
+}
+
+func TestTenantFlattenReportsAValueOfAnotherType(t *testing.T) {
+	t.Parallel()
+
+	var model tenantModel
+
+	if diags := model.flatten(&client.Application{Spec: map[string]any{"etcd": "yes"}}); !diags.HasError() {
+		t.Error("no error for an etcd flag that is not a boolean")
+	}
+}
+
+func TestTenantModelFitsBothSchemas(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	model := fullTenantModel()
+
+	dataSource := tenantDataSourceSchema()
+	dataSourceState := tfsdk.State{Schema: dataSource, Raw: tftypes.NewValue(dataSource.Type().TerraformType(ctx), nil)}
+
+	if diags := dataSourceState.Set(ctx, &model); diags.HasError() {
+		t.Fatalf("data source state.Set: %v", diags)
+	}
+
+	resource := tenantSchema()
+	resourceState := tfsdk.State{Schema: resource, Raw: tftypes.NewValue(resource.Type().TerraformType(ctx), nil)}
+
+	if diags := resourceState.Set(ctx, storedTenant()); diags.HasError() {
+		t.Fatalf("resource state.Set: %v", diags)
+	}
+}
+
+func storedTenant() *tenantResourceModel {
+	prior := &tenantResourceModel{
+		tenantModel:  fullTenantModel(),
+		WaitForReady: types.BoolValue(false),
+		WaitTimeout:  types.StringValue("10m"),
+	}
+	prior.ID = types.StringValue("tenant-root/dev")
+	prior.Ready = types.BoolValue(true)
+	prior.Version = types.StringValue("1.0.0")
+	prior.StatusNamespace = types.StringValue("tenant-dev")
+	prior.UID = types.StringValue("uid-1")
+
+	return prior
+}
+
+func withoutTenantSpec(model *tenantResourceModel) {
+	withoutComputedValues(tenantSchema(), &model.tenantSpec)
+	withTypedNullsIn(context.Background(), tenantSchema(), &model.tenantModel)
+}
+
+func withoutTenantSpecValues(prior *tenantResourceModel) *tenantResourceModel {
+	config := *prior
+	config.ID, config.UID, config.Version, config.StatusNamespace = types.StringNull(), types.StringNull(), types.StringNull(), types.StringNull()
+	config.Ready = types.BoolNull()
+	withoutTenantSpec(&config)
+
+	return &config
+}
+
+func TestTenantRemovedValuesPlanNoChange(t *testing.T) {
+	t.Parallel()
+
+	prior := storedTenant()
+
+	plan, replace := planUpdateReplacing(t, "cozystack_tenant", tenantSchema(), prior, withoutTenantSpecValues(prior))
+	if want := modelRaw(context.Background(), t, tenantSchema(), prior); !plan.Raw.Equal(want) {
+		t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
+	}
+
+	if len(replace) > 0 {
+		t.Errorf("replacement planned for %v", replace)
+	}
+}
+
+func TestTenantUpdateWritesTheLiveSpec(t *testing.T) {
+	t.Parallel()
+
+	unchanged := func(*tenantResourceModel) {}
+	otherChange := func(config *tenantResourceModel) { config.WaitTimeout = types.StringValue("20m") }
+
+	for name, tt := range map[string]struct {
+		prior, config func(*tenantResourceModel)
+		want          func(spec map[string]any)
 	}{
-		{name: "absent key", spec: map[string]any{}, want: types.ListNull(types.StringType)},
-		{
-			name: "empty server default",
-			spec: map[string]any{specAllowedSchedulingClasses: []any{}},
-			want: types.ListNull(types.StringType),
+		"the configuration leaves everything out": {unchanged, otherChange, func(map[string]any) {}},
+		"state lacks the spec":                    {withoutTenantSpec, otherChange, func(map[string]any) {}},
+		"state lacks the new attributes": {
+			func(prior *tenantResourceModel) {
+				prior.Computeplane, prior.GatewayClass = types.BoolNull(), types.StringNull()
+			},
+			func(config *tenantResourceModel) { config.Ingress = types.BoolValue(false) },
+			func(spec map[string]any) { spec["ingress"] = false },
 		},
-		{
-			name: "listed classes",
-			spec: map[string]any{specAllowedSchedulingClasses: []any{"gpu-west", "gpu-east"}},
-			want: types.ListValueMust(types.StringType, []attr.Value{
-				types.StringValue("gpu-west"), types.StringValue("gpu-east"),
-			}),
+		"the configuration turns the services off": {
+			unchanged,
+			func(config *tenantResourceModel) {
+				config.Etcd, config.Monitoring, config.Computeplane = types.BoolValue(false), types.BoolValue(false), types.BoolValue(false)
+			},
+			func(spec map[string]any) {
+				spec["etcd"], spec["monitoring"], spec["computeplane"] = false, false, false
+			},
 		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		"the configuration drops one quota and changes another": {
+			unchanged,
+			func(config *tenantResourceModel) {
+				config.ResourceQuotas = tenantQuotas(map[string]attr.Value{"cpu": types.StringValue("6")})
+			},
+			func(spec map[string]any) { spec["resourceQuotas"] = map[string]any{"cpu": "6"} },
+		},
+		"the configuration empties the strings and the collections": {
+			unchanged,
+			func(config *tenantResourceModel) {
+				config.Host, config.GatewayClass, config.SchedulingClass = types.StringValue(""), types.StringValue(""), types.StringValue("")
+				config.ResourceQuotas = tenantQuotas(nil)
+				config.AllowedSchedulingClasses = types.ListValueMust(types.StringType, []attr.Value{})
+			},
+			func(spec map[string]any) {
+				spec["host"], spec["gatewayClass"], spec["schedulingClass"] = "", "", ""
+				spec["resourceQuotas"], spec["allowedSchedulingClasses"] = map[string]any{}, []any{}
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			var model tenantModel
+			ctx := context.Background()
+			res := client.TenantResource()
 
-			if diags := model.flatten(&client.Application{Spec: tt.spec}); diags.HasError() {
-				t.Fatalf("flatten diagnostics: %v", diags)
+			api := applicationClient(res, "dev", fullTenantSpec())
+			h := newKindServer(t, "cozystack_tenant", tenantSchema(), api,
+				newAppResource[tenantResourceModel, *tenantResourceModel](res, "tenant", tenantSchema))
+
+			prior := storedTenant()
+			config := withoutTenantSpecValues(prior)
+
+			tt.prior(prior)
+			tt.config(config)
+
+			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
+
+			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, nil))
+			h.failOn("apply", applied.Diagnostics)
+
+			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			if !model.AllowedSchedulingClasses.Equal(tt.want) {
-				t.Errorf("allowed_scheduling_classes = %v, want %v", model.AllowedSchedulingClasses, tt.want)
+			if !again.Equal(state) {
+				t.Errorf("the plan after the update changes %v to %v", state, again)
+			}
+
+			got, err := api.Get(ctx, res, "tenant-root", "dev")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			want := fullTenantSpec()
+			tt.want(want)
+
+			if !reflect.DeepEqual(got.Spec, want) {
+				t.Errorf("spec after update = %v, want %v", got.Spec, want)
 			}
 		})
 	}
