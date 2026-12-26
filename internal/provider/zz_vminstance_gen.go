@@ -11,10 +11,12 @@ import (
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -70,8 +72,8 @@ func genVminstanceSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		"external": rschema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
-			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Enable external access from outside the cluster. Written to `external`. The chart default is `false`.",
+			Default:             booldefault.StaticBool(false),
+			MarkdownDescription: "Enable external access from outside the cluster. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.",
 		},
 		"external_allow_icmp": rschema.BoolAttribute{
 			Optional:            true,
@@ -83,8 +85,8 @@ func genVminstanceSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 			Optional:            true,
 			Computed:            true,
 			Validators:          []validator.String{stringvalidator.OneOf("PortList", "WholeIP")},
-			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Method to pass through traffic to the VM. Written to `externalMethod`; one of `PortList`, `WholeIP`. The chart default is `PortList`.",
+			Default:             stringdefault.StaticString("PortList"),
+			MarkdownDescription: "How `external` exposes the VM. `WholeIP` passes all traffic to the address of the VM. `PortList` passes only the TCP ports in `external_ports`, which keeps its stored value when left out, and ICMP unless `external_allow_icmp` is `false`. Written to `externalMethod`. The chart default is `PortList`. Left out of the configuration, it is planned as `PortList`.",
 		},
 		"external_ports": rschema.ListAttribute{
 			Optional:            true,

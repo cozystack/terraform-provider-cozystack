@@ -390,23 +390,10 @@ func checkUnknownStaysPlanned(t *testing.T, kind keepStoredKind, dotted string, 
 
 	server := newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "demo-x", runtime.DeepCopyJSON(lacking)), kind.resource)
 	state := server.read("demo-x")
-	atDotted := func(at *tftypes.AttributePath) bool {
-		var names []string
-
-		for _, step := range at.Steps() {
-			if name, isName := step.(tftypes.AttributeName); isName {
-				names = append(names, string(name))
-			}
-		}
-
-		_, isName := at.LastStep().(tftypes.AttributeName)
-
-		return isName && strings.Join(names, ".") == dotted
-	}
 	configured := 0
 
 	config, err := tftypes.Transform(server.unrelatedChange(state, false), func(at *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
-		if !atDotted(at) {
+		if !atAttribute(at, dotted) {
 			return value, nil
 		}
 
@@ -426,7 +413,7 @@ func checkUnknownStaysPlanned(t *testing.T, kind keepStoredKind, dotted string, 
 	planned := 0
 
 	err = tftypes.Walk(proposed, func(at *tftypes.AttributePath, value tftypes.Value) (bool, error) {
-		if atDotted(at) {
+		if atAttribute(at, dotted) {
 			planned++
 
 			if value.IsKnown() {

@@ -38,7 +38,7 @@ resource "cozystack_nats" "bus" {
 ### Optional
 
 - `config` (Attributes) Additional NATS configuration, each attribute a JSON object. Written to `config`. (see [below for nested schema](#nestedatt--config))
-- `external` (Boolean) Enable external access from outside the cluster. Written to `external`. The chart default is `false`.
+- `external` (Boolean) Enable external access from outside the cluster. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.
 - `jetstream` (Attributes) JetStream configuration. Written to `jetstream`. (see [below for nested schema](#nestedatt--jetstream))
 - `replicas` (Number) Number of NATS replicas. Written to `replicas`. The chart default is `2`.
 - `resources` (Attributes) Explicit CPU and memory configuration for each NATS replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--resources))

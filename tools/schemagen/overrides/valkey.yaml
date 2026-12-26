@@ -2,6 +2,9 @@ kind: Valkey
 type: valkey
 definition: valkey.yaml
 keepStored: true
+attributes:
+  authEnabled: {followConfig: true}
+  external: {followConfig: true}
 resource:
   description: "A Cozystack managed Valkey instance, deployed inside a tenant namespace."
   replace: ["schedulingClass"]

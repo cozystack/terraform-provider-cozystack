@@ -3,6 +3,7 @@ type: openbao
 definition: openbao.yaml
 keepStored: true
 attributes:
+  external: {followConfig: true}
   seal.allowMigration:
     planModifiers: ["clearWhenLeftOut()"]
 resource:

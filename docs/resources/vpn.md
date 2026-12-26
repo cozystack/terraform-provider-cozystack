@@ -36,7 +36,7 @@ resource "cozystack_vpn" "gateway" {
 
 ### Optional
 
-- `external` (Boolean) Enable external access from outside the cluster. Written to `external`. The chart default is `false`.
+- `external` (Boolean) The `externalTrafficPolicy` of the service without `external_ips`: `Local` for `true`, `Cluster` for `false`. With `external_ips` it is `Cluster` whatever the value. On Cozystack v1.8.0 the service of a VPN is public with either value. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.
 - `external_ips` (List of String) External IPs for the service. With none, the chart creates a LoadBalancer service. Written to `externalIPs`.
 - `host` (String) Host used to substitute into generated URLs: a DNS name, an IPv4 address or an IPv6 address. Written to `host`. The chart default is an empty string.
 - `replicas` (Number) Number of VPN server replicas. Written to `replicas`. The chart default is `2`.

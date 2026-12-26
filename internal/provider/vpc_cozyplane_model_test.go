@@ -163,7 +163,10 @@ func TestVPCCozyplaneUpdateWritesTheLiveSpec(t *testing.T) {
 			func(config *vpcCozyplaneResourceModel) {
 				config.Gateway = schemaBlock(vpcCozyplaneSchema(), map[string]attr.Value{"enabled": types.BoolValue(false)}, "gateway")
 			},
-			func(spec map[string]any) { spec["gateway"].(map[string]any)["enabled"] = false },
+			func(spec map[string]any) {
+				gateway, _ := spec["gateway"].(map[string]any)
+				gateway["enabled"], gateway["ingressLoadBalancer"] = false, false
+			},
 		},
 		"the configuration drops the first peer": {
 			func(config *vpcCozyplaneResourceModel) {

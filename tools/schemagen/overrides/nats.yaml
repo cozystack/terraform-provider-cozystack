@@ -3,13 +3,14 @@ type: nats
 definition: nats.yaml
 keepStored: true
 attributes:
+  external: {followConfig: true}
   config.merge:
     sensitive: true
     validators: ["jsonObject()"]
   config.resolver:
     validators: ["jsonObject()"]
   users:
-    planModifiers: ['emptyWhenLeftOut()']
+    followConfig: true
   users.password:
     sensitive: true
     planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]

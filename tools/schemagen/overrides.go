@@ -64,9 +64,19 @@ type attributeOverride struct {
 
 	FieldsFromDefault []string `json:"fieldsFromDefault"`
 	JSON              bool     `json:"json"`
+
+	// FollowConfig makes leaving the attribute out of the configuration plan
+	// the default of the API, or null for an attribute without one, instead of
+	// the stored value. A nested attribute does so only in a block or an entry
+	// that the configuration sets.
+	FollowConfig bool `json:"followConfig"`
 }
 
 func (a attributeOverride) keepsList() bool { return len(a.Key) > 0 || a.KeepWhole }
+
+func (a attributeOverride) shapesTheResource() bool {
+	return a.Validators != nil || a.PlanModifiers != nil || a.keepsList() || a.FollowConfig
+}
 
 // schemaOverride holds what differs between the resource and the data source.
 type schemaOverride struct {
@@ -283,8 +293,8 @@ func (o *kindOverrides) replaceProblems(attrs []*attr) []string {
 		switch {
 		case slices.Contains(o.Resource.Replace, key) && slices.Contains(o.DataSource.Replace, key):
 			problems = append(problems, path+": overridden but replaced in both schemas")
-		case slices.Contains(o.Resource.Replace, key) && (override.Validators != nil || override.PlanModifiers != nil || override.keepsList()):
-			problems = append(problems, path+": validators, plan modifiers, key or keepWhole of an attribute the resource replaces")
+		case slices.Contains(o.Resource.Replace, key) && override.shapesTheResource():
+			problems = append(problems, path+": validators, plan modifiers, key, keepWhole or followConfig of an attribute the resource replaces")
 		}
 	}
 
@@ -373,7 +383,11 @@ func (o *kindOverrides) keepStored(attrs []*attr, belowList bool) []string {
 		listOfObjects := field.Kind == kindList && field.Elem == ""
 		problems = append(problems, o.declarationProblems(field, override, belowList, listOfObjects)...)
 
-		if o.KeepStored && !belowList {
+		if override.FollowConfig {
+			if problem := o.addFollowConfig(field, override, belowList); problem != "" {
+				problems = append(problems, problem)
+			}
+		} else if o.KeepStored && !belowList {
 			if problem := addKeepStored(field, override, listOfObjects); problem != "" {
 				problems = append(problems, problem)
 			}
@@ -402,7 +416,50 @@ func (o *kindOverrides) declarationProblems(field *attr, override attributeOverr
 	return nil
 }
 
-const clearWhenLeftOut = "clearWhenLeftOut()"
+const (
+	clearWhenLeftOut = "clearWhenLeftOut()"
+	emptyWhenLeftOut = "emptyWhenLeftOut()"
+	falseWhenLeftOut = "falseWhenLeftOut()"
+)
+
+func (o *kindOverrides) addFollowConfig(field *attr, override attributeOverride, belowList bool) string {
+	switch {
+	case !o.KeepStored:
+		return field.SpecPath + ": followConfig without keepStored"
+	case override.PlanModifiers != nil || override.keepsList():
+		return field.SpecPath + ": followConfig excludes planModifiers, key and keepWhole"
+	case field.SpecPath != field.SpecKey:
+		return followConfigNested(field, belowList)
+	case field.Default == "":
+		return field.SpecPath + ": followConfig needs a default"
+	}
+
+	switch field.Kind {
+	case kindList, kindMap:
+		field.PlanModifiers = append(field.PlanModifiers, emptyWhenLeftOut)
+	case kindBool:
+		field.PlanDefault = "booldefault.StaticBool(" + field.Default + ")"
+	case kindString:
+		field.PlanDefault = "stringdefault.StaticString(" + strconv.Quote(strings.Trim(field.Default, `"`)) + ")"
+	default:
+		return field.SpecPath + ": followConfig has no rule for this attribute"
+	}
+
+	return ""
+}
+
+func followConfigNested(field *attr, belowList bool) string {
+	switch {
+	case field.Kind == kindList && belowList && field.Default == "":
+		field.PlanModifiers = append(field.PlanModifiers, "nullWhenLeftOut()")
+	case field.Kind == kindBool && !belowList && field.Default == "false":
+		field.PlanModifiers = append(field.PlanModifiers, falseWhenLeftOut)
+	default:
+		return field.SpecPath + ": followConfig has no rule for this nested attribute"
+	}
+
+	return ""
+}
 
 func addKeepStored(field *attr, override attributeOverride, listOfObjects bool) string {
 	modifier := typeNames(field).planPackage + ".UseNonNullStateForUnknown()"

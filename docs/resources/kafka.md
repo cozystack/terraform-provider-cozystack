@@ -48,7 +48,7 @@ resource "cozystack_kafka" "events" {
 
 ### Optional
 
-- `external` (Boolean) Enable external access from outside the cluster. The external listener on port 9094 accepts only the SCRAM-SHA-512 users declared in `users`. Removing the attribute from the configuration keeps the access; set `external = false` to close it. Written to `external`. The chart default is `false`.
+- `external` (Boolean) Enable external access from outside the cluster. The external listener on port 9094 accepts only the SCRAM-SHA-512 users declared in `users`. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.
 - `kafka` (Attributes) Kafka broker configuration. Written to `kafka`. (see [below for nested schema](#nestedatt--kafka))
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `tls` (Attributes) TLS settings of the external listener on port 9094. The internal listener on port 9093 always uses TLS, and the one on port 9092 never does. Leaving the block out keeps the stored setting. Written to `tls`. (see [below for nested schema](#nestedatt--tls))

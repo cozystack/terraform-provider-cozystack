@@ -38,7 +38,7 @@ resource "cozystack_vpc" "net" {
 
 ### Optional
 
-- `peers` (Attributes List) VPC peering connections (bidirectional declaration required). Written to `peers`. (see [below for nested schema](#nestedatt--peers))
+- `peers` (Attributes List) VPC peering connections (bidirectional declaration required). Written to `peers`. Left out of the configuration, it is planned as an empty list. (see [below for nested schema](#nestedatt--peers))
 - `routes` (Attributes List) Static routes for the VPC. Written to `routes`. (see [below for nested schema](#nestedatt--routes))
 - `subnets` (Attributes List) Subnets of a VPC. Written to `subnets`. (see [below for nested schema](#nestedatt--subnets))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
@@ -74,8 +74,8 @@ Optional:
 
 Optional:
 
-- `allow_subnets` (List of String) Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.allowSubnets`.
-- `cidr` (String) IP address range (CIDR). Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.cidr`.
+- `allow_subnets` (List of String) Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Removing it from a configured `subnets` entry closes the subnet to them; leaving out the whole of `subnets` keeps the stored entries. Written to `subnets.allowSubnets`.
+- `cidr` (String) IP address range (CIDR). Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it; an update that only removes `peers` or `allow_subnets` does not. Written to `subnets.cidr`.
 - `name` (String) Subnet name. Written to `subnets.name`. Required when the enclosing object is configured.
 
 ## Import

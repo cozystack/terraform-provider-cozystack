@@ -10,7 +10,7 @@ attributes:
   storagePool:
     planModifiers: ['stringplanmodifier.UseNonNullStateForUnknown()', 'creationOnlyChangeWarning{key: "storagePool"}']
   users:
-    planModifiers: ['emptyWhenLeftOut()']
+    followConfig: true
   users.readonly:
     planModifiers: ['clearWhenLeftOut()', 'creationOnlyChangeWarning{key: "readonly", grant: true}']
 resource:
