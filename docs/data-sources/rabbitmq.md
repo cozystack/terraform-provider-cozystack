@@ -29,22 +29,22 @@ data "cozystack_rabbitmq" "broker" {
 
 ### Read-Only
 
-- `affinity` (String) The spec's `affinity`, as JSON.
+- `affinity` (String) Kubernetes `Affinity` object for the RabbitMQ pods as JSON. Read from `affinity`.
 - `chart_version` (String) Deployed chart version.
-- `external` (Boolean) The spec's `external`.
+- `external` (Boolean) Whether the instance is reachable from outside the cluster through a LoadBalancer Service. Read from `external`.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
-- `replicas` (Number) Number of replicas.
+- `replicas` (Number) Number of RabbitMQ replicas. Read from `replicas`.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
-- `size` (String) Persistent volume size.
-- `storage_class` (String) StorageClass used to store the data.
-- `tls` (Attributes) TLS settings. Null when neither flag is set. (see [below for nested schema](#nestedatt--tls))
+- `size` (String) Persistent volume size of each replica. Read from `size`.
+- `storage_class` (String) StorageClass used to store the data. Read from `storageClass`.
+- `tls` (Attributes) TLS settings. Read from `tls`. (see [below for nested schema](#nestedatt--tls))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
-- `users` (Attributes Map) RabbitMQ users keyed by user name. (see [below for nested schema](#nestedatt--users))
-- `version` (String) RabbitMQ major version.
-- `vhosts` (Attributes Map) Virtual hosts keyed by name. (see [below for nested schema](#nestedatt--vhosts))
+- `users` (Attributes Map) RabbitMQ users keyed by user name. Read from `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) RabbitMQ version, one of `v4.2`, `v4.1`, `v4.0` and `v3.13`. Read from `version`.
+- `vhosts` (Attributes Map) Virtual hosts keyed by name. Read from `vhosts`. (see [below for nested schema](#nestedatt--vhosts))
 
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
@@ -60,8 +60,8 @@ Read-Only:
 
 Read-Only:
 
-- `disable_non_tls_listeners` (Boolean) The spec's `tls.disableNonTLSListeners`; null when the spec does not set it.
-- `enabled` (Boolean) The spec's `tls.enabled`; null when the spec does not set it.
+- `disable_non_tls_listeners` (Boolean) Whether to close the plaintext listeners. Read from `tls.disableNonTLSListeners`.
+- `enabled` (Boolean) Whether RabbitMQ also serves TLS; the plaintext listeners stay open unless `disable_non_tls_listeners` closes them. Read from `tls.enabled`.
 
 
 <a id="nestedatt--users"></a>
@@ -69,7 +69,7 @@ Read-Only:
 
 Read-Only:
 
-- `password` (String, Sensitive) User password.
+- `password` (String, Sensitive) Password for the user. Read from `users.password`.
 
 
 <a id="nestedatt--vhosts"></a>
@@ -77,12 +77,12 @@ Read-Only:
 
 Read-Only:
 
-- `roles` (Attributes) User roles for this entry. (see [below for nested schema](#nestedatt--vhosts--roles))
+- `roles` (Attributes) Users with access to the virtual host. Read from `vhosts.roles`. (see [below for nested schema](#nestedatt--vhosts--roles))
 
 <a id="nestedatt--vhosts--roles"></a>
 ### Nested Schema for `vhosts.roles`
 
 Read-Only:
 
-- `admin` (List of String) Users with admin privileges.
-- `readonly` (List of String) Users with read-only privileges.
+- `admin` (List of String) Users that may configure, write to and read from every resource of the virtual host. Read from `vhosts.roles.admin`.
+- `readonly` (List of String) Users that may only read from the resources of the virtual host. Read from `vhosts.roles.readonly`.

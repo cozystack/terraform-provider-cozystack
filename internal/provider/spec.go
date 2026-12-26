@@ -230,76 +230,6 @@ func stringListOrNull(raw any) types.List {
 	return types.ListValueMust(types.StringType, elements)
 }
 
-// rolesObjectType is the {admin,readonly} object of a virtual host's roles.
-func rolesObjectType() map[string]attr.Type {
-	return map[string]attr.Type{
-		"admin":    types.ListType{ElemType: types.StringType},
-		"readonly": types.ListType{ElemType: types.StringType},
-	}
-}
-
-// rolesEntryObjectType is the {roles} map-value object of vhosts.
-func rolesEntryObjectType() map[string]attr.Type {
-	return map[string]attr.Type{"roles": types.ObjectType{AttrTypes: rolesObjectType()}}
-}
-
-type rolesData struct {
-	Admin    []string `tfsdk:"admin"`
-	Readonly []string `tfsdk:"readonly"`
-}
-
-type rolesEntry struct {
-	Roles rolesData `tfsdk:"roles"`
-}
-
-// expandRolesMap renders a map of {roles{admin,readonly}} entries into a spec
-// submap, omitting empty role lists.
-func expandRolesMap(ctx context.Context, value types.Map) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	out := map[string]any{}
-
-	if value.IsNull() || value.IsUnknown() {
-		return out, diags
-	}
-
-	elements := map[string]rolesEntry{}
-	diags.Append(value.ElementsAs(ctx, &elements, false)...)
-
-	if diags.HasError() {
-		return out, diags
-	}
-
-	for name, entry := range elements {
-		roles := map[string]any{}
-		if len(entry.Roles.Admin) > 0 {
-			roles["admin"] = stringsToAny(entry.Roles.Admin)
-		}
-
-		if len(entry.Roles.Readonly) > 0 {
-			roles["readonly"] = stringsToAny(entry.Roles.Readonly)
-		}
-
-		out[name] = map[string]any{"roles": roles}
-	}
-
-	return out, diags
-}
-
-// flattenRolesMap builds a roles map from a spec submap.
-func flattenRolesMap(raw any) (types.Map, diag.Diagnostics) {
-	return flattenObjectMap(raw, rolesEntryObjectType(), func(entry map[string]any) map[string]attr.Value {
-		roles, _ := entry["roles"].(map[string]any)
-
-		rolesObject := types.ObjectValueMust(rolesObjectType(), map[string]attr.Value{
-			"admin":    stringListOrNull(roles["admin"]),
-			"readonly": stringListOrNull(roles["readonly"]),
-		})
-
-		return map[string]attr.Value{"roles": rolesObject}
-	})
-}
-
 func stringsToAny(items []string) []any {
 	out := make([]any, len(items))
 	for i, item := range items {
@@ -307,55 +237,6 @@ func stringsToAny(items []string) []any {
 	}
 
 	return out
-}
-
-// passwordUserObjectType is the object type of a {password} user.
-func passwordUserObjectType() map[string]attr.Type {
-	return map[string]attr.Type{"password": types.StringType}
-}
-
-type passwordUserModel struct {
-	Password types.String `tfsdk:"password"`
-}
-
-// expandPasswordUsers renders a map of {password} users into a spec submap,
-// omitting empty passwords so the server can autogenerate them.
-func expandPasswordUsers(ctx context.Context, value types.Map) (map[string]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	out := map[string]any{}
-
-	if value.IsNull() || value.IsUnknown() {
-		return out, diags
-	}
-
-	elements := map[string]passwordUserModel{}
-	diags.Append(value.ElementsAs(ctx, &elements, false)...)
-
-	if diags.HasError() {
-		return out, diags
-	}
-
-	for name, user := range elements {
-		entry := map[string]any{}
-		if password := user.Password.ValueString(); password != "" {
-			entry["password"] = password
-		}
-
-		out[name] = entry
-	}
-
-	return out, diags
-}
-
-// flattenPasswordUsers builds the users map from a spec submap. An empty or
-// absent map flattens to null.
-func flattenPasswordUsers(raw any) (types.Map, diag.Diagnostics) {
-	return flattenObjectMap(raw, passwordUserObjectType(), func(user map[string]any) map[string]attr.Value {
-		password, _ := user["password"].(string)
-
-		return map[string]attr.Value{"password": types.StringValue(password)}
-	})
 }
 
 // flattenObjectMap builds a Terraform map of named objects from a spec submap,

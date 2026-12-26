@@ -23,6 +23,6 @@ resource "cozystack_rabbitmq" "broker" {
     app = { password = "change-me" }
   }
   vhosts = {
-    "/" = { roles = { admin = ["app"] } }
+    main = { roles = { admin = ["app"] } }
   }
 }

@@ -1,35 +1,58 @@
 kind: RabbitMQ
 type: rabbitmq
 definition: rabbitmq.yaml
+keepStored: true
 attributes:
   affinity:
     validators: ["jsonObject()"]
+  external: {followConfig: true}
+  users: {followConfig: true}
+  users.password:
+    sensitive: true
+    planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]
+  vhosts.roles.admin: {followConfig: true}
+  vhosts.roles.readonly: {followConfig: true}
 resource:
   description: "A Cozystack managed RabbitMQ instance, deployed inside a tenant namespace."
-  replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "users", "version", "vhosts"]
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
-    affinity: "Pod affinity for the RabbitMQ pods, a Kubernetes `Affinity` object as JSON (for example `jsonencode({ podAntiAffinity = { ... } })`), written to the spec's `affinity`; the API default is `{}`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out."
+    affinity: "Kubernetes `Affinity` object for the RabbitMQ pods as JSON. For example `jsonencode({ podAntiAffinity = { ... } })`; `jsonencode({})` clears it. Written to `affinity`. The chart default is `{}`."
+    external: "Whether the instance is reachable from outside the cluster through a LoadBalancer Service. Written to `external`. The chart default is `false`."
+    replicas: "Number of RabbitMQ replicas. Written to `replicas`. The chart default is `3`."
+    size: "Persistent volume size of each replica. Written to `size`. The chart default is `10Gi`."
+    storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
+    tls: "TLS settings. Neither flag follows `external`. Leaving the block out keeps the stored ones. Written to `tls`."
+    tls.disableNonTLSListeners: "Whether to close the plaintext listeners. The chart refuses `true` unless `enabled` is `true`, and together with `users` or `vhosts`; the plan refuses both too. The chart also refuses to turn it on while topology objects that name the release, such as those created for removed `users` or `vhosts`, still exist, so remove those first and set this flag in a later apply. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.disableNonTLSListeners`."
+    tls.enabled: "Whether RabbitMQ also serves TLS; the plaintext listeners stay open unless `disable_non_tls_listeners` closes them. Turning it on moves the `port` key of the `rabbitmq-<name>-default-user` Secret from 5672 to 5671. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.enabled`."
+    users: "RabbitMQ users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. The plan fails when it removes a user whom the roles of `vhosts` still name. Written to `users`."
+    users.password: "Password for the user. The chart generates one for a user it holds none for. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
+    version: "RabbitMQ version, one of `v4.2`, `v4.1`, `v4.0` and `v3.13`. Written to `version`. The chart default is `v4.2`."
+    vhosts: "Virtual hosts keyed by name. Leaving the attribute out keeps the stored ones together with the access their roles grant. Leaving an entry out of a configured map deletes the virtual host with its queues and messages, so `vhosts = {}` deletes all of them; a refreshed plan shows the removal. The name becomes part of the names of Kubernetes objects, so on Cozystack v1.8.0 `/` does not work as a key. Written to `vhosts`."
+    vhosts.roles: "Users with access to the virtual host. Every name needs an entry in `users`: the chart does not create a user that only a role names. A user belongs in one of the two lists, not in both. Leaving `admin` or `readonly` out revokes that access, and `roles = {}` revokes both. Written to `vhosts.roles`."
+    vhosts.roles.admin: "Users that may configure, write to and read from every resource of the virtual host. Written to `vhosts.roles.admin`."
+    vhosts.roles.readonly: "Users that may only read from the resources of the virtual host. Written to `vhosts.roles.readonly`."
 dataSource:
   description: "Read an existing Cozystack RabbitMQ instance by name and namespace."
-  replace: ["users"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
-    affinity: "The spec's `affinity`, as JSON."
-    external: "The spec's `external`."
-    replicas: "Number of replicas."
+    affinity: "Kubernetes `Affinity` object for the RabbitMQ pods as JSON. Read from `affinity`."
+    external: "Whether the instance is reachable from outside the cluster through a LoadBalancer Service. Read from `external`."
+    replicas: "Number of RabbitMQ replicas. Read from `replicas`."
     resources: "Explicit CPU and memory per replica, when set."
     resources.cpu: "CPU available to each replica."
     resources.memory: "Memory available to each replica."
     resourcesPreset: "Sizing preset."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
-    size: "Persistent volume size."
-    storageClass: "StorageClass used to store the data."
-    tls: "TLS settings. Null when neither flag is set."
-    tls.disableNonTLSListeners: "The spec's `tls.disableNonTLSListeners`; null when the spec does not set it."
-    tls.enabled: "The spec's `tls.enabled`; null when the spec does not set it."
-    version: "RabbitMQ major version."
-    vhosts: "Virtual hosts keyed by name."
-    vhosts.roles: "User roles for this entry."
-    vhosts.roles.admin: "Users with admin privileges."
-    vhosts.roles.readonly: "Users with read-only privileges."
+    size: "Persistent volume size of each replica. Read from `size`."
+    storageClass: "StorageClass used to store the data. Read from `storageClass`."
+    tls: "TLS settings. Read from `tls`."
+    tls.disableNonTLSListeners: "Whether to close the plaintext listeners. Read from `tls.disableNonTLSListeners`."
+    tls.enabled: "Whether RabbitMQ also serves TLS; the plaintext listeners stay open unless `disable_non_tls_listeners` closes them. Read from `tls.enabled`."
+    users: "RabbitMQ users keyed by user name. Read from `users`."
+    users.password: "Password for the user. Read from `users.password`."
+    version: "RabbitMQ version, one of `v4.2`, `v4.1`, `v4.0` and `v3.13`. Read from `version`."
+    vhosts: "Virtual hosts keyed by name. Read from `vhosts`."
+    vhosts.roles: "Users with access to the virtual host. Read from `vhosts.roles`."
+    vhosts.roles.admin: "Users that may configure, write to and read from every resource of the virtual host. Read from `vhosts.roles.admin`."
+    vhosts.roles.readonly: "Users that may only read from the resources of the virtual host. Read from `vhosts.roles.readonly`."

@@ -652,7 +652,7 @@ resource "cozystack_rabbitmq" "test" {
   name      = "tfaccrabbit"
   namespace = "tenant-root"
   replicas  = 1
-  users     = { app = { password = "pw-123" } }
+  users     = { app = { password = "pw-123" }, guest = {} }
   vhosts    = { main = { roles = { admin = ["app"], readonly = ["guest"] } } }
 }
 `

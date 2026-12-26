@@ -8111,15 +8111,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -8139,15 +8139,15 @@
     },
     "tls": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "tls.disable_non_tls_listeners": {
       "type": "BoolAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "tls.enabled": {
       "type": "BoolAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "uid": {
       "type": "StringAttribute",
@@ -8155,7 +8155,7 @@
     },
     "users": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.password": {
       "type": "StringAttribute",
@@ -8168,19 +8168,20 @@
     },
     "vhosts": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "vhosts.roles": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "vhosts.roles.admin": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "vhosts.roles.readonly": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "wait_for_ready": {
       "type": "BoolAttribute",

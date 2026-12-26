@@ -58,7 +58,7 @@ func accessFollowsConfig() map[string][]accessAttribute {
 			accessAttribute{"users.replication", "users.*.replication", true, nil},
 		),
 		"qdrant":      {external()},
-		"rabbitmq":    {external()},
+		"rabbitmq":    append(roles("vhosts", nil)[1:], external()),
 		"redis":       {external(), authEnabled()},
 		"tcpbalancer": {external()},
 		"valkey":      {external(), authEnabled()},
@@ -122,8 +122,6 @@ func accessKind(t *testing.T, typeSuffix string) keepStoredKind {
 	switch typeSuffix {
 	case "opensearch":
 		return handWritten(client.OpenSearchResource(), opensearchSchema, newAppResource[opensearchResourceModel, *opensearchResourceModel](client.OpenSearchResource(), typeSuffix, opensearchSchema))
-	case "rabbitmq":
-		return handWritten(client.RabbitMQResource(), rabbitmqSchema, newAppResource[rabbitmqResourceModel, *rabbitmqResourceModel](client.RabbitMQResource(), typeSuffix, rabbitmqSchema))
 	}
 
 	t.Fatalf("no Kind for %s", typeSuffix)
