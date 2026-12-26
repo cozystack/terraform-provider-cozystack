@@ -72,6 +72,16 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 		"old/moved.yaml":         definitionFile("Moved", `{"type":"object","properties":{"a":{"type":"string"}}}`),
 		"new/moved-here.yaml":    definitionFile("Moved", `{"type":"object","properties":{"a":{"type":"integer"}}}`),
 		"overrides/moved.yaml":   "kind: Moved\ntype: moved\ndefinition: moved-here.yaml\n",
+		"old/twin.yaml":          definitionFile("Twin", `{"type":"object","properties":{"a":{"type":"string"}}}`),
+		"new/twin.yaml":          definitionFile("Twin", `{"type":"object","properties":{"a":{"type":"integer"}}}`),
+		"new/twin-variant.yaml":  definitionFile("Twin", `{"type":"object","properties":{"b":{"type":"string"}}}`),
+		"overrides/twin.yaml":    "kind: Twin\ntype: twin\ndefinition: twin.yaml\n",
+		"overrides/twin_v.yaml":  "kind: Twin\ntype: twin_variant\ndefinition: twin-variant.yaml\n",
+		"old/pair.yaml":          definitionFile("Pair", `{"type":"object","properties":{"a":{"type":"string"}}}`),
+		"old/pair-variant.yaml":  definitionFile("Pair", `{"type":"object","properties":{"b":{"type":"string"}}}`),
+		"new/pair.yaml":          definitionFile("Pair", `{"type":"object","properties":{"a":{"type":"string"}}}`),
+		"overrides/pair.yaml":    "kind: Pair\ntype: pair\ndefinition: pair.yaml\n",
+		"overrides/pair_v.yaml":  "kind: Pair\ntype: pair_variant\ndefinition: pair-variant.yaml\n",
 		"overrides/same.yaml":    "kind: Same\ntype: same\ndefinition: same.yaml\n",
 		"overrides/named.yaml":   "kind: Named\ntype: named\ndefinition: named.yaml\n",
 		"overrides/limited.yaml": "kind: Limited\ntype: limited\ndefinition: limited.yaml\n",
@@ -88,7 +98,8 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 
 	want := "# Attribute changes from old to new\n\n" +
 		"- Removed the Kind `Dropped`.\n" +
-		"- Removed the Kind `Kept`.\n\n" +
+		"- Removed the Kind `Kept`.\n" +
+		"- Removed the definition `pair-variant.yaml` of the Kind `Pair`.\n\n" +
 		"## cozystack_gadget\n\n" +
 		"- Added `count`: list of int64, optional.\n\n" +
 		"## cozystack_limited\n\n" +
@@ -97,6 +108,10 @@ func TestChangelogListsWhatTheNewDefinitionsChange(t *testing.T) {
 		"- Changed `a`: type string became int64.\n\n" +
 		"## cozystack_named\n\n" +
 		"- Changed the limits on the object name: `stringvalidator.LengthAtMost(44)` became `stringvalidator.LengthAtMost(32)`.\n\n" +
+		"## cozystack_twin\n\n" +
+		"- Changed `a`: type string became int64.\n\n" +
+		"## cozystack_twin_variant\n\n" +
+		"- Added `b`: string, optional.\n\n" +
 		"## cozystack_widget\n\n" +
 		"- Added `accounts.probe_tag`: string, optional; check the hand-written schema.\n" +
 		"- Added `code`: string, optional, validators `` stringvalidator.RegexMatches(regexp.MustCompile(`^a$`), \"must match `^a$`\") ``.\n" +
@@ -134,6 +149,8 @@ func TestChangelogReportsBrokenInputs(t *testing.T) {
 		"empty/README":          "",
 		"unmapped/widget.yaml":  definitionFile("Widget", `{"type":"string"}`),
 		"overrides/widget.yaml": "kind: Widget\ntype: widget\ndefinition: widget.yaml\n",
+		"renamed/one.yaml":      definitionFile("Widget", `{"type":"object","properties":{"a":{"type":"string"}}}`),
+		"renamed/two.yaml":      definitionFile("Widget", `{"type":"object","properties":{"b":{"type":"string"}}}`),
 	})
 
 	tests := map[string]struct {
@@ -160,6 +177,10 @@ func TestChangelogReportsBrokenInputs(t *testing.T) {
 			[]string{"-overrides", filepath.Join(dir, "overrides"), filepath.Join(dir, "old"), filepath.Join(dir, "unmapped")},
 			"widget.yaml: new definition: root: a type other than object",
 		},
+		"several candidates for a renamed definition": {
+			[]string{"-overrides", filepath.Join(dir, "overrides"), filepath.Join(dir, "old"), filepath.Join(dir, "renamed")},
+			"widget.yaml: new definitions: no widget.yaml, and one.yaml, two.yaml all declare Kind Widget",
+		},
 		"missing old directory": {
 			[]string{"-overrides", filepath.Join(dir, "overrides"), filepath.Join(dir, "nowhere"), filepath.Join(dir, "old")},
 			"old definitions: read directory: stat " + filepath.Join(dir, "nowhere"),
@@ -173,6 +194,66 @@ func TestChangelogReportsBrokenInputs(t *testing.T) {
 		err := runChangelog(tt.args, &bytes.Buffer{})
 		if err == nil || !strings.Contains(err.Error(), tt.message) {
 			t.Errorf("%s: error = %v, want one containing %q", name, err, tt.message)
+		}
+	}
+}
+
+func TestChangelogMatchesDefinitionsByKindAndFile(t *testing.T) {
+	t.Parallel()
+
+	withField := func(kind, field string) string {
+		return definitionFile(kind, `{"type":"object","properties":{"`+field+`":{"type":"string"}}}`)
+	}
+	overrides := func(kind, typeName, definition string) string {
+		return "kind: " + kind + "\ntype: " + typeName + "\ndefinition: " + definition + "\n"
+	}
+
+	for name, tt := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"another kind takes the file name": {
+			map[string]string{
+				"old/a.yaml": withField("X", "p"), "new/a.yaml": withField("Y", "r"), "new/b.yaml": withField("X", "q"),
+				"overrides/x.yaml": overrides("X", "x", "b.yaml"), "overrides/y.yaml": overrides("Y", "z", "a.yaml"),
+			},
+			"\n## cozystack_x\n\n- Added `q`: string, optional.\n- Removed `p`.\n\n## cozystack_z\n\n- Added `r`: string, optional.\n",
+		},
+		"another kind takes the file name of a variant": {
+			map[string]string{
+				"old/x.yaml": withField("X", "p"), "old/a.yaml": withField("X", "q"),
+				"new/x.yaml": withField("X", "p"), "new/a.yaml": withField("Y", "r"), "overrides/x.yaml": overrides("X", "x", "x.yaml"),
+			},
+			"\n- Removed the definition `a.yaml` of the Kind `X`.\n",
+		},
+		"a stale override file comes last": {
+			map[string]string{
+				"old/x.yaml": withField("X", "p"), "new/a.yaml": withField("X", "p"),
+				"overrides/1.yaml": overrides("X", "one", "a.yaml"), "overrides/2.yaml": overrides("X", "two", "b.yaml"),
+			},
+			"",
+		},
+		"a kind drops both variants": {
+			map[string]string{
+				"old/a.yaml": withField("X", "p"), "old/b.yaml": withField("X", "q"), "old/c.yaml": withField("A", "p"), "new/d.yaml": withField("Y", "r"),
+			},
+			"\n- Removed the Kind `A`.\n- Removed the Kind `X`.\n",
+		},
+		"no override file for an unchanged definition": {
+			map[string]string{"old/x.yaml": withField("X", "p"), "new/x.yaml": withField("X", "p")}, "",
+		},
+	} {
+		dir := writeChangelogFixture(t, tt.files)
+
+		var out bytes.Buffer
+
+		err := runChangelog([]string{"-overrides", filepath.Join(dir, "overrides"), filepath.Join(dir, "old"), filepath.Join(dir, "new")}, &out)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		if got, want := out.String(), "# Attribute changes from old to new\n"+tt.want; got != want {
+			t.Errorf("%s: changelog =\n%s\nwant\n%s", name, got, want)
 		}
 	}
 }

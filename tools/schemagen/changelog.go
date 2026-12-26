@@ -41,12 +41,12 @@ func runChangelog(args []string, out io.Writer) error {
 
 	oldDir, newDir := flags.Arg(0), flags.Arg(1)
 
-	before, err := definitionsByKind(oldDir)
+	before, err := loadDefinitions(oldDir)
 	if err != nil {
 		return errors.Wrap(err, "old definitions")
 	}
 
-	after, err := definitionsByKind(newDir)
+	after, err := loadDefinitions(newDir)
 	if err != nil {
 		return errors.Wrap(err, "new definitions")
 	}
@@ -56,17 +56,50 @@ func runChangelog(args []string, out io.Writer) error {
 		return errors.Wrap(err, "list override files")
 	}
 
-	sections := map[string]string{}
+	sections, compared, err := changelogSections(before, after, paths)
+	if err != nil {
+		return err
+	}
+
+	_, err = io.WriteString(out, changelogText(filepath.Base(oldDir), filepath.Base(newDir), removedDefinitions(before, after, compared), sections))
+
+	return errors.Wrap(err, "write changelog")
+}
+
+// changelogSections compares the definitions of each override file. The second
+// result tells, by old file name, whether the new release has a counterpart.
+func changelogSections(before, after definitionSet, paths []string) (map[string]string, map[string]bool, error) {
+	kinds := make([]*kindOverrides, 0, len(paths))
+	claimed := map[[2]string]bool{}
 
 	for _, path := range paths {
 		overrides, err := loadOverrides(path)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 
-		lines, err := changelogLines(before[overrides.Kind], after[overrides.Kind], overrides)
+		kinds = append(kinds, overrides)
+		claimed[[2]string{overrides.Kind, overrides.Definition}] = true
+	}
+
+	sections, compared := map[string]string{}, map[string]bool{}
+
+	for i, overrides := range kinds {
+		oldName, err := before.find(overrides, claimed)
 		if err != nil {
-			return errors.Wrapf(err, "%s", path)
+			return nil, nil, errors.Wrapf(err, "%s: old definitions", paths[i])
+		}
+
+		newName, err := after.find(overrides, claimed)
+		if err != nil {
+			return nil, nil, errors.Wrapf(err, "%s: new definitions", paths[i])
+		}
+
+		compared[oldName] = compared[oldName] || newName != ""
+
+		lines, err := changelogLines(before[oldName], after[newName], overrides)
+		if err != nil {
+			return nil, nil, errors.Wrapf(err, "%s", paths[i])
 		}
 
 		if len(lines) > 0 {
@@ -74,9 +107,43 @@ func runChangelog(args []string, out io.Writer) error {
 		}
 	}
 
-	_, err = io.WriteString(out, changelogText(filepath.Base(oldDir), filepath.Base(newDir), removedKinds(before, after), sections))
+	return sections, compared, nil
+}
 
-	return errors.Wrap(err, "write changelog")
+// definitionSet holds the definitions of one release by file name.
+type definitionSet map[string]*appDefinition
+
+func (s definitionSet) ofKind(kind string) []string {
+	var names []string
+
+	for _, name := range slices.Sorted(maps.Keys(s)) {
+		if s[name].Spec.Application.Kind == kind {
+			names = append(names, name)
+		}
+	}
+
+	return names
+}
+
+// find returns the file name of the definition the overrides describe, empty
+// when the release has none. A renamed file is found by its Kind, unless
+// another override file claims it.
+func (s definitionSet) find(overrides *kindOverrides, claimed map[[2]string]bool) (string, error) {
+	names := s.ofKind(overrides.Kind)
+	if slices.Contains(names, overrides.Definition) {
+		return overrides.Definition, nil
+	}
+
+	names = slices.DeleteFunc(names, func(name string) bool { return claimed[[2]string{overrides.Kind, name}] })
+
+	switch len(names) {
+	case 0:
+		return "", nil
+	case 1:
+		return names[0], nil
+	}
+
+	return "", errors.Newf("no %s, and %s all declare Kind %s", overrides.Definition, strings.Join(names, ", "), overrides.Kind)
 }
 
 func changelogText(oldName, newName string, removed []string, sections map[string]string) string {
@@ -88,8 +155,8 @@ func changelogText(oldName, newName string, removed []string, sections map[strin
 		text.WriteString("\n")
 	}
 
-	for _, kind := range removed {
-		text.WriteString("- Removed the Kind `" + kind + "`.\n")
+	for _, line := range removed {
+		text.WriteString(line + "\n")
 	}
 
 	for _, typeName := range slices.Sorted(maps.Keys(sections)) {
@@ -99,7 +166,7 @@ func changelogText(oldName, newName string, removed []string, sections map[strin
 	return text.String()
 }
 
-func definitionsByKind(dir string) (map[string]*appDefinition, error) {
+func loadDefinitions(dir string) (definitionSet, error) {
 	_, err := os.Stat(dir)
 	if err != nil {
 		return nil, errors.Wrap(err, "read directory")
@@ -110,7 +177,7 @@ func definitionsByKind(dir string) (map[string]*appDefinition, error) {
 		return nil, errors.Wrap(err, "list files")
 	}
 
-	out := make(map[string]*appDefinition, len(paths))
+	out := make(definitionSet, len(paths))
 
 	for _, path := range paths {
 		def, err := loadDefinition(path)
@@ -118,14 +185,14 @@ func definitionsByKind(dir string) (map[string]*appDefinition, error) {
 			return nil, err
 		}
 
-		out[def.Spec.Application.Kind] = def
+		out[filepath.Base(path)] = def
 	}
 
 	return out, nil
 }
 
-// changelogLines compares the definitions of one Kind; a Kind only the old
-// release has is listed as removed instead.
+// changelogLines compares the definitions of one Terraform type; one that only
+// the old release has is listed as removed instead.
 func changelogLines(before, after *appDefinition, overrides *kindOverrides) ([]string, error) {
 	if after == nil {
 		if before == nil {
@@ -148,16 +215,25 @@ func changelogLines(before, after *appDefinition, overrides *kindOverrides) ([]s
 	return compareKinds(was, now), nil
 }
 
-func removedKinds(before, after map[string]*appDefinition) []string {
-	var out []string
+// removedDefinitions reports what only the old release has.
+func removedDefinitions(before, after definitionSet, compared map[string]bool) []string {
+	var kinds, definitions []string
 
-	for _, kind := range slices.Sorted(maps.Keys(before)) {
-		if after[kind] == nil {
-			out = append(out, kind)
+	for _, name := range slices.Sorted(maps.Keys(before)) {
+		kind := before[name].Spec.Application.Kind
+		remaining := after.ofKind(kind)
+
+		switch {
+		case len(remaining) == 0:
+			kinds = append(kinds, "- Removed the Kind `"+kind+"`.")
+		case !slices.Contains(remaining, name) && !compared[name]:
+			definitions = append(definitions, "- Removed the definition `"+name+"` of the Kind `"+kind+"`.")
 		}
 	}
 
-	return out
+	slices.Sort(kinds)
+
+	return slices.Concat(slices.Compact(kinds), definitions)
 }
 
 // newChangelogKind reads what a definition declares; a nil one declares nothing.
