@@ -131,6 +131,12 @@ func (c *Client) Create(ctx context.Context, res Resource, app *Application) (Ap
 func (c *Client) Get(ctx context.Context, res Resource, namespace, name string) (Application, error) {
 	got, err := c.resource(res, namespace).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
+		// The rate limiter of client-go refuses a request that cannot start before
+		// the deadline with an error of its own, which has no type.
+		if strings.Contains(err.Error(), "would exceed context deadline") {
+			err = errors.Mark(err, context.DeadlineExceeded)
+		}
+
 		return Application{}, err //nolint:wrapcheck // unwrapped so callers can use IsNotFound
 	}
 
