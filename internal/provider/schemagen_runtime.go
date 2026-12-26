@@ -488,7 +488,7 @@ func (emptyWhenLeftOutModifier) PlanModifyList(ctx context.Context, req planmodi
 	}
 }
 
-// nullWhenLeftOut is for a nested list, or an object of lists, that grants
+// nullWhenLeftOut is for a nested flag, a list or an object of lists that grants
 // access and that the API leaves out while it is unset: a configured parent
 // without it plans null, so the update leaves the key out. Below a parent the
 // configuration leaves out it keeps its stored value. A stored value that
@@ -503,6 +503,12 @@ func (nullWhenLeftOutModifier) Description(context.Context) string {
 
 func (m nullWhenLeftOutModifier) MarkdownDescription(ctx context.Context) string {
 	return m.Description(ctx)
+}
+
+func (nullWhenLeftOutModifier) PlanModifyBool(ctx context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
+	if req.ConfigValue.IsNull() && configuresParent(ctx, req.Config, req.Path) && (resp.PlanValue.IsUnknown() || resp.PlanValue.ValueBool()) {
+		resp.PlanValue = types.BoolNull()
+	}
 }
 
 func (nullWhenLeftOutModifier) PlanModifyList(ctx context.Context, req planmodifier.ListRequest, resp *planmodifier.ListResponse) {

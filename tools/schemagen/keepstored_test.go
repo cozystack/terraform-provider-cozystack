@@ -295,7 +295,7 @@ const followConfigSchema = `{"type":"object","properties":{
 	"note":{"type":"string"},
 	"count":{"type":"integer","default":1},
 	"peers":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"open":{"type":"boolean","default":false}}}},
-	"users":{"type":"object","default":{},"additionalProperties":{"type":"object","required":["limit"],"properties":{"role":{"type":"string"},"limit":{"type":"integer"},"grants":{"type":"object","properties":{"admin":{"type":"array","items":{"type":"string"}}}}}}},
+	"users":{"type":"object","default":{},"additionalProperties":{"type":"object","required":["limit"],"properties":{"role":{"type":"string"},"super":{"type":"boolean"},"limit":{"type":"integer"},"grants":{"type":"object","properties":{"admin":{"type":"array","items":{"type":"string"}}}}}}},
 	"disks":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"allow":{"type":"array","items":{"type":"string"}}}}},
 	"gateway":{"type":"object","default":{},"properties":{"open":{"type":"boolean","default":false},"nat":{"type":"boolean","default":true},"class":{"type":"string"}}}
 }}`
@@ -312,6 +312,7 @@ attributes:
   users.limit: {planDefault: 0}
   users.grants: {followConfig: true}
   users.grants.admin: {followConfig: true}
+  users.super: {followConfig: true}
   disks: {key: ["name"]}
   disks.allow: {followConfig: true}
   gateway.open: {followConfig: true}
@@ -333,6 +334,7 @@ attributes:
 		`planmodifier\.Map\{emptyWhenLeftOut\(\)\}`,
 		`planmodifier\.List\{nullWhenLeftOut\(\)\}`,
 		`planmodifier\.Object\{nullWhenLeftOut\(\)\}`,
+		`planmodifier\.Bool\{nullWhenLeftOut\(\)\}`,
 		`Default:\s+int64default\.StaticInt64\(0\),`,
 		"Left out of the configuration, it is planned as `0`\\.\"",
 		"Left out of a configured `gateway`, it is planned as `false`\\.\"",
