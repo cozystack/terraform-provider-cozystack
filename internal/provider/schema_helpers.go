@@ -215,8 +215,7 @@ func passwordUsersDataSourceAttribute(description string) dsschema.MapNestedAttr
 	}
 }
 
-// rolesMapResourceAttribute returns a map of {roles{admin,readonly}} entries,
-// shared by database and vhost configuration.
+// rolesMapResourceAttribute returns a map of {roles{admin,readonly}} entries.
 func rolesMapResourceAttribute(description string) rschema.MapNestedAttribute {
 	return rschema.MapNestedAttribute{
 		Optional:            true,

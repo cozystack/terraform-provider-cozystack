@@ -238,10 +238,12 @@ func besideExclusiveSibling(ctx context.Context, plan tfsdk.Plan, attributePath 
 // markKnownNulls marks unknown each known null the plan holds for a computed
 // attribute without a default, those inside a block the configuration leaves out
 // only with inLeftOutBlocks, and never those beside a set exclusive sibling or
-// those that nullWhenLeftOut plans in a configured block.
+// those that nullWhenLeftOut plans in a configured block. In place of a null
+// that emptyObjectWhenLeftOut saw no reason to replace, it plans the object, so
+// every update that writes the entry writes the object.
 func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse, inLeftOutBlocks bool) {
 	marked, err := tftypes.Transform(resp.Plan.Raw, func(attributePath *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
-		if !value.IsKnown() || !value.IsNull() || len(attributePath.Steps()) == 0 {
+		if !value.IsNull() || len(attributePath.Steps()) == 0 {
 			return value, nil
 		}
 
@@ -252,11 +254,15 @@ func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *r
 
 		// The configuration has no value at a path below a null.
 		_, _, err = tftypes.WalkAttributePath(req.Config.Raw, attributePath)
-		if leftOut := err != nil; leftOut && !inLeftOutBlocks || !leftOut && carriesModifier[nullWhenLeftOutModifier](attribute) {
+		if leftOut := err != nil; leftOut && !inLeftOutBlocks {
+			return value, nil
+		} else if !leftOut && plansEmptyObject(attribute) {
+			return withUnknownMembers(value), nil
+		} else if !leftOut && carriesModifier[nullWhenLeftOutModifier](attribute) {
 			return value, nil
 		}
 
-		if besideExclusiveSibling(ctx, resp.Plan, attributePath) {
+		if inEmptiedObject(ctx, req, attributePath) || besideExclusiveSibling(ctx, resp.Plan, attributePath) {
 			return value, nil
 		}
 
@@ -269,6 +275,44 @@ func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *r
 	}
 
 	resp.Plan.Raw = marked
+}
+
+// withUnknownMembers returns a known object of the type of value, whose members
+// are unknown.
+func withUnknownMembers(value tftypes.Value) tftypes.Value {
+	object, ok := value.Type().(tftypes.Object)
+	if !ok {
+		return value
+	}
+
+	members := make(map[string]tftypes.Value, len(object.AttributeTypes))
+	for name, memberType := range object.AttributeTypes {
+		members[name] = tftypes.NewValue(memberType, tftypes.UnknownValue)
+	}
+
+	return tftypes.NewValue(object, members)
+}
+
+// inEmptiedObject reports whether attributePath names a member of an object
+// that emptyObjectWhenLeftOut plans in place of the member's stored value. A
+// member that state lacks stays unknown: its null would take the live value
+// away without showing it.
+func inEmptiedObject(ctx context.Context, req resource.ModifyPlanRequest, attributePath *tftypes.AttributePath) bool {
+	parentPath := attributePath.WithoutLastStep()
+
+	parent, err := req.Plan.Schema.AttributeAtTerraformPath(ctx, parentPath)
+	if err != nil || !carriesModifier[nullWhenLeftOutModifier](parent) {
+		return false
+	}
+
+	if _, _, err := tftypes.WalkAttributePath(req.Config.Raw, parentPath); err != nil {
+		return false
+	}
+
+	found, _, err := tftypes.WalkAttributePath(req.State.Raw, attributePath)
+	stored, isValue := found.(tftypes.Value)
+
+	return err == nil && isValue && !stored.IsNull()
 }
 
 func unknownOf(ctx context.Context, attributeType attr.Type, diags *diag.Diagnostics) attr.Value {

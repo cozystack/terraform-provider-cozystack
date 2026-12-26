@@ -3,23 +3,358 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genMongodbSchema(legacy map[string]rschema.Attribute) rschema.Schema {
-	attributes := map[string]rschema.Attribute{}
+	attributes := map[string]rschema.Attribute{
+		"backup": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"destination_path": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. S3 path of the backups, such as `s3://bucket/path/`. Written to `backup.destinationPath`. The chart default is `s3://bucket/path/to/folder/`.",
+				},
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether the backup agents run. Without `use_system_bucket = true`, the chart also schedules its own backups with point-in-time recovery, and refuses to render without `s3_access_key` and `s3_secret_key`. Written to `backup.enabled`. The chart default is `false`.",
+				},
+				"endpoint_url": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. URL of the S3 endpoint. Written to `backup.endpointURL`. The chart default is `http://minio-gateway-service:9000`.",
+				},
+				"insecure_skip_tls_verify": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. Whether to skip the verification of the certificate of the S3 endpoint. Written to `backup.insecureSkipTLSVerify`. The chart default is `false`.",
+				},
+				"retention_policy": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. How many backups of `schedule` to keep: the number before `d`, such as `30d`. Written to `backup.retentionPolicy`. The chart default is `30d`.",
+				},
+				"s3_access_key": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. S3 access key ID. Written to `backup.s3AccessKey`. The chart default is an empty string.",
+				},
+				"s3_secret_key": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. S3 secret access key. Written to `backup.s3SecretKey`. The chart default is an empty string.",
+				},
+				"schedule": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[-0-9A-Za-z*/,@? ._=]*$`), "must match `^[-0-9A-Za-z*/,@? ._=]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. Cron schedule of the chart's backups. Use a `cozystack_backup_plan` instead. Written to `backup.schedule`. The chart default is `0 2 * * *`.",
+				},
+				"use_system_bucket": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether the instance backs up to the platform-managed bucket in place of the S3 settings. It needs `enabled = true`, and the chart refuses to render it with `bootstrap.enabled = true`. The plan refuses `true` with `enabled` off. Written to `backup.useSystemBucket`. The chart default is `false`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Backup configuration. Backups to the platform-managed bucket need `enabled = true` and `use_system_bucket = true` here, plus a `cozystack_backup_plan` or a `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. The other attributes are for the legacy backups that the chart manages itself and for `bootstrap`. A flag that has to survive a replacement must be set in the configuration. Written to `backup`.",
+		},
+		"bootstrap": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"backup_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Name of the backup, the last part of its path below `backup.destination_path`. Written to `bootstrap.backupName`. The chart default is an empty string.",
+				},
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether to restore the backup into this instance. The chart refuses to render it without `backup_name` and the S3 settings. It stays on after the restore: turn it off once that is done. Written to `bootstrap.enabled`. The chart default is `false`.",
+				},
+				"recovery_time": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[0-9TZtz:.+ -]*$`), "must match `^[0-9TZtz:.+ -]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Point in time to recover to, as `YYYY-MM-DD HH:MM:SS`; empty restores the backup alone. Written to `bootstrap.recoveryTime`. The chart default is an empty string.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Restore of a backup that the chart made. The S3 settings in `backup` say where the backup is. To restore a backup of a BackupClass, use a `cozystack_restore_job`. Written to `bootstrap`.",
+		},
+		"databases": rschema.MapNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"roles": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"admin": rschema.ListAttribute{
+							Optional:            true,
+							Computed:            true,
+							ElementType:         types.StringType,
+							PlanModifiers:       []planmodifier.List{nullWhenLeftOut()},
+							MarkdownDescription: "Users with the MongoDB roles `readWrite` and `dbAdmin` on the database. Written to `databases.roles.admin`.",
+						},
+						"readonly": rschema.ListAttribute{
+							Optional:            true,
+							Computed:            true,
+							ElementType:         types.StringType,
+							PlanModifiers:       []planmodifier.List{nullWhenLeftOut()},
+							MarkdownDescription: "Users with the MongoDB role `read` on the database. Written to `databases.roles.readonly`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{emptyObjectWhenLeftOut()},
+					MarkdownDescription: "Users with access to the database. A name without an entry in `users` has no effect. Leaving the block, or a role in it, out of a configured entry removes the role from the spec. Written to `databases.roles`.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Roles of the users, keyed by the name of the database. An entry does not create the database, and taking it out does not delete the data. Leaving the attribute out keeps the stored entries together with the access their roles grant. Leaving an entry out of a configured map removes it from the spec; a refreshed plan shows the removal. Written to `databases`.",
+		},
+		"external": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			Default:             booldefault.StaticBool(false),
+			MarkdownDescription: "Whether the instance is reachable from outside the cluster: through a LoadBalancer Service for each replica, or, with `sharding = true`, through one for the mongos routers. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.",
+		},
+		"replicas": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Number of replicas in the replica set. With `sharding = true`, `sharding_config` says it instead. Written to `replicas`. The chart default is `3`.",
+		},
+		"resources": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU available to each replica. Written to `resources.cpu`.",
+				},
+				"memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Memory (RAM) available to each replica. Written to `resources.memory`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Explicit CPU and memory configuration for each MongoDB replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+		},
+		"resources_preset": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+		},
+		"sharding": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Whether to run a sharded cluster in place of a replica set. Written to `sharding`. The chart default is `false`.",
+		},
+		"sharding_config": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"config_server_size": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Persistent volume size of each config server. Written to `shardingConfig.configServerSize`. The chart default is `3Gi`.",
+				},
+				"config_servers": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of config servers. Written to `shardingConfig.configServers`. The chart default is `3`.",
+				},
+				"mongos": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of mongos routers. Written to `shardingConfig.mongos`. The chart default is `2`.",
+				},
+				"shards": rschema.ListNestedAttribute{
+					Optional: true,
+					Computed: true,
+					NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+						"name": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`")},
+							MarkdownDescription: "Name of the shard. Written to `shardingConfig.shards.name`. Required when the enclosing object is configured.",
+						},
+						"replicas": rschema.Int64Attribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.Int64{requiredInConfig()},
+							MarkdownDescription: "Number of replicas in the shard. Written to `shardingConfig.shards.replicas`. Required when the enclosing object is configured.",
+						},
+						"size": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig(), stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							MarkdownDescription: "Persistent volume size of each replica of the shard. Written to `shardingConfig.shards.size`. Required when the enclosing object is configured.",
+						},
+					}},
+					PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"name"})},
+					MarkdownDescription: "Shards of the cluster. A configured list replaces the stored one whole. Written to `shardingConfig.shards`. The chart default is one shard, `rs0`, with `3` replicas of `10Gi`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Layout of the sharded cluster, used with `sharding = true`. Written to `shardingConfig`.",
+		},
+		"size": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Persistent volume size of each replica. With `sharding = true`, `sharding_config` says it instead. Written to `size`. The chart default is `10Gi`.",
+		},
+		"storage_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.",
+		},
+		"users": rschema.MapNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"password": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Password for the user. The chart generates one for a user it holds none for. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.Map{emptyWhenLeftOut()},
+			MarkdownDescription: "MongoDB users keyed by user name. The chart refuses to render while a user has no role in `databases`. Leaving the attribute out removes every user from the spec, as `users = {}` does; a refreshed plan shows the removal. Written to `users`.",
+		},
+		"version": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("v6", "v7", "v8")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "MongoDB major version, one of `v8`, `v7` and `v6`. Written to `version`. The chart default is `v8`.",
+		},
+	}
 
-	for _, name := range []string{"chart_version", "databases", "external", "id", "name", "namespace", "ready", "replicas", "resources", "resources_preset", "scheduling_class", "sharding", "size", "storage_class", "uid", "users", "version", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack managed MongoDB instance, deployed inside a tenant namespace. The deprecated backup block, the bootstrap restore block, and detailed shardingConfig are not managed.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack managed MongoDB instance, deployed inside a tenant namespace.", Attributes: attributes}
 }
 
 func genMongodbDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
+		"backup": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"destination_path": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Legacy. S3 path of the backups, such as `s3://bucket/path/`. Read from `backup.destinationPath`.",
+				},
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether the backup agents run. Without `use_system_bucket = true`, the chart also schedules its own backups with point-in-time recovery, and refuses to render without `s3_access_key` and `s3_secret_key`. Read from `backup.enabled`.",
+				},
+				"endpoint_url": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Legacy. URL of the S3 endpoint. Read from `backup.endpointURL`.",
+				},
+				"insecure_skip_tls_verify": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Legacy. Whether to skip the verification of the certificate of the S3 endpoint. Read from `backup.insecureSkipTLSVerify`.",
+				},
+				"retention_policy": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Legacy. How many backups of `schedule` to keep: the number before `d`, such as `30d`. Read from `backup.retentionPolicy`.",
+				},
+				"s3_access_key": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Legacy. S3 access key ID. Read from `backup.s3AccessKey`.",
+				},
+				"s3_secret_key": dsschema.StringAttribute{
+					Computed:            true,
+					Sensitive:           true,
+					MarkdownDescription: "Legacy. S3 secret access key. Read from `backup.s3SecretKey`.",
+				},
+				"schedule": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Legacy. Cron schedule of the chart's backups. Read from `backup.schedule`.",
+				},
+				"use_system_bucket": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether the instance backs up to the platform-managed bucket in place of the S3 settings. It needs `enabled = true`, and the chart refuses to render it with `bootstrap.enabled = true`. Read from `backup.useSystemBucket`.",
+				},
+			},
+			MarkdownDescription: "Backup configuration. Read from `backup`.",
+		},
+		"bootstrap": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"backup_name": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Name of the backup, the last part of its path below `backup.destination_path`. Read from `bootstrap.backupName`.",
+				},
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether to restore the backup into this instance. The chart refuses to render it without `backup_name` and the S3 settings. Read from `bootstrap.enabled`.",
+				},
+				"recovery_time": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Point in time to recover to, as `YYYY-MM-DD HH:MM:SS`; empty restores the backup alone. Read from `bootstrap.recoveryTime`.",
+				},
+			},
+			MarkdownDescription: "Restore of a backup that the chart made. The S3 settings in `backup` say where the backup is. Read from `bootstrap`.",
+		},
 		"databases": dsschema.MapNestedAttribute{
 			Computed: true,
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
@@ -29,26 +364,26 @@ func genMongodbDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.S
 						"admin": dsschema.ListAttribute{
 							Computed:            true,
 							ElementType:         types.StringType,
-							MarkdownDescription: "Users with admin privileges.",
+							MarkdownDescription: "Users with the MongoDB roles `readWrite` and `dbAdmin` on the database. Read from `databases.roles.admin`.",
 						},
 						"readonly": dsschema.ListAttribute{
 							Computed:            true,
 							ElementType:         types.StringType,
-							MarkdownDescription: "Users with read-only privileges.",
+							MarkdownDescription: "Users with the MongoDB role `read` on the database. Read from `databases.roles.readonly`.",
 						},
 					},
-					MarkdownDescription: "User roles for this entry.",
+					MarkdownDescription: "Users with access to the database. A name without an entry in `users` has no effect. Read from `databases.roles`.",
 				},
 			}},
-			MarkdownDescription: "Databases keyed by name.",
+			MarkdownDescription: "Roles of the users, keyed by the name of the database. An entry does not create the database, and taking it out does not delete the data. Read from `databases`.",
 		},
 		"external": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `external`.",
+			MarkdownDescription: "Whether the instance is reachable from outside the cluster: through a LoadBalancer Service for each replica, or, with `sharding = true`, through one for the mongos routers. Read from `external`.",
 		},
 		"replicas": dsschema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "Number of replicas.",
+			MarkdownDescription: "Number of replicas in the replica set. With `sharding = true`, `sharding_config` says it instead. Read from `replicas`.",
 		},
 		"resources": dsschema.SingleNestedAttribute{
 			Computed: true,
@@ -74,25 +409,173 @@ func genMongodbDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.S
 		},
 		"sharding": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `sharding`.",
+			MarkdownDescription: "Whether to run a sharded cluster in place of a replica set. Read from `sharding`.",
+		},
+		"sharding_config": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"config_server_size": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Persistent volume size of each config server. Read from `shardingConfig.configServerSize`.",
+				},
+				"config_servers": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Number of config servers. Read from `shardingConfig.configServers`.",
+				},
+				"mongos": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Number of mongos routers. Read from `shardingConfig.mongos`.",
+				},
+				"shards": dsschema.ListNestedAttribute{
+					Computed: true,
+					NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
+						"name": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Name of the shard. Read from `shardingConfig.shards.name`.",
+						},
+						"replicas": dsschema.Int64Attribute{
+							Computed:            true,
+							MarkdownDescription: "Number of replicas in the shard. Read from `shardingConfig.shards.replicas`.",
+						},
+						"size": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Persistent volume size of each replica of the shard. Read from `shardingConfig.shards.size`.",
+						},
+					}},
+					MarkdownDescription: "Shards of the cluster. Read from `shardingConfig.shards`.",
+				},
+			},
+			MarkdownDescription: "Layout of the sharded cluster, used with `sharding = true`. Read from `shardingConfig`.",
 		},
 		"size": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Persistent volume size.",
+			MarkdownDescription: "Persistent volume size of each replica. With `sharding = true`, `sharding_config` says it instead. Read from `size`.",
 		},
 		"storage_class": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "StorageClass used to store the data.",
+			MarkdownDescription: "StorageClass used to store the data. Read from `storageClass`.",
+		},
+		"users": dsschema.MapNestedAttribute{
+			Computed: true,
+			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
+				"password": dsschema.StringAttribute{
+					Computed:            true,
+					Sensitive:           true,
+					MarkdownDescription: "Password for the user. Read from `users.password`.",
+				},
+			}},
+			MarkdownDescription: "MongoDB users keyed by user name. The chart refuses to render while a user has no role in `databases`. Read from `users`.",
 		},
 		"version": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "MongoDB major version.",
+			MarkdownDescription: "MongoDB major version, one of `v8`, `v7` and `v6`. Read from `version`.",
 		},
 	}
 
-	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid", "users"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid"} {
 		attributes[name] = legacy[name]
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack MongoDB instance by name and namespace.", Attributes: attributes}
+}
+
+type mongodbSpec struct {
+	Backup          types.Object `tfsdk:"backup"`
+	Bootstrap       types.Object `tfsdk:"bootstrap"`
+	Databases       types.Map    `tfsdk:"databases"`
+	External        types.Bool   `tfsdk:"external"`
+	Replicas        types.Int64  `tfsdk:"replicas"`
+	Resources       types.Object `tfsdk:"resources"`
+	ResourcesPreset types.String `tfsdk:"resources_preset"`
+	Sharding        types.Bool   `tfsdk:"sharding"`
+	ShardingConfig  types.Object `tfsdk:"sharding_config"`
+	Size            types.String `tfsdk:"size"`
+	StorageClass    types.String `tfsdk:"storage_class"`
+	Users           types.Map    `tfsdk:"users"`
+	Version         types.String `tfsdk:"version"`
+}
+
+var mongodbSpecKeys = map[string]string{
+	"backup":                             "backup",
+	"backup.destination_path":            "destinationPath",
+	"backup.enabled":                     "enabled",
+	"backup.endpoint_url":                "endpointURL",
+	"backup.insecure_skip_tls_verify":    "insecureSkipTLSVerify",
+	"backup.retention_policy":            "retentionPolicy",
+	"backup.s3_access_key":               "s3AccessKey",
+	"backup.s3_secret_key":               "s3SecretKey",
+	"backup.schedule":                    "schedule",
+	"backup.use_system_bucket":           "useSystemBucket",
+	"bootstrap":                          "bootstrap",
+	"bootstrap.backup_name":              "backupName",
+	"bootstrap.enabled":                  "enabled",
+	"bootstrap.recovery_time":            "recoveryTime",
+	"databases":                          "databases",
+	"databases.roles":                    "roles",
+	"databases.roles.admin":              "admin",
+	"databases.roles.readonly":           "readonly",
+	"external":                           "external",
+	"replicas":                           "replicas",
+	"resources":                          "resources",
+	"resources.cpu":                      "cpu",
+	"resources.memory":                   "memory",
+	"resources_preset":                   "resourcesPreset",
+	"sharding":                           "sharding",
+	"sharding_config":                    "shardingConfig",
+	"sharding_config.config_server_size": "configServerSize",
+	"sharding_config.config_servers":     "configServers",
+	"sharding_config.mongos":             "mongos",
+	"sharding_config.shards":             "shards",
+	"sharding_config.shards.name":        "name",
+	"sharding_config.shards.replicas":    "replicas",
+	"sharding_config.shards.size":        "size",
+	"size":                               "size",
+	"storage_class":                      "storageClass",
+	"users":                              "users",
+	"users.password":                     "password",
+	"version":                            "version",
+}
+
+func (*mongodbSpec) specKeys() map[string]string { return mongodbSpecKeys }
+
+func (*mongodbSpec) specDefaults() []string {
+	return []string{
+		"backup",
+		"backup.destination_path",
+		"backup.enabled",
+		"backup.endpoint_url",
+		"backup.insecure_skip_tls_verify",
+		"backup.retention_policy",
+		"backup.s3_access_key",
+		"backup.s3_secret_key",
+		"backup.schedule",
+		"backup.use_system_bucket",
+		"bootstrap",
+		"bootstrap.backup_name",
+		"bootstrap.enabled",
+		"bootstrap.recovery_time",
+		"databases",
+		"external",
+		"replicas",
+		"resources",
+		"resources_preset",
+		"sharding",
+		"sharding_config",
+		"sharding_config.config_server_size",
+		"sharding_config.config_servers",
+		"sharding_config.mongos",
+		"sharding_config.shards",
+		"size",
+		"storage_class",
+		"users",
+		"version",
+	}
+}
+
+func (s *mongodbSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genMongodbSchema(nil), mongodbSpecKeys)
+}
+
+func (s *mongodbSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genMongodbSchema(nil), mongodbSpecKeys)
 }

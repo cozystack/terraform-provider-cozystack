@@ -5,6 +5,6 @@ func MongoDBResource() Resource {
 	return Resource{
 		Resource: "mongodbs",
 		Kind:     "MongoDB",
-		Managed:  []string{"databases", "external", "replicas", "resources", "resourcesPreset", "schedulingClass", "sharding", "size", "storageClass", "users", "version"},
+		Managed:  []string{"backup", "bootstrap", "databases", "external", "replicas", "resources", "resourcesPreset", "schedulingClass", "sharding", "shardingConfig", "size", "storageClass", "users", "version"},
 	}
 }

@@ -318,8 +318,12 @@ func TestCrossFieldRulesNeedAnOverride(t *testing.T) {
 
 	tests := map[string]struct{ body, message string }{
 		"generated": {"", "backup: carries a CEL rule no attribute validator checks: has(self.a)"},
-		"skipped":   {"skip: [\"backup\"]\n", ""},
-		"replaced":  {"resource:\n  replace: [\"backup\"]\n", ""},
+		"checked":   {"attributes:\n  backup: {checkedRules: [\"has(self.a)\"]}\n", ""},
+		"checked another rule": {
+			"attributes:\n  backup: {checkedRules: [\"has(self.b)\"]}\n", "backup: checkedRules names a rule the definition lacks: has(self.b)",
+		},
+		"skipped":  {"skip: [\"backup\"]\n", ""},
+		"replaced": {"resource:\n  replace: [\"backup\"]\n", ""},
 		"replaced by the data source only": {
 			"dataSource:\n  replace: [\"backup\"]\n", "backup: carries a CEL rule no attribute validator checks: has(self.a)",
 		},

@@ -50,6 +50,7 @@ func keepStoredKinds() map[string]keepStoredKind {
 		"kubernetes_nodes": newKeepStoredKind[kubernetesNodesResourceModel](client.KubernetesNodesResource(), "kubernetes_nodes", kubernetesNodesSchema,
 			withoutKey(fullKubernetesNodesSpec(), "routeTable"), withoutKey(kubernetesNodesSpecFromFactory(), "routeTable")),
 		"mariadb":     newKeepStoredKind[mariadbResourceModel](client.MariaDBResource(), "mariadb", mariadbSchema, fullMariadbSpec()),
+		"mongodb":     newKeepStoredKind[mongodbResourceModel](client.MongoDBResource(), "mongodb", mongodbSchema, fullMongodbSpec()),
 		"nats":        newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
 		"openbao":     newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
 		"postgres":    newKeepStoredKind[postgresqlResourceModel](client.PostgresResource(), "postgres", postgresSchema, fullPostgresSpec()),
@@ -307,6 +308,11 @@ func TestUnrelatedUpdateOverAMissingValue(t *testing.T) {
 
 	for typeSuffix, kind := range keepStoredKinds() {
 		for _, dotted := range kind.optionalWithoutDefault() {
+			// The update keeps the live values instead of stopping.
+			if plansEmptyObject(kind.attribute(dotted)) {
+				continue
+			}
+
 			covered := false
 
 			for _, full := range kind.specs {

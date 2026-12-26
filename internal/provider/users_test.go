@@ -43,6 +43,11 @@ var usersKinds = map[string]usersKind{
 		// The plan refuses to remove a user whom a role names.
 		func() map[string]any { return withoutKey(fullMariadbSpec(), "databases") },
 	},
+	"cozystack_mongodb": {
+		client.MongoDBResource(), mongodbSchema,
+		newAppResource[mongodbResourceModel, *mongodbResourceModel](client.MongoDBResource(), "mongodb", mongodbSchema),
+		fullMongodbSpec,
+	},
 	"cozystack_nats": {
 		client.NATSResource(), natsSchema,
 		newAppResource[natsResourceModel, *natsResourceModel](client.NATSResource(), "nats", natsSchema),

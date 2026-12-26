@@ -3,48 +3,14 @@ package provider
 import (
 	"maps"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
 func mongodbSchema() rschema.Schema {
 	attributes := identityResourceAttributes("MongoDB instance name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
-	maps.Copy(attributes, map[string]rschema.Attribute{
-		attrReplicas: rschema.Int64Attribute{
-			Optional: true, Computed: true,
-			Default:             int64default.StaticInt64(3),
-			MarkdownDescription: "Number of MongoDB replicas.",
-		},
-		attrResources:       resourcesResourceAttribute(),
-		attrResourcesPreset: presetAttribute("t1.small"),
-		attrSize: rschema.StringAttribute{
-			Optional: true, Computed: true,
-			Default:             stringdefault.StaticString("10Gi"),
-			MarkdownDescription: "Persistent volume size (quantity, e.g. `10Gi`).",
-		},
-		attrStorageClass: storageClassAttribute(""),
-		attrExternal:     externalAttribute(),
-		attrVersion: rschema.StringAttribute{
-			Optional: true, Computed: true,
-			Default:             stringdefault.StaticString("v8"),
-			Validators:          []validator.String{stringvalidator.OneOf("v8", "v7", "v6")},
-			MarkdownDescription: "MongoDB major version (`v8`, `v7`, `v6`).",
-		},
-		"sharding": rschema.BoolAttribute{
-			Optional: true, Computed: true,
-			Default:             booldefault.StaticBool(false),
-			MarkdownDescription: "Enable sharding, written to `sharding`. The detailed shardingConfig is not modelled.",
-		},
-		"users":     passwordUsersResourceAttribute("MongoDB users keyed by user name."),
-		"databases": rolesMapResourceAttribute("Databases keyed by name, each with admin/readonly user roles."),
-	})
 	maps.Copy(attributes, statusResourceAttributes())
 	maps.Copy(attributes, waitBehaviorAttributes())
 
@@ -53,7 +19,7 @@ func mongodbSchema() rschema.Schema {
 
 func mongodbDataSourceSchema() dsschema.Schema {
 	attributes := identityDataSourceAttributes("MongoDB instance name.")
-	attributes["users"] = passwordUsersDataSourceAttribute("MongoDB users keyed by user name.")
+
 	maps.Copy(attributes, statusDataSourceAttributes())
 
 	return genMongodbDataSourceSchema(attributes)

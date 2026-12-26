@@ -74,6 +74,10 @@ type attributeOverride struct {
 	// PlanDefault is the integer planned for an attribute left out of the
 	// configuration that the API requires or declares no default for.
 	PlanDefault *int64 `json:"planDefault"`
+
+	// CheckedRules repeats the CEL rules over several fields that the
+	// hand-written code of the Kind checks.
+	CheckedRules []string `json:"checkedRules"`
 }
 
 func (a attributeOverride) keepsList() bool { return len(a.Key) > 0 || a.KeepWhole }
@@ -320,9 +324,18 @@ func (o *kindOverrides) crossFieldProblems(attrs []*attr) []string {
 		}
 
 		for path, inner := range indexAttributes([]*attr{field}) {
-			if len(inner.CrossFieldRules) > 0 {
-				problems = append(problems, path+": carries a CEL rule no attribute validator checks: "+
-					strings.Join(inner.CrossFieldRules, "; "))
+			checked := o.Attributes[path].CheckedRules
+
+			for _, rule := range inner.CrossFieldRules {
+				if !slices.Contains(checked, rule) {
+					problems = append(problems, path+": carries a CEL rule no attribute validator checks: "+rule)
+				}
+			}
+
+			for _, rule := range checked {
+				if !slices.Contains(inner.CrossFieldRules, rule) {
+					problems = append(problems, path+": checkedRules names a rule the definition lacks: "+rule)
+				}
 			}
 		}
 	}

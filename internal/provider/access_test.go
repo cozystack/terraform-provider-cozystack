@@ -35,9 +35,10 @@ func authEnabled() accessAttribute {
 }
 
 // roles are the attributes that name the users of a database or a virtual host.
-func roles(parent string) []accessAttribute {
+// closed is what an entry holds without them.
+func roles(parent string, closed any) []accessAttribute {
 	return []accessAttribute{
-		{parent + ".roles", parent + ".*.roles", map[string]any{"admin": []any{"app"}}, nil},
+		{parent + ".roles", parent + ".*.roles", map[string]any{"admin": []any{"app"}}, closed},
 		{parent + ".roles.admin", parent + ".*.roles.admin", []any{"app"}, nil},
 		{parent + ".roles.readonly", parent + ".*.roles.readonly", []any{"app"}, nil},
 	}
@@ -46,12 +47,12 @@ func roles(parent string) []accessAttribute {
 func accessFollowsConfig() map[string][]accessAttribute {
 	return map[string][]accessAttribute{
 		"kafka":      {external()},
-		"mariadb":    append(roles("databases"), external()),
-		"mongodb":    {external()},
+		"mariadb":    append(roles("databases", nil), external()),
+		"mongodb":    append(roles("databases", map[string]any{}), external()),
 		"nats":       {external()},
 		"openbao":    {external()},
 		"opensearch": {external()},
-		"postgres": append(roles("databases"), external(),
+		"postgres": append(roles("databases", nil), external(),
 			accessAttribute{"users.bypass_rls", "users.*.bypassRls", true, nil},
 			accessAttribute{"users.create_role", "users.*.createRole", true, nil},
 			accessAttribute{"users.replication", "users.*.replication", true, nil},
@@ -119,8 +120,6 @@ func accessKind(t *testing.T, typeSuffix string) keepStoredKind {
 	}
 
 	switch typeSuffix {
-	case "mongodb":
-		return handWritten(client.MongoDBResource(), mongodbSchema, newAppResource[mongodbResourceModel, *mongodbResourceModel](client.MongoDBResource(), typeSuffix, mongodbSchema))
 	case "opensearch":
 		return handWritten(client.OpenSearchResource(), opensearchSchema, newAppResource[opensearchResourceModel, *opensearchResourceModel](client.OpenSearchResource(), typeSuffix, opensearchSchema))
 	case "rabbitmq":

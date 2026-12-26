@@ -230,7 +230,7 @@ func stringListOrNull(raw any) types.List {
 	return types.ListValueMust(types.StringType, elements)
 }
 
-// rolesObjectType is the {admin,readonly} object shared by database/vhost roles.
+// rolesObjectType is the {admin,readonly} object of a virtual host's roles.
 func rolesObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
 		"admin":    types.ListType{ElemType: types.StringType},
@@ -238,8 +238,7 @@ func rolesObjectType() map[string]attr.Type {
 	}
 }
 
-// rolesEntryObjectType is the {roles} map-value object shared by databases and
-// vhosts.
+// rolesEntryObjectType is the {roles} map-value object of vhosts.
 func rolesEntryObjectType() map[string]attr.Type {
 	return map[string]attr.Type{"roles": types.ObjectType{AttrTypes: rolesObjectType()}}
 }

@@ -2281,6 +2281,63 @@
     }
   },
   "data source mongodb": {
+    "backup": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.destination_path": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "backup.endpoint_url": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.insecure_skip_tls_verify": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "backup.retention_policy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_access_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_secret_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "backup.schedule": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.use_system_bucket": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "bootstrap": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "bootstrap.backup_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "bootstrap.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "bootstrap.recovery_time": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -2347,6 +2404,38 @@
     },
     "sharding": {
       "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "sharding_config": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "sharding_config.config_server_size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "sharding_config.config_servers": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "sharding_config.mongos": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "sharding_config.shards": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "sharding_config.shards.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "sharding_config.shards.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "sharding_config.shards.size": {
+      "type": "StringAttribute",
       "mode": "computed"
     },
     "size": {
@@ -7011,25 +7100,82 @@
     }
   },
   "resource mongodb": {
+    "backup": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.destination_path": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.endpoint_url": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.insecure_skip_tls_verify": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.retention_policy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_access_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_secret_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "backup.schedule": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.use_system_bucket": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap.backup_name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "bootstrap.recovery_time": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"
     },
     "databases": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "databases.roles": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "databases.roles.admin": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "databases.roles.readonly": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "external": {
       "type": "BoolAttribute",
@@ -7057,15 +7203,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -7078,6 +7224,41 @@
     "sharding": {
       "type": "BoolAttribute",
       "mode": "optional+computed"
+    },
+    "sharding_config": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "sharding_config.config_server_size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "sharding_config.config_servers": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "sharding_config.mongos": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "sharding_config.shards": {
+      "type": "ListNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "sharding_config.shards.name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "sharding_config.shards.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "sharding_config.shards.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "size": {
       "type": "StringAttribute",
@@ -7093,7 +7274,7 @@
     },
     "users": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.password": {
       "type": "StringAttribute",

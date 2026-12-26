@@ -29,36 +29,65 @@ data "cozystack_mongodb" "app" {
 
 ### Read-Only
 
+- `backup` (Attributes) Backup configuration. Read from `backup`. (see [below for nested schema](#nestedatt--backup))
+- `bootstrap` (Attributes) Restore of a backup that the chart made. The S3 settings in `backup` say where the backup is. Read from `bootstrap`. (see [below for nested schema](#nestedatt--bootstrap))
 - `chart_version` (String) Deployed chart version.
-- `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
-- `external` (Boolean) The spec's `external`.
+- `databases` (Attributes Map) Roles of the users, keyed by the name of the database. An entry does not create the database, and taking it out does not delete the data. Read from `databases`. (see [below for nested schema](#nestedatt--databases))
+- `external` (Boolean) Whether the instance is reachable from outside the cluster: through a LoadBalancer Service for each replica, or, with `sharding = true`, through one for the mongos routers. Read from `external`.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
-- `replicas` (Number) Number of replicas.
+- `replicas` (Number) Number of replicas in the replica set. With `sharding = true`, `sharding_config` says it instead. Read from `replicas`.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
-- `sharding` (Boolean) The spec's `sharding`.
-- `size` (String) Persistent volume size.
-- `storage_class` (String) StorageClass used to store the data.
+- `sharding` (Boolean) Whether to run a sharded cluster in place of a replica set. Read from `sharding`.
+- `sharding_config` (Attributes) Layout of the sharded cluster, used with `sharding = true`. Read from `shardingConfig`. (see [below for nested schema](#nestedatt--sharding_config))
+- `size` (String) Persistent volume size of each replica. With `sharding = true`, `sharding_config` says it instead. Read from `size`.
+- `storage_class` (String) StorageClass used to store the data. Read from `storageClass`.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
-- `users` (Attributes Map) MongoDB users keyed by user name. (see [below for nested schema](#nestedatt--users))
-- `version` (String) MongoDB major version.
+- `users` (Attributes Map) MongoDB users keyed by user name. The chart refuses to render while a user has no role in `databases`. Read from `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) MongoDB major version, one of `v8`, `v7` and `v6`. Read from `version`.
+
+<a id="nestedatt--backup"></a>
+### Nested Schema for `backup`
+
+Read-Only:
+
+- `destination_path` (String) Legacy. S3 path of the backups, such as `s3://bucket/path/`. Read from `backup.destinationPath`.
+- `enabled` (Boolean) Whether the backup agents run. Without `use_system_bucket = true`, the chart also schedules its own backups with point-in-time recovery, and refuses to render without `s3_access_key` and `s3_secret_key`. Read from `backup.enabled`.
+- `endpoint_url` (String) Legacy. URL of the S3 endpoint. Read from `backup.endpointURL`.
+- `insecure_skip_tls_verify` (Boolean) Legacy. Whether to skip the verification of the certificate of the S3 endpoint. Read from `backup.insecureSkipTLSVerify`.
+- `retention_policy` (String) Legacy. How many backups of `schedule` to keep: the number before `d`, such as `30d`. Read from `backup.retentionPolicy`.
+- `s3_access_key` (String) Legacy. S3 access key ID. Read from `backup.s3AccessKey`.
+- `s3_secret_key` (String, Sensitive) Legacy. S3 secret access key. Read from `backup.s3SecretKey`.
+- `schedule` (String) Legacy. Cron schedule of the chart's backups. Read from `backup.schedule`.
+- `use_system_bucket` (Boolean) Whether the instance backs up to the platform-managed bucket in place of the S3 settings. It needs `enabled = true`, and the chart refuses to render it with `bootstrap.enabled = true`. Read from `backup.useSystemBucket`.
+
+
+<a id="nestedatt--bootstrap"></a>
+### Nested Schema for `bootstrap`
+
+Read-Only:
+
+- `backup_name` (String) Name of the backup, the last part of its path below `backup.destination_path`. Read from `bootstrap.backupName`.
+- `enabled` (Boolean) Whether to restore the backup into this instance. The chart refuses to render it without `backup_name` and the S3 settings. Read from `bootstrap.enabled`.
+- `recovery_time` (String) Point in time to recover to, as `YYYY-MM-DD HH:MM:SS`; empty restores the backup alone. Read from `bootstrap.recoveryTime`.
+
 
 <a id="nestedatt--databases"></a>
 ### Nested Schema for `databases`
 
 Read-Only:
 
-- `roles` (Attributes) User roles for this entry. (see [below for nested schema](#nestedatt--databases--roles))
+- `roles` (Attributes) Users with access to the database. A name without an entry in `users` has no effect. Read from `databases.roles`. (see [below for nested schema](#nestedatt--databases--roles))
 
 <a id="nestedatt--databases--roles"></a>
 ### Nested Schema for `databases.roles`
 
 Read-Only:
 
-- `admin` (List of String) Users with admin privileges.
-- `readonly` (List of String) Users with read-only privileges.
+- `admin` (List of String) Users with the MongoDB roles `readWrite` and `dbAdmin` on the database. Read from `databases.roles.admin`.
+- `readonly` (List of String) Users with the MongoDB role `read` on the database. Read from `databases.roles.readonly`.
 
 
 
@@ -71,9 +100,30 @@ Read-Only:
 - `memory` (String) Memory available to each replica.
 
 
+<a id="nestedatt--sharding_config"></a>
+### Nested Schema for `sharding_config`
+
+Read-Only:
+
+- `config_server_size` (String) Persistent volume size of each config server. Read from `shardingConfig.configServerSize`.
+- `config_servers` (Number) Number of config servers. Read from `shardingConfig.configServers`.
+- `mongos` (Number) Number of mongos routers. Read from `shardingConfig.mongos`.
+- `shards` (Attributes List) Shards of the cluster. Read from `shardingConfig.shards`. (see [below for nested schema](#nestedatt--sharding_config--shards))
+
+<a id="nestedatt--sharding_config--shards"></a>
+### Nested Schema for `sharding_config.shards`
+
+Read-Only:
+
+- `name` (String) Name of the shard. Read from `shardingConfig.shards.name`.
+- `replicas` (Number) Number of replicas in the shard. Read from `shardingConfig.shards.replicas`.
+- `size` (String) Persistent volume size of each replica of the shard. Read from `shardingConfig.shards.size`.
+
+
+
 <a id="nestedatt--users"></a>
 ### Nested Schema for `users`
 
 Read-Only:
 
-- `password` (String, Sensitive) User password.
+- `password` (String, Sensitive) Password for the user. Read from `users.password`.

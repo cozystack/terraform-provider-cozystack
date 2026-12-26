@@ -24,6 +24,9 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 	foundationdb := withoutFoundationDBSpecValues(storedFoundationDB())
 	foundationdb.ResourcesPreset = preset
 
+	mongodb := withoutMongodbSpecValues(storedMongodb())
+	mongodb.ResourcesPreset = preset
+
 	nats := withoutNatsSpecValues(storedNats())
 	nats.ResourcesPreset = preset
 
@@ -60,6 +63,7 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 		"cozystack_external_dns": {externalDNSSchema(), storedExternalDNS(), externalDNS, storedExternalDNS().Resources},
 		"cozystack_foundationdb": {foundationdbSchema(), storedFoundationDB(), foundationdb, storedFoundationDB().Resources},
 		"cozystack_mariadb":      {mariadbSchema(), storedMariadb(), mariadb, storedMariadb().Resources},
+		"cozystack_mongodb":      {mongodbSchema(), storedMongodb(), mongodb, storedMongodb().Resources},
 		"cozystack_nats":         {natsSchema(), storedNats(), nats, storedNats().Resources},
 		"cozystack_openbao":      {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},
 		"cozystack_postgres":     {postgresSchema(), storedPostgresql(), postgres, storedPostgresql().Resources},
