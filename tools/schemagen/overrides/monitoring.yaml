@@ -1,0 +1,41 @@
+kind: Monitoring
+type: monitoring
+definition: monitoring.yaml
+dataSourceOnly: true
+attributes:
+  alerta.alerts.slack.url: {sensitive: true}
+  alerta.alerts.telegram.token: {sensitive: true}
+  oidc.customConfig.config: {json: true, sensitive: true}
+  vmagent.externalLabels: {json: true}
+  vmagent.remoteWrite: {json: true, sensitive: true}
+dataSource:
+  description: "Read the monitoring stack of a tenant. The tenant chart creates it under the name `monitoring` while `monitoring = true` on `cozystack_tenant`."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
+  descriptions:
+    alerta.alerts.slack.url: "Webhook URL for Slack alerts. Read from `alerta.alerts.slack.url`."
+    host: "Domain that the `grafana` and `alerta` host names are built on; an empty string stands for the host of the tenant. Read from `host`. The chart default is an empty string."
+    metricsStorages.vminsert.maxAllowed: "Highest CPU and memory requests that the autoscaler sets for vminsert. Read from `metricsStorages.vminsert.maxAllowed`."
+    metricsStorages.vminsert.maxAllowed.cpu: "Highest CPU request. Read from `metricsStorages.vminsert.maxAllowed.cpu`."
+    metricsStorages.vminsert.maxAllowed.memory: "Highest memory request. Read from `metricsStorages.vminsert.maxAllowed.memory`."
+    metricsStorages.vminsert.minAllowed: "Lowest CPU and memory requests that the autoscaler sets for vminsert. Read from `metricsStorages.vminsert.minAllowed`."
+    metricsStorages.vminsert.minAllowed.cpu: "Lowest CPU request. Read from `metricsStorages.vminsert.minAllowed.cpu`."
+    metricsStorages.vminsert.minAllowed.memory: "Lowest memory request. Read from `metricsStorages.vminsert.minAllowed.memory`."
+    metricsStorages.vmselect.maxAllowed: "Highest CPU and memory requests that the autoscaler sets for vmselect. Read from `metricsStorages.vmselect.maxAllowed`."
+    metricsStorages.vmselect.maxAllowed.cpu: "Highest CPU request. Read from `metricsStorages.vmselect.maxAllowed.cpu`."
+    metricsStorages.vmselect.maxAllowed.memory: "Highest memory request. Read from `metricsStorages.vmselect.maxAllowed.memory`."
+    metricsStorages.vmselect.minAllowed: "Lowest CPU and memory requests that the autoscaler sets for vmselect. Read from `metricsStorages.vmselect.minAllowed`."
+    metricsStorages.vmselect.minAllowed.cpu: "Lowest CPU request. Read from `metricsStorages.vmselect.minAllowed.cpu`."
+    metricsStorages.vmselect.minAllowed.memory: "Lowest memory request. Read from `metricsStorages.vmselect.minAllowed.memory`."
+    metricsStorages.vmstorage.maxAllowed: "Highest CPU and memory requests that the autoscaler sets for vmstorage. Read from `metricsStorages.vmstorage.maxAllowed`."
+    metricsStorages.vmstorage.maxAllowed.cpu: "Highest CPU request. Read from `metricsStorages.vmstorage.maxAllowed.cpu`."
+    metricsStorages.vmstorage.maxAllowed.memory: "Highest memory request. Read from `metricsStorages.vmstorage.maxAllowed.memory`."
+    metricsStorages.vmstorage.minAllowed: "Lowest CPU and memory requests that the autoscaler sets for vmstorage. Read from `metricsStorages.vmstorage.minAllowed`."
+    metricsStorages.vmstorage.minAllowed.cpu: "Lowest CPU request. Read from `metricsStorages.vmstorage.minAllowed.cpu`."
+    metricsStorages.vmstorage.minAllowed.memory: "Lowest memory request. Read from `metricsStorages.vmstorage.minAllowed.memory`."
+    oidc.customConfig: "The `[auth.generic_oauth]` settings of Grafana for the mode `CustomConfig`. Read from `oidc.customConfig`."
+    oidc.customConfig.config: "`[auth.generic_oauth]` settings of Grafana as a JSON object. Read from `oidc.customConfig.config`."
+    oidc.customConfig.secretRef: "Reference to a Secret with an `auth.ini` fragment, which the chart mounts under `/etc/grafana/oidc`. Read from `oidc.customConfig.secretRef`."
+    oidc.mode: "Identity mode: `None` leaves only the login with the `grafana-admin-password` Secret, `System` trusts the Keycloak realm of the platform, `CustomConfig` stands for the settings in `custom_config`. Read from `oidc.mode`. The chart default is `None`."
+    schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
+    vmagent.externalLabels: "Labels for the metrics that the vmagent of the tenant sends, as a JSON object; the chart uses the keys `cluster` and `environment`. Read from `vmagent.externalLabels`."
+    vmagent.remoteWrite: "Remote write targets as a JSON object with a list `urls`. Read from `vmagent.remoteWrite`."

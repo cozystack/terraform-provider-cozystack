@@ -51,6 +51,8 @@ type kindOverrides struct {
 // although the default, or the lack of one, gives nothing that works.
 // FieldsFromDefault lists the keys of an object that accepts unknown fields,
 // to generate typed attributes instead of a JSON string.
+// JSON makes a JSON string of an object that declares no properties and does
+// not say either that it accepts unknown fields.
 type attributeOverride struct {
 	Name          string   `json:"name"`
 	Sensitive     bool     `json:"sensitive"`
@@ -61,6 +63,7 @@ type attributeOverride struct {
 	Required      bool     `json:"required"`
 
 	FieldsFromDefault []string `json:"fieldsFromDefault"`
+	JSON              bool     `json:"json"`
 }
 
 func (a attributeOverride) keepsList() bool { return len(a.Key) > 0 || a.KeepWhole }

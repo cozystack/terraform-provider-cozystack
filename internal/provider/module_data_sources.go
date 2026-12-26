@@ -111,3 +111,31 @@ func (m *infoModel) flatten(app *client.Application) diag.Diagnostics {
 
 	return diags
 }
+
+type monitoringModel struct {
+	monitoringSpec
+	moduleIdentity
+}
+
+func (m *monitoringModel) flatten(app *client.Application) diag.Diagnostics {
+	m.flattenIdentity(app)
+
+	diags := m.flattenSpec(context.Background(), app.Spec)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
+
+	return diags
+}
+
+type seaweedfsModel struct {
+	seaweedfsSpec
+	moduleIdentity
+}
+
+func (m *seaweedfsModel) flatten(app *client.Application) diag.Diagnostics {
+	m.flattenIdentity(app)
+
+	diags := m.flattenSpec(context.Background(), app.Spec)
+	m.SchedulingClass = specNonEmptyStringOrNull(app.Spec, specSchedulingClass)
+
+	return diags
+}

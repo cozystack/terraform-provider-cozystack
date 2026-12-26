@@ -281,6 +281,8 @@ func (p *CozystackProvider) DataSources(_ context.Context) []func() datasource.D
 		newAppDataSource[computeplaneModel, *computeplaneModel](client.ComputePlaneResource(), "computeplane", moduleSchema("computeplane", genComputeplaneDataSourceSchema)),
 		newAppDataSource[bootboxModel, *bootboxModel](client.BootBoxResource(), "bootbox", moduleSchema("bootbox", genBootboxDataSourceSchema)),
 		newAppDataSource[infoModel, *infoModel](client.InfoResource(), "info", moduleSchema("info", genInfoDataSourceSchema)),
+		newAppDataSource[monitoringModel, *monitoringModel](client.MonitoringResource(), "monitoring", moduleSchema("monitoring", genMonitoringDataSourceSchema)),
+		newAppDataSource[seaweedfsModel, *seaweedfsModel](client.SeaweedFSResource(), "seaweedfs", moduleSchema("seaweedfs", genSeaweedfsDataSourceSchema)),
 		newAppDataSource[valkeyModel, *valkeyModel](client.ValkeyResource(), "valkey", valkeyDataSourceSchema),
 		newAppDataSource[bucketModel, *bucketModel](client.BucketResource(), "bucket", bucketDataSourceSchema),
 		newAppDataSource[openbaoModel, *openbaoModel](client.OpenBaoResource(), "openbao", openbaoDataSourceSchema),

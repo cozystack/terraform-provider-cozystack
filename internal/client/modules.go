@@ -16,3 +16,9 @@ func InfoResource() Resource { return Resource{Resource: "infos", Kind: "Info"} 
 
 // BootBoxResource describes the apps.cozystack.io BootBox resource.
 func BootBoxResource() Resource { return Resource{Resource: "bootboxes", Kind: "BootBox"} }
+
+// MonitoringResource describes the apps.cozystack.io Monitoring resource.
+func MonitoringResource() Resource { return Resource{Resource: "monitorings", Kind: "Monitoring"} }
+
+// SeaweedFSResource describes the apps.cozystack.io SeaweedFS resource.
+func SeaweedFSResource() Resource { return Resource{Resource: "seaweedfses", Kind: "SeaweedFS"} }

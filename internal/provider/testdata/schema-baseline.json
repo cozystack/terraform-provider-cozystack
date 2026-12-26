@@ -2375,6 +2375,448 @@
       "mode": "computed"
     }
   },
+  "data source monitoring": {
+    "alerta": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.email": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.email.alertnames": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "alerta.alerts.email.auth_username": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.email.from": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.email.repeat_interval": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.email.severities": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "alerta.alerts.email.smarthost": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.email.template": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.email.to": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.slack": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.slack.disabled_severity": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "alerta.alerts.slack.url": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "alerta.alerts.telegram": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.telegram.chat_id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.alerts.telegram.disabled_severity": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "alerta.alerts.telegram.token": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "alerta.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "alerta.resources.limits": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "alerta.resources.limits.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.resources.limits.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.resources.requests": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "alerta.resources.requests.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.resources.requests.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.storage": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "alerta.storage_class_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "grafana": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "grafana.db": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "grafana.db.size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "grafana.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "grafana.resources.limits": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "grafana.resources.limits.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "grafana.resources.limits.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "grafana.resources.requests": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "grafana.resources.requests.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "grafana.resources.requests.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "logs_storages": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "logs_storages.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "logs_storages.retention_period": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "logs_storages.storage": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "logs_storages.storage_class_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.deduplication_interval": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.retention_period": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.storage": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.storage_class_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vminsert": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vminsert.max_allowed": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vminsert.max_allowed.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vminsert.max_allowed.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vminsert.min_allowed": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vminsert.min_allowed.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vminsert.min_allowed.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmselect": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmselect.max_allowed": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmselect.max_allowed.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmselect.max_allowed.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmselect.min_allowed": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmselect.min_allowed.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmselect.min_allowed.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmstorage": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmstorage.max_allowed": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmstorage.max_allowed.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmstorage.max_allowed.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmstorage.min_allowed": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmstorage.min_allowed.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "metrics_storages.vmstorage.min_allowed.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "oidc": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "oidc.custom_config": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "oidc.custom_config.config": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "oidc.custom_config.secret_ref": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "oidc.custom_config.secret_ref.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "oidc.mode": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "oidc.users": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "oidc.users.email": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "oidc.users.role": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_central_host": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "tracing_collector": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tracing_collector.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "tracing_collector.redact_attributes": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "tracing_collector.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "tracing_collector.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tracing_collector.resources.limits": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tracing_collector.resources.limits.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_collector.resources.limits.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_collector.resources.requests": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tracing_collector.resources.requests.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_collector.resources.requests.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_collector.sampling_percentage": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "tracing_storages": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "tracing_storages.mode": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_storages.name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_storages.retention_disk_usage_bytes": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_storages.retention_period": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_storages.storage": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "tracing_storages.storage_class_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "vmagent": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "vmagent.external_labels": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "vmagent.remote_write": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    }
+  },
   "data source nats": {
     "chart_version": {
       "type": "StringAttribute",
@@ -3213,6 +3655,324 @@
       "mode": "computed"
     },
     "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
+  "data source seaweedfs": {
+    "bucket_lifecycle": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "bucket_lifecycle.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "bucket_lifecycle.storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cosi": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "cosi.orphan_identities": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "db": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "db.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "db.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "db.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "db.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "db.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "db.size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "db.storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "filer": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "filer.grpc_host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "filer.grpc_port": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "filer.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "filer.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "filer.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "filer.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "filer.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "filer.whitelist": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "master": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "master.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "master.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "master.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "master.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "master.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "master.topology_spread_policy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "master.volume_size_limit_mb": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replication_factor": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "s3": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "s3.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "s3.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "s3.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "s3.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "s3.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "topology": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "volume.disk_type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.pools": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "volume.pools.disk_type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.pools.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "volume.pools.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "volume.pools.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.pools.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.pools.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.pools.size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.pools.storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "volume.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "volume.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.zones": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.data_center": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.node_selector": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.pools": {
+      "type": "MapNestedAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.pools.disk_type": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.pools.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "volume.zones.pools.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.pools.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.pools.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.pools.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.pools.size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.pools.storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "volume.zones.size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "volume.zones.storage_class": {
       "type": "StringAttribute",
       "mode": "computed"
     }
