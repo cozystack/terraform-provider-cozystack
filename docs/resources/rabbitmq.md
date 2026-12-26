@@ -38,7 +38,7 @@ resource "cozystack_rabbitmq" "broker" {
     app = { password = "change-me" }
   }
   vhosts = {
-    "/" = { roles = { admin = ["app"] } }
+    main = { roles = { admin = ["app"] } }
   }
 }
 ```
@@ -53,18 +53,18 @@ resource "cozystack_rabbitmq" "broker" {
 
 ### Optional
 
-- `affinity` (String) Pod affinity for the RabbitMQ pods, a Kubernetes `Affinity` object as JSON (for example `jsonencode({ podAntiAffinity = { ... } })`), written to the spec's `affinity`; the API default is `{}`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
-- `external` (Boolean) Enable external access from outside the cluster.
-- `replicas` (Number) Number of RabbitMQ replicas.
-- `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset applied when `resources` is omitted.
+- `affinity` (String) Kubernetes `Affinity` object for the RabbitMQ pods as JSON. For example `jsonencode({ podAntiAffinity = { ... } })`; `jsonencode({})` clears it. Written to `affinity`. The chart default is `{}`.
+- `external` (Boolean) Whether the instance is reachable from outside the cluster through a LoadBalancer Service. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.
+- `replicas` (Number) Number of RabbitMQ replicas. Written to `replicas`. The chart default is `3`.
+- `resources` (Attributes) Explicit CPU and memory configuration for each RabbitMQ replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `s1.nano`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
-- `tls` (Attributes) TLS settings, written to the spec's `tls`. A flag left unset is left out of every request; neither follows `external`. (see [below for nested schema](#nestedatt--tls))
-- `users` (Attributes Map) RabbitMQ users keyed by user name. (see [below for nested schema](#nestedatt--users))
-- `version` (String) RabbitMQ major version (`v4.2`, `v4.1`, `v4.0`, `v3.13`).
-- `vhosts` (Attributes Map) Virtual hosts keyed by name, each with admin/readonly user roles. (see [below for nested schema](#nestedatt--vhosts))
+- `size` (String) Persistent volume size of each replica. Written to `size`. The chart default is `10Gi`.
+- `storage_class` (String) StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.
+- `tls` (Attributes) TLS settings. Neither flag follows `external`. Leaving the block out keeps the stored ones. Written to `tls`. (see [below for nested schema](#nestedatt--tls))
+- `users` (Attributes Map) RabbitMQ users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. The plan fails when it removes a user whom the roles of `vhosts` still name. Written to `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) RabbitMQ version, one of `v4.2`, `v4.1`, `v4.0` and `v3.13`. Written to `version`. The chart default is `v4.2`.
+- `vhosts` (Attributes Map) Virtual hosts keyed by name. Leaving the attribute out keeps the stored ones together with the access their roles grant. Leaving an entry out of a configured map deletes the virtual host with its queues and messages, so `vhosts = {}` deletes all of them; a refreshed plan shows the removal. The name becomes part of the names of Kubernetes objects, so on Cozystack v1.8.0 `/` does not work as a key. Written to `vhosts`. (see [below for nested schema](#nestedatt--vhosts))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -80,8 +80,8 @@ resource "cozystack_rabbitmq" "broker" {
 
 Optional:
 
-- `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
-- `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+- `cpu` (String) CPU available to each replica. Written to `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each replica. Written to `resources.memory`.
 
 
 <a id="nestedatt--tls"></a>
@@ -89,8 +89,8 @@ Optional:
 
 Optional:
 
-- `disable_non_tls_listeners` (Boolean) Written to `tls.disableNonTLSListeners`. The chart refuses `true` unless `enabled` is `true`, and together with a non-empty `users` or `vhosts`. It also refuses to turn it on while topology objects that name the release, such as those created for removed `users` or `vhosts`, still exist, so remove those first and set this flag in a later apply.
-- `enabled` (Boolean) Written to `tls.enabled`. Turning it on moves the `port` key of the `rabbitmq-<name>-default-user` Secret from 5672 to 5671.
+- `disable_non_tls_listeners` (Boolean) Whether to close the plaintext listeners. The chart refuses `true` unless `enabled` is `true`, and together with `users` or `vhosts`; the plan refuses both too. The chart also refuses to turn it on while topology objects that name the release, such as those created for removed `users` or `vhosts`, still exist, so remove those first and set this flag in a later apply. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.disableNonTLSListeners`.
+- `enabled` (Boolean) Whether RabbitMQ also serves TLS; the plaintext listeners stay open unless `disable_non_tls_listeners` closes them. Turning it on moves the `port` key of the `rabbitmq-<name>-default-user` Secret from 5672 to 5671. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.enabled`.
 
 
 <a id="nestedatt--users"></a>
@@ -98,7 +98,7 @@ Optional:
 
 Optional:
 
-- `password` (String, Sensitive) Password for the user (autogenerated when omitted). Removing it from the configuration keeps the password stored in the spec on an in-place update.
+- `password` (String, Sensitive) Password for the user. The chart generates one for a user it holds none for. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`.
 
 
 <a id="nestedatt--vhosts"></a>
@@ -106,15 +106,15 @@ Optional:
 
 Optional:
 
-- `roles` (Attributes) User roles for this entry. (see [below for nested schema](#nestedatt--vhosts--roles))
+- `roles` (Attributes) Users with access to the virtual host. Every name needs an entry in `users`: the chart does not create a user that only a role names. A user belongs in one of the two lists, not in both. Leaving `admin` or `readonly` out revokes that access, and `roles = {}` revokes both. Written to `vhosts.roles`. Required when the enclosing object is configured. (see [below for nested schema](#nestedatt--vhosts--roles))
 
 <a id="nestedatt--vhosts--roles"></a>
 ### Nested Schema for `vhosts.roles`
 
 Optional:
 
-- `admin` (List of String) Users with admin privileges.
-- `readonly` (List of String) Users with read-only privileges.
+- `admin` (List of String) Users that may configure, write to and read from every resource of the virtual host. Written to `vhosts.roles.admin`.
+- `readonly` (List of String) Users that may only read from the resources of the virtual host. Written to `vhosts.roles.readonly`.
 
 ## Import
 

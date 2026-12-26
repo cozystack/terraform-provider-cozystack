@@ -58,6 +58,11 @@ var usersKinds = map[string]usersKind{
 		newAppResource[postgresqlResourceModel, *postgresqlResourceModel](client.PostgresResource(), "postgres", postgresSchema),
 		fullPostgresSpec,
 	},
+	"cozystack_rabbitmq": {
+		client.RabbitMQResource(), rabbitmqSchema,
+		newAppResource[rabbitmqResourceModel, *rabbitmqResourceModel](client.RabbitMQResource(), "rabbitmq", rabbitmqSchema),
+		func() map[string]any { return withoutKey(fullRabbitmqSpec(), "vhosts") },
+	},
 	"cozystack_vpn": {
 		client.VPNResource(), vpnSchema,
 		newAppResource[vpnResourceModel, *vpnResourceModel](client.VPNResource(), "vpn", vpnSchema),

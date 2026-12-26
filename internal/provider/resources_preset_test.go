@@ -36,6 +36,9 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 	qdrant := withoutQdrantSpecValues(storedQdrant())
 	qdrant.ResourcesPreset = preset
 
+	rabbitmq := withoutRabbitmqSpecValues(storedRabbitmq())
+	rabbitmq.ResourcesPreset = preset
+
 	mariadb := withoutMariadbSpecValues(storedMariadb())
 	mariadb.ResourcesPreset = preset
 
@@ -68,6 +71,7 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 		"cozystack_openbao":      {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},
 		"cozystack_postgres":     {postgresSchema(), storedPostgresql(), postgres, storedPostgresql().Resources},
 		"cozystack_qdrant":       {qdrantSchema(), storedQdrant(), qdrant, storedQdrant().Resources},
+		"cozystack_rabbitmq":     {rabbitmqSchema(), storedRabbitmq(), rabbitmq, storedRabbitmq().Resources},
 		"cozystack_redis":        {redisSchema(), storedRedis(), redis, storedRedis().Resources},
 		"cozystack_tcpbalancer":  {tcpbalancerSchema(), storedTCPBalancer(), tcpbalancer, storedTCPBalancer().Resources},
 		"cozystack_valkey":       {valkeySchema(), storedValkey(), valkey, storedValkey().Resources},

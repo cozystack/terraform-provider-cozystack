@@ -375,9 +375,14 @@ func TestMariadbRemovedUserKeepsAStoredRole(t *testing.T) {
 
 	isError := func(d *tfprotov6.Diagnostic) bool { return d.Severity == tfprotov6.DiagnosticSeverityError }
 
-	for _, update := range []tftypes.Value{config, withWaitTimeout(t, config)} {
-		if planned := h.planUnchecked(state, update, nil); !slices.ContainsFunc(planned.Diagnostics, isError) {
-			t.Errorf("diagnostics = %v, want an error", planned.Diagnostics)
+	for name, prior := range map[string]tftypes.Value{
+		"every value stored": state,
+		"no storage class":   replaced(t, state, map[string]tftypes.Value{"storage_class": tftypes.NewValue(tftypes.String, nil)}),
+	} {
+		for _, update := range []tftypes.Value{config, withWaitTimeout(t, config)} {
+			if planned := h.planUnchecked(prior, leftOut(t, update, "storage_class"), nil); !slices.ContainsFunc(planned.Diagnostics, isError) {
+				t.Errorf("%s: diagnostics = %v, want an error", name, planned.Diagnostics)
+			}
 		}
 	}
 }

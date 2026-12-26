@@ -202,7 +202,7 @@ func TestMongodbConfiguredDatabaseAlwaysHasRoles(t *testing.T) {
 
 // A plan modifier alone makes this update, after the framework has marked the
 // computed values it finds in a changed configuration.
-func TestMongodbARevokedRoleWritesTheRolesOfEveryConfiguredDatabase(t *testing.T) {
+func TestMongodbARemovedRoleWritesTheRolesOfEveryConfiguredDatabase(t *testing.T) {
 	t.Parallel()
 
 	kind := keepStoredKinds()["mongodb"]

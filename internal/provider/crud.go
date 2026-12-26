@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"fmt"
-	"maps"
 	"strings"
 	"time"
 
@@ -251,25 +250,6 @@ func keepPlannedNulls(ctx context.Context, plan tfsdk.Plan, state *tfsdk.State, 
 			diags.Append(state.SetAttribute(ctx, path.Root(name), planned)...)
 		}
 	}
-}
-
-// keepPlannedTLSNulls returns resolved with every flag the planned tls block
-// left null set back to null, or the planned null for an unset block. It is the
-// nested counterpart of keepPlannedNulls, for a block the create sends.
-func keepPlannedTLSNulls(planned, resolved types.Object, objectType map[string]attr.Type) types.Object {
-	if planned.IsNull() {
-		return planned
-	}
-
-	flags := maps.Clone(resolved.Attributes())
-
-	for name, value := range planned.Attributes() {
-		if value.IsNull() {
-			flags[name] = value
-		}
-	}
-
-	return types.ObjectValueMust(objectType, flags)
 }
 
 // readResource is the shared resource Read implementation. A missing object is
