@@ -35,7 +35,7 @@ output "computeplane_node_groups" {
 
 - `chart_version` (String) Deployed chart version.
 - `id` (String) Synthetic identifier `namespace/name`.
-- `node_groups` (Attributes Map) Worker node groups of the cluster, keyed by group name. Read from `nodeGroups`. (see [below for nested schema](#nestedatt--node_groups))
+- `node_groups` (Attributes Map) Worker node groups of the cluster, keyed by group name. For an empty map the chart creates one group `md0`. Read from `nodeGroups`. (see [below for nested schema](#nestedatt--node_groups))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 

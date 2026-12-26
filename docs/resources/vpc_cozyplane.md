@@ -57,8 +57,8 @@ Optional:
 
 - `enabled` (Boolean) Whether the VPC has a gateway. `false` removes it together with the NAT gateway, the default routes and the default route table that the platform created for it; other routes that use them stop working. Without the gateway the other fields have no effect. Written to `gateway.enabled`. The chart default is `false`.
 - `ingress_load_balancer` (Boolean) Whether the gateway admits traffic of LoadBalancer Services to the workloads of the VPC. Written to `gateway.ingressLoadBalancer`. The chart default is `false`.
-- `load_balancer_class` (String) LoadBalancer implementation that allocates the external address for outgoing traffic; empty selects the cluster default. On Cozystack v1.8.0 a change has no effect on an address that is already allocated. Written to `gateway.loadBalancerClass`. The chart default is an empty string.
-- `nat` (Boolean) Whether the gateway gives workloads without an external address of their own a shared one for outgoing traffic. Written to `gateway.nat`. The chart default is `true`.
+- `load_balancer_class` (String) LoadBalancer implementation that allocates the external address for outgoing traffic; empty selects the cluster default. On Cozystack v1.8.0 a change has no effect once the LoadBalancer Service for that address exists, even while the address is pending. Written to `gateway.loadBalancerClass`. The chart default is an empty string.
+- `nat` (Boolean) Whether the gateway gives workloads without an external address of their own a shared one for outgoing traffic. `false` removes the NAT gateway with that address, and the default routes and the default route table that the platform created for it; other routes that use them stop working. Written to `gateway.nat`. The chart default is `true`.
 
 
 <a id="nestedatt--peers"></a>

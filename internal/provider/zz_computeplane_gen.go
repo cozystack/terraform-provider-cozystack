@@ -99,7 +99,7 @@ func genComputeplaneDataSourceSchema(legacy map[string]dsschema.Attribute) dssch
 					MarkdownDescription: "StorageClass for worker node persistent disks. Read from `nodeGroups.storageClass`.",
 				},
 			}},
-			MarkdownDescription: "Worker node groups of the cluster, keyed by group name. Read from `nodeGroups`.",
+			MarkdownDescription: "Worker node groups of the cluster, keyed by group name. For an empty map the chart creates one group `md0`. Read from `nodeGroups`.",
 		},
 	}
 
