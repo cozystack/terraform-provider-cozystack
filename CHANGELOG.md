@@ -4,7 +4,7 @@
 
 Tracks the Cozystack API at v1.8.0 (`apps.cozystack.io`), jumping straight from the 1.6 line; the 1.7 line is skipped.
 
-The pinned API also adds optional fields on several existing kinds; the provider does not model all of them yet. A value set outside Terraform on a field the provider does not model inside a modelled block, other than the deprecated `cluster.version` of `cozystack_foundationdb`, is dropped by the next in-place update of the object.
+The provider covers every spec field that the v1.8.0 API declares for the kinds it has a resource for, except the deprecated `subnets` of `cozystack_vminstance`, which `networks` replaces. A value set outside Terraform on a key that has no attribute, inside a modelled block, is dropped by the next in-place update of the object; the deprecated `cluster.version` of `cozystack_foundationdb` stays until `version` changes.
 
 ### Features
 
