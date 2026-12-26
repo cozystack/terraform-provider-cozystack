@@ -71,7 +71,9 @@ func (m *clickhouseModel) validatePlan(ctx context.Context, config tfsdk.Config,
 		return diags
 	}
 
-	value := func(names ...string) attr.Value { return plannedOrConfigured(m.Backup, configured, names...) }
+	value := func(name string, below ...string) attr.Value {
+		return plannedOrConfigured(m.Backup, configured, name, below...)
+	}
 
 	enabled, _ := value(attrEnabled).(types.Bool)
 	systemBucket, _ := value(attrUseSystemBucket).(types.Bool)
@@ -100,7 +102,7 @@ func (m *clickhouseModel) validatePlan(ctx context.Context, config tfsdk.Config,
 // always, and the restic password with them. A schedule not known yet demands
 // nothing. The region, for the sidecar, and the cleanup strategy, for the
 // CronJob, have usable API defaults, so only an empty one counts.
-func missingClickhouseBackupSettings(value func(names ...string) attr.Value) []string {
+func missingClickhouseBackupSettings(value func(name string, below ...string) attr.Value) []string {
 	scheduled, secretNamed := knownText(value("schedule")), !unsetText(value("s3_credentials_secret", attrName))
 	if !scheduled && secretNamed {
 		return nil
@@ -141,23 +143,24 @@ func unsetText(value attr.Value) bool {
 	return value == nil || value.IsNull() || value.Equal(types.StringValue(""))
 }
 
-// plannedOrConfigured returns the planned value of the attribute at names, or
-// the configured one where the plan does not know it: null if the server fills
-// it in, unknown if the configuration does not know it yet.
-func plannedOrConfigured(planned, configured types.Object, names ...string) attr.Value {
-	value, fallback := planned.Attributes()[names[0]], configured.Attributes()[names[0]]
+// plannedOrConfigured returns the planned value of the attribute at name, or at
+// the path below it, and the configured one where the plan does not know it:
+// null if the server fills it in, unknown if the configuration does not know it
+// yet.
+func plannedOrConfigured(planned, configured types.Object, name string, below ...string) attr.Value {
+	value, fallback := planned.Attributes()[name], configured.Attributes()[name]
 	if value == nil || value.IsUnknown() {
 		value = fallback
 	}
 
-	if len(names) == 1 || value == nil || value.IsUnknown() {
+	if len(below) == 0 || value == nil || value.IsUnknown() {
 		return value
 	}
 
 	block, _ := value.(types.Object)
 	configuredBlock, _ := fallback.(types.Object)
 
-	return plannedOrConfigured(block, configuredBlock, names[1:]...)
+	return plannedOrConfigured(block, configuredBlock, below[0], below[1:]...)
 }
 
 func (m *clickhouseModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {

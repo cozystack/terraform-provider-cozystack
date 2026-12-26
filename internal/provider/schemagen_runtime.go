@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 // requiredInConfig stands in for Required on an attribute that has to be
@@ -495,9 +496,24 @@ func (emptyWhenLeftOutModifier) PlanModifyList(ctx context.Context, req planmodi
 // grants nothing is no reason for an update.
 func nullWhenLeftOut() nullWhenLeftOutModifier { return nullWhenLeftOutModifier{} }
 
-type nullWhenLeftOutModifier struct{}
+// emptyObjectWhenLeftOut is nullWhenLeftOut for an object that the API or the
+// chart needs in every entry: it plans the object without values.
+func emptyObjectWhenLeftOut() nullWhenLeftOutModifier { return nullWhenLeftOutModifier{empty: true} }
 
-func (nullWhenLeftOutModifier) Description(context.Context) string {
+type nullWhenLeftOutModifier struct{ empty bool }
+
+// plansEmptyObject reports whether attribute carries emptyObjectWhenLeftOut.
+func plansEmptyObject(attribute any) bool {
+	object, ok := attribute.(rschema.SingleNestedAttribute)
+
+	return ok && slices.Contains(object.PlanModifiers, planmodifier.Object(emptyObjectWhenLeftOut()))
+}
+
+func (m nullWhenLeftOutModifier) Description(context.Context) string {
+	if m.empty {
+		return "plans an empty object when a configured parent leaves the attribute out"
+	}
+
 	return "plans null when a configured parent leaves the attribute out"
 }
 
@@ -517,7 +533,7 @@ func (nullWhenLeftOutModifier) PlanModifyList(ctx context.Context, req planmodif
 	}
 }
 
-func (nullWhenLeftOutModifier) PlanModifyObject(ctx context.Context, req planmodifier.ObjectRequest, resp *planmodifier.ObjectResponse) {
+func (m nullWhenLeftOutModifier) PlanModifyObject(ctx context.Context, req planmodifier.ObjectRequest, resp *planmodifier.ObjectResponse) {
 	if !req.ConfigValue.IsNull() || !configuresParent(ctx, req.Config, req.Path) {
 		return
 	}
@@ -528,8 +544,20 @@ func (nullWhenLeftOutModifier) PlanModifyObject(ctx context.Context, req planmod
 		return value.IsUnknown() || len(list.Elements()) > 0
 	}
 
-	if resp.PlanValue.IsUnknown() || slices.ContainsFunc(slices.Collect(maps.Values(resp.PlanValue.Attributes())), grants) {
-		resp.PlanValue = types.ObjectNull(req.PlanValue.AttributeTypes(ctx))
+	if !resp.PlanValue.IsUnknown() && !slices.ContainsFunc(slices.Collect(maps.Values(resp.PlanValue.Attributes())), grants) {
+		return
+	}
+
+	attributes := req.PlanValue.AttributeTypes(ctx)
+	resp.PlanValue = types.ObjectNull(attributes)
+
+	if m.empty {
+		values := make(map[string]attr.Value, len(attributes))
+		for name, valueType := range attributes {
+			values[name], _ = valueType.ValueFromTerraform(ctx, tftypes.NewValue(valueType.TerraformType(ctx), nil))
+		}
+
+		resp.PlanValue = types.ObjectValueMust(attributes, values)
 	}
 }
 

@@ -1,28 +1,99 @@
 kind: MongoDB
 type: mongodb
 definition: mongodb.yaml
-skip: ["backup", "bootstrap", "shardingConfig"]
+keepStored: true
+attributes:
+  backup:
+    checkedRules: ["!(has(self.useSystemBucket) && self.useSystemBucket) || (has(self.enabled) && self.enabled)"]
+  backup.s3SecretKey: {sensitive: true}
+  databases.roles: {planModifiers: ["emptyObjectWhenLeftOut()"]}
+  databases.roles.admin: {followConfig: true}
+  databases.roles.readonly: {followConfig: true}
+  external: {followConfig: true}
+  shardingConfig.shards: {key: ["name"]}
+  users: {followConfig: true}
+  users.password:
+    sensitive: true
+    planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]
 resource:
-  description: "A Cozystack managed MongoDB instance, deployed inside a tenant namespace. The deprecated backup block, the bootstrap restore block, and detailed shardingConfig are not managed."
-  replace: ["databases", "external", "replicas", "resources", "resourcesPreset", "schedulingClass", "sharding", "size", "storageClass", "users", "version"]
+  description: "A Cozystack managed MongoDB instance, deployed inside a tenant namespace."
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    backup: "Backup configuration. Backups to the platform-managed bucket need `enabled = true` and `use_system_bucket = true` here, plus a `cozystack_backup_plan` or a `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. The other attributes are for the legacy backups that the chart manages itself and for `bootstrap`. A flag that has to survive a replacement must be set in the configuration. Written to `backup`."
+    backup.destinationPath: "Legacy. S3 path of the backups, such as `s3://bucket/path/`. Written to `backup.destinationPath`. The chart default is `s3://bucket/path/to/folder/`."
+    backup.enabled: "Whether the backup agents run. Without `use_system_bucket = true`, the chart also schedules its own backups with point-in-time recovery, and refuses to render without `s3_access_key` and `s3_secret_key`. Written to `backup.enabled`. The chart default is `false`."
+    backup.endpointURL: "Legacy. URL of the S3 endpoint. Written to `backup.endpointURL`. The chart default is `http://minio-gateway-service:9000`."
+    backup.insecureSkipTLSVerify: "Legacy. Whether to skip the verification of the certificate of the S3 endpoint. Written to `backup.insecureSkipTLSVerify`. The chart default is `false`."
+    backup.retentionPolicy: "Legacy. How many backups of `schedule` to keep: the number before `d`, such as `30d`. Written to `backup.retentionPolicy`. The chart default is `30d`."
+    backup.s3AccessKey: "Legacy. S3 access key ID. Written to `backup.s3AccessKey`. The chart default is an empty string."
+    backup.s3SecretKey: "Legacy. S3 secret access key. Written to `backup.s3SecretKey`. The chart default is an empty string."
+    backup.schedule: "Legacy. Cron schedule of the chart's backups. Use a `cozystack_backup_plan` instead. Written to `backup.schedule`. The chart default is `0 2 * * *`."
+    backup.useSystemBucket: "Whether the instance backs up to the platform-managed bucket in place of the S3 settings. It needs `enabled = true`, and the chart refuses to render it with `bootstrap.enabled = true`. The plan refuses `true` with `enabled` off. Written to `backup.useSystemBucket`. The chart default is `false`."
+    bootstrap: "Restore of a backup that the chart made. The S3 settings in `backup` say where the backup is. To restore a backup of a BackupClass, use a `cozystack_restore_job`. Written to `bootstrap`."
+    bootstrap.backupName: "Name of the backup, the last part of its path below `backup.destination_path`. Written to `bootstrap.backupName`. The chart default is an empty string."
+    bootstrap.enabled: "Whether to restore the backup into this instance. The chart refuses to render it without `backup_name` and the S3 settings. It stays on after the restore: turn it off once that is done. Written to `bootstrap.enabled`. The chart default is `false`."
+    bootstrap.recoveryTime: "Point in time to recover to, as `YYYY-MM-DD HH:MM:SS`; empty restores the backup alone. Written to `bootstrap.recoveryTime`. The chart default is an empty string."
+    databases: "Roles of the users, keyed by the name of the database. An entry does not create the database, and taking it out does not delete the data. Leaving the attribute out keeps the stored entries together with the access their roles grant. Leaving an entry out of a configured map removes it from the spec; a refreshed plan shows the removal. Written to `databases`."
+    databases.roles: "Users with access to the database. A name without an entry in `users` has no effect. Leaving the block, or a role in it, out of a configured entry removes the role from the spec. Written to `databases.roles`."
+    databases.roles.admin: "Users with the MongoDB roles `readWrite` and `dbAdmin` on the database. Written to `databases.roles.admin`."
+    databases.roles.readonly: "Users with the MongoDB role `read` on the database. Written to `databases.roles.readonly`."
+    external: "Whether the instance is reachable from outside the cluster: through a LoadBalancer Service for each replica, or, with `sharding = true`, through one for the mongos routers. Written to `external`. The chart default is `false`."
+    replicas: "Number of replicas in the replica set. With `sharding = true`, `sharding_config` says it instead. Written to `replicas`. The chart default is `3`."
+    sharding: "Whether to run a sharded cluster in place of a replica set. Written to `sharding`. The chart default is `false`."
+    shardingConfig: "Layout of the sharded cluster, used with `sharding = true`. Written to `shardingConfig`."
+    shardingConfig.configServerSize: "Persistent volume size of each config server. Written to `shardingConfig.configServerSize`. The chart default is `3Gi`."
+    shardingConfig.configServers: "Number of config servers. Written to `shardingConfig.configServers`. The chart default is `3`."
+    shardingConfig.mongos: "Number of mongos routers. Written to `shardingConfig.mongos`. The chart default is `2`."
+    shardingConfig.shards: "Shards of the cluster. A configured list replaces the stored one whole. Written to `shardingConfig.shards`. The chart default is one shard, `rs0`, with `3` replicas of `10Gi`."
+    shardingConfig.shards.name: "Name of the shard. Written to `shardingConfig.shards.name`."
+    shardingConfig.shards.replicas: "Number of replicas in the shard. Written to `shardingConfig.shards.replicas`."
+    shardingConfig.shards.size: "Persistent volume size of each replica of the shard. Written to `shardingConfig.shards.size`."
+    size: "Persistent volume size of each replica. With `sharding = true`, `sharding_config` says it instead. Written to `size`. The chart default is `10Gi`."
+    storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
+    users: "MongoDB users keyed by user name. The chart refuses to render while a user has no role in `databases`. Leaving the attribute out removes every user from the spec, as `users = {}` does; a refreshed plan shows the removal. Written to `users`."
+    users.password: "Password for the user. The chart generates one for a user it holds none for. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
+    version: "MongoDB major version, one of `v8`, `v7` and `v6`. Written to `version`. The chart default is `v8`."
 dataSource:
   description: "Read an existing Cozystack MongoDB instance by name and namespace."
-  replace: ["users"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
-    databases: "Databases keyed by name."
-    databases.roles: "User roles for this entry."
-    databases.roles.admin: "Users with admin privileges."
-    databases.roles.readonly: "Users with read-only privileges."
-    external: "The spec's `external`."
-    replicas: "Number of replicas."
+    backup: "Backup configuration. Read from `backup`."
+    backup.destinationPath: "Legacy. S3 path of the backups, such as `s3://bucket/path/`. Read from `backup.destinationPath`."
+    backup.enabled: "Whether the backup agents run. Without `use_system_bucket = true`, the chart also schedules its own backups with point-in-time recovery, and refuses to render without `s3_access_key` and `s3_secret_key`. Read from `backup.enabled`."
+    backup.endpointURL: "Legacy. URL of the S3 endpoint. Read from `backup.endpointURL`."
+    backup.insecureSkipTLSVerify: "Legacy. Whether to skip the verification of the certificate of the S3 endpoint. Read from `backup.insecureSkipTLSVerify`."
+    backup.retentionPolicy: "Legacy. How many backups of `schedule` to keep: the number before `d`, such as `30d`. Read from `backup.retentionPolicy`."
+    backup.s3AccessKey: "Legacy. S3 access key ID. Read from `backup.s3AccessKey`."
+    backup.s3SecretKey: "Legacy. S3 secret access key. Read from `backup.s3SecretKey`."
+    backup.schedule: "Legacy. Cron schedule of the chart's backups. Read from `backup.schedule`."
+    backup.useSystemBucket: "Whether the instance backs up to the platform-managed bucket in place of the S3 settings. It needs `enabled = true`, and the chart refuses to render it with `bootstrap.enabled = true`. Read from `backup.useSystemBucket`."
+    bootstrap: "Restore of a backup that the chart made. The S3 settings in `backup` say where the backup is. Read from `bootstrap`."
+    bootstrap.backupName: "Name of the backup, the last part of its path below `backup.destination_path`. Read from `bootstrap.backupName`."
+    bootstrap.enabled: "Whether to restore the backup into this instance. The chart refuses to render it without `backup_name` and the S3 settings. Read from `bootstrap.enabled`."
+    bootstrap.recoveryTime: "Point in time to recover to, as `YYYY-MM-DD HH:MM:SS`; empty restores the backup alone. Read from `bootstrap.recoveryTime`."
+    databases: "Roles of the users, keyed by the name of the database. An entry does not create the database, and taking it out does not delete the data. Read from `databases`."
+    databases.roles: "Users with access to the database. A name without an entry in `users` has no effect. Read from `databases.roles`."
+    databases.roles.admin: "Users with the MongoDB roles `readWrite` and `dbAdmin` on the database. Read from `databases.roles.admin`."
+    databases.roles.readonly: "Users with the MongoDB role `read` on the database. Read from `databases.roles.readonly`."
+    external: "Whether the instance is reachable from outside the cluster: through a LoadBalancer Service for each replica, or, with `sharding = true`, through one for the mongos routers. Read from `external`."
+    replicas: "Number of replicas in the replica set. With `sharding = true`, `sharding_config` says it instead. Read from `replicas`."
     resources: "Explicit CPU and memory per replica, when set."
     resources.cpu: "CPU available to each replica."
     resources.memory: "Memory available to each replica."
     resourcesPreset: "Sizing preset."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
-    sharding: "The spec's `sharding`."
-    size: "Persistent volume size."
-    storageClass: "StorageClass used to store the data."
-    version: "MongoDB major version."
+    sharding: "Whether to run a sharded cluster in place of a replica set. Read from `sharding`."
+    shardingConfig: "Layout of the sharded cluster, used with `sharding = true`. Read from `shardingConfig`."
+    shardingConfig.configServerSize: "Persistent volume size of each config server. Read from `shardingConfig.configServerSize`."
+    shardingConfig.configServers: "Number of config servers. Read from `shardingConfig.configServers`."
+    shardingConfig.mongos: "Number of mongos routers. Read from `shardingConfig.mongos`."
+    shardingConfig.shards: "Shards of the cluster. Read from `shardingConfig.shards`."
+    shardingConfig.shards.name: "Name of the shard. Read from `shardingConfig.shards.name`."
+    shardingConfig.shards.replicas: "Number of replicas in the shard. Read from `shardingConfig.shards.replicas`."
+    shardingConfig.shards.size: "Persistent volume size of each replica of the shard. Read from `shardingConfig.shards.size`."
+    size: "Persistent volume size of each replica. With `sharding = true`, `sharding_config` says it instead. Read from `size`."
+    storageClass: "StorageClass used to store the data. Read from `storageClass`."
+    users: "MongoDB users keyed by user name. The chart refuses to render while a user has no role in `databases`. Read from `users`."
+    users.password: "Password for the user. Read from `users.password`."
+    version: "MongoDB major version, one of `v8`, `v7` and `v6`. Read from `version`."
