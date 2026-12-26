@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -145,12 +146,7 @@ func partsWithKnownNulls(
 		configuredElements, elements := block.Elements(), typed.Elements()
 
 		for index, element := range elements {
-			var config attr.Value
-			if index < len(configuredElements) {
-				config = configuredElements[index]
-			}
-
-			elements[index] = withKnownNulls(ctx, attribute, element, config, storedElement(attribute, element, held), dotted, defaults, &diags)
+			elements[index] = withKnownNulls(ctx, attribute, element, elementAt(configuredElements, index), storedElement(attribute, element, held), dotted, defaults, &diags)
 		}
 
 		settled, valueDiags := types.ListValue(typed.ElementType(ctx), elements)
@@ -169,11 +165,19 @@ func unsetIn(planned, configured, stored attr.Value) bool {
 }
 
 // refuseUnplannedValues returns a check of the live spec for a value where the
-// plan and the state it was made from both hold null, and for another value of
-// an immutable attribute where state holds null. The update would remove or
+// plan and the state it was made from both hold null, for another value of an
+// immutable attribute where state holds null, and for an entry that state lacks
+// of a map or a list that the plan keeps as stored. The update would remove or
 // change such a value, and the plan did not show it.
-func refuseUnplannedValues(ctx context.Context, plan tfsdk.Plan, state tfsdk.State, spec generatedSpec, diags *diag.Diagnostics) func(live map[string]any) error {
-	type attributeValues struct{ planned, stored attr.Value }
+func refuseUnplannedValues(
+	ctx context.Context,
+	config tfsdk.Config,
+	plan tfsdk.Plan,
+	state tfsdk.State,
+	spec generatedSpec,
+	diags *diag.Diagnostics,
+) func(live map[string]any) error {
+	type attributeValues struct{ planned, configured, stored attr.Value }
 
 	keys := spec.specKeys()
 	values := map[string]attributeValues{}
@@ -188,20 +192,21 @@ func refuseUnplannedValues(ctx context.Context, plan tfsdk.Plan, state tfsdk.Sta
 			continue
 		}
 
-		var planned, stored attr.Value
+		var planned, configured, stored attr.Value
 
 		diags.Append(plan.GetAttribute(ctx, path.Root(name), &planned)...)
+		diags.Append(config.GetAttribute(ctx, path.Root(name), &configured)...)
 		diags.Append(state.GetAttribute(ctx, path.Root(name), &stored)...)
 
-		values[name] = attributeValues{planned, stored}
+		values[name] = attributeValues{planned, configured, stored}
 	}
 
 	return func(live map[string]any) error {
 		unplanned := handWritten(live)
 
 		for name, value := range values {
-			unplanned = append(unplanned, unplannedValues(plan.Schema.GetAttributes()[name],
-				value.planned, value.stored, live[keys[name]], path.Root(name), name, keys)...)
+			unplanned = append(unplanned, unplannedValues(ctx, plan.Schema.GetAttributes()[name],
+				value.planned, value.configured, value.stored, live[keys[name]], path.Root(name), name, keys)...)
 		}
 
 		if len(unplanned) == 0 {
@@ -215,8 +220,10 @@ func refuseUnplannedValues(ctx context.Context, plan tfsdk.Plan, state tfsdk.Sta
 }
 
 // unplannedValues lists the paths at and below planned that are null in the
-// plan and in state while live has a value there, and those of unreadImmutables.
-func unplannedValues(attribute any, planned, stored attr.Value, live any, attributePath path.Path, dotted string, keys map[string]string) []string {
+// plan and in state while live has a value there, those of unreadImmutables and
+// those of unseenEntries. A nil configured value has no enclosing block or entry
+// in the configuration.
+func unplannedValues(ctx context.Context, attribute any, planned, configured, stored attr.Value, live any, attributePath path.Path, dotted string, keys map[string]string) []string {
 	if stored == nil || live == nil || planned.IsUnknown() {
 		return nil
 	}
@@ -229,36 +236,115 @@ func unplannedValues(attribute any, planned, stored attr.Value, live any, attrib
 		return unreadImmutables(attribute, planned, live, attributePath, dotted, keys)
 	}
 
+	if planned.IsNull() {
+		return nil
+	}
+
 	var out []string
+
+	if keepsEntries(attribute, configured) {
+		out = unseenEntries(ctx, attribute, stored, live, attributePath, dotted, keys)
+	}
 
 	switch typed := planned.(type) {
 	case types.Object:
+		block, _ := configured.(types.Object)
 		held, _ := stored.(types.Object)
 		fields, _ := live.(map[string]any)
 
 		for name, part := range typed.Attributes() {
 			child := childPath(dotted, name)
-			out = append(out, unplannedValues(childAttribute(attribute, name), part,
-				held.Attributes()[name], fields[keys[child]], attributePath.AtName(name), child, keys)...)
+			out = append(out, unplannedValues(ctx, childAttribute(attribute, name), part,
+				block.Attributes()[name], held.Attributes()[name], fields[keys[child]], attributePath.AtName(name), child, keys)...)
 		}
 	case types.Map:
+		block, _ := configured.(types.Map)
 		held, _ := stored.(types.Map)
 		entries, _ := live.(map[string]any)
 
 		for name, entry := range typed.Elements() {
-			out = append(out, unplannedValues(attribute, entry, held.Elements()[name], entries[name], attributePath.AtMapKey(name), dotted, keys)...)
+			out = append(out, unplannedValues(ctx, attribute, entry,
+				block.Elements()[name], held.Elements()[name], entries[name], attributePath.AtMapKey(name), dotted, keys)...)
 		}
 	case types.List:
+		block, _ := configured.(types.List)
 		held, _ := stored.(types.List)
+		configuredElements := block.Elements()
 		elements, _ := live.([]any)
 
 		for index, element := range typed.Elements() {
-			out = append(out, unplannedValues(attribute, element, storedElement(attribute, element, held),
-				liveElement(attribute, element, elements, dotted, keys), attributePath.AtListIndex(index), dotted, keys)...)
+			out = append(out, unplannedValues(ctx, attribute, element, elementAt(configuredElements, index), storedElement(attribute, element, held),
+				liveElement(ctx, attribute, element, elements, dotted, keys), attributePath.AtListIndex(index), dotted, keys)...)
 		}
 	}
 
 	return out
+}
+
+// keepsEntries reports whether the plan holds the stored entries of attribute
+// because the configuration leaves it out and it does not follow the
+// configuration.
+func keepsEntries(attribute any, configured attr.Value) bool {
+	if configured == nil {
+		return true
+	}
+
+	return configured.IsNull() && !carriesModifier[emptyWhenLeftOutModifier](attribute) && !carriesModifier[nullWhenLeftOutModifier](attribute)
+}
+
+// unseenEntries lists the paths of the live map entries that stored lacks, and
+// attributePath when stored lacks a live list element.
+func unseenEntries(ctx context.Context, attribute any, stored attr.Value, live any, attributePath path.Path, dotted string, keys map[string]string) []string {
+	var out []string
+
+	switch held := stored.(type) {
+	case types.Map:
+		entries, _ := live.(map[string]any)
+
+		for name := range entries {
+			if _, seen := held.Elements()[name]; !seen {
+				out = append(out, attributePath.AtMapKey(name).String())
+			}
+		}
+	case types.List:
+		elements, _ := live.([]any)
+		seen := held.Elements()
+
+		for _, element := range elements {
+			index := slices.IndexFunc(seen, func(candidate attr.Value) bool {
+				return sameElement(ctx, attribute, candidate, element, dotted, keys)
+			})
+			if index < 0 {
+				return []string{attributePath.String()}
+			}
+
+			seen = slices.Delete(seen, index, index+1)
+		}
+	}
+
+	return out
+}
+
+// sameElement reports whether live is the list element that value describes: the
+// one with its key or, in a list without keys, an equal one.
+func sameElement(ctx context.Context, attribute any, value attr.Value, live any, dotted string, keys map[string]string) bool {
+	if keyed, ok := elementKeys(attribute); ok {
+		return hasKeyOf(ctx, keyed, value, live, dotted, keys)
+	}
+
+	return readsAs(ctx, value, live, dotted, keys)
+}
+
+// readsAs reports whether a refresh would read live as value. The two are
+// compared the way the provider writes them: live can hold what a refresh drops
+// or converts, and state can hold another spelling of the same JSON.
+func readsAs(ctx context.Context, value attr.Value, live any, dotted string, keys map[string]string) bool {
+	var diags diag.Diagnostics
+
+	read, _ := expandSpecValue(ctx, flattenSpecValue(ctx, live, value.Type(ctx), dotted, keys, &diags), dotted, keys, &diags)
+	want, _ := expandSpecValue(ctx, value, dotted, keys, &diags)
+
+	return reflect.DeepEqual(want, read)
 }
 
 // unreadImmutables lists the paths at and below planned of the immutable
@@ -323,6 +409,15 @@ func elementKeys(attribute any) (keepStoredElements, bool) {
 	return keepStoredElements{}, false
 }
 
+// elementAt returns the element at index, or nil.
+func elementAt(elements []attr.Value, index int) attr.Value {
+	if index < len(elements) {
+		return elements[index]
+	}
+
+	return nil
+}
+
 // storedElement returns the one stored element with the key of element, or nil.
 func storedElement(attribute any, element attr.Value, stored types.List) attr.Value {
 	keyed, ok := elementKeys(attribute)
@@ -353,20 +448,13 @@ func storedElement(attribute any, element attr.Value, stored types.List) attr.Va
 }
 
 // liveElement returns the one live element with the key of element, or nil.
-func liveElement(attribute any, element attr.Value, live []any, dotted string, keys map[string]string) any {
+func liveElement(ctx context.Context, attribute any, element attr.Value, live []any, dotted string, keys map[string]string) any {
 	keyed, _ := elementKeys(attribute)
-	object, _ := element.(types.Object)
 
 	var found any
 
 	for _, candidate := range live {
-		fields, _ := candidate.(map[string]any)
-
-		if slices.ContainsFunc(keyed.keys, func(name string) bool {
-			want, _ := expandSpecScalar(object.Attributes()[name], dotted, &diag.Diagnostics{})
-
-			return want != fields[keys[childPath(dotted, name)]]
-		}) {
+		if !hasKeyOf(ctx, keyed, element, candidate, dotted, keys) {
 			continue
 		}
 
@@ -378,4 +466,17 @@ func liveElement(attribute any, element attr.Value, live []any, dotted string, k
 	}
 
 	return found
+}
+
+// hasKeyOf reports whether live has the key attributes of element, and lacks those
+// that element does not set.
+func hasKeyOf(ctx context.Context, keyed keepStoredElements, element attr.Value, live any, dotted string, keys map[string]string) bool {
+	object, _ := element.(types.Object)
+	fields, _ := live.(map[string]any)
+
+	return !slices.ContainsFunc(keyed.keys, func(name string) bool {
+		child := childPath(dotted, name)
+
+		return !readsAs(ctx, object.Attributes()[name], fields[keys[child]], child, keys)
+	})
 }

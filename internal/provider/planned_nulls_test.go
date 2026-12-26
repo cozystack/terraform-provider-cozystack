@@ -94,12 +94,7 @@ func (k keepStoredKind) optionalWithoutDefault() []string {
 	var out []string
 
 	for dotted := range k.spec.specKeys() {
-		parts := strings.Split(dotted, ".")
-
-		var attribute any = k.schema().Attributes[parts[0]]
-		for _, part := range parts[1:] {
-			attribute = childAttribute(attribute, part)
-		}
+		attribute := k.attribute(dotted)
 
 		typed, _ := attribute.(rschema.Attribute)
 		if typed.IsRequired() || validatesRequiredInConfig(attribute) || slices.Contains(k.spec.specDefaults(), dotted) {
@@ -112,6 +107,17 @@ func (k keepStoredKind) optionalWithoutDefault() []string {
 	slices.Sort(out)
 
 	return out
+}
+
+func (k keepStoredKind) attribute(dotted string) any {
+	parts := strings.Split(dotted, ".")
+
+	var attribute any = k.schema().Attributes[parts[0]]
+	for _, part := range parts[1:] {
+		attribute = childAttribute(attribute, part)
+	}
+
+	return attribute
 }
 
 func validatesRequiredInConfig(attribute any) bool {
