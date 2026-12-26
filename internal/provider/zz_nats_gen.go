@@ -285,6 +285,24 @@ var natsSpecKeys = map[string]string{
 
 func (*natsSpec) specKeys() map[string]string { return natsSpecKeys }
 
+func (*natsSpec) specDefaults() []string {
+	return []string{
+		"config",
+		"config.merge",
+		"config.resolver",
+		"external",
+		"jetstream",
+		"jetstream.enabled",
+		"jetstream.size",
+		"replicas",
+		"resources",
+		"resources_preset",
+		"storage_class",
+		"tls",
+		"users",
+	}
+}
+
 func (s *natsSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
 	return expandGeneratedSpec(ctx, s, genNatsSchema(nil), natsSpecKeys)
 }

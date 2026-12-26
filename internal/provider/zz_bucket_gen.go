@@ -131,6 +131,16 @@ var bucketSpecKeys = map[string]string{
 
 func (*bucketSpec) specKeys() map[string]string { return bucketSpecKeys }
 
+func (*bucketSpec) specDefaults() []string {
+	return []string{
+		"locking",
+		"locking_default_retention",
+		"storage_pool",
+		"ui",
+		"users",
+	}
+}
+
 func (s *bucketSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
 	return expandGeneratedSpec(ctx, s, genBucketSchema(nil), bucketSpecKeys)
 }

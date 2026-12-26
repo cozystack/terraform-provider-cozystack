@@ -208,6 +208,16 @@ var vmdiskSpecKeys = map[string]string{
 
 func (*vmdiskSpec) specKeys() map[string]string { return vmdiskSpecKeys }
 
+func (*vmdiskSpec) specDefaults() []string {
+	return []string{
+		"bind_immediately",
+		"optical",
+		"source",
+		"storage",
+		"storage_class",
+	}
+}
+
 func (s *vmdiskSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
 	return expandGeneratedSpec(ctx, s, genVmdiskSchema(nil), vmdiskSpecKeys)
 }

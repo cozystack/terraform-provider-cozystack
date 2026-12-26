@@ -15,9 +15,13 @@ type specField struct{ goName, goType, name string }
 
 // specModel returns the fields of a Kind's generated spec model, one per
 // spec attribute of its generated resource schema, and the spec key of each
-// of their attribute paths, list and map elements left out of the path.
-func (o *kindOverrides) specModel(attrs []*attr) ([]specField, map[string]string) {
-	var fields []specField
+// of their attribute paths, list and map elements left out of the path, and
+// those paths the API has a default for.
+func (o *kindOverrides) specModel(attrs []*attr) ([]specField, map[string]string, []string) {
+	var (
+		fields   []specField
+		defaults []string
+	)
 
 	keys := map[string]string{}
 
@@ -32,13 +36,17 @@ func (o *kindOverrides) specModel(attrs []*attr) ([]specField, map[string]string
 		}
 
 		fields = append(fields, specField{goFieldName(field.Name), goType, field.Name})
-		addSpecKeys(keys, field, "")
+		defaults = append(defaults, addSpecKeys(keys, field, "")...)
 	}
 
-	return fields, keys
+	slices.Sort(defaults)
+
+	return fields, keys, defaults
 }
 
-func addSpecKeys(keys map[string]string, field *attr, parent string) {
+// addSpecKeys adds the spec keys of field and the attributes below it, and
+// returns the paths of those with a default.
+func addSpecKeys(keys map[string]string, field *attr, parent string) []string {
 	dotted := field.Name
 	if parent != "" {
 		dotted = parent + "." + field.Name
@@ -46,9 +54,16 @@ func addSpecKeys(keys map[string]string, field *attr, parent string) {
 
 	keys[dotted] = field.SpecKey
 
-	for _, child := range field.Children {
-		addSpecKeys(keys, child, dotted)
+	var defaults []string
+	if field.Default != "" {
+		defaults = append(defaults, dotted)
 	}
+
+	for _, child := range field.Children {
+		defaults = append(defaults, addSpecKeys(keys, child, dotted)...)
+	}
+
+	return defaults
 }
 
 func goFieldName(name string) string {
@@ -69,7 +84,7 @@ func goFieldName(name string) string {
 func (e *emitter) specModel(overrides *kindOverrides, attrs []*attr) {
 	name := goName(overrides.Type)
 	model := strings.ToLower(name[:1]) + name[1:] + "Spec"
-	fields, keys := overrides.specModel(attrs)
+	fields, keys, defaults := overrides.specModel(attrs)
 
 	e.use(pkgContext)
 	e.use(pkgDiag)
@@ -93,6 +108,13 @@ func (e *emitter) specModel(overrides *kindOverrides, attrs []*attr) {
 
 	e.printf("}\n\n")
 	e.printf("func (*%s) specKeys() map[string]string { return %sKeys }\n\n", model, model)
+	e.printf("func (*%s) specDefaults() []string {\nreturn []string{\n", model)
+
+	for _, dotted := range defaults {
+		e.printf("%q,\n", dotted)
+	}
+
+	e.printf("}\n}\n\n")
 	e.printf("func (s *%s) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {\n"+
 		"return expandGeneratedSpec(ctx, s, gen%sSchema(nil), %sKeys)\n}\n\n", model, name, model)
 	e.printf("func (s *%s) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {\n"+

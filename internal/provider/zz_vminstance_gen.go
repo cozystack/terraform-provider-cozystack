@@ -424,6 +424,29 @@ var vminstanceSpecKeys = map[string]string{
 
 func (*vminstanceSpec) specKeys() map[string]string { return vminstanceSpecKeys }
 
+func (*vminstanceSpec) specDefaults() []string {
+	return []string{
+		"cloud_init",
+		"cloud_init_seed",
+		"cpu_model",
+		"disks",
+		"external",
+		"external_allow_icmp",
+		"external_method",
+		"external_ports",
+		"firmware",
+		"gpus",
+		"instance_profile",
+		"instance_type",
+		"netplan_dhcp",
+		"networks",
+		"resources",
+		"route_table",
+		"run_strategy",
+		"ssh_keys",
+	}
+}
+
 func (s *vminstanceSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
 	return expandGeneratedSpec(ctx, s, genVminstanceSchema(nil), vminstanceSpecKeys)
 }

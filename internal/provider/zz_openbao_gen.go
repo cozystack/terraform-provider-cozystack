@@ -255,6 +255,25 @@ var openbaoSpecKeys = map[string]string{
 
 func (*openbaoSpec) specKeys() map[string]string { return openbaoSpecKeys }
 
+func (*openbaoSpec) specDefaults() []string {
+	return []string{
+		"external",
+		"replicas",
+		"resources",
+		"resources_preset",
+		"seal",
+		"seal.allow_migration",
+		"seal.key_id",
+		"seal.previous_key_id",
+		"seal.previous_secret_name",
+		"seal.secret_name",
+		"seal.type",
+		"size",
+		"storage_class",
+		"ui",
+	}
+}
+
 func (s *openbaoSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
 	return expandGeneratedSpec(ctx, s, genOpenbaoSchema(nil), openbaoSpecKeys)
 }

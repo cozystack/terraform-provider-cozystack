@@ -57,6 +57,9 @@ type Resource struct {
 	// Superseded maps a deprecated dotted spec path to the top-level key that
 	// replaces it. Update drops the path when it changes that key's value.
 	Superseded map[string]string
+	// RefuseLive, when set, checks the live spec that this one update is about
+	// to change. An error stops the update before anything is sent.
+	RefuseLive func(live map[string]any) error
 	// KeepLive lists the spec paths, as keys from the top, that this one update
 	// fills from the live object wherever the expanded spec leaves them unset.
 	KeepLive [][]string
@@ -154,15 +157,10 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 
 		if !res.NoSpec {
 			live, _ := current.Object["spec"].(map[string]any)
-			spec := fillFromLive(keepUnmanaged(app.Spec, live, res.Managed), live, res.KeepLive)
-			spec = dropSuperseded(spec, live, res.Superseded)
-			spec = fillFromLive(spec, live, splitPaths(res.Preserve))
 
-			if res.Refuse != nil {
-				err = res.Refuse(spec)
-				if err != nil {
-					return Application{}, errors.Wrapf(err, "updating %s %s/%s", res.Kind, app.Namespace, app.Name)
-				}
+			spec, err := mergeSpec(res, app.Spec, live)
+			if err != nil {
+				return Application{}, errors.Wrapf(err, "updating %s %s/%s", res.Kind, app.Namespace, app.Name)
 			}
 
 			current.Object["spec"] = spec
@@ -182,6 +180,30 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 	}
 
 	return Application{}, errors.Wrapf(lastErr, "updating %s %s/%s after retry", res.Kind, app.Namespace, app.Name)
+}
+
+// mergeSpec returns the spec to send in place of live, or the error of a check
+// that refuses the update.
+func mergeSpec(res Resource, desired, live map[string]any) (map[string]any, error) {
+	if res.RefuseLive != nil {
+		err := res.RefuseLive(live)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	spec := fillFromLive(keepUnmanaged(desired, live, res.Managed), live, res.KeepLive)
+	spec = dropSuperseded(spec, live, res.Superseded)
+	spec = fillFromLive(spec, live, splitPaths(res.Preserve))
+
+	if res.Refuse != nil {
+		err := res.Refuse(spec)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return spec, nil
 }
 
 func keepUnmanaged(spec, live map[string]any, managed []string) map[string]any {
