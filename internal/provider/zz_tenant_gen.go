@@ -107,7 +107,7 @@ func genTenantSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed. On Cozystack v1.8.0 any change of the tenant `root` through the API, from this resource or another client, sets the reconciliation interval of its HelmRelease to `5m` instead of `1m`.", Attributes: attributes}
 }
 
 func genTenantDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {

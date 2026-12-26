@@ -3,12 +3,12 @@
 page_title: "cozystack_tenant Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed.
+  A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed. On Cozystack v1.8.0 any change of the tenant root through the API, from this resource or another client, sets the reconciliation interval of its HelmRelease to 5m instead of 1m.
 ---
 
 # cozystack_tenant (Resource)
 
-A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed.
+A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed. On Cozystack v1.8.0 any change of the tenant `root` through the API, from this resource or another client, sets the reconciliation interval of its HelmRelease to `5m` instead of `1m`.
 
 ## Example Usage
 
