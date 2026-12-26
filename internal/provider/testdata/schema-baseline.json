@@ -174,6 +174,10 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "id": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -5354,6 +5358,10 @@
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"
+    },
+    "host": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
     },
     "id": {
       "type": "StringAttribute",

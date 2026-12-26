@@ -34,6 +34,7 @@ output "bootbox_machines" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
+- `host` (String) Domain for the address `bootbox.<host>`, which the machines boot from. Read from `host`.
 - `id` (String) Synthetic identifier `namespace/name`.
 - `machines` (Attributes List) Machines to boot. Read from `machines`. (see [below for nested schema](#nestedatt--machines))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.

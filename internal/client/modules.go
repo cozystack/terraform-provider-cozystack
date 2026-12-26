@@ -46,7 +46,7 @@ func BootBoxResource() Resource {
 	return Resource{
 		Resource: "bootboxes",
 		Kind:     "BootBox",
-		Managed:  []string{"machines", "schedulingClass", "whitelist", "whitelistHTTP"},
+		Managed:  []string{"host", "machines", "schedulingClass", "whitelist", "whitelistHTTP"},
 	}
 }
 

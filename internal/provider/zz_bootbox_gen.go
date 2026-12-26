@@ -21,6 +21,13 @@ import (
 
 func genBootboxSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 	attributes := map[string]rschema.Attribute{
+		"host": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must be a DNS name in lowercase or an empty string")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Domain for the address `bootbox.<host>`, which the machines boot from; an empty string stands for the host of the tenant. Written to `host`.",
+		},
 		"machines": rschema.ListNestedAttribute{
 			Optional: true,
 			Computed: true,
@@ -132,6 +139,10 @@ func genBootboxSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 
 func genBootboxDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
+		"host": dsschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Domain for the address `bootbox.<host>`, which the machines boot from. Read from `host`.",
+		},
 		"machines": dsschema.ListNestedAttribute{
 			Computed: true,
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
@@ -210,6 +221,7 @@ func genBootboxDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.S
 }
 
 type bootboxSpec struct {
+	Host            types.String `tfsdk:"host"`
 	Machines        types.List   `tfsdk:"machines"`
 	SchedulingClass types.String `tfsdk:"scheduling_class"`
 	Whitelist       types.List   `tfsdk:"whitelist"`
@@ -217,6 +229,7 @@ type bootboxSpec struct {
 }
 
 var bootboxSpecKeys = map[string]string{
+	"host":                  "host",
 	"machines":              "machines",
 	"machines.arch":         "arch",
 	"machines.hostname":     "hostname",

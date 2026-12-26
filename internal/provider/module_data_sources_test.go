@@ -133,6 +133,7 @@ func moduleKinds() map[string]moduleKind {
 			}},
 		}},
 		"bootbox": {client.BootBoxResource(), bootboxSpecKeys, map[string]any{
+			"host": "example.com",
 			"machines": []any{map[string]any{
 				"arch": "amd64", "hostname": "node1", "ip": map[string]any{"address": "192.0.2.10", "gateway": "192.0.2.1", "netmask": "255.255.255.0"},
 				"leaseTime": int64(3600), "mac": []any{"00:00:5E:00:53:01"}, "nameServers": []any{"192.0.2.2"}, "timeServers": []any{"192.0.2.3"}, "uefi": true,

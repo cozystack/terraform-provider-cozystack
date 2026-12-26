@@ -10,17 +10,14 @@ import (
 )
 
 // typeOpenObjects gives an object that accepts unknown fields the properties
-// its override lists, and adds the strings marked undeclared. The list has to match the keys of the default, the only
+// its override lists. The list has to match the keys of the default, the only
 // place where such a definition names them. A path with json set becomes a
-// JSON string.
+// JSON string. Strings marked undeclared come last, because their parent can
+// be an object that gets its properties here.
 func (o *kindOverrides) typeOpenObjects(root *node) error {
 	var problems []string
 
 	for path := range o.Attributes {
-		if o.Attributes[path].Undeclared {
-			problems = append(problems, root.addUndeclared(path)...)
-		}
-
 		if o.Attributes[path].JSON {
 			problems = append(problems, root.markJSON(path)...)
 		}
@@ -38,6 +35,12 @@ func (o *kindOverrides) typeOpenObjects(root *node) error {
 
 		if object := root.Properties[path]; object != nil {
 			problems = append(problems, object.fieldsFromDefault(path, listed)...)
+		}
+	}
+
+	for path := range o.Attributes {
+		if o.Attributes[path].Undeclared {
+			problems = append(problems, root.addUndeclared(path)...)
 		}
 	}
 

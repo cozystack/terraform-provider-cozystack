@@ -1023,6 +1023,54 @@ func TestMonitoringUpdateKeepsTheKeysOutsideTheAPISchema(t *testing.T) {
 	}
 }
 
+func TestBootboxHost(t *testing.T) {
+	t.Parallel()
+
+	api := applicationAPI(client.BootBoxResource(), "bootbox", map[string]any{"host": "stored.example.com", "whitelistHTTP": true})
+	h, kind := moduleServer(t, "bootbox", api)
+	state, private := tftypes.NewValue(h.objectType, nil), []byte(nil)
+	class := func(name string) map[string]tftypes.Value {
+		return map[string]tftypes.Value{"scheduling_class": tftypes.NewValue(tftypes.String, name)}
+	}
+	host := func(name string) map[string]tftypes.Value {
+		return map[string]tftypes.Value{"host": tftypes.NewValue(tftypes.String, name)}
+	}
+
+	for step, test := range []struct {
+		attributes map[string]tftypes.Value
+		want       string
+	}{
+		{class("a"), "stored.example.com"},
+		{class("b"), "stored.example.com"},
+		{host("own.example.com"), "own.example.com"},
+		{class("c"), "own.example.com"},
+		{host(""), ""},
+	} {
+		config := h.moduleConfig(test.attributes)
+		applied, next := h.apply(state, config, h.plan("plan", state, config, private))
+		h.failOn("apply", applied.Diagnostics)
+
+		state, private = next, applied.Private
+
+		if got := liveSpec(t, client.New(api), kind.res, "bootbox")["host"]; got != test.want {
+			t.Errorf("step %d: host = %v, want %q", step, got, test.want)
+		}
+	}
+
+	for name, refused := range map[string]bool{"": false, "example.com": false, "Example.com": true, "example.com.": true, "https://example.com": true} {
+		validated, err := h.server.ValidateResourceConfig(context.Background(), &tfprotov6.ValidateResourceConfigRequest{
+			TypeName: h.typeName, Config: h.dynamic(h.moduleConfig(host(name))),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := strings.Contains(summaries(validated.Diagnostics), "ERROR"); got != refused {
+			t.Errorf("host %q refused = %v, want %v: %s", name, got, refused, summaries(validated.Diagnostics))
+		}
+	}
+}
+
 // The API defaults of oidc are what the create writes for a part left out.
 func TestMonitoringCreateReadsThePartsOfOIDC(t *testing.T) {
 	t.Parallel()

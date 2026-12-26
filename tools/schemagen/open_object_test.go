@@ -110,7 +110,8 @@ func TestUndeclaredAddsAString(t *testing.T) {
 
 	schema := `{"type":"object","properties":{
 		"outer":{"type":"object","default":{},"properties":{"mode":{"type":"string"}}},
-		"open":{"type":"object","default":{"a":"b"}}
+		"open":{"type":"object","default":{"a":"b"}},
+		"filled":{"type":"object","default":{"a":"b"},"x-kubernetes-preserve-unknown-fields":true}
 	}}`
 
 	generated := func(attributes string) (string, error) {
@@ -120,7 +121,7 @@ func TestUndeclaredAddsAString(t *testing.T) {
 		return squeezed(string(files["zz_widget_gen.go"])), err
 	}
 
-	code, err := generated("  open: {json: true}\n  outer.scrapeConfig: {undeclared: true, sensitive: true}\n  extraKey: {undeclared: true}\n")
+	code, err := generated("  open: {json: true}\n  outer.scrapeConfig: {undeclared: true, sensitive: true}\n  extraKey: {undeclared: true}\n  filled: {fieldsFromDefault: [\"a\"]}\n  filled.more: {undeclared: true}\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,8 @@ func TestUndeclaredAddsAString(t *testing.T) {
 	for _, want := range []string{
 		`"scrape_config": rschema.StringAttribute{ Optional: true, Computed: true, Sensitive: true,`,
 		`"scrape_config": dsschema.StringAttribute{ Computed: true, Sensitive: true,`,
-		`"extra_key": rschema.StringAttribute{ Optional: true,`,
+		`"more": rschema.StringAttribute{ Optional: true, Computed: true,`,
+		`"extra_key": rschema.StringAttribute{ Optional: true, Computed: true,`,
 	} {
 		if !strings.Contains(code, want) {
 			t.Errorf("the generated code lacks %q:\n%s", want, code)

@@ -66,8 +66,8 @@ type attributeOverride struct {
 	FieldsFromDefault []string `json:"fieldsFromDefault"`
 	JSON              bool     `json:"json"`
 
-	// Undeclared adds a string that the chart reads although the definition
-	// does not declare it.
+	// Undeclared adds an optional and computed string that the chart reads
+	// although the definition does not declare it.
 	Undeclared bool `json:"undeclared"`
 
 	// FollowConfig makes leaving the attribute out of the configuration plan
@@ -177,6 +177,10 @@ func (o *kindOverrides) apply(attrs []*attr) ([]*attr, error) {
 
 		if override.Required {
 			field.Required, field.Optional, field.Computed = true, false, false
+		}
+
+		if override.Undeclared {
+			field.Computed = true
 		}
 
 		if override.Validators != nil {
