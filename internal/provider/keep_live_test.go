@@ -78,6 +78,10 @@ func applicationAPI(res client.Resource, name string, spec map[string]any) *dyna
 		"metadata":   map[string]any{"name": name, "namespace": "tenant-root"},
 		"spec":       spec,
 	}}
+	if res.Kind == client.TenantResource().Kind {
+		live.Object["status"] = map[string]any{"namespace": "tenant-" + name}
+	}
+
 	gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
 
 	api := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(

@@ -22,6 +22,7 @@ func tenantSchema() rschema.Schema {
 		"status_namespace": rschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Namespace created for the tenant (`status.namespace`).",
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 		},
 		attrReady: rschema.BoolAttribute{
 			Computed:            true,
