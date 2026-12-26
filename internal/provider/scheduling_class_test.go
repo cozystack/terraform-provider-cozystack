@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -131,7 +132,7 @@ func TestSchedulingClass_UnsetLeavesTheKeyOut(t *testing.T) {
 }
 
 // Every Kind in the table exposes the attribute on its resource and its data
-// source, and the only other Kind with a scheduling_class is the tenant.
+// source; the other Kinds with a scheduling_class are the tenant and the modules.
 func TestSchedulingClass_SchemaCoverage(t *testing.T) {
 	t.Parallel()
 
@@ -174,6 +175,12 @@ func TestSchedulingClass_SchemaCoverage(t *testing.T) {
 	want := map[string]bool{"tenant": true}
 	for kind := range schedulingClassKinds {
 		want[kind] = true
+	}
+
+	for kind, module := range moduleKinds() {
+		if module.keys[attrSchedulingClass] != "" && !slices.Contains(dataSourceOnlyTypeNames, kind) {
+			want[kind] = true
+		}
 	}
 
 	if !reflect.DeepEqual(resources, want) {

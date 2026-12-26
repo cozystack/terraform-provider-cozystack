@@ -90,11 +90,14 @@ func TestGeneratedSchemasFitTheModels(t *testing.T) {
 	t.Parallel()
 
 	models := map[string]struct{ resource, dataSource any }{
+		"bootbox":          {bootboxResourceModel{}, bootboxModel{}},
 		"bucket":           {bucketResourceModel{}, bucketModel{}},
 		"clickhouse":       {clickhouseResourceModel{}, clickhouseModel{}},
+		"etcd":             {etcdResourceModel{}, etcdModel{}},
 		"external_dns":     {externalDNSResourceModel{}, externalDNSModel{}},
 		"foundationdb":     {foundationdbResourceModel{}, foundationdbModel{}},
 		"harbor":           {harborResourceModel{}, harborModel{}},
+		"ingress":          {ingressResourceModel{}, ingressModel{}},
 		"kafka":            {kafkaResourceModel{}, kafkaModel{}},
 		"kubernetes":       {kubernetesResourceModel{}, kubernetesModel{}},
 		"kubernetes_nodes": {kubernetesNodesResourceModel{}, kubernetesNodesModel{}},

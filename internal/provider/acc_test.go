@@ -1354,3 +1354,50 @@ resource "cozystack_scheduling_class" "test" {
 		},
 	})
 }
+
+// The tenant is created here, so the test changes no controller in use.
+func TestAccIngressResource(t *testing.T) {
+	config := func(settings string) string {
+		return `
+resource "cozystack_tenant" "test" {
+  name      = "tfaccmod"
+  namespace = "tenant-root"
+  ingress   = true
+}
+
+resource "cozystack_ingress" "test" {
+  namespace = cozystack_tenant.test.status_namespace
+  ` + settings + `
+}
+`
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             checkApplicationDestroy(client.TenantResource(), "cozystack_tenant"),
+		Steps: []resource.TestStep{
+			{
+				Config: config("replicas = 1"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_ingress.test", "id", "tenant-tfaccmod/ingress"),
+					resource.TestCheckResourceAttr("cozystack_ingress.test", "replicas", "1"),
+				),
+			},
+			{
+				ResourceName:            "cozystack_ingress.test",
+				ImportState:             true,
+				ImportStateId:           "tenant-tfaccmod",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"wait_for_ready", "wait_timeout", "ready", "chart_version"},
+			},
+			{
+				Config: config(`whitelist = ["192.0.2.0/24"]`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_ingress.test", "replicas", "1"),
+					resource.TestCheckResourceAttr("cozystack_ingress.test", "whitelist.0", "192.0.2.0/24"),
+				),
+			},
+		},
+	})
+}

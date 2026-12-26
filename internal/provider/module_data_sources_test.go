@@ -222,8 +222,10 @@ func readModule(t *testing.T, name string, kind moduleKind, spec map[string]any)
 func TestModuleDataSourcesReadTheWholeSpec(t *testing.T) {
 	t.Parallel()
 
-	if got := slices.Sorted(maps.Keys(moduleKinds())); !slices.Equal(got, dataSourceOnlyTypeNames) {
-		t.Errorf("kinds with a test spec = %v, want %v", got, dataSourceOnlyTypeNames)
+	for _, name := range dataSourceOnlyTypeNames {
+		if _, ok := moduleKinds()[name]; !ok {
+			t.Errorf("no test spec for %s", name)
+		}
 	}
 
 	for name, kind := range moduleKinds() {

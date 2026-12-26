@@ -17,9 +17,11 @@ import (
 // configuration leaves them out.
 func keptEntries() map[string][]string {
 	return map[string][]string{
+		"bootbox":      {"machines", "whitelist"},
 		"external_dns": {"domain_filters", "extra_args"},
 		"foundationdb": {"custom_parameters"},
 		"harbor":       {"management_whitelist"},
+		"ingress":      {"whitelist"},
 		"kafka":        {"topics"},
 		"kubernetes": {
 			"addons.ingress_nginx.hosts", "control_plane.api_server.admission_controllers", "control_plane.api_server.extra_args",
@@ -45,6 +47,7 @@ func keptEntries() map[string][]string {
 // left out keeps them too.
 func followingEntries() map[string][]string {
 	return map[string][]string{
+		"bootbox":          {"machines.mac", "machines.name_servers", "machines.time_servers"},
 		"bucket":           {"users"},
 		"clickhouse":       {"users"},
 		"kafka":            {"users"},

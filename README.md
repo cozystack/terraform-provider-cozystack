@@ -36,17 +36,17 @@ The provider is built to grow one kind at a time. A kind is a model, a schema, a
 
 ### Tenant modules
 
-Cozystack creates these objects itself: BootBox comes with a platform package, and the others with a tenant, most of them under a flag of `cozystack_tenant`. The provider reads them and has no resource for them.
+Cozystack creates these objects itself: BootBox comes with a platform package, and the others with a tenant, most of them under a flag of `cozystack_tenant`. A resource changes the settings of the existing object: it neither creates nor deletes it, and destroying the resource leaves the object as it is.
 
-| Kind | Data source |
-| --- | --- |
-| Etcd | [`cozystack_etcd`](docs/data-sources/etcd.md) |
-| Ingress controller | [`cozystack_ingress`](docs/data-sources/ingress.md) |
-| Monitoring | [`cozystack_monitoring`](docs/data-sources/monitoring.md) |
-| SeaweedFS object storage | [`cozystack_seaweedfs`](docs/data-sources/seaweedfs.md) |
-| ComputePlane | [`cozystack_computeplane`](docs/data-sources/computeplane.md) |
-| Info | [`cozystack_info`](docs/data-sources/info.md) |
-| BootBox | [`cozystack_bootbox`](docs/data-sources/bootbox.md) |
+| Kind | Resource | Data source |
+| --- | --- | --- |
+| Etcd | [`cozystack_etcd`](docs/resources/etcd.md) | [`cozystack_etcd`](docs/data-sources/etcd.md) |
+| Ingress controller | [`cozystack_ingress`](docs/resources/ingress.md) | [`cozystack_ingress`](docs/data-sources/ingress.md) |
+| Monitoring | — | [`cozystack_monitoring`](docs/data-sources/monitoring.md) |
+| SeaweedFS object storage | — | [`cozystack_seaweedfs`](docs/data-sources/seaweedfs.md) |
+| ComputePlane | — | [`cozystack_computeplane`](docs/data-sources/computeplane.md) |
+| Info | — | [`cozystack_info`](docs/data-sources/info.md) |
+| BootBox | [`cozystack_bootbox`](docs/resources/bootbox.md) | [`cozystack_bootbox`](docs/data-sources/bootbox.md) |
 
 ## Platform resources (`cozystack.io` group)
 

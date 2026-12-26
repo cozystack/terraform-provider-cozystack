@@ -10,9 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// moduleIdentity holds the attributes that the data sources of the Kinds the
-// platform creates share. These Kinds have no resource: deleting one through
-// the provider would delete a part of the platform.
+// moduleIdentity holds the attributes that the Kinds the platform creates share.
 type moduleIdentity struct {
 	ID           types.String `tfsdk:"id"`
 	Name         types.String `tfsdk:"name"`

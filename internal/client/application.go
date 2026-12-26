@@ -60,6 +60,9 @@ type Resource struct {
 	// KeepLive lists the spec paths, as keys from the top, that this one update
 	// fills from the live object wherever the expanded spec leaves them unset.
 	KeepLive [][]string
+	// FillLive, when set, returns the spec of this one update completed from
+	// the live one. It must not change either argument: a conflict calls it again.
+	FillLive func(spec, live map[string]any) map[string]any
 }
 
 func (r Resource) group() string {
@@ -196,6 +199,10 @@ func mergeSpec(res Resource, desired, live map[string]any) (map[string]any, erro
 
 	spec := fillFromLive(keepUnmanaged(desired, live, res.Managed), live, res.KeepLive)
 	spec = settleSuperseded(spec, live, res.Superseded)
+
+	if res.FillLive != nil {
+		spec = res.FillLive(spec, live)
+	}
 
 	if res.Refuse != nil {
 		err := res.Refuse(spec)

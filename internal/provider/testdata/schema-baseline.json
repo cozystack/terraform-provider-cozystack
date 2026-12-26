@@ -5337,6 +5337,108 @@
       "mode": "optional+computed"
     }
   },
+  "resource bootbox": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "machines": {
+      "type": "ListNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "machines.arch": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "machines.hostname": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "machines.ip": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "machines.ip.address": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "machines.ip.gateway": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "machines.ip.netmask": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "machines.lease_time": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "machines.mac": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "machines.name_servers": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "machines.time_servers": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "machines.uefi": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "whitelist": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional+computed"
+    },
+    "whitelist_http": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    }
+  },
   "resource bucket": {
     "chart_version": {
       "type": "StringAttribute",
@@ -5619,6 +5721,76 @@
     "users.readonly": {
       "type": "BoolAttribute",
       "mode": "optional+computed"
+    },
+    "version": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource etcd": {
+    "affinity": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
     },
     "version": {
       "type": "StringAttribute",
@@ -6228,6 +6400,76 @@
     },
     "wait_timeout": {
       "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource ingress": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cloudflare_proxy": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "proxy_protocol": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "scheduling_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "whitelist": {
+      "type": "ListAttribute of basetypes.StringType",
       "mode": "optional+computed"
     }
   },

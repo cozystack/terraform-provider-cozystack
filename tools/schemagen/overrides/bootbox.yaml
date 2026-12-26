@@ -1,7 +1,26 @@
 kind: BootBox
 type: bootbox
 definition: bootbox.yaml
-dataSourceOnly: true
+keepStored: true
+attributes:
+  machines: {key: ["hostname"]}
+  whitelist: {validators: ["listvalidator.NoNullValues()"]}
+  whitelistHTTP: {followConfig: true}
+  machines.mac: {validators: ["listvalidator.NoNullValues()"]}
+  machines.nameServers: {validators: ["listvalidator.NoNullValues()"]}
+  machines.timeServers: {validators: ["listvalidator.NoNullValues()"]}
+resource:
+  description: "The settings of BootBox, which boots bare-metal machines over the network. The `bootbox` package of Cozystack creates it in `tenant-root` under the name `bootbox`. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when a configured `machines` or `whitelist` leaves out a machine or a network that the object holds, or when `whitelist_http` is left out and the object holds `false`: add the value to the configuration, or import the object to see the change in the plan. An attribute left out of the configuration keeps the value the object holds. There are two exceptions: `whitelist_http` follows the configuration, and an in-place update drops a field left out of an entry of `machines`. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the `bootbox` package put there: the timeout of an install or upgrade becomes `10m` instead of `5m`, and the reconciliation interval `5m` instead of `1m`. Use one resource per namespace: two of them overwrite each other's settings."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    machines: "Machines to boot. An update removes a machine left out of a configured list, and `[]` removes all of them; a create stops before the write instead. A `mac`, `name_servers` or `time_servers` left out of an entry plans no change by itself and stays on create; the next in-place update drops it, and its plan shows the value. Written to `machines`. The chart default is an empty list."
+    machines.arch: "CPU architecture. Written to `machines.arch`."
+    machines.leaseTime: "DHCP lease time. Written to `machines.leaseTime`."
+    machines.mac: "MAC addresses of the machine; without one it does not boot from BootBox. Written to `machines.mac`."
+    machines.uefi: "Whether the machine boots through UEFI. Written to `machines.uefi`."
+    whitelist: "Client networks allowed while `whitelist_http` is true; an empty list then allows none. Written to `whitelist`. The chart default is an empty list."
+    whitelistHTTP: "Whether HTTP access is limited to the networks in `whitelist`. Written to `whitelistHTTP`. The chart default is `true`."
+    schedulingClass: "The application's `schedulingClass`, an empty string for the class of the tenant. Cozystack decides which class the pods actually get. Written to `schedulingClass`."
 dataSource:
   description: "Read the BootBox instance, which boots bare-metal machines over the network. The `bootbox` package of Cozystack creates it in `tenant-root` under the name `bootbox`."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]

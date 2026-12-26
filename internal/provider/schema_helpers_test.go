@@ -23,8 +23,9 @@ import (
 
 // storageClassReplaceExempt lists the storage class attributes this guard does
 // not cover, by resource type and dotted attribute path. An entry belongs here
-// only for a class upstream deliberately keeps mutable.
-var storageClassReplaceExempt = map[string]bool{}
+// only for a class upstream deliberately keeps mutable, or for an object the
+// provider does not create, which a replacement would leave as it is.
+var storageClassReplaceExempt = map[string]bool{"cozystack_etcd.storage_class": true}
 
 // TestStorageClassRequiresReplace checks that every storage_class attribute,
 // nested ones included, plans a replacement when a configured value changes. A
@@ -138,6 +139,8 @@ func namedAttributes(t *testing.T, name string) map[string]map[string]schema.Att
 // optionalComputedNested lists every optional computed nested attribute of the
 // resource schemas as type.dotted.path, sorted.
 var optionalComputedNested = []string{
+	"cozystack_bootbox.machines",
+	"cozystack_bootbox.machines.ip",
 	"cozystack_bucket.users",
 	"cozystack_clickhouse.backup",
 	"cozystack_clickhouse.backup.endpoint_ca",
@@ -145,6 +148,7 @@ var optionalComputedNested = []string{
 	"cozystack_clickhouse.clickhouse_keeper",
 	"cozystack_clickhouse.resources",
 	"cozystack_clickhouse.users",
+	"cozystack_etcd.resources",
 	"cozystack_external_dns.aws",
 	"cozystack_external_dns.azure",
 	"cozystack_external_dns.cloudflare",
@@ -177,6 +181,7 @@ var optionalComputedNested = []string{
 	"cozystack_harbor.registry.resources",
 	"cozystack_harbor.trivy",
 	"cozystack_harbor.trivy.resources",
+	"cozystack_ingress.resources",
 	"cozystack_kafka.kafka",
 	"cozystack_kafka.kafka.resources",
 	"cozystack_kafka.tls",

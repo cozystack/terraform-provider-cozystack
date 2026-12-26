@@ -230,6 +230,13 @@ func (p *CozystackProvider) Resources(_ context.Context) []func() resource.Resou
 	return []func() resource.Resource{
 		newAppResource[tenantResourceModel, *tenantResourceModel](client.TenantResource(), "tenant", tenantSchema),
 		newAppResource[redisResourceModel, *redisResourceModel](client.RedisResource(), "redis", redisSchema),
+		newModuleResource[etcdResourceModel, *etcdResourceModel](
+			client.EtcdResource(), "etcd", moduleResourceSchema("etcd", genEtcdSchema), tenantModule("etcd")),
+		newModuleResource[ingressResourceModel, *ingressResourceModel](
+			client.IngressResource(), "ingress", moduleResourceSchema("ingress", genIngressSchema), tenantModule("ingress")),
+		newModuleResource[bootboxResourceModel, *bootboxResourceModel](
+			client.BootBoxResource(), "bootbox", moduleResourceSchema("bootbox", genBootboxSchema),
+			module{"bootbox", "The `bootbox` package of Cozystack creates it in the tenant-root namespace."}),
 		newAppResource[qdrantResourceModel, *qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema),
 		newAppResource[externalDNSResourceModel, *externalDNSResourceModel](client.ExternalDNSResource(), "external_dns", externalDNSSchema),
 		newAppResource[valkeyResourceModel, *valkeyResourceModel](client.ValkeyResource(), "valkey", valkeySchema),

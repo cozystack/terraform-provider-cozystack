@@ -40,6 +40,12 @@ func newKeepStoredKind[M any, PM interface {
 
 func keepStoredKinds() map[string]keepStoredKind {
 	return map[string]keepStoredKind{
+		"bootbox": newKeepStoredKind[bootboxResourceModel](
+			client.BootBoxResource(), "bootbox", moduleResourceSchema("bootbox", genBootboxSchema), moduleKinds()["bootbox"].spec),
+		"etcd": newKeepStoredKind[etcdResourceModel](
+			client.EtcdResource(), "etcd", moduleResourceSchema("etcd", genEtcdSchema), moduleKinds()["etcd"].spec),
+		"ingress": newKeepStoredKind[ingressResourceModel](
+			client.IngressResource(), "ingress", moduleResourceSchema("ingress", genIngressSchema), moduleKinds()["ingress"].spec),
 		"bucket":       newKeepStoredKind[bucketResourceModel](client.BucketResource(), "bucket", bucketSchema, fullBucketSpec()),
 		"clickhouse":   newKeepStoredKind[clickhouseResourceModel](client.ClickHouseResource(), "clickhouse", clickhouseSchema, fullClickhouseSpec()),
 		"external_dns": newKeepStoredKind[externalDNSResourceModel](client.ExternalDNSResource(), "external_dns", externalDNSSchema, fullExternalDNSSpec()),

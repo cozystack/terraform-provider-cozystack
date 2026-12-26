@@ -142,10 +142,15 @@ func waitBehaviorAttributes() map[string]rschema.Attribute {
 }
 
 // waitTimeoutValidator applies the apply-time wait_timeout rules at plan time,
-// under the same condition: only when wait_for_ready asks for the wait.
-type waitTimeoutValidator struct{}
+// under the same condition: only when wait_for_ready asks for the wait, unless
+// always is set.
+type waitTimeoutValidator struct{ always bool }
 
-func (waitTimeoutValidator) Description(context.Context) string {
+func (v waitTimeoutValidator) Description(context.Context) string {
+	if v.always {
+		return "must be a positive Go duration"
+	}
+
 	return "must be a positive Go duration when wait_for_ready is true"
 }
 
@@ -153,7 +158,7 @@ func (v waitTimeoutValidator) MarkdownDescription(ctx context.Context) string {
 	return v.Description(ctx)
 }
 
-func (waitTimeoutValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+func (v waitTimeoutValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
 	var wait types.Bool
 
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, req.Path.ParentPath().AtName("wait_for_ready"), &wait)...)
@@ -162,7 +167,7 @@ func (waitTimeoutValidator) ValidateString(ctx context.Context, req validator.St
 		return
 	}
 
-	_, diags := waitDuration(wait.ValueBool(), req.ConfigValue)
+	_, diags := waitDuration(v.always || wait.ValueBool(), req.ConfigValue)
 	for _, d := range diags {
 		resp.Diagnostics.Append(diag.WithPath(req.Path, d))
 	}

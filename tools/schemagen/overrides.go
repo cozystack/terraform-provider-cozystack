@@ -35,8 +35,8 @@ type kindOverrides struct {
 	// KeepStored adds plan modifiers that keep stored values.
 	KeepStored bool `json:"keepStored"`
 
-	// DataSourceOnly is for a Kind whose objects the platform creates: it gets
-	// a data source with a generated spec model, and no resource.
+	// DataSourceOnly gives the Kind a data source with a generated spec model
+	// and no resource.
 	DataSourceOnly bool `json:"dataSourceOnly"`
 
 	Attributes map[string]attributeOverride `json:"attributes"`
