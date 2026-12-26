@@ -287,3 +287,32 @@ func TestTenantUpdateWritesTheLiveSpec(t *testing.T) {
 		})
 	}
 }
+
+// The planned status_namespace of a tenant is the namespace another resource is
+// configured with, so an unknown one would plan the replacement of that resource.
+func TestTenantUpdateKeepsDependentResources(t *testing.T) {
+	t.Parallel()
+
+	tenant := newKindServer(t, "cozystack_tenant", tenantSchema(), applicationClient(client.TenantResource(), "teama", fullTenantSpec()),
+		newAppResource[tenantResourceModel, *tenantResourceModel](client.TenantResource(), "tenant", tenantSchema))
+	state := tenant.read("teama")
+
+	planned, err := tenant.plan("tenant", state, tenant.unrelatedChange(state, true), nil).PlannedState.Unmarshal(tenant.objectType)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	namespace := rawAttribute(t, planned, "status_namespace")
+	if want := tftypes.NewValue(tftypes.String, "tenant-teama"); !namespace.Equal(want) {
+		t.Errorf("status_namespace = %v, want %v", namespace, want)
+	}
+
+	kind := keepStoredKinds()["qdrant"]
+	dependent := newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "db", kind.specs[0]), kind.resource)
+	prior := withRawAttribute(t, dependent.read("db"), attrNamespace, tftypes.NewValue(tftypes.String, "tenant-teama"))
+	config := withRawAttribute(t, dependent.unrelatedChange(prior, true), attrNamespace, namespace)
+
+	if replace := dependent.plan("dependent", prior, config, nil).RequiresReplace; len(replace) > 0 {
+		t.Errorf("the update of the tenant replaces the dependent resource over %v", replace)
+	}
+}
