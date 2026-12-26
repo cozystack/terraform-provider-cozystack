@@ -33,6 +33,9 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 	tcpbalancer := withoutSpecValues(storedTCPBalancer())
 	tcpbalancer.ResourcesPreset = preset
 
+	valkey := withoutValkeySpecValues(storedValkey())
+	valkey.ResourcesPreset = preset
+
 	vpn := withoutVPNSpecValues(storedVPN())
 	vpn.ResourcesPreset = preset
 
@@ -47,6 +50,7 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 		"cozystack_openbao":      {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},
 		"cozystack_qdrant":       {qdrantSchema(), storedQdrant(), qdrant, storedQdrant().Resources},
 		"cozystack_tcpbalancer":  {tcpbalancerSchema(), storedTCPBalancer(), tcpbalancer, storedTCPBalancer().Resources},
+		"cozystack_valkey":       {valkeySchema(), storedValkey(), valkey, storedValkey().Resources},
 		"cozystack_vpn":          {vpnSchema(), storedVPN(), vpn, storedVPN().Resources},
 	} {
 		plan, _ := planUpdateReplacing(t, typeName, tt.schema, tt.prior, tt.config)

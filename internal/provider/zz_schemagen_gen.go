@@ -40,6 +40,7 @@ func generatedKinds() []generatedKind {
 		{typeName: "redis", resource: genRedisSchema, dataSource: genRedisDataSourceSchema},
 		{typeName: "tcpbalancer", resource: genTcpbalancerSchema, dataSource: genTcpbalancerDataSourceSchema},
 		{typeName: "tenant", resource: genTenantSchema, dataSource: genTenantDataSourceSchema},
+		{typeName: "valkey", resource: genValkeySchema, dataSource: genValkeyDataSourceSchema},
 		{typeName: "vmdisk", resource: genVmdiskSchema, dataSource: genVmdiskDataSourceSchema},
 		{typeName: "vminstance", resource: genVminstanceSchema, dataSource: genVminstanceDataSourceSchema},
 		{typeName: "vpc", resource: genVpcSchema, dataSource: genVpcDataSourceSchema},

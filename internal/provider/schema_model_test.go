@@ -108,6 +108,7 @@ func TestGeneratedSchemasFitTheModels(t *testing.T) {
 		"redis":            {redisResourceModel{}, redisModel{}},
 		"tcpbalancer":      {tcpbalancerResourceModel{}, tcpbalancerModel{}},
 		"tenant":           {tenantResourceModel{}, tenantModel{}},
+		"valkey":           {valkeyResourceModel{}, valkeyModel{}},
 		"vmdisk":           {vmdiskResourceModel{}, vmdiskModel{}},
 		"vminstance":       {vminstanceResourceModel{}, vminstanceModel{}},
 		"vpc":              {vpcResourceModel{}, vpcModel{}},
