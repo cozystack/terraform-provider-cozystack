@@ -227,3 +227,64 @@ func TestKeepStoredOverridesDecodeAndEmit(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepStoredBlocksAndPresetsAreDescribed(t *testing.T) {
+	t.Parallel()
+
+	schema := `{"type":"object","properties":{
+		"resourcesPreset":{"type":"string","default":"s","description":"Preset used when omitted."},
+		"resources":{"type":"object","default":{},"description":"CPU.","properties":{"cpu":{"type":"string"}}},
+		"mixed":{"type":"object","default":{},"description":"Mixed.","properties":{"cpu":{"type":"string"},"size":{"type":"string","default":"1Gi"}}}
+	}}`
+
+	const (
+		preset   = "Sizing preset for the `resources` fields the spec does not hold. "
+		written  = "Written to `resourcesPreset`. The chart default is `s`."
+		keeps    = " On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset."
+		clearing = "CPU. Written to `resources`. Leaving a field out of a configured `resources` clears its stored value"
+	)
+
+	for name, tt := range map[string]struct {
+		overrides  string
+		want, lack []string
+	}{
+		"kept": {
+			fixtureIdentity + "keepStored: true\n",
+			[]string{
+				preset + written + keeps + `"`, clearing, "Mixed. Written to `mixed`.\"", "CPU. Read from `resources`.\"",
+				preset + "Read from `resourcesPreset`. The chart default is `s`.\"",
+			},
+			nil,
+		},
+		"not kept": {
+			fixtureIdentity,
+			[]string{preset + written + `"`, "CPU. Written to `resources`.\""},
+			[]string{keeps, clearing},
+		},
+		"kept, described by hand": {
+			fixtureIdentity + "keepStored: true\nresource:\n  descriptions:\n    resources: \"By hand.\"\n",
+			[]string{`"By hand."`},
+			[]string{clearing},
+		},
+	} {
+		definitions, overridesDir := writeFixture(t, schema, tt.overrides)
+
+		files, err := generate(definitions, overridesDir, "fixture")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+
+		code := string(files["zz_widget_gen.go"])
+		for _, want := range tt.want {
+			if !strings.Contains(code, want) {
+				t.Errorf("%s: generated code lacks %s", name, want)
+			}
+		}
+
+		for _, lack := range tt.lack {
+			if strings.Contains(code, lack) {
+				t.Errorf("%s: generated code has %s", name, lack)
+			}
+		}
+	}
+}

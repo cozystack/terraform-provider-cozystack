@@ -16,7 +16,8 @@ import (
 type changelogEntry struct {
 	shape, mode, defaultValue, validators, planModifiers, rules string
 
-	handWritten bool
+	// handWritten names the hand-written schema that has the attribute.
+	handWritten string
 }
 
 type changelogKind struct {
@@ -180,7 +181,16 @@ func newChangelogKind(def *appDefinition, overrides *kindOverrides) (changelogKi
 	kind := changelogKind{attributes: map[string]changelogEntry{}, nameLimits: nameLimits(def.schema.CozyName)}
 
 	for _, field := range prune(attrs, overrides.Skip) {
-		handWritten := slices.Contains(overrides.Resource.Replace, field.SpecKey) && slices.Contains(overrides.DataSource.Replace, field.SpecKey)
+		handWritten := ""
+
+		switch {
+		case !slices.Contains(overrides.Resource.Replace, field.SpecKey):
+		case slices.Contains(overrides.DataSource.Replace, field.SpecKey):
+			handWritten = "schema"
+		default:
+			handWritten = "resource schema"
+		}
+
 		addEntries([]*attr{field}, "", handWritten, kind.attributes)
 	}
 
@@ -200,7 +210,7 @@ func nameLimits(name *node) string {
 	return strings.Join(limits, ", ")
 }
 
-func addEntries(attrs []*attr, prefix string, handWritten bool, out map[string]changelogEntry) {
+func addEntries(attrs []*attr, prefix, handWritten string, out map[string]changelogEntry) {
 	for _, field := range attrs {
 		shape := field.Kind
 		if field.Kind == kindList || field.Kind == kindMap {
@@ -263,10 +273,10 @@ func compareEntries(before, after map[string]changelogEntry) []string {
 	return slices.Concat(added, changed, removed)
 }
 
-// lineEnd marks an attribute no generated schema has.
+// lineEnd marks an attribute that the generated resource schema lacks.
 func (e changelogEntry) lineEnd() string {
-	if e.handWritten {
-		return "; check the hand-written schema."
+	if e.handWritten != "" {
+		return "; check the hand-written " + e.handWritten + "."
 	}
 
 	return "."

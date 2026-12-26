@@ -414,10 +414,19 @@ func elementValidators(pkg string, item *node) []string {
 	return []string{pkg + ".ValueStringsAre(" + strings.Join(inner, ", ") + ")"}
 }
 
+const presetKey = "resourcesPreset"
+
 func describe(field *attr, n *node) string {
 	var b strings.Builder
 
-	if first := firstSentence(n.Description); first != "" {
+	first := firstSentence(n.Description)
+	if field.SpecKey == presetKey {
+		// The definitions say the preset applies when `resources` is omitted,
+		// but the charts merge the values the spec holds over it.
+		first = "Sizing preset for the `resources` fields the spec does not hold."
+	}
+
+	if first != "" {
 		b.WriteString(first + " ")
 	}
 

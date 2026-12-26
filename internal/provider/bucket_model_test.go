@@ -382,6 +382,40 @@ func TestBucketRecordsTheConfiguredReadonly(t *testing.T) {
 	}
 }
 
+// Terraform plans a replacement as a create without prior state, so it cannot
+// carry over a readonly flag that an update keeps.
+func TestBucketReplacementDropsAnUnrecordedReadonly(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	api := applicationClient(client.BucketResource(), "other", map[string]any{})
+	h := newBucketServer(t, api)
+
+	prior, config := bucketPlanFixture()
+	config.Users = bucketUsers(map[string]types.Bool{"reader": types.BoolNull(), "writer": types.BoolValue(false)})
+
+	configRaw := modelRaw(ctx, t, h.schema, &config)
+
+	update, _ := planUpdateWithPrivate(t, "cozystack_bucket", h.schema, &prior, &config, nil)
+	if want := modelRaw(ctx, t, h.schema, &prior); !update.Raw.Equal(want) {
+		t.Errorf("planned update %v, want the stored bucket %v", update.Raw, want)
+	}
+
+	absent := tftypes.NewValue(h.objectType, nil)
+	applied, _ := h.apply(absent, configRaw, h.plan("plan the replacement", absent, configRaw, nil))
+	h.failOn("apply the replacement", applied.Diagnostics)
+
+	got, err := api.Get(ctx, client.BucketResource(), "tenant-root", "assets")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]any{"reader": map[string]any{}, "writer": map[string]any{"readonly": false}}
+	if !reflect.DeepEqual(got.Spec["users"], want) {
+		t.Errorf("users of the new bucket = %v, want %v", got.Spec["users"], want)
+	}
+}
+
 // Clearing readonly is an update that only a plan modifier makes, so the
 // framework itself leaves the server-set attributes known.
 func TestBucketClearedReadonlyPlansServerAttributesUnknown(t *testing.T) {

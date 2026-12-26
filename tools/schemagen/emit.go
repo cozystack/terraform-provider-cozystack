@@ -325,7 +325,7 @@ func (e *emitter) dataSourceAttr(field *attr, override schemaOverride) {
 func description(field *attr, override schemaOverride) string {
 	text, ok := override.Descriptions[field.SpecPath]
 	if !ok {
-		text = field.Description
+		text = field.Description + keepStoredDescription(field)
 	}
 
 	// The docs list such an attribute as optional, so the description carries
@@ -335,6 +335,24 @@ func description(field *attr, override schemaOverride) string {
 	}
 
 	return text
+}
+
+// keepStoredDescription says what the plan modifiers of a Kind that keeps
+// stored values do to a block that clears them and to a sizing preset.
+func keepStoredDescription(field *attr) string {
+	switch {
+	case field.SpecKey == presetKey && len(field.PlanModifiers) > 0:
+		return " On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset."
+	case len(field.Children) > 0 && field.Kind == kindObject && !slices.ContainsFunc(field.Children, func(child *attr) bool {
+		return !slices.Contains(child.PlanModifiers, clearWhenLeftOut)
+	}):
+		return " Leaving a field out of a configured `" + field.Name + "` clears its stored value, so `" + field.Name + " = {}` clears every one," +
+			" but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object." +
+			" On an upgraded or imported object, or once an update ran with the block left out," +
+			" first apply the block with its values together with a change to another attribute, such as `wait_timeout`."
+	}
+
+	return ""
 }
 
 // dataSourceDescription is the description of a data source attribute, which

@@ -344,6 +344,8 @@ func (o *kindOverrides) declarationProblems(field *attr, override attributeOverr
 	return nil
 }
 
+const clearWhenLeftOut = "clearWhenLeftOut()"
+
 func addKeepStored(field *attr, override attributeOverride, listOfObjects bool) string {
 	modifier := typeNames(field).planPackage + ".UseNonNullStateForUnknown()"
 
@@ -353,7 +355,7 @@ func addKeepStored(field *attr, override attributeOverride, listOfObjects bool) 
 	case override.PlanModifiers != nil:
 		return ""
 	case field.Computed && field.Default == "":
-		modifier = "clearWhenLeftOut()"
+		modifier = clearWhenLeftOut
 	case listOfObjects:
 		var problem string
 

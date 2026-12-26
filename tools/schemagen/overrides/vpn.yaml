@@ -15,7 +15,7 @@ resource:
   descriptions:
     externalIPs: "External IPs for the service. With none, the chart creates a LoadBalancer service. Written to `externalIPs`."
     users: "VPN users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`."
-    users.password: "Password for the user. While the spec holds none, the chart generates one. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
+    users.password: "Password for the user. The chart generates a password only for a user it holds none for, so emptying a password leaves the old one valid; to revoke it, set a new value. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
 dataSource:
   description: "Read an existing Cozystack VPN by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
