@@ -43,7 +43,7 @@ output "ingress_whitelist" {
 - `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Read from `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.micro`.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
-- `whitelist` (List of String) Client networks allowed by the global setting of ingress-nginx; an empty list allows every client. Read from `whitelist`.
+- `whitelist` (List of String) Source address list that the chart writes to the global setting of ingress-nginx; an empty list leaves the setting out. Read from `whitelist`.
 
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`

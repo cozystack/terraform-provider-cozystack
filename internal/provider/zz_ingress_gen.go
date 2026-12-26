@@ -49,7 +49,7 @@ func genIngressDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.S
 		"whitelist": dsschema.ListAttribute{
 			Computed:            true,
 			ElementType:         types.StringType,
-			MarkdownDescription: "Client networks allowed by the global setting of ingress-nginx; an empty list allows every client. Read from `whitelist`.",
+			MarkdownDescription: "Source address list that the chart writes to the global setting of ingress-nginx; an empty list leaves the setting out. Read from `whitelist`.",
 		},
 	}
 
