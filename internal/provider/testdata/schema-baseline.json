@@ -539,11 +539,59 @@
       "type": "Int64Attribute",
       "mode": "computed"
     },
+    "core.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "core.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "core.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "core.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "database": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "database.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "database.size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "host": {
       "type": "StringAttribute",
       "mode": "computed"
     },
     "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "jobservice": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "jobservice.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "jobservice.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "jobservice.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "jobservice.resources_preset": {
       "type": "StringAttribute",
       "mode": "computed"
     },
@@ -579,6 +627,18 @@
       "type": "BoolAttribute",
       "mode": "computed"
     },
+    "redis": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "redis.replicas": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "redis.size": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "registry": {
       "type": "SingleNestedAttribute",
       "mode": "computed"
@@ -587,11 +647,55 @@
       "type": "Int64Attribute",
       "mode": "computed"
     },
+    "registry.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "registry.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "registry.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "registry.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "scheduling_class": {
       "type": "StringAttribute",
       "mode": "computed"
     },
     "storage_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "trivy": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "trivy.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "trivy.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "trivy.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "trivy.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "trivy.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "trivy.size": {
       "type": "StringAttribute",
       "mode": "computed"
     },
@@ -3316,6 +3420,34 @@
       "type": "Int64Attribute",
       "mode": "optional+computed"
     },
+    "core.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "core.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "core.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "core.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "database": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "database.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "database.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "host": {
       "type": "StringAttribute",
       "mode": "optional+computed"
@@ -3323,6 +3455,26 @@
     "id": {
       "type": "StringAttribute",
       "mode": "computed"
+    },
+    "jobservice": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "jobservice.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "jobservice.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "jobservice.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "jobservice.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
     },
     "management_whitelist": {
       "type": "ListAttribute of basetypes.StringType",
@@ -3356,6 +3508,18 @@
       "type": "BoolAttribute",
       "mode": "computed"
     },
+    "redis": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "redis.replicas": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "redis.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "registry": {
       "type": "SingleNestedAttribute",
       "mode": "optional+computed"
@@ -3364,11 +3528,55 @@
       "type": "Int64Attribute",
       "mode": "optional+computed"
     },
+    "registry.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "registry.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "registry.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "registry.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "scheduling_class": {
       "type": "StringAttribute",
       "mode": "optional"
     },
     "storage_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "trivy": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "trivy.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "trivy.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "trivy.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "trivy.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "trivy.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "trivy.size": {
       "type": "StringAttribute",
       "mode": "optional+computed"
     },

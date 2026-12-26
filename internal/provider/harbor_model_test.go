@@ -3,104 +3,130 @@ package provider
 import (
 	"context"
 	"maps"
-	"math"
 	"reflect"
-	"slices"
 	"testing"
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/harbor"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/path"
-	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-func harborStringList(items ...string) types.List {
-	elements := make([]attr.Value, 0, len(items))
-	for _, item := range items {
-		elements = append(elements, types.StringValue(item))
-	}
+func harborBlock(values map[string]attr.Value, names ...string) types.Object {
+	return schemaBlock(harborSchema(), values, names...)
+}
 
-	return types.ListValueMust(types.StringType, elements)
+// harborSized is the component name with its resources, their preset and extra.
+func harborSized(name string, extra map[string]attr.Value) types.Object {
+	values := map[string]attr.Value{
+		"resources": harborBlock(map[string]attr.Value{
+			"cpu": types.StringValue("500m"), "memory": types.StringValue("512Mi"),
+		}, name, "resources"),
+		"resources_preset": types.StringValue("t1.medium"),
+	}
+	maps.Copy(values, extra)
+
+	return harborBlock(values, name)
 }
 
 func fullHarborModel() harborModel {
+	str, number := types.StringValue, types.Int64Value
+
 	return harborModel{
-		Name:         types.StringValue("registry"),
-		Namespace:    types.StringValue("tenant-root"),
-		Host:         types.StringValue("registry.example.com"),
-		StorageClass: types.StringValue(""),
-
-		ManagementWhitelist: harborStringList("192.0.2.0/24"),
-		Nginx:               harborComponent(types.Int64Value(2)),
-		Portal:              harborComponent(types.Int64Value(2)),
-		Core:                harborComponent(types.Int64Value(2)),
-		Registry:            harborComponent(types.Int64Value(2)),
-
-		SchedulingClass: types.StringValue("gpu-west"),
+		Name:            str("registry"),
+		Namespace:       str("tenant-root"),
+		SchedulingClass: str("gpu-west"),
+		harborSpec: harborSpec{
+			Core:                harborSized("core", map[string]attr.Value{"replicas": number(2)}),
+			Database:            harborBlock(map[string]attr.Value{"replicas": number(3), "size": str("10Gi")}, "database"),
+			Host:                str("registry.example.com"),
+			Jobservice:          harborSized("jobservice", nil),
+			ManagementWhitelist: types.ListValueMust(types.StringType, []attr.Value{str("192.0.2.0/24"), str("2001:db8::/32")}),
+			Nginx:               harborBlock(map[string]attr.Value{"replicas": number(3)}, "nginx"),
+			Portal:              harborBlock(map[string]attr.Value{"replicas": number(4)}, "portal"),
+			Redis:               harborBlock(map[string]attr.Value{"replicas": number(5), "size": str("2Gi")}, "redis"),
+			Registry:            harborSized("registry", map[string]attr.Value{"replicas": number(6)}),
+			StorageClass:        str("local"),
+			Trivy:               harborSized("trivy", map[string]attr.Value{"enabled": types.BoolValue(false), "size": str("7Gi")}),
+		},
 	}
 }
 
-func TestHarborExpand_OmitsEmptyHost(t *testing.T) {
+func fullHarborSpec() map[string]any {
+	sized := func(extra map[string]any) map[string]any {
+		out := map[string]any{"resources": map[string]any{"cpu": "500m", "memory": "512Mi"}, "resourcesPreset": "t1.medium"}
+		maps.Copy(out, extra)
+
+		return out
+	}
+
+	return map[string]any{
+		"core":                sized(map[string]any{"replicas": int64(2)}),
+		"database":            map[string]any{"replicas": int64(3), "size": "10Gi"},
+		"host":                "registry.example.com",
+		"jobservice":          sized(nil),
+		"managementWhitelist": []any{"192.0.2.0/24", "2001:db8::/32"},
+		"nginx":               map[string]any{"replicas": int64(3)},
+		"portal":              map[string]any{"replicas": int64(4)},
+		"redis":               map[string]any{"replicas": int64(5), "size": "2Gi"},
+		"registry":            sized(map[string]any{"replicas": int64(6)}),
+		"storageClass":        "local",
+		"trivy":               sized(map[string]any{"enabled": false, "size": "7Gi"}),
+		"schedulingClass":     "gpu-west",
+	}
+}
+
+func TestHarborExpand(t *testing.T) {
 	t.Parallel()
 
 	model := fullHarborModel()
-	model.Host = types.StringValue("")
 
 	got, diags := model.expand(context.Background())
 	if diags.HasError() {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	if _, ok := got.Spec[attrHost]; ok {
-		t.Errorf("host key present for empty host, want omitted")
-	}
-}
-
-func TestHarborExpand_Host(t *testing.T) {
-	t.Parallel()
-
-	model := fullHarborModel()
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	if got.Spec[attrHost] != "registry.example.com" {
-		t.Errorf("host = %v, want registry.example.com", got.Spec[attrHost])
+	if want := fullHarborSpec(); !reflect.DeepEqual(got.Spec, want) {
+		t.Errorf("spec = %#v, want %#v", got.Spec, want)
 	}
 }
 
 func TestHarborFlatten_RoundTrip(t *testing.T) {
 	t.Parallel()
 
-	app := &client.Application{
-		Name:      "registry",
-		Namespace: "tenant-root",
-		Spec: map[string]any{
-			"host":         "registry.example.com",
-			"storageClass": "fast",
-		},
-		Status: client.ApplicationStatus{Version: "1.0.0", Ready: true},
-	}
-
 	var model harborModel
 
+	app := &client.Application{Name: "registry", Namespace: "tenant-root", Spec: fullHarborSpec()}
 	if diags := model.flatten(app); diags.HasError() {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	if model.Host.ValueString() != "registry.example.com" {
-		t.Errorf("host = %q, want registry.example.com", model.Host.ValueString())
+	want := fullHarborModel()
+	if !reflect.DeepEqual(model.harborSpec, want.harborSpec) || !model.SchedulingClass.Equal(want.SchedulingClass) {
+		t.Errorf("model = %v, want %v", model, want)
 	}
+}
 
-	if model.StorageClass.ValueString() != "fast" {
-		t.Errorf("storage_class = %q, want fast", model.StorageClass.ValueString())
+func TestHarborExpandRefusesANullWhitelistEntry(t *testing.T) {
+	t.Parallel()
+
+	model := fullHarborModel()
+	model.ManagementWhitelist = types.ListValueMust(types.StringType, []attr.Value{types.StringValue("192.0.2.0/24"), types.StringNull()})
+
+	if _, diags := model.expand(context.Background()); !diags.HasError() {
+		t.Error("no error for a null entry")
+	}
+}
+
+func TestHarborFlattenReportsAValueOfAnotherType(t *testing.T) {
+	t.Parallel()
+
+	var model harborModel
+
+	if diags := model.flatten(&client.Application{Spec: map[string]any{"core": "two"}}); !diags.HasError() {
+		t.Error("no error for a core that is not an object")
 	}
 }
 
@@ -115,108 +141,7 @@ func TestHarborExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertManagedKeys(t, got.Spec, client.HarborResource())
-	assertSpecCoverage(t, got.Spec, harbor.ConfigSpec{},
-		"core.resources", "core.resourcesPreset", "registry.resources", "registry.resourcesPreset",
-		"jobservice", "trivy", "database", "redis",
-	)
-}
-
-func TestHarborExpand_ManagementWhitelist(t *testing.T) {
-	t.Parallel()
-
-	tests := map[string]struct {
-		value   types.List
-		want    []any
-		present bool
-	}{
-		"null":      {value: types.ListNull(types.StringType)},
-		"unknown":   {value: types.ListUnknown(types.StringType)},
-		"empty":     {value: types.ListValueMust(types.StringType, nil), want: []any{}, present: true},
-		"populated": {value: harborStringList("192.0.2.0/24", "2001:db8::/32"), want: []any{"192.0.2.0/24", "2001:db8::/32"}, present: true},
-	}
-
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			model := fullHarborModel()
-			model.ManagementWhitelist = tt.value
-
-			got, diags := model.expand(context.Background())
-			if diags.HasError() {
-				t.Fatalf("expand diagnostics: %v", diags)
-			}
-
-			value, ok := got.Spec["managementWhitelist"]
-			if ok != tt.present || (ok && !reflect.DeepEqual(value, tt.want)) {
-				t.Errorf("managementWhitelist = %#v (present %v), want %#v (present %v)", value, ok, tt.want, tt.present)
-			}
-		})
-	}
-
-	model := fullHarborModel()
-	model.ManagementWhitelist = types.ListValueMust(types.StringType, []attr.Value{types.StringNull()})
-
-	if _, diags := model.expand(context.Background()); !diags.HasError() {
-		t.Errorf("expand of a list with a null entry returned no error")
-	}
-}
-
-func TestHarborFlatten_ManagementWhitelist(t *testing.T) {
-	t.Parallel()
-
-	tests := map[string]struct {
-		spec map[string]any
-		want types.List
-	}{
-		"absent":    {spec: map[string]any{}, want: types.ListNull(types.StringType)},
-		"empty":     {spec: map[string]any{"managementWhitelist": []any{}}, want: types.ListValueMust(types.StringType, []attr.Value{})},
-		"populated": {spec: map[string]any{"managementWhitelist": []any{"192.0.2.0/24"}}, want: harborStringList("192.0.2.0/24")},
-	}
-
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			var model harborModel
-
-			if diags := model.flatten(&client.Application{Spec: tt.spec}); diags.HasError() {
-				t.Fatalf("flatten diagnostics: %v", diags)
-			}
-
-			if !model.ManagementWhitelist.Equal(tt.want) {
-				t.Errorf("management_whitelist = %v, want %v", model.ManagementWhitelist, tt.want)
-			}
-		})
-	}
-}
-
-// The coverage guard treats a slice as a leaf.
-func TestHarborManagementWhitelistElementType(t *testing.T) {
-	t.Parallel()
-
-	if got := reflect.TypeFor[[]string](); reflect.TypeOf(harbor.ConfigSpec{}.ManagementWhitelist) != got {
-		t.Errorf("ConfigSpec.ManagementWhitelist is %v, want %v",
-			reflect.TypeOf(harbor.ConfigSpec{}.ManagementWhitelist), got)
-	}
-}
-
-func TestHarborSchema_ServerDefaultedAttributes(t *testing.T) {
-	t.Parallel()
-
-	attributes := harborSchema().Attributes
-
-	list, ok := attributes["management_whitelist"].(rschema.ListAttribute)
-	if !ok {
-		t.Fatalf("management_whitelist is %T, want a list attribute", attributes["management_whitelist"])
-	}
-
-	if !list.Optional || !list.Computed || list.Default != nil || len(list.PlanModifiers) != 0 ||
-		list.ElementType != types.StringType {
-		t.Errorf("management_whitelist optional=%v computed=%v default=%v modifiers=%d element=%v, "+
-			"want optional and computed strings with no default or modifier",
-			list.Optional, list.Computed, list.Default, len(list.PlanModifiers), list.ElementType)
-	}
+	assertSpecCoverage(t, got.Spec, harbor.ConfigSpec{})
 }
 
 func TestHarborModelFitsBothSchemas(t *testing.T) {
@@ -240,229 +165,163 @@ func TestHarborModelFitsBothSchemas(t *testing.T) {
 	}
 }
 
-var harborComponentKeys = []string{"nginx", "portal", "core", "registry"}
+func storedHarbor() *harborResourceModel {
+	prior := &harborResourceModel{
+		harborModel:  fullHarborModel(),
+		WaitForReady: types.BoolValue(false),
+		WaitTimeout:  types.StringValue("10m"),
+	}
+	prior.ID = types.StringValue("tenant-root/registry")
+	prior.Ready = types.BoolValue(true)
+	prior.ChartVersion = types.StringValue("1.0.0")
+	prior.UID = types.StringValue("uid-1")
 
-func harborComponent(replicas types.Int64) types.Object {
-	return types.ObjectValueMust(harborComponentObjectType(), map[string]attr.Value{attrReplicas: replicas})
+	return prior
 }
 
-func TestHarborExpand_ComponentReplicas(t *testing.T) {
+func withoutHarborSpec(model *harborResourceModel) {
+	withoutComputedValues(harborSchema(), &model.harborSpec)
+	withTypedNullsIn(context.Background(), harborSchema(), &model.harborModel)
+}
+
+// withoutHarborSpecValues is the stored object's configuration after every
+// computed generated spec attribute is removed from it.
+func withoutHarborSpecValues(prior *harborResourceModel) *harborResourceModel {
+	config := *prior
+	config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+	config.Ready = types.BoolNull()
+	withoutHarborSpec(&config)
+
+	return &config
+}
+
+func TestHarborRemovedValuesPlanNoChange(t *testing.T) {
 	t.Parallel()
 
-	tests := map[string]struct {
-		block types.Object
-		want  any
-	}{
-		"null block":       {block: types.ObjectNull(harborComponentObjectType())},
-		"unknown block":    {block: types.ObjectUnknown(harborComponentObjectType())},
-		"null replicas":    {block: harborComponent(types.Int64Null())},
-		"unknown replicas": {block: harborComponent(types.Int64Unknown())},
-		"set":              {block: harborComponent(types.Int64Value(3)), want: map[string]any{attrReplicas: int64(3)}},
+	prior := storedHarbor()
+
+	plan, replace := planUpdateReplacing(t, "cozystack_harbor", harborSchema(), prior, withoutHarborSpecValues(prior))
+	if want := modelRaw(context.Background(), t, harborSchema(), prior); !plan.Raw.Equal(want) {
+		t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
 	}
 
-	for _, key := range harborComponentKeys {
-		for name, tt := range tests {
-			t.Run(key+"/"+name, func(t *testing.T) {
-				t.Parallel()
-
-				model := fullHarborModel()
-				*model.components()[key] = tt.block
-
-				got, diags := model.expand(context.Background())
-				if diags.HasError() {
-					t.Fatalf("expand diagnostics: %v", diags)
-				}
-
-				value, ok := got.Spec[key]
-				if ok != (tt.want != nil) || (ok && !reflect.DeepEqual(value, tt.want)) {
-					t.Errorf("%s = %#v (present %v), want %#v", key, value, ok, tt.want)
-				}
-			})
-		}
+	if len(replace) > 0 {
+		t.Errorf("replacement planned for %v", replace)
 	}
 }
 
-func TestHarborFlatten_ComponentReplicas(t *testing.T) {
+func TestHarborUpdateWritesTheLiveSpec(t *testing.T) {
 	t.Parallel()
 
-	tests := map[string]struct {
-		block any
-		want  types.Object
+	unchanged := func(*harborResourceModel) {}
+	otherChange := func(config *harborResourceModel) { config.WaitTimeout = types.StringValue("20m") }
+
+	for name, tt := range map[string]struct {
+		prior, config func(*harborResourceModel)
+		want          func(spec map[string]any)
 	}{
-		"absent":           {want: types.ObjectNull(harborComponentObjectType())},
-		"without replicas": {block: map[string]any{"resourcesPreset": "t1.small"}, want: harborComponent(types.Int64Null())},
-		"int64":            {block: map[string]any{attrReplicas: int64(1)}, want: harborComponent(types.Int64Value(1))},
-		"float64": {
-			block: map[string]any{attrReplicas: float64(3), "resources": map[string]any{}, "resourcesPreset": "t1.small"},
-			want:  harborComponent(types.Int64Value(3)),
+		"the configuration leaves everything out": {unchanged, otherChange, func(map[string]any) {}},
+		"state lacks the spec":                    {withoutHarborSpec, otherChange, func(map[string]any) {}},
+		"state lacks a block, the configuration sets one value of it": {
+			func(prior *harborResourceModel) {
+				prior.Trivy = types.ObjectNull(prior.Trivy.AttributeTypes(context.Background()))
+			},
+			func(config *harborResourceModel) {
+				config.Trivy = harborBlock(map[string]attr.Value{"enabled": types.BoolValue(true)}, "trivy")
+			},
+			func(spec map[string]any) { spec["trivy"].(map[string]any)["enabled"] = true },
 		},
-	}
-
-	for _, key := range harborComponentKeys {
-		for name, tt := range tests {
-			t.Run(key+"/"+name, func(t *testing.T) {
-				t.Parallel()
-
-				spec := map[string]any{}
-				if tt.block != nil {
-					spec[key] = tt.block
-				}
-
-				var model harborModel
-
-				if diags := model.flatten(&client.Application{Spec: spec}); diags.HasError() {
-					t.Fatalf("flatten diagnostics: %v", diags)
-				}
-
-				if got := *model.components()[key]; !got.Equal(tt.want) {
-					t.Errorf("%s = %v, want %v", key, got, tt.want)
-				}
-			})
-		}
-	}
-}
-
-func TestHarborComponentReplicas_EachBlockToItsKey(t *testing.T) {
-	t.Parallel()
-
-	model := fullHarborModel()
-	model.Nginx = harborComponent(types.Int64Value(2))
-	model.Portal = harborComponent(types.Int64Value(3))
-	model.Core = harborComponent(types.Int64Value(4))
-	model.Registry = harborComponent(types.Int64Value(5))
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	for key, want := range map[string]int64{"nginx": 2, "portal": 3, "core": 4, "registry": 5} {
-		if block := got.Spec[key]; !reflect.DeepEqual(block, map[string]any{attrReplicas: want}) {
-			t.Errorf("%s = %#v, want replicas %d", key, block, want)
-		}
-	}
-
-	var read harborModel
-
-	if diags := read.flatten(got); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	for name, pair := range map[string][2]types.Object{
-		"nginx": {read.Nginx, model.Nginx}, "portal": {read.Portal, model.Portal},
-		"core": {read.Core, model.Core}, "registry": {read.Registry, model.Registry},
+		"the configuration sets one value of a block": {
+			unchanged,
+			func(config *harborResourceModel) {
+				config.Core = harborBlock(map[string]attr.Value{"replicas": types.Int64Value(9)}, "core")
+			},
+			func(spec map[string]any) { spec["core"].(map[string]any)["replicas"] = int64(9) },
+		},
+		"the configuration empties the host, the list and the blocks": {
+			unchanged,
+			func(config *harborResourceModel) {
+				config.Host = types.StringValue("")
+				config.ManagementWhitelist = types.ListValueMust(types.StringType, []attr.Value{})
+				config.Database, config.Trivy = harborBlock(nil, "database"), harborBlock(nil, "trivy")
+			},
+			func(spec map[string]any) {
+				spec["host"] = ""
+				spec["managementWhitelist"] = []any{}
+			},
+		},
+		"the configuration empties the resources of a block": {
+			unchanged,
+			func(config *harborResourceModel) {
+				config.Core = harborBlock(map[string]attr.Value{"resources": harborBlock(nil, "core", "resources")}, "core")
+			},
+			func(spec map[string]any) { spec["core"].(map[string]any)["resources"] = map[string]any{} },
+		},
 	} {
-		if !pair[0].Equal(pair[1]) {
-			t.Errorf("%s = %v after flatten, want %v", name, pair[0], pair[1])
-		}
-	}
-}
-
-func TestHarborSchema_ComponentReplicas(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	found := []string{}
-
-	for name, attribute := range harborSchema().Attributes {
-		block, ok := attribute.(rschema.SingleNestedAttribute)
-		if !ok {
-			continue
-		}
-
-		replicas, ok := block.Attributes[attrReplicas].(rschema.Int64Attribute)
-		if !ok {
-			continue
-		}
-
-		found = append(found, name)
-
-		if !block.Optional || !block.Computed || block.Default != nil || len(block.PlanModifiers) != 0 {
-			t.Errorf("%s must be optional and computed with no default or modifier", name)
-		}
-
-		if !replicas.Optional || !replicas.Computed || replicas.Default != nil || len(replicas.PlanModifiers) != 0 {
-			t.Errorf("%s.replicas must be optional and computed with no default or modifier", name)
-		}
-
-		for value, valid := range map[int64]bool{0: false, 1: true, math.MaxInt32: true, math.MaxInt32 + 1: false} {
-			var resp validator.Int64Response
-
-			for _, check := range replicas.Validators {
-				check.ValidateInt64(ctx, validator.Int64Request{
-					Path: path.Root(name).AtName(attrReplicas), ConfigValue: types.Int64Value(value),
-				}, &resp)
-			}
-
-			if resp.Diagnostics.HasError() == valid {
-				t.Errorf("%s.replicas = %d: accepted %v, want %v", name, value, !resp.Diagnostics.HasError(), valid)
-			}
-		}
-	}
-
-	slices.Sort(found)
-
-	if want := slices.Sorted(slices.Values(harborComponentKeys)); !slices.Equal(found, want) {
-		t.Errorf("blocks with replicas = %v, want %v", found, want)
-	}
-
-	if got := slices.Sorted(maps.Keys((&harborModel{}).components())); !slices.Equal(got, found) {
-		t.Errorf("model components = %v, want %v", got, found)
-	}
-}
-
-func TestHarborRemovedValuesOnPlan(t *testing.T) {
-	t.Parallel()
-
-	for name, otherChange := range map[string]bool{"no other change": false, "another attribute changes": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			ctx := context.Background()
+			res := client.HarborResource()
 
-			prior := &harborResourceModel{
-				harborModel:  fullHarborModel(),
-				WaitForReady: types.BoolValue(false),
-				WaitTimeout:  types.StringValue("10m"),
-			}
-			prior.ID = types.StringValue("tenant-root/registry")
-			prior.Ready = types.BoolValue(true)
-			prior.ChartVersion = types.StringValue("1.0.0")
-			prior.UID = types.StringValue("uid-1")
+			api := applicationClient(res, "registry", fullHarborSpec())
+			h := newKindServer(t, "cozystack_harbor", harborSchema(), api,
+				newAppResource[harborResourceModel, *harborResourceModel](res, "harbor", harborSchema))
 
-			config := *prior
-			config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
-			config.Ready = types.BoolNull()
-			config.ManagementWhitelist = types.ListNull(types.StringType)
-			config.Core = types.ObjectNull(harborComponentObjectType())
+			prior := storedHarbor()
+			private := recordedConfiguration(t, harborSchema(), prior)
+			config := withoutHarborSpecValues(prior)
 
-			if otherChange {
-				config.WaitTimeout = types.StringValue("20m")
-			}
+			tt.prior(prior)
+			tt.config(config)
 
-			var planned harborResourceModel
-			if diags := planUpdate(t, "cozystack_harbor", harborSchema(), prior, &config).Get(ctx, &planned); diags.HasError() {
-				t.Fatalf("plan.Get: %v", diags)
+			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
+
+			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
+			h.failOn("apply", applied.Diagnostics)
+
+			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			if !otherChange {
-				if !planned.ManagementWhitelist.Equal(prior.ManagementWhitelist) || !planned.Core.Equal(prior.Core) {
-					t.Errorf("planned whitelist %v and core %v, want the stored values", planned.ManagementWhitelist, planned.Core)
-				}
-
-				return
+			if !again.Equal(state) {
+				t.Errorf("the plan after the update changes %v to %v", state, again)
 			}
 
-			app, diags := planned.expand(ctx)
-			if diags.HasError() {
-				t.Fatalf("expand: %v", diags)
+			got, err := api.Get(ctx, res, "tenant-root", "registry")
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			for _, key := range []string{specManagementWhitelist, "core"} {
-				if got, ok := app.Spec[key]; ok {
-					t.Errorf("%s = %#v on the wire, want the key left out", key, got)
-				}
+			want := fullHarborSpec()
+			tt.want(want)
+
+			if !reflect.DeepEqual(got.Spec, want) {
+				t.Errorf("spec after update = %v, want %v", got.Spec, want)
 			}
 		})
+	}
+}
+
+func TestHarborStorageClassReplaces(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		configured types.String
+		replaces   bool
+	}{
+		"another class": {types.StringValue("replicated"), true},
+		"empty":         {types.StringValue(""), true},
+		"the same":      {types.StringValue("local"), false},
+		"left out":      {types.StringNull(), false},
+	} {
+		prior := storedHarbor()
+		config := withoutHarborSpecValues(prior)
+		config.StorageClass = tt.configured
+
+		if _, replace := planUpdateReplacing(t, "cozystack_harbor", harborSchema(), prior, config); (len(replace) > 0) != tt.replaces {
+			t.Errorf("%s: replacement planned for %v, want %v", name, replace, tt.replaces)
+		}
 	}
 }

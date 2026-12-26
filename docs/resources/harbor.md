@@ -3,12 +3,12 @@
 page_title: "cozystack_harbor Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed Harbor registry, deployed inside a tenant namespace. core.resources, registry.resources and their resourcesPreset are not modelled, and an update drops them.
+  A Cozystack managed Harbor registry, deployed inside a tenant namespace.
 ---
 
 # cozystack_harbor (Resource)
 
-A Cozystack managed Harbor registry, deployed inside a tenant namespace. `core.resources`, `registry.resources` and their `resourcesPreset` are not modelled, and an update drops them.
+A Cozystack managed Harbor registry, deployed inside a tenant namespace.
 
 ## Example Usage
 
@@ -20,7 +20,10 @@ resource "cozystack_harbor" "registry" {
   host                 = "registry.example.com"
   management_whitelist = ["192.0.2.0/24"]
 
-  core = { replicas = 2 }
+  core     = { replicas = 2 }
+  registry = { replicas = 2, resources_preset = "t1.medium" }
+  database = { size = "10Gi" }
+  trivy    = { enabled = false }
 }
 ```
 
@@ -34,14 +37,18 @@ resource "cozystack_harbor" "registry" {
 
 ### Optional
 
-- `core` (Attributes) Core API server settings, written to `core`. (see [below for nested schema](#nestedatt--core))
-- `host` (String) Hostname for external access to Harbor, written to `host`. An empty value, or one left unset on create, writes no host. Removing the attribute from the configuration keeps the host stored in the spec on an in-place update.
-- `management_whitelist` (List of String) IP addresses or CIDR ranges allowed to reach the Harbor web portal and API, written to `managementWhitelist`. An empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it. The chart refuses to render a non-empty list when the tenant publishes through Gateway API. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
-- `nginx` (Attributes) Entry-point proxy settings, written to `nginx`. (see [below for nested schema](#nestedatt--nginx))
-- `portal` (Attributes) Web portal settings, written to `portal`. (see [below for nested schema](#nestedatt--portal))
-- `registry` (Attributes) Container image registry settings, written to `registry`. (see [below for nested schema](#nestedatt--registry))
+- `core` (Attributes) Core API server settings. Written to `core`. (see [below for nested schema](#nestedatt--core))
+- `database` (Attributes) PostgreSQL database settings. Written to `database`. (see [below for nested schema](#nestedatt--database))
+- `host` (String) Hostname for external access to Harbor; empty selects `harbor-<name>.<tenant host>`. Written to `host`. The chart default is an empty string.
+- `jobservice` (Attributes) Background job service settings. Written to `jobservice`. (see [below for nested schema](#nestedatt--jobservice))
+- `management_whitelist` (List of String) IP addresses or CIDR ranges allowed to reach the Harbor web portal and API. An empty list adds no restriction of its own. With Ingress, a non-empty list does not restrict `/v2/` or `/service/token`, and it replaces the tenant ingress `whitelist` for the portal and API instead of narrowing it. The chart refuses to render a non-empty list when the tenant publishes through Gateway API. Written to `managementWhitelist`.
+- `nginx` (Attributes) Entry-point proxy settings. Written to `nginx`. (see [below for nested schema](#nestedatt--nginx))
+- `portal` (Attributes) Web portal settings. Written to `portal`. (see [below for nested schema](#nestedatt--portal))
+- `redis` (Attributes) Redis cache settings. Written to `redis`. (see [below for nested schema](#nestedatt--redis))
+- `registry` (Attributes) Container image registry settings. Written to `registry`. (see [below for nested schema](#nestedatt--registry))
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
+- `storage_class` (String) StorageClass for the PostgreSQL, Redis, job log and Trivy volumes; the images are stored in an S3 bucket. A configured value that differs from the stored one replaces the instance, which does not keep the images. Written to `storageClass`. The chart default is an empty string.
+- `trivy` (Attributes) Trivy vulnerability scanner settings. Written to `trivy`. (see [below for nested schema](#nestedatt--trivy))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -57,7 +64,45 @@ resource "cozystack_harbor" "registry" {
 
 Optional:
 
-- `replicas` (Number) Number of replicas, from 1 to 2147483647, written to `core.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `replicas` (Number) Number of replicas, from 1 to 2147483647. Written to `core.replicas`. The chart default is `1`.
+- `resources` (Attributes) Explicit CPU and memory configuration. Written to `core.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. (see [below for nested schema](#nestedatt--core--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `core.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
+
+<a id="nestedatt--core--resources"></a>
+### Nested Schema for `core.resources`
+
+Optional:
+
+- `cpu` (String) Number of CPU cores allocated. Written to `core.resources.cpu`.
+- `memory` (String) Amount of memory allocated. Written to `core.resources.memory`.
+
+
+
+<a id="nestedatt--database"></a>
+### Nested Schema for `database`
+
+Optional:
+
+- `replicas` (Number) Number of database instances. Written to `database.replicas`. The chart default is `2`.
+- `size` (String) Persistent Volume size for database storage. Written to `database.size`. The chart default is `5Gi`.
+
+
+<a id="nestedatt--jobservice"></a>
+### Nested Schema for `jobservice`
+
+Optional:
+
+- `resources` (Attributes) Explicit CPU and memory configuration. Written to `jobservice.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. (see [below for nested schema](#nestedatt--jobservice--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `jobservice.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
+
+<a id="nestedatt--jobservice--resources"></a>
+### Nested Schema for `jobservice.resources`
+
+Optional:
+
+- `cpu` (String) Number of CPU cores allocated. Written to `jobservice.resources.cpu`.
+- `memory` (String) Amount of memory allocated. Written to `jobservice.resources.memory`.
+
 
 
 <a id="nestedatt--nginx"></a>
@@ -65,7 +110,7 @@ Optional:
 
 Optional:
 
-- `replicas` (Number) Number of replicas, from 1 to 2147483647, written to `nginx.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `replicas` (Number) Number of replicas, from 1 to 2147483647. Written to `nginx.replicas`. The chart default is `1`.
 
 
 <a id="nestedatt--portal"></a>
@@ -73,7 +118,16 @@ Optional:
 
 Optional:
 
-- `replicas` (Number) Number of replicas, from 1 to 2147483647, written to `portal.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `replicas` (Number) Number of replicas, from 1 to 2147483647. Written to `portal.replicas`. The chart default is `1`.
+
+
+<a id="nestedatt--redis"></a>
+### Nested Schema for `redis`
+
+Optional:
+
+- `replicas` (Number) Number of Redis replicas. Written to `redis.replicas`. The chart default is `2`.
+- `size` (String) Persistent Volume size for cache storage. Written to `redis.size`. The chart default is `1Gi`.
 
 
 <a id="nestedatt--registry"></a>
@@ -81,7 +135,37 @@ Optional:
 
 Optional:
 
-- `replicas` (Number) Number of replicas, from 1 to 2147483647, written to `registry.replicas`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `replicas` (Number) Number of replicas, from 1 to 2147483647. Written to `registry.replicas`. The chart default is `1`.
+- `resources` (Attributes) Explicit CPU and memory configuration. Written to `registry.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. (see [below for nested schema](#nestedatt--registry--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `registry.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
+
+<a id="nestedatt--registry--resources"></a>
+### Nested Schema for `registry.resources`
+
+Optional:
+
+- `cpu` (String) Number of CPU cores allocated. Written to `registry.resources.cpu`.
+- `memory` (String) Amount of memory allocated. Written to `registry.resources.memory`.
+
+
+
+<a id="nestedatt--trivy"></a>
+### Nested Schema for `trivy`
+
+Optional:
+
+- `enabled` (Boolean) Enable or disable the vulnerability scanner. Written to `trivy.enabled`. The chart default is `true`.
+- `resources` (Attributes) Explicit CPU and memory configuration. Written to `trivy.resources`. Leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. (see [below for nested schema](#nestedatt--trivy--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `trivy.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
+- `size` (String) Persistent Volume size for vulnerability database cache. The chart writes it to the volume claim template of a StatefulSet, which Kubernetes does not let change, so set it when Trivy is first enabled. Written to `trivy.size`. The chart default is `5Gi`.
+
+<a id="nestedatt--trivy--resources"></a>
+### Nested Schema for `trivy.resources`
+
+Optional:
+
+- `cpu` (String) Number of CPU cores allocated. Written to `trivy.resources.cpu`.
+- `memory` (String) Amount of memory allocated. Written to `trivy.resources.memory`.
 
 ## Import
 

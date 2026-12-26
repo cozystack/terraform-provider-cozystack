@@ -737,21 +737,41 @@ resource "cozystack_tcpbalancer" "test" {
 }
 
 func TestAccHarborResource(t *testing.T) {
-	config := `
+	config := func(attributes string) string {
+		return fmt.Sprintf(`
 resource "cozystack_harbor" "test" {
   name      = "tfacchb"
   namespace = "tenant-root"
+%s
 }
-`
+`, attributes)
+	}
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy:             checkApplicationDestroy(client.HarborResource(), "cozystack_harbor"),
 		Steps: []resource.TestStep{
 			{
-				Config: config,
+				Config: config(""),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_harbor.test", "id", "tenant-root/tfacchb"),
+				),
+			},
+			{
+				Config: config(`
+  core  = { resources = { memory = "1Gi" } }
+  trivy = { enabled = false }`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_harbor.test", "core.resources.memory", "1Gi"),
+					resource.TestCheckResourceAttr("cozystack_harbor.test", "core.replicas", "1"),
+					resource.TestCheckResourceAttr("cozystack_harbor.test", "trivy.enabled", "false"),
+				),
+			},
+			{
+				Config: config("  core = { resources = {} }"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr("cozystack_harbor.test", "core.resources.memory"),
+					resource.TestCheckResourceAttr("cozystack_harbor.test", "trivy.enabled", "false"),
 				),
 			},
 			{
