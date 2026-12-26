@@ -53,6 +53,11 @@ var usersKinds = map[string]usersKind{
 		newAppResource[natsResourceModel, *natsResourceModel](client.NATSResource(), "nats", natsSchema),
 		fullNatsSpec,
 	},
+	"cozystack_opensearch": {
+		client.OpenSearchResource(), opensearchSchema,
+		newAppResource[opensearchResourceModel, *opensearchResourceModel](client.OpenSearchResource(), "opensearch", opensearchSchema),
+		fullOpensearchSpec,
+	},
 	"cozystack_postgres": {
 		client.PostgresResource(), postgresSchema,
 		newAppResource[postgresqlResourceModel, *postgresqlResourceModel](client.PostgresResource(), "postgres", postgresSchema),

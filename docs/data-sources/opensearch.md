@@ -30,20 +30,53 @@ data "cozystack_opensearch" "search" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
-- `external` (Boolean) The spec's `external`.
+- `dashboards` (Attributes) OpenSearch Dashboards. Read from `dashboards`. (see [below for nested schema](#nestedatt--dashboards))
+- `external` (Boolean) Whether the instance is reachable from outside the cluster through a LoadBalancer Service. Read from `external`.
 - `id` (String) Synthetic identifier `namespace/name`.
+- `node_roles` (Attributes) Roles of the nodes. Every node of the instance has the same ones. Read from `nodeRoles`. (see [below for nested schema](#nestedatt--node_roles))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
-- `replicas` (Number) Number of replicas.
+- `replicas` (Number) Number of OpenSearch nodes. Read from `replicas`.
 - `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
-- `size` (String) Persistent volume size.
-- `storage_class` (String) StorageClass used to store the data.
-- `tls` (Attributes) HTTP TLS settings. Null when the spec sets no issuer. (see [below for nested schema](#nestedatt--tls))
-- `topology_spread_policy` (String) Pod topology spread policy.
+- `size` (String) Persistent volume size of each node. Read from `size`.
+- `storage_class` (String) StorageClass used to store the data. Read from `storageClass`.
+- `tls` (Attributes) Settings of the certificate that OpenSearch and Dashboards serve; they serve TLS whatever it says. Read from `tls`. (see [below for nested schema](#nestedatt--tls))
+- `topology_spread_policy` (String) How the nodes are spread over hosts and zones: `soft` prefers an even spread, `hard` leaves a pod unscheduled when it would break it. Read from `topologySpreadPolicy`.
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
-- `users` (Attributes Map) OpenSearch users keyed by user name. (see [below for nested schema](#nestedatt--users))
-- `version` (String) OpenSearch major version.
+- `users` (Attributes Map) OpenSearch users keyed by user name. On Cozystack v1.8.0 the chart only writes a Secret for each entry and creates no account in OpenSearch. Read from `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) OpenSearch major version, one of `v3`, `v2` and `v1`. Read from `version`.
+
+<a id="nestedatt--dashboards"></a>
+### Nested Schema for `dashboards`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether Dashboards runs next to the instance; with `external = true` it gets a LoadBalancer Service of its own. Read from `dashboards.enabled`.
+- `replicas` (Number) Number of Dashboards replicas. Read from `dashboards.replicas`.
+- `resources` (Attributes) Explicit CPU and memory for each Dashboards replica. Read from `dashboards.resources`. (see [below for nested schema](#nestedatt--dashboards--resources))
+- `resources_preset` (String) Sizing preset for Dashboards. Read from `dashboards.resourcesPreset`.
+
+<a id="nestedatt--dashboards--resources"></a>
+### Nested Schema for `dashboards.resources`
+
+Read-Only:
+
+- `cpu` (String) CPU available to each Dashboards replica. Read from `dashboards.resources.cpu`.
+- `memory` (String) Memory available to each Dashboards replica. Read from `dashboards.resources.memory`.
+
+
+
+<a id="nestedatt--node_roles"></a>
+### Nested Schema for `node_roles`
+
+Read-Only:
+
+- `data` (Boolean) Whether the nodes store data. Read from `nodeRoles.data`.
+- `ingest` (Boolean) Whether the nodes run ingest pipelines. Read from `nodeRoles.ingest`.
+- `master` (Boolean) Whether the nodes can be elected to manage the cluster, the `cluster_manager` role of OpenSearch. Read from `nodeRoles.master`.
+- `ml` (Boolean) Whether the nodes run machine learning tasks. Read from `nodeRoles.ml`.
+
 
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
@@ -59,7 +92,7 @@ Read-Only:
 
 Read-Only:
 
-- `issuer` (String) The spec's `tls.issuer`.
+- `issuer` (String) Who issues the certificate: `operator` for the CA that the OpenSearch operator manages, `cert-manager` for a CA of the instance's own. While the spec does not hold it, it follows `external`: `cert-manager` with `external = true`, unless `version` is `v1`, and `operator` otherwise. Read from `tls.issuer`.
 
 
 <a id="nestedatt--users"></a>
@@ -67,5 +100,5 @@ Read-Only:
 
 Read-Only:
 
-- `password` (String, Sensitive) User password.
-- `roles` (List of String) Roles assigned to the user.
+- `password` (String, Sensitive) Password for the user. Read from `users.password`.
+- `roles` (List of String) OpenSearch roles of the user. Without any, the chart uses `readall`. Read from `users.roles`.

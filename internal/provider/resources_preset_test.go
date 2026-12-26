@@ -33,6 +33,9 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 	openbao := withoutOpenbaoSpecValues(storedOpenbao())
 	openbao.ResourcesPreset = preset
 
+	opensearch := withoutOpensearchSpecValues(storedOpensearch())
+	opensearch.ResourcesPreset = preset
+
 	qdrant := withoutQdrantSpecValues(storedQdrant())
 	qdrant.ResourcesPreset = preset
 
@@ -69,6 +72,7 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 		"cozystack_mongodb":      {mongodbSchema(), storedMongodb(), mongodb, storedMongodb().Resources},
 		"cozystack_nats":         {natsSchema(), storedNats(), nats, storedNats().Resources},
 		"cozystack_openbao":      {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},
+		"cozystack_opensearch":   {opensearchSchema(), storedOpensearch(), opensearch, storedOpensearch().Resources},
 		"cozystack_postgres":     {postgresSchema(), storedPostgresql(), postgres, storedPostgresql().Resources},
 		"cozystack_qdrant":       {qdrantSchema(), storedQdrant(), qdrant, storedQdrant().Resources},
 		"cozystack_rabbitmq":     {rabbitmqSchema(), storedRabbitmq(), rabbitmq, storedRabbitmq().Resources},

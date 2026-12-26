@@ -52,6 +52,7 @@ func followingEntries() map[string][]string {
 		"mariadb":          {"databases.roles.admin", "databases.roles.readonly", "users"},
 		"mongodb":          {"databases.roles.admin", "databases.roles.readonly", "users"},
 		"nats":             {"users"},
+		"opensearch":       {"users", "users.roles"},
 		"postgres":         {"databases.roles.admin", "databases.roles.readonly", "users"},
 		"rabbitmq":         {"users", "vhosts.roles.admin", "vhosts.roles.readonly"},
 		"vpc":              {"peers", "subnets.allow_subnets"},
@@ -221,7 +222,7 @@ func TestAnUpdateStopsOverAnEntryAddedToALeftOutCollection(t *testing.T) {
 
 		for _, dotted := range slices.Concat(keptEntries()[typeSuffix], followingEntries()[typeSuffix]) {
 			root, _, nested := strings.Cut(dotted, ".")
-			if nested && kind.schema().Attributes[root].IsComputed() {
+			if nested && kind.schema().Attributes[root].IsComputed() && !slices.Contains(followingEntries()[typeSuffix], root) {
 				t.Run(typeSuffix+"/"+dotted+"/below a left out "+root, func(t *testing.T) {
 					t.Parallel()
 					checkAddedEntry(t, kind, dotted, root)

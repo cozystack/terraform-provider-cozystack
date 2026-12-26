@@ -18,6 +18,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
+const (
+	attrReplicas  = "replicas"
+	attrResources = "resources"
+	attrCPU       = "cpu"
+	attrMemory    = "memory"
+)
+
 // objectWithNulls is an object of typ with values where given and null
 // elsewhere.
 func objectWithNulls(typ types.ObjectType, values map[string]attr.Value) types.Object {
