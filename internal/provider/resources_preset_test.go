@@ -33,6 +33,9 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 	qdrant := withoutQdrantSpecValues(storedQdrant())
 	qdrant.ResourcesPreset = preset
 
+	redis := withoutRedisSpecValues(storedRedis())
+	redis.ResourcesPreset = preset
+
 	tcpbalancer := withoutSpecValues(storedTCPBalancer())
 	tcpbalancer.ResourcesPreset = preset
 
@@ -53,6 +56,7 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 		"cozystack_nats":         {natsSchema(), storedNats(), nats, storedNats().Resources},
 		"cozystack_openbao":      {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},
 		"cozystack_qdrant":       {qdrantSchema(), storedQdrant(), qdrant, storedQdrant().Resources},
+		"cozystack_redis":        {redisSchema(), storedRedis(), redis, storedRedis().Resources},
 		"cozystack_tcpbalancer":  {tcpbalancerSchema(), storedTCPBalancer(), tcpbalancer, storedTCPBalancer().Resources},
 		"cozystack_valkey":       {valkeySchema(), storedValkey(), valkey, storedValkey().Resources},
 		"cozystack_vpn":          {vpnSchema(), storedVPN(), vpn, storedVPN().Resources},

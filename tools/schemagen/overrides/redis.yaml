@@ -1,26 +1,70 @@
 kind: Redis
 type: redis
 definition: redis.yaml
-skip: ["affinity", "maxmemory", "maxmemoryPolicy", "minReplicasMaxLag", "minReplicasToWrite", "sentinel", "snapshots"]
+keepStored: true
+attributes:
+  authEnabled: {followConfig: true}
+  external: {followConfig: true}
+  affinity.redis:
+    validators: ["jsonObject()"]
+  affinity.sentinel:
+    validators: ["jsonObject()"]
+  tls:
+    validators: ["requiresTLSEnabled()"]
 resource:
   description: "A Cozystack managed Redis instance, deployed inside a tenant namespace."
-  replace: ["authEnabled", "external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "version"]
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    affinity: "Kubernetes affinity of the Redis and Sentinel pods. Written to `affinity`."
+    affinity.redis: "Kubernetes `Affinity` object for the Redis pods as JSON, for example `jsonencode({ podAntiAffinity = { ... } })`. It replaces the preferred pod anti-affinity that the operator adds by default; `jsonencode({})` returns to that default. Written to `affinity.redis`. The chart default is `{}`."
+    affinity.sentinel: "Kubernetes `Affinity` object for the Sentinel pods as JSON, with the same rules as `redis`. Written to `affinity.sentinel`. The chart default is `{}`."
+    authEnabled: "Whether clients need a password. The chart generates it and stores it under the key `password` of the Secret `redis-<name>-auth`; turning this off removes the Secret, and turning it on again generates a new password. Written to `authEnabled`. The chart default is `true`."
+    external: "Whether to expose the master outside the cluster through the LoadBalancer Service `redis-<name>-external-lb`. On Cozystack v1.8.0 external access cannot be turned on for an existing instance, so removing `external = true`, like setting `false`, closes it irreversibly. A new external instance needs `tls = { enabled = true }`. Written to `external`. The chart default is `false`."
+    maxmemory: "Redis `maxmemory`: the size of the dataset at which `maxmemory_policy` applies, such as `100Mi`. `0` sets no limit, and neither does a spec without the key, so removing the attribute lifts the limit. The chart does not render with a value above 90% of the memory request of a Redis pod. Written to `maxmemory`."
+    maxmemoryPolicy: "Redis `maxmemory-policy`: what Redis does once `maxmemory` is reached. `noeviction` refuses writes, the other policies evict keys. Without a `maxmemory` above `0` it has no effect. Written to `maxmemoryPolicy`; one of `noeviction`, `allkeys-lru`, `allkeys-lfu`, `allkeys-random`, `volatile-lru`, `volatile-lfu`, `volatile-random`, `volatile-ttl`. The chart default is `noeviction`."
+    minReplicasMaxLag: "Redis `min-replicas-max-lag`: the seconds since its last acknowledgement after which a replica no longer counts towards `min_replicas_to_write`. The chart does not render with `0` while `min_replicas_to_write` is above `0`. Removing the attribute drops the key from the spec, but on Cozystack v1.8.0 a running Redis keeps the last value until its pod restarts. Written to `minReplicasMaxLag`."
+    minReplicasToWrite: "Redis `min-replicas-to-write`: the master refuses writes while fewer replicas than this are connected. The chart does not render with a value that is not below `replicas`. Set `0` to turn the check off: removing the attribute drops the key from the spec, but on Cozystack v1.8.0 a running Redis keeps the last value until its pod restarts. Written to `minReplicasToWrite`."
+    replicas: "Number of Redis replicas, the master included. With `0`, the operator of Cozystack v1.8.0 runs three. Written to `replicas`. The chart default is `2`."
+    resources: "Explicit CPU and memory configuration for each Redis replica, and for each Sentinel pod while `sentinel` sets neither a non-empty `resources` nor a `resources_preset` of its own. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields."
+    sentinel: "Sizing of the Sentinel pods. Written to `sentinel`."
+    sentinel.resources: "Explicit CPU and memory configuration for each Sentinel pod. A field left out of a configured `resources` is cleared under the conditions given for the top-level `resources`; leaving the whole `resources` out of a configured `sentinel` clears it under the same conditions, a field set outside Terraform included. Written to `sentinel.resources`."
+    sentinel.resources.cpu: "CPU available to each Sentinel pod. Written to `sentinel.resources.cpu`."
+    sentinel.resources.memory: "Memory (RAM) available to each Sentinel pod. Written to `sentinel.resources.memory`."
+    sentinel.resourcesPreset: "Sizing preset for the Sentinel pods, one of the values the top-level `resources_preset` accepts, which applies while the spec does not hold this one. Left out of a configured `sentinel`, it is cleared under the conditions given for the top-level `resources`. Written to `sentinel.resourcesPreset`."
+    snapshots: "Whether Redis writes scheduled RDB snapshots to the volume. Turning this off keeps the volume and an RDB file already on it, which Redis loads on a restart. Written to `snapshots`. The chart default is `true`."
+    storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
+    tls: "TLS settings. Leaving the block out keeps the stored ones. Written to `tls`."
+    tls.authClients: "Redis `tls-auth-clients`: whether clients present a certificate. `no` does not ask for one, `optional` checks one that is presented, and `yes` requires one signed by the CA of the instance, which Cozystack does not issue. Without the key the chart uses `no`. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.authClients`; one of `no`, `optional`, `yes`."
+    tls.enabled: "Whether Redis and Sentinel use TLS, in which case they accept no plaintext connections. Required when `tls` is set. It cannot change on an existing instance: Cozystack refuses the update while `external` is `true`, and otherwise the redis operator rejects it after the apply. Create a new instance instead. Written to `tls.enabled`."
 dataSource:
   description: "Read an existing Cozystack Redis instance by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
-    authEnabled: "The spec's `authEnabled`."
-    external: "The spec's `external`."
-    replicas: "Number of Redis replicas."
-    resources: "Explicit CPU and memory per replica, when set."
-    resources.cpu: "CPU available to each replica."
-    resources.memory: "Memory available to each replica."
-    resourcesPreset: "Sizing preset."
+    affinity: "Kubernetes affinity of the Redis and Sentinel pods. Read from `affinity`."
+    affinity.redis: "Kubernetes `Affinity` object of the Redis pods as JSON; `{}` stands for the default of the operator. Read from `affinity.redis`."
+    affinity.sentinel: "Kubernetes `Affinity` object of the Sentinel pods as JSON; `{}` stands for the default of the operator. Read from `affinity.sentinel`."
+    authEnabled: "Whether clients need a password. The password is under the key `password` of the Secret `redis-<name>-auth`. Read from `authEnabled`."
+    external: "Whether the master is exposed outside the cluster through the LoadBalancer Service `redis-<name>-external-lb`. Read from `external`."
+    maxmemory: "Redis `maxmemory`; null or `0` when there is no limit. Read from `maxmemory`."
+    maxmemoryPolicy: "Redis `maxmemory-policy`, which applies once `maxmemory` is reached. Read from `maxmemoryPolicy`."
+    minReplicasMaxLag: "Redis `min-replicas-max-lag` in seconds; null when the spec does not hold it. Read from `minReplicasMaxLag`."
+    minReplicasToWrite: "Redis `min-replicas-to-write`; null when the spec does not hold it. Read from `minReplicasToWrite`."
+    replicas: "Number of Redis replicas, the master included. Read from `replicas`."
+    resources: "Explicit CPU and memory for each Redis replica, when set. Read from `resources`."
+    resources.cpu: "CPU available to each replica. Read from `resources.cpu`."
+    resources.memory: "Memory available to each replica. Read from `resources.memory`."
+    resourcesPreset: "Sizing preset for the `resources` fields the spec does not hold. Read from `resourcesPreset`."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
-    size: "Persistent volume size."
-    storageClass: "StorageClass used to store the data."
-    tls: "TLS settings in the spec."
+    sentinel: "Sizing of the Sentinel pods. Read from `sentinel`."
+    sentinel.resources: "Explicit CPU and memory for each Sentinel pod, when set. Read from `sentinel.resources`."
+    sentinel.resources.cpu: "CPU available to each Sentinel pod. Read from `sentinel.resources.cpu`."
+    sentinel.resources.memory: "Memory available to each Sentinel pod. Read from `sentinel.resources.memory`."
+    sentinel.resourcesPreset: "Sizing preset for the Sentinel pods; null while the top-level `resources_preset` applies. Read from `sentinel.resourcesPreset`."
+    size: "Persistent volume size. Read from `size`."
+    snapshots: "Whether Redis writes scheduled RDB snapshots to the volume. Read from `snapshots`."
+    storageClass: "StorageClass used to store the data. Read from `storageClass`."
+    tls: "TLS settings in the spec. Read from `tls`."
     tls.authClients: "Value of `tls.authClients` in the spec; null when absent."
     tls.enabled: "Value of `tls.enabled` in the spec; null when absent."
-    version: "Redis major version."
+    version: "Redis major version. Read from `version`."

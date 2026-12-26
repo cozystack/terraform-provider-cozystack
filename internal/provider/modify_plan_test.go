@@ -156,7 +156,7 @@ func TestModifierMadeUpdateMarksServerAttributesAndKnownNulls(t *testing.T) {
 		}
 		resp := resource.ModifyPlanResponse{Plan: req.Plan}
 
-		(&appResource[redisResourceModel, *redisResourceModel]{}).ModifyPlan(ctx, req, &resp)
+		(&appResource[markerNsResourceModel, *markerNsResourceModel]{}).ModifyPlan(ctx, req, &resp)
 
 		if want := stored(readyUnknown); !resp.Plan.Raw.Equal(want) || resp.Diagnostics.HasError() {
 			t.Errorf("planned %v (%v), want %v", resp.Plan.Raw, resp.Diagnostics, want)

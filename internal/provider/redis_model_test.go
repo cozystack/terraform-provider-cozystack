@@ -7,44 +7,88 @@ import (
 
 	"github.com/cozystack/cozystack/api/apps/v1alpha1/redis"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
+const redisAffinityJSON = `{"nodeAffinity":{"weight":1}}`
+
 func redisTLS(enabled types.Bool, authClients types.String) types.Object {
-	return types.ObjectValueMust(redisTLSObjectType(), map[string]attr.Value{
-		attrEnabled:     enabled,
-		attrAuthClients: authClients,
-	})
+	return redisBlock("tls", map[string]attr.Value{"enabled": enabled, "auth_clients": authClients})
+}
+
+func redisBlock(name string, values map[string]attr.Value) types.Object {
+	return schemaBlock(redisSchema(), values, name)
 }
 
 func fullRedisModel() redisModel {
+	str := types.StringValue
+
 	return redisModel{
-		Name:            types.StringValue("cache"),
-		Namespace:       types.StringValue("tenant-root"),
-		Replicas:        types.Int64Value(3),
-		Size:            types.StringValue("2Gi"),
-		StorageClass:    types.StringValue("replicated"),
-		External:        types.BoolValue(false),
-		Version:         types.StringValue("v8"),
-		AuthEnabled:     types.BoolValue(true),
-		ResourcesPreset: types.StringValue("t1.small"),
-		Resources: types.ObjectValueMust(resourcesObjectType(), map[string]attr.Value{
-			"cpu":    types.StringValue("500m"),
-			"memory": types.StringValue("512Mi"),
-		}),
-		TLS: redisTLS(types.BoolValue(true), types.StringValue("no")),
-
-		SchedulingClass: types.StringValue("gpu-west"),
+		Name:            str("cache"),
+		Namespace:       str("tenant-root"),
+		SchedulingClass: str("gpu-west"),
+		redisSpec: redisSpec{
+			Replicas:        types.Int64Value(3),
+			Size:            str("20Gi"),
+			Maxmemory:       str("256Mi"),
+			MaxmemoryPolicy: str("allkeys-lru"),
+			Snapshots:       types.BoolValue(false),
+			Affinity: redisBlock("affinity", map[string]attr.Value{
+				"redis":    jsontypes.NewNormalizedValue(redisAffinityJSON),
+				"sentinel": jsontypes.NewNormalizedValue(`{}`),
+			}),
+			MinReplicasToWrite: types.Int64Value(1),
+			MinReplicasMaxLag:  types.Int64Value(5),
+			Sentinel: redisBlock("sentinel", map[string]attr.Value{
+				"resources_preset": str("t1.micro"),
+				"resources":        schemaBlock(redisSchema(), map[string]attr.Value{"cpu": str("100m"), "memory": str("64Mi")}, "sentinel", "resources"),
+			}),
+			TLS:             redisTLS(types.BoolValue(true), str("optional")),
+			StorageClass:    str("replicated"),
+			External:        types.BoolValue(true),
+			ResourcesPreset: str("t1.medium"),
+			Resources:       redisBlock("resources", map[string]attr.Value{"cpu": str("500m"), "memory": str("512Mi")}),
+			Version:         str("v7"),
+			AuthEnabled:     types.BoolValue(false),
+		},
 	}
 }
 
-func TestRedisExpand_CoreFields(t *testing.T) {
+func fullRedisSpec() map[string]any {
+	return map[string]any{
+		"replicas":        int64(3),
+		"size":            "20Gi",
+		"maxmemory":       "256Mi",
+		"maxmemoryPolicy": "allkeys-lru",
+		"snapshots":       false,
+		"affinity": map[string]any{
+			"redis":    map[string]any{"nodeAffinity": map[string]any{"weight": int64(1)}},
+			"sentinel": map[string]any{},
+		},
+		"minReplicasToWrite": int64(1),
+		"minReplicasMaxLag":  int64(5),
+		"sentinel": map[string]any{
+			"resourcesPreset": "t1.micro",
+			"resources":       map[string]any{"cpu": "100m", "memory": "64Mi"},
+		},
+		"tls":             map[string]any{"enabled": true, "authClients": "optional"},
+		"storageClass":    "replicated",
+		"external":        true,
+		"resourcesPreset": "t1.medium",
+		"resources":       map[string]any{"cpu": "500m", "memory": "512Mi"},
+		"version":         "v7",
+		"authEnabled":     false,
+		"schedulingClass": "gpu-west",
+	}
+}
+
+func TestRedisExpand(t *testing.T) {
 	t.Parallel()
 
 	model := fullRedisModel()
@@ -54,131 +98,47 @@ func TestRedisExpand_CoreFields(t *testing.T) {
 		t.Fatalf("expand diagnostics: %v", diags)
 	}
 
-	if got.Name != "cache" || got.Namespace != "tenant-root" {
-		t.Errorf("identity = %s/%s, want tenant-root/cache", got.Namespace, got.Name)
-	}
-	if got.Spec["replicas"] != int64(3) {
-		t.Errorf("spec.replicas = %v (%T), want int64 3", got.Spec["replicas"], got.Spec["replicas"])
-	}
-	if got.Spec["size"] != "2Gi" {
-		t.Errorf("spec.size = %v, want 2Gi", got.Spec["size"])
-	}
-	if got.Spec["version"] != "v8" {
-		t.Errorf("spec.version = %v, want v8", got.Spec["version"])
-	}
-	if got.Spec["authEnabled"] != true {
-		t.Errorf("spec.authEnabled = %v, want true", got.Spec["authEnabled"])
-	}
-}
-
-func TestRedisExpand_Resources(t *testing.T) {
-	t.Parallel()
-
-	model := fullRedisModel()
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	resources, ok := got.Spec["resources"].(map[string]any)
-	if !ok {
-		t.Fatalf("spec.resources type = %T, want map[string]any", got.Spec["resources"])
-	}
-	if resources["cpu"] != "500m" || resources["memory"] != "512Mi" {
-		t.Errorf("resources = %v, want cpu=500m memory=512Mi", resources)
-	}
-}
-
-func TestRedisExpand_NullResourcesYieldsEmptyMap(t *testing.T) {
-	t.Parallel()
-
-	model := fullRedisModel()
-	model.Resources = types.ObjectNull(resourcesObjectType())
-
-	got, diags := model.expand(context.Background())
-	if diags.HasError() {
-		t.Fatalf("expand diagnostics: %v", diags)
-	}
-
-	resources, ok := got.Spec["resources"].(map[string]any)
-	if !ok || len(resources) != 0 {
-		t.Errorf("resources = %v, want empty map", got.Spec["resources"])
+	if want := fullRedisSpec(); !reflect.DeepEqual(got.Spec, want) {
+		t.Errorf("spec = %#v, want %#v", got.Spec, want)
 	}
 }
 
 func TestRedisFlatten_RoundTrip(t *testing.T) {
 	t.Parallel()
 
+	var model redisModel
+
 	app := &client.Application{
 		Name:      "cache",
 		Namespace: "tenant-root",
-		Spec: map[string]any{
-			"replicas":        int64(2),
-			"size":            "1Gi",
-			"storageClass":    "",
-			"external":        false,
-			"version":         "v7",
-			"authEnabled":     true,
-			"resourcesPreset": "t1.nano",
-			"resources":       map[string]any{"cpu": "250m"},
-		},
-		Status: client.ApplicationStatus{Version: "0.6.1", Ready: true},
+		UID:       "uid-1",
+		Spec:      fullRedisSpec(),
+		Status:    client.ApplicationStatus{Ready: true, Version: "1.2.3"},
 	}
-
-	var model redisModel
-
 	if diags := model.flatten(app); diags.HasError() {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
 
-	if model.ID.ValueString() != "tenant-root/cache" {
-		t.Errorf("id = %q, want tenant-root/cache", model.ID.ValueString())
-	}
-	if model.Replicas.ValueInt64() != 2 {
-		t.Errorf("replicas = %d, want 2", model.Replicas.ValueInt64())
-	}
-	if model.Version.ValueString() != "v7" {
-		t.Errorf("version = %q, want v7", model.Version.ValueString())
-	}
-	if !model.Ready.ValueBool() {
-		t.Errorf("ready = false, want true")
-	}
-	if model.ChartVersion.ValueString() != "0.6.1" {
-		t.Errorf("chart_version = %q, want 0.6.1", model.ChartVersion.ValueString())
+	want := fullRedisModel()
+	if !reflect.DeepEqual(model.redisSpec, want.redisSpec) || !model.SchedulingClass.Equal(want.SchedulingClass) {
+		t.Errorf("model = %v, want %v", model, want)
 	}
 
-	resources := model.Resources.Attributes()
-	if cpu := resources["cpu"]; cpu == nil || cpu.(types.String).ValueString() != "250m" {
-		t.Errorf("resources.cpu = %v, want 250m", cpu)
-	}
-	if memory := resources["memory"]; memory == nil || !memory.(types.String).IsNull() {
-		t.Errorf("resources.memory = %v, want null", memory)
+	if !model.Ready.ValueBool() || model.ChartVersion.ValueString() != "1.2.3" || model.UID.ValueString() != "uid-1" {
+		t.Errorf("ready = %v, chart_version = %v, uid = %v", model.Ready, model.ChartVersion, model.UID)
 	}
 }
 
-func TestRedisFlatten_EmptyResourcesIsNull(t *testing.T) {
+func TestRedisFlattenReportsAValueOfAnotherType(t *testing.T) {
 	t.Parallel()
 
-	app := &client.Application{
-		Name:      "cache",
-		Namespace: "tenant-root",
-		Spec:      map[string]any{"resources": map[string]any{}},
-	}
-
 	var model redisModel
 
-	if diags := model.flatten(app); diags.HasError() {
-		t.Fatalf("flatten diagnostics: %v", diags)
-	}
-
-	if !model.Resources.IsNull() {
-		t.Errorf("resources = %v, want null for an empty block", model.Resources)
+	if diags := model.flatten(&client.Application{Spec: map[string]any{"replicas": "two"}}); !diags.HasError() {
+		t.Error("no error for replicas that are not a number")
 	}
 }
 
-// TestRedisExpandKeysMatchConfigSpec guards against field-name drift between the
-// provider and the pinned redis.ConfigSpec.
 func TestRedisExpandKeysMatchConfigSpec(t *testing.T) {
 	t.Parallel()
 
@@ -190,281 +150,309 @@ func TestRedisExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertManagedKeys(t, got.Spec, client.RedisResource())
-
-	// Added by the pinned API and not modelled yet.
-	assertSpecCoverage(t, got.Spec, redis.ConfigSpec{},
-		"affinity",
-		"maxmemory",
-		"maxmemoryPolicy",
-		"minReplicasMaxLag",
-		"minReplicasToWrite",
-		"sentinel",
-		"snapshots",
-	)
+	assertSpecCoverage(t, got.Spec, redis.ConfigSpec{})
 }
 
-func TestRedisExpand_TLS(t *testing.T) {
+func storedRedis() *redisResourceModel {
+	prior := &redisResourceModel{
+		redisModel:   fullRedisModel(),
+		WaitForReady: types.BoolValue(false),
+		WaitTimeout:  types.StringValue("10m"),
+	}
+	prior.ID = types.StringValue("tenant-root/cache")
+	prior.Ready = types.BoolValue(true)
+	prior.ChartVersion = types.StringValue("1.0.0")
+	prior.UID = types.StringValue("uid-1")
+
+	return prior
+}
+
+func withoutRedisSpec(model *redisResourceModel) {
+	withoutComputedValues(redisSchema(), &model.redisSpec)
+	withTypedNullsIn(context.Background(), redisSchema(), &model.redisModel)
+}
+
+// withoutRedisSpecValues is the stored object's configuration after every
+// computed generated spec attribute is removed from it.
+func withoutRedisSpecValues(prior *redisResourceModel) *redisResourceModel {
+	config := *prior
+	config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
+	config.Ready = types.BoolNull()
+	withoutRedisSpec(&config)
+
+	return &config
+}
+
+func TestRedisRemovedValuesPlanNoChange(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name string
-		tls  types.Object
-		want any
+	prior := storedRedis()
+
+	plan, replace := planUpdateReplacing(t, "cozystack_redis", redisSchema(), prior, withoutRedisSpecValues(prior))
+	if want := modelRaw(context.Background(), t, redisSchema(), prior); !plan.Raw.Equal(want) {
+		t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
+	}
+
+	if len(replace) > 0 {
+		t.Errorf("replacement planned for %v", replace)
+	}
+}
+
+func TestRedisUpdateWritesTheLiveSpec(t *testing.T) {
+	t.Parallel()
+
+	unchanged := func(*redisResourceModel) {}
+	otherChange := func(config *redisResourceModel) { config.WaitTimeout = types.StringValue("20m") }
+	for name, tt := range map[string]struct {
+		prior, config func(*redisResourceModel)
+		want          func(spec map[string]any)
 	}{
-		{name: "null block leaves the key to the server", tls: types.ObjectNull(redisTLSObjectType()), want: nil},
-		{name: "unknown block leaves the key to the server", tls: types.ObjectUnknown(redisTLSObjectType()), want: nil},
-		{
-			name: "block kept from the empty server default is written empty",
-			tls:  redisTLS(types.BoolNull(), types.StringNull()),
-			want: map[string]any{},
+		"the configuration leaves everything out":     {unchanged, otherChange, func(map[string]any) {}},
+		"state lacks the spec, the configuration too": {withoutRedisSpec, otherChange, func(map[string]any) {}},
+		"the configuration drops cpu from resources": {
+			unchanged,
+			func(config *redisResourceModel) {
+				config.Resources = storedBlockWithout(redisSchema(), storedRedis().Resources, "resources", "cpu")
+			},
+			func(spec map[string]any) { delete(spec["resources"].(map[string]any), "cpu") },
 		},
-		{
-			name: "explicit false is written",
-			tls:  redisTLS(types.BoolValue(false), types.StringNull()),
-			want: map[string]any{"enabled": false},
+		"the configuration empties resources": {
+			unchanged,
+			func(config *redisResourceModel) {
+				config.Resources = storedBlockWithout(redisSchema(), storedRedis().Resources, "resources", "cpu", "memory")
+			},
+			func(spec map[string]any) { spec["resources"] = map[string]any{} },
 		},
-		{
-			name: "both fields are written",
-			tls:  redisTLS(types.BoolValue(true), types.StringValue("optional")),
-			want: map[string]any{"enabled": true, "authClients": "optional"},
+		"the configuration leaves out the values without a default": {
+			unchanged,
+			func(config *redisResourceModel) {
+				config.Maxmemory, config.MinReplicasToWrite, config.MinReplicasMaxLag = types.StringNull(), types.Int64Null(), types.Int64Null()
+			},
+			func(spec map[string]any) {
+				delete(spec, "maxmemory")
+				delete(spec, "minReplicasToWrite")
+				delete(spec, "minReplicasMaxLag")
+			},
 		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			model := fullRedisModel()
-			model.TLS = tt.tls
-
-			got := expandSpec(t, &model)
-
-			value, present := got["tls"]
-
-			switch {
-			case tt.want == nil && present:
-				t.Errorf("spec.tls = %v, want the key left out", value)
-			case tt.want != nil && !reflect.DeepEqual(value, tt.want):
-				t.Errorf("spec.tls = %#v, want %#v", value, tt.want)
-			}
-		})
-	}
-}
-
-// The server fills the `tls: {}` schema default on every read. Reading it back
-// as an empty block rather than null lets an update that leaves the block unset
-// plan it from state instead of as known after apply.
-func TestRedisFlatten_TLS(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		spec map[string]any
-		want types.Object
-	}{
-		{name: "absent block is null", spec: map[string]any{}, want: types.ObjectNull(redisTLSObjectType())},
-		{
-			name: "schema default is an empty block",
-			spec: map[string]any{"tls": map[string]any{}},
-			want: redisTLS(types.BoolNull(), types.StringNull()),
+		"the configuration drops auth_clients from tls": {
+			unchanged,
+			func(config *redisResourceModel) { config.TLS = redisTLS(types.BoolValue(true), types.StringNull()) },
+			func(spec map[string]any) { delete(spec["tls"].(map[string]any), "authClients") },
 		},
-		{
-			name: "set fields are kept",
-			spec: map[string]any{"tls": map[string]any{"enabled": false, "authClients": "yes"}},
-			want: redisTLS(types.BoolValue(false), types.StringValue("yes")),
+		"the configuration drops resources_preset from sentinel": {
+			unchanged,
+			func(config *redisResourceModel) {
+				config.Sentinel = storedBlockWithout(redisSchema(), storedRedis().Sentinel, "sentinel", "resources_preset")
+			},
+			func(spec map[string]any) { delete(spec["sentinel"].(map[string]any), "resourcesPreset") },
 		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			var model redisModel
-
-			flattenSpec(t, &model, tt.spec)
-
-			if !model.TLS.Equal(tt.want) {
-				t.Errorf("tls = %v, want %v", model.TLS, tt.want)
-			}
-		})
-	}
-}
-
-func redisTLSAttribute(t *testing.T) schema.SingleNestedAttribute {
-	t.Helper()
-
-	attribute, ok := redisSchema().Attributes["tls"].(schema.SingleNestedAttribute)
-	if !ok {
-		t.Fatalf("tls is not a single nested attribute")
-	}
-
-	return attribute
-}
-
-// The RedisFailover schema rejects turning tls.enabled on or off for an
-// existing instance, so an unconfigured block must carry the settings in state
-// into an update instead of the server default.
-func TestRedisTLSUnsetKeepsState(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-
-	attribute := redisTLSAttribute(t)
-	if !attribute.Optional || !attribute.Computed || attribute.Default != nil {
-		t.Fatalf("tls must be Optional and Computed without a provider default")
-	}
-
-	state := redisTLS(types.BoolValue(true), types.StringValue("optional"))
-	request := planmodifier.ObjectRequest{
-		StateValue:  state,
-		PlanValue:   types.ObjectUnknown(redisTLSObjectType()),
-		ConfigValue: types.ObjectNull(redisTLSObjectType()),
-	}
-	response := &planmodifier.ObjectResponse{PlanValue: request.PlanValue}
-
-	for _, modifier := range attribute.PlanModifiers {
-		modifier.PlanModifyObject(ctx, request, response)
-	}
-
-	model := fullRedisModel()
-	model.TLS = response.PlanValue
-
-	want := map[string]any{"enabled": true, "authClients": "optional"}
-	if got := expandSpec(t, &model)["tls"]; !reflect.DeepEqual(got, want) {
-		t.Errorf("spec.tls = %#v, want %#v", got, want)
-	}
-}
-
-// With enabled computed, a set block still has to say whether TLS is on.
-func TestRedisTLSRequiresEnabled(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	attribute := redisTLSAttribute(t)
-
-	tests := map[string]struct {
-		tls       types.Object
-		wantError bool
-	}{
-		"enabled set":     {tls: redisTLS(types.BoolValue(false), types.StringNull()), wantError: false},
-		"enabled missing": {tls: redisTLS(types.BoolNull(), types.StringValue("yes")), wantError: true},
-		"enabled unknown": {tls: redisTLS(types.BoolUnknown(), types.StringNull()), wantError: false},
-		"block unset":     {tls: types.ObjectNull(redisTLSObjectType()), wantError: false},
-	}
-
-	for name, tt := range tests {
-		config := &redisResourceModel{
-			redisModel:   fullRedisModel(),
-			WaitForReady: types.BoolNull(),
-			WaitTimeout:  types.StringNull(),
-		}
-		config.ID, config.UID, config.ChartVersion = types.StringNull(), types.StringNull(), types.StringNull()
-		config.Ready = types.BoolNull()
-		config.TLS = tt.tls
-
-		request := validator.ObjectRequest{
-			Path:           path.Root(specTLS),
-			PathExpression: path.MatchRoot(specTLS),
-			ConfigValue:    tt.tls,
-			Config:         tfsdk.Config{Schema: redisSchema(), Raw: modelRaw(ctx, t, redisSchema(), config)},
-		}
-
-		failed := false
-
-		for _, check := range attribute.Validators {
-			response := &validator.ObjectResponse{}
-			check.ValidateObject(ctx, request, response)
-
-			failed = failed || response.Diagnostics.HasError()
-		}
-
-		if failed != tt.wantError {
-			t.Errorf("%s: rejected = %v, want %v", name, failed, tt.wantError)
-		}
-	}
-}
-
-// auth_clients left out of a set block is left out of the spec by an update; a
-// plan with nothing else changed keeps the stored value.
-func TestRedisTLSAuthClientsUnsetInSetBlock(t *testing.T) {
-	t.Parallel()
-
-	for name, changeOther := range map[string]bool{"other change": true, "no other change": false} {
+		"the configuration drops cpu from the sentinel resources": {
+			unchanged,
+			func(config *redisResourceModel) {
+				config.Sentinel = redisBlock("sentinel", map[string]attr.Value{
+					"resources_preset": types.StringValue("t1.micro"),
+					"resources":        schemaBlock(redisSchema(), map[string]attr.Value{"memory": types.StringValue("64Mi")}, "sentinel", "resources"),
+				})
+			},
+			func(spec map[string]any) {
+				delete(spec["sentinel"].(map[string]any)["resources"].(map[string]any), "cpu")
+			},
+		},
+		"the configuration empties sentinel": {
+			unchanged,
+			func(config *redisResourceModel) { config.Sentinel = redisBlock("sentinel", nil) },
+			func(spec map[string]any) { spec["sentinel"] = map[string]any{} },
+		},
+		"the configuration returns the Redis affinity to the default": {
+			unchanged,
+			func(config *redisResourceModel) {
+				config.Affinity = redisBlock("affinity", map[string]attr.Value{"redis": jsontypes.NewNormalizedValue(`{}`)})
+			},
+			func(spec map[string]any) { spec["affinity"].(map[string]any)["redis"] = map[string]any{} },
+		},
+		"the configuration changes the values that have a default": {
+			unchanged,
+			func(config *redisResourceModel) {
+				config.AuthEnabled, config.External, config.Snapshots = types.BoolValue(true), types.BoolValue(false), types.BoolValue(true)
+				config.MaxmemoryPolicy, config.ResourcesPreset = types.StringValue("volatile-ttl"), types.StringValue("t1.large")
+				config.Version, config.Size, config.Replicas = types.StringValue("v8"), types.StringValue("30Gi"), types.Int64Value(1)
+			},
+			func(spec map[string]any) {
+				spec["authEnabled"], spec["external"], spec["version"], spec["size"], spec["replicas"] = true, false, "v8", "30Gi", int64(1)
+				spec["snapshots"], spec["maxmemoryPolicy"], spec["resourcesPreset"] = true, "volatile-ttl", "t1.large"
+			},
+		},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			ctx := context.Background()
+			res := client.RedisResource()
+			api := applicationClient(res, "cache", fullRedisSpec())
+			h := newKindServer(t, "cozystack_redis", redisSchema(), api,
+				newAppResource[redisResourceModel, *redisResourceModel](res, "redis", redisSchema))
 
-			prior := &redisResourceModel{
-				redisModel:   fullRedisModel(),
-				WaitForReady: types.BoolValue(false),
-				WaitTimeout:  types.StringValue("10m"),
-			}
-			prior.ID, prior.ChartVersion, prior.UID = types.StringValue("tenant-root/cache"), types.StringValue("1.0.0"), types.StringValue("uid-1")
-			prior.Ready = types.BoolValue(true)
-			prior.TLS = redisTLS(types.BoolValue(true), types.StringValue("yes"))
+			prior := storedRedis()
+			private := recordedConfiguration(t, redisSchema(), prior)
+			config := withoutRedisSpecValues(prior)
 
-			config := *prior
-			config.ID, config.ChartVersion, config.UID = types.StringNull(), types.StringNull(), types.StringNull()
-			config.Ready = types.BoolNull()
-			config.TLS = redisTLS(types.BoolValue(true), types.StringNull())
+			tt.prior(prior)
+			tt.config(config)
 
-			if changeOther {
-				config.WaitTimeout = types.StringValue("20m")
-			}
+			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
 
-			var planned redisResourceModel
-			if diags := planUpdate(t, "cozystack_redis", redisSchema(), prior, &config).Get(ctx, &planned); diags.HasError() {
-				t.Fatalf("plan.Get: %v", diags)
+			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
+			h.failOn("apply", applied.Diagnostics)
+
+			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			if !changeOther {
-				if !planned.TLS.Equal(prior.TLS) {
-					t.Errorf("planned tls = %v without changes, want the stored %v", planned.TLS, prior.TLS)
-				}
-
-				return
+			if !again.Equal(state) {
+				t.Errorf("the plan after the update changes %v to %v", state, again)
 			}
 
-			if got := planned.TLS.Attributes()[attrAuthClients]; !got.IsUnknown() {
-				t.Errorf("planned tls.auth_clients = %v, want unknown", got)
+			got, err := api.Get(ctx, res, "tenant-root", "cache")
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			want := map[string]any{attrEnabled: true}
-			if got := expandSpec(t, &planned.redisModel)[specTLS]; !reflect.DeepEqual(got, want) {
-				t.Errorf("spec.tls = %#v, want %#v", got, want)
+			want := fullRedisSpec()
+			tt.want(want)
+
+			if !reflect.DeepEqual(got.Spec, want) {
+				t.Errorf("spec after update = %v, want %v", got.Spec, want)
 			}
 		})
 	}
 }
 
-func TestRedisTLSAuthClientsValidator(t *testing.T) {
+func TestRedisStorageClassReplaces(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		configured types.String
+		replaces   bool
+	}{
+		"another class": {types.StringValue("local"), true},
+		"empty":         {types.StringValue(""), true},
+		"the same":      {types.StringValue("replicated"), false},
+		"left out":      {types.StringNull(), false},
+	} {
+		prior := storedRedis()
+		config := withoutRedisSpecValues(prior)
+		config.StorageClass = tt.configured
+
+		if _, replace := planUpdateReplacing(t, "cozystack_redis", redisSchema(), prior, config); (len(replace) > 0) != tt.replaces {
+			t.Errorf("%s: replacement planned for %v, want %v", name, replace, tt.replaces)
+		}
+	}
+}
+
+// The server stores an empty tls block on an instance that never set one.
+func TestRedisStoredEmptyTLSPlansNoChange(t *testing.T) {
+	t.Parallel()
+
+	prior := storedRedis()
+	prior.TLS = redisBlock("tls", nil)
+
+	plan := planUpdate(t, "cozystack_redis", redisSchema(), prior, withoutRedisSpecValues(prior))
+	if want := modelRaw(context.Background(), t, redisSchema(), prior); !plan.Raw.Equal(want) {
+		t.Errorf("planned %v, want the stored object %v", plan.Raw, want)
+	}
+}
+
+func TestRedisRemovedLimitsAreShownInThePlan(t *testing.T) {
+	t.Parallel()
+
+	prior := storedRedis()
+	config := withoutRedisSpecValues(prior)
+	config.Maxmemory, config.MinReplicasToWrite, config.MinReplicasMaxLag = types.StringNull(), types.Int64Null(), types.Int64Null()
+
+	var planned redisResourceModel
+	if diags := planUpdate(t, "cozystack_redis", redisSchema(), prior, config).Get(context.Background(), &planned); diags.HasError() {
+		t.Fatalf("plan.Get: %v", diags)
+	}
+
+	if !planned.Maxmemory.IsNull() || !planned.MinReplicasToWrite.IsNull() || !planned.MinReplicasMaxLag.IsNull() {
+		t.Errorf("planned maxmemory %v, min_replicas_to_write %v, min_replicas_max_lag %v, want them null",
+			planned.Maxmemory, planned.MinReplicasToWrite, planned.MinReplicasMaxLag)
+	}
+}
+
+func TestRedisTLSRequiresEnabled(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
+	schema := redisSchema()
 
-	authClients, ok := redisTLSAttribute(t).Attributes[attrAuthClients].(schema.StringAttribute)
+	attribute, ok := schema.Attributes[specTLS].(rschema.SingleNestedAttribute)
 	if !ok {
-		t.Fatalf("tls.auth_clients is not a string attribute")
+		t.Fatal("tls is not a single nested attribute")
 	}
 
-	for value, wantError := range map[string]bool{"no": false, "optional": false, "yes": false, "false": true, "": true} {
-		failed := false
+	for name, tt := range map[string]struct {
+		tls     types.Object
+		refused bool
+	}{
+		"enabled set":     {redisTLS(types.BoolValue(false), types.StringNull()), false},
+		"enabled missing": {redisTLS(types.BoolNull(), types.StringValue("yes")), true},
+		"empty":           {redisBlock("tls", nil), true},
+		"enabled unknown": {redisTLS(types.BoolUnknown(), types.StringNull()), false},
+		"left out":        {types.ObjectNull(redisBlock("tls", nil).AttributeTypes(ctx)), false},
+	} {
+		config := withoutRedisSpecValues(storedRedis())
+		config.TLS = tt.tls
 
-		for _, check := range authClients.Validators {
-			response := &validator.StringResponse{}
-			check.ValidateString(ctx, validator.StringRequest{
-				Path:        path.Root("tls").AtName(attrAuthClients),
-				ConfigValue: types.StringValue(value),
-			}, response)
+		req := validator.ObjectRequest{
+			Path:           path.Root(specTLS),
+			PathExpression: path.MatchRoot(specTLS),
+			ConfigValue:    tt.tls,
+			Config:         tfsdk.Config{Schema: schema, Raw: modelRaw(ctx, t, schema, config)},
+		}
+		resp := &validator.ObjectResponse{}
 
-			if response.Diagnostics.HasError() {
-				failed = true
-			}
+		for _, check := range attribute.Validators {
+			check.ValidateObject(ctx, req, resp)
 		}
 
-		if failed != wantError {
-			t.Errorf("auth_clients %q rejected = %v, want %v", value, failed, wantError)
+		if resp.Diagnostics.HasError() != tt.refused {
+			t.Errorf("%s: %v, want refused %v", name, resp.Diagnostics, tt.refused)
 		}
+	}
+}
+
+func TestRedisClearedSentinelResourcesDropEveryValue(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	schema := redisSchema()
+	prior := storedRedis()
+
+	recorded := *prior
+	recorded.Sentinel = redisBlock("sentinel", map[string]attr.Value{
+		"resources": schemaBlock(schema, map[string]attr.Value{"cpu": types.StringValue("100m")}, "sentinel", "resources"),
+	})
+
+	config := withoutRedisSpecValues(prior)
+	config.Sentinel = redisBlock("sentinel", nil)
+
+	res := client.RedisResource()
+	api := applicationClient(res, "cache", fullRedisSpec())
+	h := newKindServer(t, "cozystack_redis", schema, api, newAppResource[redisResourceModel, *redisResourceModel](res, "redis", redisSchema))
+
+	priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
+	applied, _ := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, recordedConfiguration(t, schema, &recorded)))
+	h.failOn("apply", applied.Diagnostics)
+
+	got, err := api.Get(ctx, res, "tenant-root", "cache")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]any{"resourcesPreset": "t1.micro"}
+	if !reflect.DeepEqual(got.Spec["sentinel"], want) {
+		t.Errorf("sentinel after the update = %v, want %v", got.Spec["sentinel"], want)
 	}
 }

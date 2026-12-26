@@ -3,14 +3,209 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func genRedisSchema(legacy map[string]rschema.Attribute) rschema.Schema {
-	attributes := map[string]rschema.Attribute{}
+	attributes := map[string]rschema.Attribute{
+		"affinity": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"redis": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					CustomType:          jsontypes.NormalizedType{},
+					Validators:          []validator.String{jsonObject()},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Kubernetes `Affinity` object for the Redis pods as JSON, for example `jsonencode({ podAntiAffinity = { ... } })`. It replaces the preferred pod anti-affinity that the operator adds by default; `jsonencode({})` returns to that default. Written to `affinity.redis`. The chart default is `{}`.",
+				},
+				"sentinel": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					CustomType:          jsontypes.NormalizedType{},
+					Validators:          []validator.String{jsonObject()},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Kubernetes `Affinity` object for the Sentinel pods as JSON, with the same rules as `redis`. Written to `affinity.sentinel`. The chart default is `{}`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Kubernetes affinity of the Redis and Sentinel pods. Written to `affinity`.",
+		},
+		"auth_enabled": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			Default:             booldefault.StaticBool(true),
+			MarkdownDescription: "Whether clients need a password. The chart generates it and stores it under the key `password` of the Secret `redis-<name>-auth`; turning this off removes the Secret, and turning it on again generates a new password. Written to `authEnabled`. The chart default is `true`. Left out of the configuration, it is planned as `true`.",
+		},
+		"external": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			Default:             booldefault.StaticBool(false),
+			MarkdownDescription: "Whether to expose the master outside the cluster through the LoadBalancer Service `redis-<name>-external-lb`. On Cozystack v1.8.0 external access cannot be turned on for an existing instance, so removing `external = true`, like setting `false`, closes it irreversibly. A new external instance needs `tls = { enabled = true }`. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.",
+		},
+		"maxmemory": rschema.StringAttribute{
+			Optional:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			MarkdownDescription: "Redis `maxmemory`: the size of the dataset at which `maxmemory_policy` applies, such as `100Mi`. `0` sets no limit, and neither does a spec without the key, so removing the attribute lifts the limit. The chart does not render with a value above 90% of the memory request of a Redis pod. Written to `maxmemory`.",
+		},
+		"maxmemory_policy": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("allkeys-lfu", "allkeys-lru", "allkeys-random", "noeviction", "volatile-lfu", "volatile-lru", "volatile-random", "volatile-ttl")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Redis `maxmemory-policy`: what Redis does once `maxmemory` is reached. `noeviction` refuses writes, the other policies evict keys. Without a `maxmemory` above `0` it has no effect. Written to `maxmemoryPolicy`; one of `noeviction`, `allkeys-lru`, `allkeys-lfu`, `allkeys-random`, `volatile-lru`, `volatile-lfu`, `volatile-random`, `volatile-ttl`. The chart default is `noeviction`.",
+		},
+		"min_replicas_max_lag": rschema.Int64Attribute{
+			Optional:            true,
+			Validators:          []validator.Int64{int64validator.AtLeast(0)},
+			MarkdownDescription: "Redis `min-replicas-max-lag`: the seconds since its last acknowledgement after which a replica no longer counts towards `min_replicas_to_write`. The chart does not render with `0` while `min_replicas_to_write` is above `0`. Removing the attribute drops the key from the spec, but on Cozystack v1.8.0 a running Redis keeps the last value until its pod restarts. Written to `minReplicasMaxLag`.",
+		},
+		"min_replicas_to_write": rschema.Int64Attribute{
+			Optional:            true,
+			Validators:          []validator.Int64{int64validator.AtLeast(0)},
+			MarkdownDescription: "Redis `min-replicas-to-write`: the master refuses writes while fewer replicas than this are connected. The chart does not render with a value that is not below `replicas`. Set `0` to turn the check off: removing the attribute drops the key from the spec, but on Cozystack v1.8.0 a running Redis keeps the last value until its pod restarts. Written to `minReplicasToWrite`.",
+		},
+		"replicas": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Number of Redis replicas, the master included. With `0`, the operator of Cozystack v1.8.0 runs three. Written to `replicas`. The chart default is `2`.",
+		},
+		"resources": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU available to each replica. Written to `resources.cpu`.",
+				},
+				"memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Memory (RAM) available to each replica. Written to `resources.memory`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Explicit CPU and memory configuration for each Redis replica, and for each Sentinel pod while `sentinel` sets neither a non-empty `resources` nor a `resources_preset` of its own. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+		},
+		"resources_preset": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+		},
+		"sentinel": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"cpu": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "CPU available to each Sentinel pod. Written to `sentinel.resources.cpu`.",
+						},
+						"memory": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+							PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+							MarkdownDescription: "Memory (RAM) available to each Sentinel pod. Written to `sentinel.resources.memory`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{clearWhenLeftOut()},
+					MarkdownDescription: "Explicit CPU and memory configuration for each Sentinel pod. A field left out of a configured `resources` is cleared under the conditions given for the top-level `resources`; leaving the whole `resources` out of a configured `sentinel` clears it under the same conditions, a field set outside Terraform included. Written to `sentinel.resources`.",
+				},
+				"resources_preset": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Sizing preset for the Sentinel pods, one of the values the top-level `resources_preset` accepts, which applies while the spec does not hold this one. Left out of a configured `sentinel`, it is cleared under the conditions given for the top-level `resources`. Written to `sentinel.resourcesPreset`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Sizing of the Sentinel pods. Written to `sentinel`.",
+		},
+		"size": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Persistent Volume Claim size available for application data. Written to `size`. The chart default is `1Gi`.",
+		},
+		"snapshots": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Whether Redis writes scheduled RDB snapshots to the volume. Turning this off keeps the volume and an RDB file already on it, which Redis loads on a restart. Written to `snapshots`. The chart default is `true`.",
+		},
+		"storage_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.",
+		},
+		"tls": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"auth_clients": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("no", "optional", "yes")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Redis `tls-auth-clients`: whether clients present a certificate. `no` does not ask for one, `optional` checks one that is presented, and `yes` requires one signed by the CA of the instance, which Cozystack does not issue. Without the key the chart uses `no`. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.authClients`; one of `no`, `optional`, `yes`.",
+				},
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
+					MarkdownDescription: "Whether Redis and Sentinel use TLS, in which case they accept no plaintext connections. Required when `tls` is set. It cannot change on an existing instance: Cozystack refuses the update while `external` is `true`, and otherwise the redis operator rejects it after the apply. Create a new instance instead. Written to `tls.enabled`.",
+				},
+			},
+			Validators:          []validator.Object{requiresTLSEnabled()},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "TLS settings. Leaving the block out keeps the stored ones. Written to `tls`.",
+		},
+		"version": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("v7", "v8")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Redis major version to deploy. Written to `version`; one of `v8`, `v7`. The chart default is `v8`.",
+		},
+	}
 
-	for _, name := range []string{"auth_enabled", "chart_version", "external", "id", "name", "namespace", "ready", "replicas", "resources", "resources_preset", "scheduling_class", "size", "storage_class", "tls", "uid", "version", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
@@ -19,47 +214,107 @@ func genRedisSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 
 func genRedisDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
+		"affinity": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"redis": dsschema.StringAttribute{
+					Computed:            true,
+					CustomType:          jsontypes.NormalizedType{},
+					MarkdownDescription: "Kubernetes `Affinity` object of the Redis pods as JSON; `{}` stands for the default of the operator. Read from `affinity.redis`.",
+				},
+				"sentinel": dsschema.StringAttribute{
+					Computed:            true,
+					CustomType:          jsontypes.NormalizedType{},
+					MarkdownDescription: "Kubernetes `Affinity` object of the Sentinel pods as JSON; `{}` stands for the default of the operator. Read from `affinity.sentinel`.",
+				},
+			},
+			MarkdownDescription: "Kubernetes affinity of the Redis and Sentinel pods. Read from `affinity`.",
+		},
 		"auth_enabled": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `authEnabled`.",
+			MarkdownDescription: "Whether clients need a password. The password is under the key `password` of the Secret `redis-<name>-auth`. Read from `authEnabled`.",
 		},
 		"external": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `external`.",
+			MarkdownDescription: "Whether the master is exposed outside the cluster through the LoadBalancer Service `redis-<name>-external-lb`. Read from `external`.",
+		},
+		"maxmemory": dsschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Redis `maxmemory`; null or `0` when there is no limit. Read from `maxmemory`.",
+		},
+		"maxmemory_policy": dsschema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Redis `maxmemory-policy`, which applies once `maxmemory` is reached. Read from `maxmemoryPolicy`.",
+		},
+		"min_replicas_max_lag": dsschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "Redis `min-replicas-max-lag` in seconds; null when the spec does not hold it. Read from `minReplicasMaxLag`.",
+		},
+		"min_replicas_to_write": dsschema.Int64Attribute{
+			Computed:            true,
+			MarkdownDescription: "Redis `min-replicas-to-write`; null when the spec does not hold it. Read from `minReplicasToWrite`.",
 		},
 		"replicas": dsschema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "Number of Redis replicas.",
+			MarkdownDescription: "Number of Redis replicas, the master included. Read from `replicas`.",
 		},
 		"resources": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
 				"cpu": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "CPU available to each replica.",
+					MarkdownDescription: "CPU available to each replica. Read from `resources.cpu`.",
 				},
 				"memory": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Memory available to each replica.",
+					MarkdownDescription: "Memory available to each replica. Read from `resources.memory`.",
 				},
 			},
-			MarkdownDescription: "Explicit CPU and memory per replica, when set.",
+			MarkdownDescription: "Explicit CPU and memory for each Redis replica, when set. Read from `resources`.",
 		},
 		"resources_preset": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Sizing preset.",
+			MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Read from `resourcesPreset`.",
 		},
 		"scheduling_class": dsschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.",
 		},
+		"sentinel": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"resources": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"cpu": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "CPU available to each Sentinel pod. Read from `sentinel.resources.cpu`.",
+						},
+						"memory": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Memory available to each Sentinel pod. Read from `sentinel.resources.memory`.",
+						},
+					},
+					MarkdownDescription: "Explicit CPU and memory for each Sentinel pod, when set. Read from `sentinel.resources`.",
+				},
+				"resources_preset": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Sizing preset for the Sentinel pods; null while the top-level `resources_preset` applies. Read from `sentinel.resourcesPreset`.",
+				},
+			},
+			MarkdownDescription: "Sizing of the Sentinel pods. Read from `sentinel`.",
+		},
 		"size": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Persistent volume size.",
+			MarkdownDescription: "Persistent volume size. Read from `size`.",
+		},
+		"snapshots": dsschema.BoolAttribute{
+			Computed:            true,
+			MarkdownDescription: "Whether Redis writes scheduled RDB snapshots to the volume. Read from `snapshots`.",
 		},
 		"storage_class": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "StorageClass used to store the data.",
+			MarkdownDescription: "StorageClass used to store the data. Read from `storageClass`.",
 		},
 		"tls": dsschema.SingleNestedAttribute{
 			Computed: true,
@@ -73,11 +328,11 @@ func genRedisDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sch
 					MarkdownDescription: "Value of `tls.enabled` in the spec; null when absent.",
 				},
 			},
-			MarkdownDescription: "TLS settings in the spec.",
+			MarkdownDescription: "TLS settings in the spec. Read from `tls`.",
 		},
 		"version": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Redis major version.",
+			MarkdownDescription: "Redis major version. Read from `version`.",
 		},
 	}
 
@@ -86,4 +341,82 @@ func genRedisDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Sch
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack Redis instance by name and namespace.", Attributes: attributes}
+}
+
+type redisSpec struct {
+	Affinity           types.Object `tfsdk:"affinity"`
+	AuthEnabled        types.Bool   `tfsdk:"auth_enabled"`
+	External           types.Bool   `tfsdk:"external"`
+	Maxmemory          types.String `tfsdk:"maxmemory"`
+	MaxmemoryPolicy    types.String `tfsdk:"maxmemory_policy"`
+	MinReplicasMaxLag  types.Int64  `tfsdk:"min_replicas_max_lag"`
+	MinReplicasToWrite types.Int64  `tfsdk:"min_replicas_to_write"`
+	Replicas           types.Int64  `tfsdk:"replicas"`
+	Resources          types.Object `tfsdk:"resources"`
+	ResourcesPreset    types.String `tfsdk:"resources_preset"`
+	Sentinel           types.Object `tfsdk:"sentinel"`
+	Size               types.String `tfsdk:"size"`
+	Snapshots          types.Bool   `tfsdk:"snapshots"`
+	StorageClass       types.String `tfsdk:"storage_class"`
+	TLS                types.Object `tfsdk:"tls"`
+	Version            types.String `tfsdk:"version"`
+}
+
+var redisSpecKeys = map[string]string{
+	"affinity":                  "affinity",
+	"affinity.redis":            "redis",
+	"affinity.sentinel":         "sentinel",
+	"auth_enabled":              "authEnabled",
+	"external":                  "external",
+	"maxmemory":                 "maxmemory",
+	"maxmemory_policy":          "maxmemoryPolicy",
+	"min_replicas_max_lag":      "minReplicasMaxLag",
+	"min_replicas_to_write":     "minReplicasToWrite",
+	"replicas":                  "replicas",
+	"resources":                 "resources",
+	"resources.cpu":             "cpu",
+	"resources.memory":          "memory",
+	"resources_preset":          "resourcesPreset",
+	"sentinel":                  "sentinel",
+	"sentinel.resources":        "resources",
+	"sentinel.resources.cpu":    "cpu",
+	"sentinel.resources.memory": "memory",
+	"sentinel.resources_preset": "resourcesPreset",
+	"size":                      "size",
+	"snapshots":                 "snapshots",
+	"storage_class":             "storageClass",
+	"tls":                       "tls",
+	"tls.auth_clients":          "authClients",
+	"tls.enabled":               "enabled",
+	"version":                   "version",
+}
+
+func (*redisSpec) specKeys() map[string]string { return redisSpecKeys }
+
+func (*redisSpec) specDefaults() []string {
+	return []string{
+		"affinity",
+		"affinity.redis",
+		"affinity.sentinel",
+		"auth_enabled",
+		"external",
+		"maxmemory_policy",
+		"replicas",
+		"resources",
+		"resources_preset",
+		"sentinel",
+		"size",
+		"snapshots",
+		"storage_class",
+		"tls",
+		"version",
+	}
+}
+
+func (s *redisSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genRedisSchema(nil), redisSpecKeys)
+}
+
+func (s *redisSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genRedisSchema(nil), redisSpecKeys)
 }
