@@ -1,9 +1,10 @@
 kind: MariaDB
 type: mariadb
 definition: mariadb.yaml
-skip: ["backup"]
 keepStored: true
 attributes:
+  backup.resticPassword: {sensitive: true}
+  backup.s3SecretKey: {sensitive: true}
   databases.roles: {followConfig: true}
   databases.roles.admin: {followConfig: true}
   databases.roles.readonly: {followConfig: true}
@@ -11,10 +12,19 @@ attributes:
   users: {followConfig: true}
   users.maxUserConnections: {planDefault: 0}
 resource:
-  description: "A Cozystack managed MariaDB instance, deployed inside a tenant namespace. The deprecated inline backup block is not managed; use the BackupClass / Plan flow instead."
+  description: "A Cozystack managed MariaDB instance, deployed inside a tenant namespace."
   replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
+    backup: "Deprecated scheduled backups of the chart. On Cozystack v1.8.0 none is made: the CronJob cannot start, because it reads the root password from a Secret that the chart does not create. Use a `cozystack_backup_plan` or a `cozystack_backup_job` with a BackupClass such as the platform `cozy-default` instead. With `enabled = true`, the plan is refused unless `s3_bucket`, `s3_access_key`, `s3_secret_key` and `restic_password` are set, and when `cleanup_strategy` or `schedule` is an empty string. A flag that has to survive a replacement must be set in the configuration. Written to `backup`."
+    backup.cleanupStrategy: "Deprecated. `restic forget` options that remove old snapshots. Written to `backup.cleanupStrategy`. The chart default is `--keep-last=3 --keep-daily=3 --keep-within-weekly=1m`."
+    backup.enabled: "Deprecated. Whether the chart renders the backup CronJob, which cannot start on Cozystack v1.8.0. Written to `backup.enabled`. The chart default is `false`."
+    backup.resticPassword: "Deprecated. Password that encrypts the restic repositories. Written to `backup.resticPassword`. The chart default is the placeholder `<password>`."
+    backup.s3AccessKey: "Deprecated. S3 access key ID. Written to `backup.s3AccessKey`. The chart default is the placeholder `<your-access-key>`."
+    backup.s3Bucket: "Deprecated. Endpoint host and bucket for the backups, `<host>/<bucket>`; each database gets a restic repository under it. Written to `backup.s3Bucket`. The chart default is the placeholder `s3.example.org/mariadb-backups`."
+    backup.s3Region: "Deprecated. S3 region. Written to `backup.s3Region`. The chart default is `us-east-1`."
+    backup.s3SecretKey: "Deprecated. S3 secret access key. Written to `backup.s3SecretKey`. The chart default is the placeholder `<your-secret-key>`."
+    backup.schedule: "Deprecated. Cron schedule of the backups. Written to `backup.schedule`. The chart default is `0 2 * * *`."
     databases: "Databases keyed by name. Leaving the attribute out keeps the stored databases together with the access their roles grant. Leaving a database out of a configured map deletes it with its data, so `databases = {}` deletes every database; a refreshed plan shows the removal. Written to `databases`."
     databases.roles: "Users with access to the database. Every name except `root` needs an entry in `users`. Leaving the block, or a role in it, out of a configured database revokes that access. Written to `databases.roles`."
     databases.roles.admin: "Users with all privileges on the database. Written to `databases.roles.admin`."
@@ -29,6 +39,15 @@ dataSource:
   description: "Read an existing Cozystack MariaDB instance by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
+    backup: "Deprecated scheduled backups of the chart. On Cozystack v1.8.0 none is made: the CronJob cannot start, because it reads the root password from a Secret that the chart does not create. Use a `cozystack_backup_plan` or a `cozystack_backup_job` with a BackupClass such as the platform `cozy-default` instead. Read from `backup`."
+    backup.cleanupStrategy: "Deprecated. `restic forget` options that remove old snapshots. Read from `backup.cleanupStrategy`."
+    backup.enabled: "Deprecated. Whether the chart renders the backup CronJob, which cannot start on Cozystack v1.8.0. Read from `backup.enabled`."
+    backup.resticPassword: "Deprecated. Password that encrypts the restic repositories. Read from `backup.resticPassword`."
+    backup.s3AccessKey: "Deprecated. S3 access key ID. Read from `backup.s3AccessKey`."
+    backup.s3Bucket: "Deprecated. Endpoint host and bucket for the backups, `<host>/<bucket>`; each database gets a restic repository under it. Read from `backup.s3Bucket`."
+    backup.s3Region: "Deprecated. S3 region. Read from `backup.s3Region`."
+    backup.s3SecretKey: "Deprecated. S3 secret access key. Read from `backup.s3SecretKey`."
+    backup.schedule: "Deprecated. Cron schedule of the backups. Read from `backup.schedule`."
     databases: "Databases keyed by name."
     databases.roles: "User roles for this entry."
     databases.roles.admin: "Users with admin privileges."

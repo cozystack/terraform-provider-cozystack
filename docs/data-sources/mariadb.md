@@ -29,6 +29,7 @@ data "cozystack_mariadb" "app" {
 
 ### Read-Only
 
+- `backup` (Attributes) Deprecated scheduled backups of the chart. On Cozystack v1.8.0 none is made: the CronJob cannot start, because it reads the root password from a Secret that the chart does not create. Use a `cozystack_backup_plan` or a `cozystack_backup_job` with a BackupClass such as the platform `cozy-default` instead. Read from `backup`. (see [below for nested schema](#nestedatt--backup))
 - `chart_version` (String) Deployed chart version.
 - `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
 - `external` (Boolean) The spec's `external`.
@@ -44,6 +45,21 @@ data "cozystack_mariadb" "app" {
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) MariaDB users keyed by user name. (see [below for nested schema](#nestedatt--users))
 - `version` (String) MariaDB version.
+
+<a id="nestedatt--backup"></a>
+### Nested Schema for `backup`
+
+Read-Only:
+
+- `cleanup_strategy` (String) Deprecated. `restic forget` options that remove old snapshots. Read from `backup.cleanupStrategy`.
+- `enabled` (Boolean) Deprecated. Whether the chart renders the backup CronJob, which cannot start on Cozystack v1.8.0. Read from `backup.enabled`.
+- `restic_password` (String, Sensitive) Deprecated. Password that encrypts the restic repositories. Read from `backup.resticPassword`.
+- `s3_access_key` (String) Deprecated. S3 access key ID. Read from `backup.s3AccessKey`.
+- `s3_bucket` (String) Deprecated. Endpoint host and bucket for the backups, `<host>/<bucket>`; each database gets a restic repository under it. Read from `backup.s3Bucket`.
+- `s3_region` (String) Deprecated. S3 region. Read from `backup.s3Region`.
+- `s3_secret_key` (String, Sensitive) Deprecated. S3 secret access key. Read from `backup.s3SecretKey`.
+- `schedule` (String) Deprecated. Cron schedule of the backups. Read from `backup.schedule`.
+
 
 <a id="nestedatt--databases"></a>
 ### Nested Schema for `databases`

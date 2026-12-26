@@ -225,6 +225,7 @@ var optionalComputedNested = []string{
 	"cozystack_kubernetes_nodes.proxmox",
 	"cozystack_kubernetes_nodes.proxmox.network",
 	"cozystack_kubernetes_nodes.resources",
+	"cozystack_mariadb.backup",
 	"cozystack_mariadb.databases",
 	"cozystack_mariadb.databases.roles",
 	"cozystack_mariadb.resources",
