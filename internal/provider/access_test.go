@@ -116,8 +116,6 @@ func accessKind(t *testing.T, typeSuffix string) keepStoredKind {
 		return handWritten(client.PostgresResource(), postgresSchema, newAppResource[postgresqlResourceModel, *postgresqlResourceModel](client.PostgresResource(), typeSuffix, postgresSchema))
 	case "rabbitmq":
 		return handWritten(client.RabbitMQResource(), rabbitmqSchema, newAppResource[rabbitmqResourceModel, *rabbitmqResourceModel](client.RabbitMQResource(), typeSuffix, rabbitmqSchema))
-	case "redis":
-		return handWritten(client.RedisResource(), redisSchema, newAppResource[redisResourceModel, *redisResourceModel](client.RedisResource(), typeSuffix, redisSchema))
 	}
 
 	t.Fatalf("no Kind for %s", typeSuffix)

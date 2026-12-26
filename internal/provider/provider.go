@@ -229,7 +229,7 @@ func (m *providerModel) connectionConfig() client.Config {
 func (p *CozystackProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		newAppResource[tenantResourceModel, *tenantResourceModel](client.TenantResource(), "tenant", tenantSchema),
-		NewRedisResource,
+		newAppResource[redisResourceModel, *redisResourceModel](client.RedisResource(), "redis", redisSchema),
 		newAppResource[qdrantResourceModel, *qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema),
 		newAppResource[externalDNSResourceModel, *externalDNSResourceModel](client.ExternalDNSResource(), "external_dns", externalDNSSchema),
 		newAppResource[valkeyResourceModel, *valkeyResourceModel](client.ValkeyResource(), "valkey", valkeySchema),
@@ -273,7 +273,7 @@ func (p *CozystackProvider) Resources(_ context.Context) []func() resource.Resou
 func (p *CozystackProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		newAppDataSource[tenantModel, *tenantModel](client.TenantResource(), "tenant", tenantDataSourceSchema),
-		NewRedisDataSource,
+		newAppDataSource[redisModel, *redisModel](client.RedisResource(), "redis", redisDataSourceSchema),
 		newAppDataSource[qdrantModel, *qdrantModel](client.QdrantResource(), "qdrant", qdrantDataSourceSchema),
 		newAppDataSource[externalDNSModel, *externalDNSModel](client.ExternalDNSResource(), "external_dns", externalDNSDataSourceSchema),
 		newAppDataSource[etcdModel, *etcdModel](client.EtcdResource(), "etcd", moduleSchema("etcd", genEtcdDataSourceSchema)),

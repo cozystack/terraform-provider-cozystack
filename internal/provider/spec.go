@@ -27,18 +27,15 @@ const (
 	attrMemory    = "memory"
 )
 
-// Attribute names (snake_case) and their differing camelCase spec keys, shared
-// by the managed stateful-workload kinds (redis, qdrant, …).
+// Attribute names (snake_case) and their differing camelCase spec keys.
 const (
 	attrStorageClass    = "storage_class"
 	attrResourcesPreset = "resources_preset"
 	attrChartVersion    = "chart_version"
 	attrUID             = "uid"
-	attrAuthEnabled     = "auth_enabled"
 
 	specStorageClass    = "storageClass"
 	specResourcesPreset = "resourcesPreset"
-	specAuthEnabled     = "authEnabled"
 )
 
 // Attribute and spec-key names of the tls and backup blocks.

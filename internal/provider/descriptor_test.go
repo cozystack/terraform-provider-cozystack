@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"sigs.k8s.io/yaml"
@@ -32,10 +31,6 @@ func TestDescriptorsMatchTheDefinitions(t *testing.T) {
 		checked[name] = true
 
 		res := reflect.ValueOf(registered).Elem().FieldByName("res")
-		if name == "redis" {
-			res = reflect.ValueOf(client.RedisResource())
-		}
-
 		if !res.IsValid() {
 			t.Fatalf("%s %s: no descriptor in %T", what, name, registered)
 		}

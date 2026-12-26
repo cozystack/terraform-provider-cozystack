@@ -205,6 +205,8 @@ resource "cozystack_redis" "test" {
   namespace        = "tenant-root"
   replicas         = 1
   resources_preset = "t1.micro"
+  maxmemory        = "64Mi"
+  maxmemory_policy = "allkeys-lru"
 }
 `, name)
 }
@@ -234,8 +236,10 @@ func TestAccRedisResource(t *testing.T) {
 			},
 			{
 				Config: testAccRedisConfigPreset("tfaccredis"),
-				Check: resource.TestCheckResourceAttr(
-					"cozystack_redis.test", "resources_preset", "t1.micro",
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("cozystack_redis.test", "resources_preset", "t1.micro"),
+					resource.TestCheckResourceAttr("cozystack_redis.test", "maxmemory", "64Mi"),
+					resource.TestCheckResourceAttr("cozystack_redis.test", "maxmemory_policy", "allkeys-lru"),
 				),
 			},
 		},

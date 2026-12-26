@@ -51,6 +51,7 @@ func keepStoredKinds() map[string]keepStoredKind {
 		"nats":        newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
 		"openbao":     newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
 		"qdrant":      newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),
+		"redis":       newKeepStoredKind[redisResourceModel](client.RedisResource(), "redis", redisSchema, fullRedisSpec()),
 		"tcpbalancer": newKeepStoredKind[tcpbalancerResourceModel](client.TCPBalancerResource(), "tcpbalancer", tcpbalancerSchema, fullTCPBalancerSpec()),
 		"tenant":      newKeepStoredKind[tenantResourceModel](client.TenantResource(), "tenant", tenantSchema, fullTenantSpec()),
 		"valkey":      newKeepStoredKind[valkeyResourceModel](client.ValkeyResource(), "valkey", valkeySchema, fullValkeySpec()),

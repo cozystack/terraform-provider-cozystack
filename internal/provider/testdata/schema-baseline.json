@@ -3502,6 +3502,18 @@
     }
   },
   "data source redis": {
+    "affinity": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "affinity.redis": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
+    "affinity.sentinel": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
     "auth_enabled": {
       "type": "BoolAttribute",
       "mode": "computed"
@@ -3516,6 +3528,22 @@
     },
     "id": {
       "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "maxmemory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "maxmemory_policy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "min_replicas_max_lag": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "min_replicas_to_write": {
+      "type": "Int64Attribute",
       "mode": "computed"
     },
     "name": {
@@ -3554,8 +3582,32 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "sentinel": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "sentinel.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "sentinel.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "sentinel.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "sentinel.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "size": {
       "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "snapshots": {
+      "type": "BoolAttribute",
       "mode": "computed"
     },
     "storage_class": {
@@ -7661,6 +7713,18 @@
     }
   },
   "resource redis": {
+    "affinity": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "affinity.redis": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
+    "affinity.sentinel": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
     "auth_enabled": {
       "type": "BoolAttribute",
       "mode": "optional+computed"
@@ -7676,6 +7740,22 @@
     "id": {
       "type": "StringAttribute",
       "mode": "computed"
+    },
+    "maxmemory": {
+      "type": "StringAttribute",
+      "mode": "optional"
+    },
+    "maxmemory_policy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "min_replicas_max_lag": {
+      "type": "Int64Attribute",
+      "mode": "optional"
+    },
+    "min_replicas_to_write": {
+      "type": "Int64Attribute",
+      "mode": "optional"
     },
     "name": {
       "type": "StringAttribute",
@@ -7695,15 +7775,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -7713,8 +7793,32 @@
       "type": "StringAttribute",
       "mode": "optional"
     },
+    "sentinel": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "sentinel.resources": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "sentinel.resources.cpu": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "sentinel.resources.memory": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "sentinel.resources_preset": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "size": {
       "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "snapshots": {
+      "type": "BoolAttribute",
       "mode": "optional+computed"
     },
     "storage_class": {

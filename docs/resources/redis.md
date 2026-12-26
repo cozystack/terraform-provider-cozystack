@@ -23,6 +23,57 @@ resource "cozystack_redis" "cache" {
   auth_enabled = true
 }
 
+# An LRU cache that may lose its data: evict keys instead of refusing writes,
+# and write no scheduled snapshots.
+resource "cozystack_redis" "lru" {
+  name      = "lru-cache"
+  namespace = "tenant-root"
+
+  resources = {
+    memory = "512Mi"
+  }
+
+  maxmemory        = "400Mi"
+  maxmemory_policy = "allkeys-lru"
+  snapshots        = false
+}
+
+# Refuse writes while no replica is connected, keep the Redis pods on separate
+# nodes and give the Sentinel pods a size of their own.
+resource "cozystack_redis" "durable" {
+  name      = "durable"
+  namespace = "tenant-root"
+
+  replicas              = 3
+  min_replicas_to_write = 1
+  min_replicas_max_lag  = 10
+
+  resources = {
+    cpu    = "1"
+    memory = "1Gi"
+  }
+
+  affinity = {
+    redis = jsonencode({
+      podAntiAffinity = {
+        requiredDuringSchedulingIgnoredDuringExecution = [{
+          topologyKey = "kubernetes.io/hostname"
+          labelSelector = {
+            matchLabels = {
+              "app.kubernetes.io/component" = "redis"
+              "app.kubernetes.io/name"      = "redis-durable"
+            }
+          }
+        }]
+      }
+    })
+  }
+
+  sentinel = {
+    resources_preset = "t1.nano"
+  }
+}
+
 # Size with an explicit request instead of a preset.
 resource "cozystack_redis" "sized" {
   name      = "sized-cache"
@@ -49,21 +100,28 @@ resource "cozystack_redis" "public" {
 
 ### Required
 
-- `name` (String) Redis instance name (`metadata.name`). Immutable.
-- `namespace` (String) Tenant namespace the instance is created in. Immutable.
+- `name` (String) Redis instance name (`metadata.name`). Immutable. Use at most 42 characters: the API of Cozystack v1.8.0 accepts up to 47, but its operator refuses a name longer than 48 characters with the prefix `redis-`, and no instance appears.
+- `namespace` (String) Tenant namespace the application is created in. Immutable.
 
 ### Optional
 
-- `auth_enabled` (Boolean) Generate a password and require authentication.
-- `external` (Boolean) Enable external access from outside the cluster. Cozystack creates an external instance only together with `tls.enabled = true`, and refuses to turn external access on for an existing one.
-- `replicas` (Number) Number of Redis replicas.
-- `resources` (Attributes) Explicit CPU and memory per replica. Overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset applied when `resources` is omitted (e.g. `t1.nano`).
+- `affinity` (Attributes) Kubernetes affinity of the Redis and Sentinel pods. Written to `affinity`. (see [below for nested schema](#nestedatt--affinity))
+- `auth_enabled` (Boolean) Whether clients need a password. The chart generates it and stores it under the key `password` of the Secret `redis-<name>-auth`; turning this off removes the Secret, and turning it on again generates a new password. Written to `authEnabled`. The chart default is `true`. Left out of the configuration, it is planned as `true`.
+- `external` (Boolean) Whether to expose the master outside the cluster through the LoadBalancer Service `redis-<name>-external-lb`. On Cozystack v1.8.0 external access cannot be turned on for an existing instance, so removing `external = true`, like setting `false`, closes it irreversibly. A new external instance needs `tls = { enabled = true }`. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.
+- `maxmemory` (String) Redis `maxmemory`: the size of the dataset at which `maxmemory_policy` applies, such as `100Mi`. `0` sets no limit, and neither does a spec without the key, so removing the attribute lifts the limit. The chart does not render with a value above 90% of the memory request of a Redis pod. Written to `maxmemory`.
+- `maxmemory_policy` (String) Redis `maxmemory-policy`: what Redis does once `maxmemory` is reached. `noeviction` refuses writes, the other policies evict keys. Without a `maxmemory` above `0` it has no effect. Written to `maxmemoryPolicy`; one of `noeviction`, `allkeys-lru`, `allkeys-lfu`, `allkeys-random`, `volatile-lru`, `volatile-lfu`, `volatile-random`, `volatile-ttl`. The chart default is `noeviction`.
+- `min_replicas_max_lag` (Number) Redis `min-replicas-max-lag`: the seconds since its last acknowledgement after which a replica no longer counts towards `min_replicas_to_write`. The chart does not render with `0` while `min_replicas_to_write` is above `0`. Removing the attribute drops the key from the spec, but on Cozystack v1.8.0 a running Redis keeps the last value until its pod restarts. Written to `minReplicasMaxLag`.
+- `min_replicas_to_write` (Number) Redis `min-replicas-to-write`: the master refuses writes while fewer replicas than this are connected. The chart does not render with a value that is not below `replicas`. Set `0` to turn the check off: removing the attribute drops the key from the spec, but on Cozystack v1.8.0 a running Redis keeps the last value until its pod restarts. Written to `minReplicasToWrite`.
+- `replicas` (Number) Number of Redis replicas, the master included. With `0`, the operator of Cozystack v1.8.0 runs three. Written to `replicas`. The chart default is `2`.
+- `resources` (Attributes) Explicit CPU and memory configuration for each Redis replica, and for each Sentinel pod while `sentinel` sets neither a non-empty `resources` nor a `resources_preset` of its own. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `size` (String) Persistent volume size for application data (quantity, e.g. `1Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
-- `tls` (Attributes) TLS settings, written to the spec's `tls`. When the block is unset, the provider writes back the values in state, and leaves `tls` out of the spec when state has none. (see [below for nested schema](#nestedatt--tls))
-- `version` (String) Redis major version to deploy (`v7` or `v8`).
+- `sentinel` (Attributes) Sizing of the Sentinel pods. Written to `sentinel`. (see [below for nested schema](#nestedatt--sentinel))
+- `size` (String) Persistent Volume Claim size available for application data. Written to `size`. The chart default is `1Gi`.
+- `snapshots` (Boolean) Whether Redis writes scheduled RDB snapshots to the volume. Turning this off keeps the volume and an RDB file already on it, which Redis loads on a restart. Written to `snapshots`. The chart default is `true`.
+- `storage_class` (String) StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.
+- `tls` (Attributes) TLS settings. Leaving the block out keeps the stored ones. Written to `tls`. (see [below for nested schema](#nestedatt--tls))
+- `version` (String) Redis major version to deploy. Written to `version`; one of `v8`, `v7`. The chart default is `v8`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -71,16 +129,43 @@ resource "cozystack_redis" "public" {
 
 - `chart_version` (String) Deployed chart version (`status.version`).
 - `id` (String) Synthetic identifier in the form `namespace/name`.
-- `ready` (Boolean) Whether the instance's `Ready` condition is true.
-- `uid` (String) Server-assigned object UID (`metadata.uid`).
+- `ready` (Boolean) Whether the application's `Ready` condition is true.
+- `uid` (String) Server-assigned object UID (`metadata.uid`). Stable across updates; changes on recreate.
+
+<a id="nestedatt--affinity"></a>
+### Nested Schema for `affinity`
+
+Optional:
+
+- `redis` (String) Kubernetes `Affinity` object for the Redis pods as JSON, for example `jsonencode({ podAntiAffinity = { ... } })`. It replaces the preferred pod anti-affinity that the operator adds by default; `jsonencode({})` returns to that default. Written to `affinity.redis`. The chart default is `{}`.
+- `sentinel` (String) Kubernetes `Affinity` object for the Sentinel pods as JSON, with the same rules as `redis`. Written to `affinity.sentinel`. The chart default is `{}`.
+
 
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
 
 Optional:
 
-- `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
-- `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+- `cpu` (String) CPU available to each replica. Written to `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each replica. Written to `resources.memory`.
+
+
+<a id="nestedatt--sentinel"></a>
+### Nested Schema for `sentinel`
+
+Optional:
+
+- `resources` (Attributes) Explicit CPU and memory configuration for each Sentinel pod. A field left out of a configured `resources` is cleared under the conditions given for the top-level `resources`; leaving the whole `resources` out of a configured `sentinel` clears it under the same conditions, a field set outside Terraform included. Written to `sentinel.resources`. (see [below for nested schema](#nestedatt--sentinel--resources))
+- `resources_preset` (String) Sizing preset for the Sentinel pods, one of the values the top-level `resources_preset` accepts, which applies while the spec does not hold this one. Left out of a configured `sentinel`, it is cleared under the conditions given for the top-level `resources`. Written to `sentinel.resourcesPreset`.
+
+<a id="nestedatt--sentinel--resources"></a>
+### Nested Schema for `sentinel.resources`
+
+Optional:
+
+- `cpu` (String) CPU available to each Sentinel pod. Written to `sentinel.resources.cpu`.
+- `memory` (String) Memory (RAM) available to each Sentinel pod. Written to `sentinel.resources.memory`.
+
 
 
 <a id="nestedatt--tls"></a>
@@ -88,8 +173,8 @@ Optional:
 
 Optional:
 
-- `auth_clients` (String) Written to `tls.authClients` (`no`, `optional` or `yes`); left out of every request while a set block leaves it out. Removing a configured value from a set block, or setting one outside Terraform while the block leaves it out, plans no change: the spec keeps it until an update made for another reason leaves it out.
-- `enabled` (Boolean) Written to `tls.enabled`; required when `tls` is set. Cozystack refuses to create an instance with `external = true` unless this is `true`. The redis operator rejects turning it on or off for an existing instance.
+- `auth_clients` (String) Redis `tls-auth-clients`: whether clients present a certificate. `no` does not ask for one, `optional` checks one that is presented, and `yes` requires one signed by the CA of the instance, which Cozystack does not issue. Without the key the chart uses `no`. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.authClients`; one of `no`, `optional`, `yes`.
+- `enabled` (Boolean) Whether Redis and Sentinel use TLS, in which case they accept no plaintext connections. Required when `tls` is set. It cannot change on an existing instance: Cozystack refuses the update while `external` is `true`, and otherwise the redis operator rejects it after the apply. Create a new instance instead. Written to `tls.enabled`.
 
 ## Import
 
