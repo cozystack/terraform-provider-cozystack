@@ -6,12 +6,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -283,4 +285,30 @@ func (waitTimeoutValidator) ValidateString(ctx context.Context, req validator.St
 	for _, d := range diags {
 		resp.Diagnostics.Append(diag.WithPath(req.Path, d))
 	}
+}
+
+// replacesStored reports whether the planned name, namespace or storage class
+// replaces the stored object. The new object starts without its stored values,
+// although Terraform first plans the replacement over them.
+func replacesStored(ctx context.Context, config tfsdk.Config, state tfsdk.State, name, namespace, storageClass types.String, diags *diag.Diagnostics) bool {
+	if state.Raw.IsNull() {
+		return false
+	}
+
+	replaced := false
+
+	for attribute, planned := range map[string]types.String{attrName: name, attrNamespace: namespace, attrStorageClass: storageClass} {
+		var stored types.String
+
+		diags.Append(state.GetAttribute(ctx, path.Root(attribute), &stored)...)
+
+		// Unknown over a stored null when the configuration leaves it out.
+		if planned.IsUnknown() {
+			diags.Append(config.GetAttribute(ctx, path.Root(attribute), &planned)...)
+		}
+
+		replaced = replaced || !planned.Equal(stored)
+	}
+
+	return replaced
 }

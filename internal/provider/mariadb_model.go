@@ -128,21 +128,7 @@ func (m *mariadbModel) validatePlan(ctx context.Context, config tfsdk.Config, st
 // dropsStoredDatabases reports whether the plan replaces the object while the
 // configuration leaves databases out.
 func (m *mariadbModel) dropsStoredDatabases(ctx context.Context, config tfsdk.Config, state tfsdk.State, diags *diag.Diagnostics) bool {
-	if state.Raw.IsNull() {
-		return false
-	}
-
-	replaced := false
-
-	for name, planned := range map[string]types.String{attrName: m.Name, attrNamespace: m.Namespace, attrStorageClass: m.StorageClass} {
-		var stored types.String
-
-		diags.Append(state.GetAttribute(ctx, path.Root(name), &stored)...)
-
-		replaced = replaced || !planned.Equal(stored)
-	}
-
-	if !replaced {
+	if !replacesStored(ctx, config, state, m.Name, m.Namespace, m.StorageClass, diags) {
 		return false
 	}
 
