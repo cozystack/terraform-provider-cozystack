@@ -91,7 +91,7 @@ func genVpcSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack virtual private cloud (VPC), deployed inside a tenant namespace.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack virtual private cloud (VPC), deployed inside a tenant namespace. On a cluster with the `cozyplane` networking variant use `cozystack_vpc_cozyplane`: the API accepts this resource there, but no VPC appears, because the resource does not write the `cidrs` it needs.", Attributes: attributes}
 }
 
 func genVpcDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {

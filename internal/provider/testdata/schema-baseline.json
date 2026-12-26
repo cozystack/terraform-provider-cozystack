@@ -3291,6 +3291,72 @@
       "mode": "computed"
     }
   },
+  "data source vpc_cozyplane": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cidrs": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "gateway": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "gateway.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "gateway.ingress_load_balancer": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "gateway.load_balancer_class": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "gateway.nat": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "mtu": {
+      "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "peers": {
+      "type": "ListNestedAttribute",
+      "mode": "computed"
+    },
+    "peers.tenant_namespace": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "peers.vpc_name": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    }
+  },
   "data source vpn": {
     "chart_version": {
       "type": "StringAttribute",
@@ -6940,6 +7006,82 @@
       "type": "StringAttribute",
       "mode": "optional+computed",
       "requiredInConfig": true
+    },
+    "uid": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "wait_for_ready": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "wait_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    }
+  },
+  "resource vpc_cozyplane": {
+    "chart_version": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "cidrs": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "required"
+    },
+    "gateway": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "gateway.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "gateway.ingress_load_balancer": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "gateway.load_balancer_class": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "gateway.nat": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "mtu": {
+      "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "name": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "namespace": {
+      "type": "StringAttribute",
+      "mode": "required"
+    },
+    "peers": {
+      "type": "ListNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "peers.tenant_namespace": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "peers.vpc_name": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "requiredInConfig": true
+    },
+    "ready": {
+      "type": "BoolAttribute",
+      "mode": "computed"
     },
     "uid": {
       "type": "StringAttribute",

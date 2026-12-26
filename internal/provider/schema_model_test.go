@@ -112,6 +112,7 @@ func TestGeneratedSchemasFitTheModels(t *testing.T) {
 		"vmdisk":           {vmdiskResourceModel{}, vmdiskModel{}},
 		"vminstance":       {vminstanceResourceModel{}, vminstanceModel{}},
 		"vpc":              {vpcResourceModel{}, vpcModel{}},
+		"vpc_cozyplane":    {vpcCozyplaneResourceModel{}, vpcCozyplaneModel{}},
 		"vpn":              {vpnResourceModel{}, vpnModel{}},
 	}
 

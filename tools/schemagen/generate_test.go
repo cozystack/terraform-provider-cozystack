@@ -210,6 +210,42 @@ func TestOverridesRejectWhatTheDefinitionLacks(t *testing.T) {
 	}
 }
 
+func TestRequiredOverridesTheDefinition(t *testing.T) {
+	t.Parallel()
+
+	schema := `{"type":"object","properties":{
+		"ranges":{"type":"array","default":[],"items":{"type":"string"}},
+		"vendor":{"type":"string"},
+		"block":{"type":"object","default":{},"properties":{"a":{"type":"string"}}}
+	}}`
+
+	definitions, overridesDir := writeFixture(t, schema, fixtureIdentity+
+		"keepStored: true\nattributes:\n  vendor: {required: true}\n  ranges: {required: true, validators: []}\n")
+
+	files, err := generate(definitions, overridesDir, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	code := strings.Join(strings.Fields(string(files["zz_widget_gen.go"])), " ")
+	for _, want := range []string{
+		`"vendor": rschema.StringAttribute{ Required: true, MarkdownDescription:`,
+		`"vendor": dsschema.StringAttribute{ Computed: true, MarkdownDescription:`,
+		`"ranges": rschema.ListAttribute{ Required: true, ElementType: types.StringType, MarkdownDescription:`,
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("the generated code lacks %q:\n%s", want, code)
+		}
+	}
+
+	definitions, overridesDir = writeFixture(t, schema, fixtureIdentity+"attributes:\n  block.a: {required: true}\n")
+
+	_, err = generate(definitions, overridesDir, "fixture")
+	if err == nil || !strings.Contains(err.Error(), "block.a: required takes top-level keys only") {
+		t.Errorf("error = %v, want one about block.a", err)
+	}
+}
+
 func TestOverridesRequireTheirIdentity(t *testing.T) {
 	t.Parallel()
 

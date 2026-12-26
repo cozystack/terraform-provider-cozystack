@@ -32,7 +32,7 @@ import (
 var generatedTypeNames = []string{
 	"bucket", "clickhouse", "foundationdb", "harbor", "kafka", "kubernetes", "kubernetes_nodes", "mariadb",
 	"mongodb", "nats", "openbao", "opensearch", "postgres", "qdrant", "rabbitmq", "redis", "tcpbalancer",
-	"tenant", "valkey", "vmdisk", "vminstance", "vpc", "vpn",
+	"tenant", "valkey", "vmdisk", "vminstance", "vpc", "vpc_cozyplane", "vpn",
 }
 
 func registeredSchemas(t *testing.T) (map[string]rschema.Schema, map[string]dsschema.Schema) {

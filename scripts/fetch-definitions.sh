@@ -12,7 +12,9 @@ mkdir -p "${dir}"
 
 for overrides in tools/schemagen/overrides/*.yaml; do
   definition="$(sed -n 's/^definition: *//p' "${overrides}")"
+  # The cozyplane variant of a Kind is in the same package as the default one.
   name="${definition%.yaml}"
+  name="${name%-cozyplane}"
 
   url="https://raw.githubusercontent.com/cozystack/cozystack/${version}/packages/system/${name}-rd/cozyrds/${definition}"
 
