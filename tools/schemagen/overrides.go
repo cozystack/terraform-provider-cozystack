@@ -70,12 +70,16 @@ type attributeOverride struct {
 	// the stored value. A nested attribute does so only in a block or an entry
 	// that the configuration sets.
 	FollowConfig bool `json:"followConfig"`
+
+	// PlanDefault is the integer planned for an attribute left out of the
+	// configuration that the API requires or declares no default for.
+	PlanDefault *int64 `json:"planDefault"`
 }
 
 func (a attributeOverride) keepsList() bool { return len(a.Key) > 0 || a.KeepWhole }
 
 func (a attributeOverride) shapesTheResource() bool {
-	return a.Validators != nil || a.PlanModifiers != nil || a.keepsList() || a.FollowConfig
+	return a.Validators != nil || a.PlanModifiers != nil || a.keepsList() || a.FollowConfig || a.PlanDefault != nil
 }
 
 // schemaOverride holds what differs between the resource and the data source.
@@ -294,7 +298,7 @@ func (o *kindOverrides) replaceProblems(attrs []*attr) []string {
 		case slices.Contains(o.Resource.Replace, key) && slices.Contains(o.DataSource.Replace, key):
 			problems = append(problems, path+": overridden but replaced in both schemas")
 		case slices.Contains(o.Resource.Replace, key) && override.shapesTheResource():
-			problems = append(problems, path+": validators, plan modifiers, key, keepWhole or followConfig of an attribute the resource replaces")
+			problems = append(problems, path+": validators, plan modifiers, key, keepWhole, followConfig or planDefault of an attribute the resource replaces")
 		}
 	}
 
@@ -383,14 +387,19 @@ func (o *kindOverrides) keepStored(attrs []*attr, belowList bool) []string {
 		listOfObjects := field.Kind == kindList && field.Elem == ""
 		problems = append(problems, o.declarationProblems(field, override, belowList, listOfObjects)...)
 
-		if override.FollowConfig {
-			if problem := o.addFollowConfig(field, override, belowList); problem != "" {
-				problems = append(problems, problem)
-			}
-		} else if o.KeepStored && !belowList {
-			if problem := addKeepStored(field, override, listOfObjects); problem != "" {
-				problems = append(problems, problem)
-			}
+		var problem string
+
+		switch {
+		case override.PlanDefault != nil:
+			problem = addPlanDefault(field, override)
+		case override.FollowConfig:
+			problem = o.addFollowConfig(field, override, belowList)
+		case o.KeepStored && !belowList:
+			problem = addKeepStored(field, override, listOfObjects)
+		}
+
+		if problem != "" {
+			problems = append(problems, problem)
 		}
 
 		problems = append(problems, o.keepStored(field.Children, belowList || listOfObjects)...)
@@ -438,9 +447,11 @@ func (o *kindOverrides) addFollowConfig(field *attr, override attributeOverride,
 	case kindList, kindMap:
 		field.PlanModifiers = append(field.PlanModifiers, emptyWhenLeftOut)
 	case kindBool:
+		field.PlannedAs = field.Default
 		field.PlanDefault = "booldefault.StaticBool(" + field.Default + ")"
 	case kindString:
-		field.PlanDefault = "stringdefault.StaticString(" + strconv.Quote(strings.Trim(field.Default, `"`)) + ")"
+		field.PlannedAs = strings.Trim(field.Default, `"`)
+		field.PlanDefault = "stringdefault.StaticString(" + strconv.Quote(field.PlannedAs) + ")"
 	default:
 		return field.SpecPath + ": followConfig has no rule for this attribute"
 	}
@@ -448,9 +459,21 @@ func (o *kindOverrides) addFollowConfig(field *attr, override attributeOverride,
 	return ""
 }
 
+func addPlanDefault(field *attr, override attributeOverride) string {
+	if field.Kind != kindInt64 || field.Default != "" || !field.Computed || override.FollowConfig || override.PlanModifiers != nil {
+		return field.SpecPath + ": planDefault needs a computed integer without a default and excludes followConfig and planModifiers"
+	}
+
+	field.PlannedAs = strconv.FormatInt(*override.PlanDefault, 10)
+	field.PlanDefault = "int64default.StaticInt64(" + field.PlannedAs + ")"
+	field.Validators = slices.DeleteFunc(field.Validators, func(validator string) bool { return validator == "requiredInConfig()" })
+
+	return ""
+}
+
 func followConfigNested(field *attr, belowList bool) string {
 	switch {
-	case field.Kind == kindList && belowList && field.Default == "":
+	case (field.Kind == kindList || field.Kind == kindObject && !belowList) && field.Default == "":
 		field.PlanModifiers = append(field.PlanModifiers, "nullWhenLeftOut()")
 	case field.Kind == kindBool && !belowList && field.Default == "false":
 		field.PlanModifiers = append(field.PlanModifiers, falseWhenLeftOut)

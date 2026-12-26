@@ -45,6 +45,8 @@ type attr struct {
 	// PlanDefault is the Go expression of the default the resource plans for an
 	// attribute the configuration leaves out.
 	PlanDefault string
+	// PlannedAs is the value of PlanDefault for the description.
+	PlannedAs string
 }
 
 const quantityPattern = `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`

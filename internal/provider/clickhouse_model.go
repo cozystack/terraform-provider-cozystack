@@ -61,7 +61,7 @@ func clickhouseBackupPlaceholders() map[string]string {
 // validatePlan refuses planned backup settings that the chart refuses or that
 // would back up with placeholders. A configuration without a backup block
 // passes, whatever the stored block holds.
-func (m *clickhouseModel) validatePlan(ctx context.Context, config tfsdk.Config) diag.Diagnostics {
+func (m *clickhouseModel) validatePlan(ctx context.Context, config tfsdk.Config, _ tfsdk.State) diag.Diagnostics {
 	var configured types.Object
 
 	block := path.Root(specBackup)

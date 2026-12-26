@@ -704,7 +704,7 @@ func TestVMInstanceRouteTableNeedsPlannedNetworks(t *testing.T) {
 
 			config := tfsdk.Config{Schema: schema, Raw: modelRaw(ctx, t, schema, &vminstanceResourceModel{vminstanceModel: configured})}
 
-			if diags := planned.validatePlan(ctx, config); diags.HasError() != tt.wantError {
+			if diags := planned.validatePlan(ctx, config, tfsdk.State{}); diags.HasError() != tt.wantError {
 				t.Errorf("error = %v, want %v: %v", diags.HasError(), tt.wantError, diags)
 			}
 		})
