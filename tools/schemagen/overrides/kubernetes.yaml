@@ -50,6 +50,12 @@ attributes:
   network.name:
     planModifiers: ["replacesTheNetwork()", "stringplanmodifier.UseNonNullStateForUnknown()"]
     validators: ["requiredInConfig()", "stringvalidator.LengthAtMost(63)", 'stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must be lowercase letters, digits, and `-`, starting and ending with a letter or digit")']
+  oidc:
+    followConfig: true
+  oidc.customConfig.secretRef:
+    validators: ["conflictsWithInlineConfig()"]
+  oidc.customConfig.secretRef.name:
+    validators: ["requiredInConfig()", "stringvalidator.LengthAtMost(253)", 'stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must be a DNS name")']
   proxmox.allowedNodes:
     validators: ["listvalidator.NoNullValues()"]
   proxmox.csi.storageClasses:
@@ -66,8 +72,8 @@ attributes:
     planModifiers: ["replacesAStoredValue()", "stringplanmodifier.UseNonNullStateForUnknown()"]
     validators: ['stringvalidator.OneOf("kubevirt", "proxmox")']
 resource:
-  description: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.\n\nRemoving an attribute with a chart default from the configuration keeps the stored value.\n\n`scheduling_class` and the `oidc` block are the exceptions: they follow the configuration. A field of `oidc` left unset stays out of every request, so the platform's own default applies and keeps moving with the platform. When the cluster holds another value than that default in a field the configuration leaves out, for example after an import, a change by `kubectl` or a create that the installation's defaults filled in, the plan shows its removal and applying the plan removes it. To keep the value, add it to the configuration. The `cozystack_kubernetes` data source shows the defaults too."
-  replace: ["oidc", "schedulingClass"]
+  description: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.\n\nRemoving an attribute with a chart default from the configuration keeps the stored value.\n\n`scheduling_class` and the `oidc` block are the exceptions: they follow the configuration. Whatever the configuration leaves out of `oidc`, or the whole block, is planned as the API default. When the cluster holds another value, for example after an import or a change by `kubectl`, the plan shows its removal. To keep the value, add it to the configuration."
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "kubeconfig", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
     addons: "Addons of the tenant cluster. Leaving the block or an addon out keeps the stored values. Written to `addons`."
@@ -120,6 +126,15 @@ resource:
     host: "External hostname of the cluster; empty selects `kubernetes-<name>.<tenant host>`. Written to `host`. The chart default is an empty string."
     network: "Cozyplane VPC to run the cluster in; every pool has to name the same one. It needs `substrate = \"kubevirt\"` and the cluster's own etcd. A configured value that differs from the stored one replaces the cluster, a value set on a cluster stored without a VPC included; the chart refuses to render a change to it on an existing cluster. Leaving the block out keeps the stored VPC on an in-place update. Written to `network`."
     network.name: "Name of a VirtualPrivateCloud in the cluster's namespace, without the `virtualprivatecloud-` prefix. Required when `network` is set. Written to `network.name`."
+    oidc: "OIDC authentication and per-user RBAC for the tenant kube-apiserver. Left out of the configuration, the block is planned with the API defaults, mode `None` and no users, which turns OIDC off. Written to `oidc`."
+    oidc.customConfig: "Tenant-supplied `AuthenticationConfiguration`, read only when `mode = \"CustomConfig\"`. Set `config` or `secret_ref`, never both. Written to `oidc.customConfig`."
+    oidc.customConfig.config: "Inline `apiserver.config.k8s.io/v1beta1` AuthenticationConfiguration YAML. The chart writes it into a Secret mounted on the kube-apiserver. Conflicts with `secret_ref`. Left out of the configuration, it is planned as an empty string. Written to `oidc.customConfig.config`."
+    oidc.customConfig.secretRef: "Reference to an existing Secret in the tenant namespace holding the AuthenticationConfiguration. Conflicts with `config`. Written to `oidc.customConfig.secretRef`."
+    oidc.customConfig.secretRef.name: "Name of a Secret in the namespace of the cluster whose `config.yaml` key holds the AuthenticationConfiguration. Written to `oidc.customConfig.secretRef.name`."
+    oidc.mode: "Identity mode. `None` leaves only the static admin kubeconfig working. `System` trusts the platform realm through a per-cluster public client with audience binding. `CustomConfig` trusts a tenant-supplied issuer directly, taking the platform realm out of the path. Left out of the configuration, it is planned as `None`. Written to `oidc.mode`."
+    oidc.users: "Users granted access to the tenant cluster; while `mode` is `System` or `CustomConfig`, each entry becomes one ClusterRoleBinding inside it. Left out of the configuration, it is planned as an empty list. Written to `oidc.users`."
+    oidc.users.email: "Email matched against the issuer's `email` claim and used verbatim as the binding subject. Written to `oidc.users.email`."
+    oidc.users.role: "Role to bind: `admin` maps to `cluster-admin`, `view` maps to `view`. Written to `oidc.users.role`."
     proxmox: "Settings of a cluster with `substrate = \"proxmox\"`. Leaving the block or a field with a chart default out keeps the stored value. Written to `proxmox`."
     proxmox.allowedNodes: "Proxmox nodes the worker VMs may be placed on. An empty list allows every node. Written to `proxmox.allowedNodes`. The chart default is an empty list."
     proxmox.ccm: "Settings of the cloud-controller-manager. Written to `proxmox.ccm`."

@@ -44,7 +44,12 @@ func roles(parent string, closed any) []accessAttribute {
 
 func accessFollowsConfig() map[string][]accessAttribute {
 	return map[string][]accessAttribute{
-		"kafka":      {external()},
+		"kafka": {external()},
+		"kubernetes": {
+			{"oidc", "oidc", oidcWith("mode", "System"), defaultOIDC()},
+			{"oidc.mode", "oidc.mode", "System", "None"},
+			{"oidc.users", "oidc.users", oidcUsers(), []any{}},
+		},
 		"mariadb":    append(roles("databases", nil), external()),
 		"mongodb":    append(roles("databases", map[string]any{}), external()),
 		"nats":       {external()},

@@ -2,10 +2,7 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"maps"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,14 +10,13 @@ import (
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"sigs.k8s.io/yaml"
 )
 
 func TestKubernetesResourceModelRoundTrip(t *testing.T) {
@@ -56,8 +52,8 @@ func TestKubernetesResourceModelRoundTrip(t *testing.T) {
 		t.Fatalf("state.Get: %v", diags)
 	}
 
-	if out.OIDC.IsNull() || out.ControlPlane.IsNull() {
-		t.Errorf("nested blocks lost in the round trip: oidc=%v control_plane=%v", out.OIDC, out.ControlPlane)
+	if out.Oidc.IsNull() || out.ControlPlane.IsNull() {
+		t.Errorf("nested blocks lost in the round trip: oidc=%v control_plane=%v", out.Oidc, out.ControlPlane)
 	}
 }
 
@@ -127,7 +123,7 @@ func TestKubernetesDataSourceModelRoundTrip(t *testing.T) {
 	}
 
 	// The attribute the data-source example publishes as an output.
-	oidc, _ := out.OIDC.Attributes()["mode"].(types.String)
+	oidc, _ := out.Oidc.Attributes()["mode"].(types.String)
 	if oidc.ValueString() != "System" {
 		t.Errorf("oidc.mode = %q, want System", oidc.ValueString())
 	}
@@ -433,8 +429,8 @@ func TestKubernetesUpdateWritesTheLiveSpec(t *testing.T) {
 		},
 		"the configuration removes the oidc block": {
 			unchanged,
-			func(config *kubernetesResourceModel) { config.OIDC = types.ObjectNull(k8sOIDCObjectType()) }, false,
-			func(spec map[string]any) { delete(spec, "oidc") },
+			func(config *kubernetesResourceModel) { config.Oidc = clusterBlock(nil, "oidc") }, false,
+			func(spec map[string]any) { spec["oidc"] = defaultOIDC() },
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -611,10 +607,23 @@ func TestKubernetesConfigurationIsChecked(t *testing.T) {
 		}
 	}
 
+	custom := func(inline, secret attr.Value) func(*kubernetesResourceModel) {
+		return func(config *kubernetesResourceModel) {
+			config.Oidc = clusterBlock(map[string]attr.Value{"custom_config": clusterBlock(map[string]attr.Value{
+				"config": inline, "secret_ref": clusterBlock(map[string]attr.Value{"name": secret}, "oidc", "custom_config", "secret_ref"),
+			}, "oidc", "custom_config")}, "oidc")
+		}
+	}
+
 	for name, tt := range map[string]struct {
 		config func(*kubernetesResourceModel)
 		valid  bool
 	}{
+		"oidc as in state":          {custom(str(""), str("")), true},
+		"oidc from a Secret":        {custom(str(""), str("auth")), true},
+		"oidc inline":               {custom(str("jwt: []"), str("")), true},
+		"oidc inline and a Secret":  {custom(str("jwt: []"), str("auth")), false},
+		"oidc not known yet":        {custom(types.StringUnknown(), str("auth")), true},
 		"nothing optional":          {func(*kubernetesResourceModel) {}, true},
 		"an empty network":          {func(c *kubernetesResourceModel) { c.Network = clusterBlock(nil, "network") }, false},
 		"kubevirt":                  {func(c *kubernetesResourceModel) { c.Substrate = str("kubevirt") }, true},
@@ -715,205 +724,207 @@ func withRawAttribute(t *testing.T, object tftypes.Value, name string, value tft
 	return tftypes.NewValue(object.Type(), values)
 }
 
-func TestKubernetesPlanShowsTheRemovalOfUnconfiguredOIDC(t *testing.T) {
+// oidcBlock is the oidc attribute for a spec; a key that is missing reads as null.
+func oidcBlock(t *testing.T, spec any) tftypes.Value {
+	t.Helper()
+
+	ctx := context.Background()
+
+	var diags diag.Diagnostics
+
+	value := flattenSpecValue(ctx, spec, kubernetesSchema().Attributes["oidc"].GetType(), "oidc", (&kubernetesModel{}).specKeys(), &diags)
+	if diags.HasError() {
+		t.Fatal(diags)
+	}
+
+	raw, err := value.ToTerraformValue(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return raw
+}
+
+func TestKubernetesOIDCFollowsTheConfiguration(t *testing.T) {
 	t.Parallel()
 
-	unset := tftypes.NewValue(types.ObjectType{AttrTypes: k8sOIDCObjectType()}.TerraformType(context.Background()), nil)
+	inline := map[string]any{"config": "jwt: []", "secretRef": map[string]any{"name": ""}}
+	secret := map[string]any{"config": "", "secretRef": map[string]any{"name": "auth"}}
+	live := map[string]any{"mode": "CustomConfig", "users": oidcUsers(), "customConfig": inline}
 
-	for name, oidc := range map[string]map[string]any{
-		"users":       oidcWith("users", oidcUsers()),
-		"mode":        oidcWith("mode", "System"),
-		"config":      oidcWith("customConfig", map[string]any{"config": "kind: AuthenticationConfiguration\n", "secretRef": map[string]any{"name": ""}}),
-		"secret name": oidcWith("customConfig", map[string]any{"config": "", "secretRef": map[string]any{"name": "tenant-authentication-config"}}),
+	for name, tt := range map[string]struct {
+		config any
+		want   map[string]any
+	}{
+		"without the block": {nil, defaultOIDC()},
+		"an empty block":    {map[string]any{}, defaultOIDC()},
+		"without the users": {
+			map[string]any{"mode": "CustomConfig", "customConfig": map[string]any{"config": "jwt: []"}},
+			map[string]any{"mode": "CustomConfig", "users": []any{}, "customConfig": inline},
+		},
+		"the Secret instead of the inline text": {
+			map[string]any{"mode": "CustomConfig", "users": oidcUsers(), "customConfig": map[string]any{"secretRef": map[string]any{"name": "auth"}}},
+			map[string]any{"mode": "CustomConfig", "users": oidcUsers(), "customConfig": secret},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			h, api := newClusterServer(t, oidc)
+			h, api := newClusterServer(t, live)
 			state := h.read("cluster")
-			if rawAttribute(t, state, attrOIDC).IsNull() {
-				t.Fatal("oidc is null in state, so no plan can show its removal")
-			}
+			config := withRawAttribute(t, h.configurationOf(state), "oidc", oidcBlock(t, tt.config))
 
-			config := withRawAttribute(t, h.unrelatedChange(state, true), "wait_timeout", rawAttribute(t, state, "wait_timeout"))
-			config = withRawAttribute(t, config, attrOIDC, unset)
+			if got, want := rawAttribute(t, h.plannedValue(state, config), "oidc"), oidcBlock(t, tt.want); !got.Equal(want) {
+				t.Errorf("planned oidc = %v, want %v", got, want)
+			}
 
 			applied, after := h.apply(state, config, h.plan("plan", state, config, nil))
 			h.failOn("apply", applied.Diagnostics)
 
-			if left := rawAttribute(t, after, attrOIDC); !left.IsNull() {
-				t.Errorf("oidc after the removal = %v, want null", left)
+			if got := clusterSpec(t, api)["oidc"]; !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("spec.oidc = %v, want %v", got, tt.want)
 			}
 
-			if left, ok := clusterSpec(t, api)[attrOIDC]; ok {
-				t.Errorf("spec.oidc after the removal = %v, want the key left out", left)
+			if again := h.plannedValue(after, config); !again.Equal(after) {
+				t.Errorf("a second plan changes the cluster: %v", again)
 			}
 		})
 	}
 }
 
-type apiSchema struct {
-	Default    any                  `json:"default"`
-	Properties map[string]apiSchema `json:"properties"`
-}
-
-func (s apiSchema) filled() any {
-	object, ok := s.Default.(map[string]any)
-	if !ok {
-		return s.Default
-	}
-
-	for name, property := range s.Properties {
-		if value := property.filled(); object[name] == nil && value != nil {
-			object[name] = value
-		}
-	}
-
-	return object
-}
-
-// A default that state would hold as a value plans its removal after every
-// apply, since the API fills it in again.
-func TestKubernetesOIDCDefaultsAreTheAPIDefaults(t *testing.T) {
+func TestKubernetesOIDCNotKnownYetStaysUnknown(t *testing.T) {
 	t.Parallel()
 
-	paths, err := filepath.Glob("../../tools/schemagen/definitions/*/kubernetes.yaml")
-	if err != nil || len(paths) == 0 {
-		t.Fatalf("definitions = %v: %v", paths, err)
-	}
-
-	for _, file := range paths {
-		content, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		var definition map[string]any
-
-		err = yaml.Unmarshal(content, &definition)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		document, _, err := unstructured.NestedString(definition, "spec", "application", "openAPISchema")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		var schema apiSchema
-
-		err = json.Unmarshal([]byte(document), &schema)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if got := schema.Properties[attrOIDC].filled(); !reflect.DeepEqual(got, defaultOIDC()) {
-			t.Errorf("%s: the API fills oidc with %v, want %v", file, got, defaultOIDC())
-		}
-	}
-}
-
-func TestKubernetesDefaultOIDCStaysOutOfThePlan(t *testing.T) {
-	t.Parallel()
-
-	h, _ := newClusterServer(t, defaultOIDC())
+	h, _ := newClusterServer(t, oidcWith("mode", "System"))
 	state := h.read("cluster")
+	unknown := tftypes.NewValue(oidcBlock(t, nil).Type(), tftypes.UnknownValue)
+	config := withRawAttribute(t, h.configurationOf(state), "oidc", unknown)
 
-	if oidc := rawAttribute(t, state, attrOIDC); !oidc.IsNull() {
-		t.Errorf("oidc in state = %v, want null", oidc)
+	if got := rawAttribute(t, h.plannedValue(state, config), "oidc"); got.IsKnown() {
+		t.Errorf("planned oidc = %v, want unknown", got)
 	}
-
-	config := h.unrelatedChange(state, true)
-
-	applied, _ := h.apply(state, config, h.plan("plan", state, config, nil))
-	h.failOn("apply", applied.Diagnostics)
 }
 
-// State read before the server got the value, as with -refresh=false.
-func TestKubernetesUpdateKeepsOIDCThatThePlanDidNotShow(t *testing.T) {
+// State read before the provider stored the whole block, with -refresh=false.
+func TestKubernetesOIDCOutsideStateStaysOnTheCluster(t *testing.T) {
 	t.Parallel()
 
-	oidcType := types.ObjectType{AttrTypes: k8sOIDCObjectType()}.TerraformType(context.Background())
-
-	configured := func(mode string) tftypes.Value {
-		oidc := types.ObjectValueMust(k8sOIDCObjectType(), map[string]attr.Value{
-			"mode": types.StringValue(mode), "users": types.ListNull(types.ObjectType{AttrTypes: k8sOIDCUserObjectType()}),
-			"custom_config": types.ObjectNull(k8sOIDCCustomConfigObjectType()),
-		})
-
-		raw, err := oidc.ToTerraformValue(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return raw
+	mode := func(value string) tftypes.Value {
+		return oidcBlock(t, map[string]any{"mode": value})
 	}
-	unset := tftypes.NewValue(oidcType, nil)
-	secretName := map[string]any{"config": "", "secretRef": map[string]any{"name": "tenant-authentication-config"}}
+	unset := oidcBlock(t, nil)
 
 	for name, tt := range map[string]struct {
 		state, config tftypes.Value
-		live          map[string]any
-		names         string
+		want          string
 	}{
-		"nothing configured":                       {unset, unset, oidcWith("users", oidcUsers()), "oidc"},
-		"the configuration adds the mode":          {unset, configured("System"), oidcWith("users", oidcUsers()), "oidc.users"},
-		"the configuration keeps the mode":         {configured("System"), configured("System"), oidcWith("customConfig", secretName), "oidc.custom_config"},
-		"the configuration changes the shown mode": {configured("None"), configured("System"), defaultOIDC(), ""},
-		"the configuration removes the block":      {configured("System"), unset, oidcWith("users", oidcUsers()), "oidc.users"},
-		"the configuration adds the live mode":     {unset, configured("System"), oidcWith("mode", "System"), ""},
-		"the plan shows the removal of the block":  {configured("System"), unset, oidcWith("mode", "System"), ""},
+		"nothing configured":              {unset, unset, "System"},
+		"the configuration adds the mode": {unset, mode("CustomConfig"), "CustomConfig"},
+		"the configuration keeps it":      {mode("System"), mode("System"), "System"},
+		"the configuration removes it":    {mode("System"), unset, "None"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			h, api := newClusterServer(t, tt.live)
-			empty, _ := newClusterServer(t, defaultOIDC())
-			state := withRawAttribute(t, empty.read("cluster"), attrOIDC, tt.state)
-			config := withRawAttribute(t, h.unrelatedChange(state, true), attrOIDC, tt.config)
+			live := oidcWith("users", oidcUsers())
+			live["mode"] = "System"
 
-			applied, _, _ := h.applyUnchecked(state, config, h.plan("plan", state, config, nil))
+			h, api := newClusterServer(t, live)
+			state := withRawAttribute(t, h.read("cluster"), "oidc", tt.state)
+			config := withRawAttribute(t, h.configurationOf(state), "oidc", tt.config)
 
-			if tt.names == "" {
-				h.failOn("apply", applied.Diagnostics)
+			if tt.state.Equal(tt.config) {
+				if planned := h.plannedValue(state, config); !planned.Equal(state) {
+					t.Errorf("planned = %v, want no change", planned)
+				}
 
-				return
+				config = withRawAttribute(t, config, "wait_timeout", tftypes.NewValue(tftypes.String, "21m"))
 			}
 
-			if len(applied.Diagnostics) != 1 {
-				t.Fatalf("%d diagnostics, want one", len(applied.Diagnostics))
-			}
+			applied, _ := h.apply(state, config, h.plan("plan", state, config, nil))
+			h.failOn("apply", applied.Diagnostics)
 
-			if detail, want := applied.Diagnostics[0].Detail, " "+tt.names+": "+errLiveValueNotRefreshed.Error(); !strings.Contains(detail, want) {
-				t.Errorf("error = %q, want %q in it", detail, want)
-			}
+			want := oidcWith("users", oidcUsers())
+			want["mode"] = tt.want
 
-			if got, want := clusterSpec(t, api), map[string]any{"oidc": tt.live}; !reflect.DeepEqual(got, want) {
-				t.Errorf("spec after the refused update = %v, want %v", got, want)
+			if got := clusterSpec(t, api)["oidc"]; !reflect.DeepEqual(got, want) {
+				t.Errorf("spec.oidc = %v, want %v", got, want)
 			}
 		})
 	}
 }
 
-func TestKubernetesCreateKeepsThePlannedOIDC(t *testing.T) {
+// The plan could not see the form that the cluster holds, and in the mode
+// CustomConfig the chart refuses the two together.
+func TestKubernetesUpdateStopsOverTwoOIDCConfigs(t *testing.T) {
 	t.Parallel()
 
-	model := kubernetesResourceModel{}
-	model.Ready = types.BoolUnknown()
-	model.OIDC = types.ObjectValueMust(k8sOIDCObjectType(), map[string]attr.Value{
-		"mode": types.StringValue("System"), "users": types.ListNull(types.ObjectType{AttrTypes: k8sOIDCUserObjectType()}),
-		"custom_config": types.ObjectNull(k8sOIDCCustomConfigObjectType()),
-	})
-	planned := model.OIDC
+	inline := map[string]any{"config": "jwt: []", "secretRef": map[string]any{"name": ""}}
+	secret := map[string]any{"config": "", "secretRef": map[string]any{"name": "auth"}}
 
-	oidc := oidcWith("users", oidcUsers())
-	oidc["mode"] = "System"
+	for name, tt := range map[string]struct {
+		mode             string
+		live, configured map[string]any
+		refused          bool
+	}{
+		"inline on the cluster":   {"CustomConfig", inline, map[string]any{"secretRef": map[string]any{"name": "auth"}}, true},
+		"a Secret on the cluster": {"CustomConfig", secret, map[string]any{"config": "jwt: []"}, true},
+		"another mode":            {"System", inline, map[string]any{"secretRef": map[string]any{"name": "auth"}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	if diags := model.flatten(&client.Application{Name: "cluster", Namespace: "tenant-root", Spec: map[string]any{"oidc": oidc}}); diags.HasError() {
-		t.Fatal(diags)
+			live := oidcWith("customConfig", tt.live)
+			live["mode"] = tt.mode
+
+			h, api := newClusterServer(t, live)
+			state := withRawAttribute(t, h.read("cluster"), "oidc", oidcBlock(t, nil))
+			config := withRawAttribute(t, h.configurationOf(state), "oidc", oidcBlock(t, map[string]any{"customConfig": tt.configured}))
+
+			applied, _ := h.apply(state, config, h.plan("plan", state, config, nil))
+			if got := hasError(applied.Diagnostics, "refresh the state and plan again"); got != tt.refused {
+				t.Errorf("diagnostics = %v, want an error about the two forms = %v", applied.Diagnostics, tt.refused)
+			}
+
+			if !tt.refused {
+				return
+			}
+
+			if got := clusterSpec(t, api)["oidc"]; !reflect.DeepEqual(got, live) {
+				t.Errorf("spec.oidc = %v, want it unchanged: %v", got, live)
+			}
+		})
+	}
+}
+
+// The users appear on the server after the last refresh, and the plan is for
+// another attribute, so it does not show their removal.
+func TestKubernetesUpdateStopsOverAnUnseenOIDCChange(t *testing.T) {
+	t.Parallel()
+
+	h, api := newClusterServer(t, defaultOIDC())
+	state := h.read("cluster")
+	config := withRawAttribute(t, h.configurationOf(state), "oidc", oidcBlock(t, nil))
+	config = withRawAttribute(t, config, "host", tftypes.NewValue(tftypes.String, "cluster.example.com"))
+	planned := h.plan("plan", state, config, nil)
+
+	live, err := api.Get(context.Background(), client.KubernetesResource(), "tenant-root", "cluster")
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if !model.OIDC.Equal(planned) {
-		t.Errorf("oidc after the create = %v, want the planned %v", model.OIDC, planned)
+	live.Spec["oidc"] = oidcWith("users", oidcUsers())
+
+	if _, err := api.Update(context.Background(), client.KubernetesResource(), &live); err != nil {
+		t.Fatal(err)
+	}
+
+	applied, _ := h.apply(state, config, planned)
+	if !hasError(applied.Diagnostics, "oidc, oidc.users: "+errLiveValueNotRefreshed.Error()) {
+		t.Errorf("diagnostics = %v, want an error that names oidc", applied.Diagnostics)
+	}
+
+	if got := clusterSpec(t, api); !reflect.DeepEqual(got, live.Spec) {
+		t.Errorf("spec = %v, want it unchanged: %v", got, live.Spec)
 	}
 }

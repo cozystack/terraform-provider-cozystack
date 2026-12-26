@@ -529,6 +529,65 @@ func genKubernetesSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 			PlanModifiers:       []planmodifier.Object{replacesForAnUnknownNetwork(), objectplanmodifier.UseNonNullStateForUnknown()},
 			MarkdownDescription: "Cozyplane VPC to run the cluster in; every pool has to name the same one. It needs `substrate = \"kubevirt\"` and the cluster's own etcd. A configured value that differs from the stored one replaces the cluster, a value set on a cluster stored without a VPC included; the chart refuses to render a change to it on an existing cluster. Leaving the block out keeps the stored VPC on an in-place update. Written to `network`.",
 		},
+		"oidc": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"custom_config": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"config": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							MarkdownDescription: "Inline `apiserver.config.k8s.io/v1beta1` AuthenticationConfiguration YAML. The chart writes it into a Secret mounted on the kube-apiserver. Conflicts with `secret_ref`. Left out of the configuration, it is planned as an empty string. Written to `oidc.customConfig.config`.",
+						},
+						"secret_ref": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"name": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must be a DNS name")},
+									MarkdownDescription: "Name of a Secret in the namespace of the cluster whose `config.yaml` key holds the AuthenticationConfiguration. Written to `oidc.customConfig.secretRef.name`. Required when the enclosing object is configured.",
+								},
+							},
+							Validators:          []validator.Object{conflictsWithInlineConfig()},
+							MarkdownDescription: "Reference to an existing Secret in the tenant namespace holding the AuthenticationConfiguration. Conflicts with `config`. Written to `oidc.customConfig.secretRef`.",
+						},
+					},
+					MarkdownDescription: "Tenant-supplied `AuthenticationConfiguration`, read only when `mode = \"CustomConfig\"`. Set `config` or `secret_ref`, never both. Written to `oidc.customConfig`.",
+				},
+				"mode": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("CustomConfig", "None", "System")},
+					MarkdownDescription: "Identity mode. `None` leaves only the static admin kubeconfig working. `System` trusts the platform realm through a per-cluster public client with audience binding. `CustomConfig` trusts a tenant-supplied issuer directly, taking the platform realm out of the path. Left out of the configuration, it is planned as `None`. Written to `oidc.mode`.",
+				},
+				"users": rschema.ListNestedAttribute{
+					Optional: true,
+					Computed: true,
+					NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+						"email": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig()},
+							MarkdownDescription: "Email matched against the issuer's `email` claim and used verbatim as the binding subject. Written to `oidc.users.email`. Required when the enclosing object is configured.",
+						},
+						"role": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig(), stringvalidator.OneOf("admin", "view")},
+							MarkdownDescription: "Role to bind: `admin` maps to `cluster-admin`, `view` maps to `view`. Written to `oidc.users.role`. Required when the enclosing object is configured.",
+						},
+					}},
+					MarkdownDescription: "Users granted access to the tenant cluster; while `mode` is `System` or `CustomConfig`, each entry becomes one ClusterRoleBinding inside it. Left out of the configuration, it is planned as an empty list. Written to `oidc.users`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{defaultsWhenLeftOut(`{"custom_config":{"config":"","secret_ref":{"name":""}},"mode":"None","users":[]}`)},
+			MarkdownDescription: "OIDC authentication and per-user RBAC for the tenant kube-apiserver. Left out of the configuration, the block is planned with the API defaults, mode `None` and no users, which turns OIDC off. Written to `oidc`.",
+		},
 		"proxmox": rschema.SingleNestedAttribute{
 			Optional: true,
 			Computed: true,
@@ -683,13 +742,13 @@ func genKubernetesSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		},
 	}
 
-	for _, name := range []string{"chart_version", "id", "kubeconfig", "name", "namespace", "oidc", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "id", "kubeconfig", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
 	attributes["name"] = limitName(attributes["name"], 32)
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.\n\nRemoving an attribute with a chart default from the configuration keeps the stored value.\n\n`scheduling_class` and the `oidc` block are the exceptions: they follow the configuration. A field of `oidc` left unset stays out of every request, so the platform's own default applies and keeps moving with the platform. When the cluster holds another value than that default in a field the configuration leaves out, for example after an import, a change by `kubectl` or a create that the installation's defaults filled in, the plan shows its removal and applying the plan removes it. To keep the value, add it to the configuration. The `cozystack_kubernetes` data source shows the defaults too.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate `cozystack_kubernetes_nodes` resources.\n\nRemoving an attribute with a chart default from the configuration keeps the stored value.\n\n`scheduling_class` and the `oidc` block are the exceptions: they follow the configuration. Whatever the configuration leaves out of `oidc`, or the whole block, is planned as the API default. When the cluster holds another value, for example after an import or a change by `kubectl`, the plan shows its removal. To keep the value, add it to the configuration.", Attributes: attributes}
 }
 
 func genKubernetesDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
@@ -1198,6 +1257,7 @@ type kubernetesSpec struct {
 	Etcd         types.Object `tfsdk:"etcd"`
 	Host         types.String `tfsdk:"host"`
 	Network      types.Object `tfsdk:"network"`
+	Oidc         types.Object `tfsdk:"oidc"`
 	Proxmox      types.Object `tfsdk:"proxmox"`
 	StorageClass types.String `tfsdk:"storage_class"`
 	Substrate    types.String `tfsdk:"substrate"`
@@ -1271,6 +1331,15 @@ var kubernetesSpecKeys = map[string]string{
 	"host":                                "host",
 	"network":                             "network",
 	"network.name":                        "name",
+	"oidc":                                "oidc",
+	"oidc.custom_config":                  "customConfig",
+	"oidc.custom_config.config":           "config",
+	"oidc.custom_config.secret_ref":       "secretRef",
+	"oidc.custom_config.secret_ref.name":  "name",
+	"oidc.mode":                           "mode",
+	"oidc.users":                          "users",
+	"oidc.users.email":                    "email",
+	"oidc.users.role":                     "role",
 	"proxmox":                             "proxmox",
 	"proxmox.allowed_nodes":               "allowedNodes",
 	"proxmox.ccm":                         "ccm",
@@ -1356,6 +1425,13 @@ func (*kubernetesSpec) specDefaults() []string {
 		"etcd.replicas",
 		"host",
 		"network",
+		"oidc",
+		"oidc.custom_config",
+		"oidc.custom_config.config",
+		"oidc.custom_config.secret_ref",
+		"oidc.custom_config.secret_ref.name",
+		"oidc.mode",
+		"oidc.users",
 		"proxmox",
 		"proxmox.allowed_nodes",
 		"proxmox.ccm",

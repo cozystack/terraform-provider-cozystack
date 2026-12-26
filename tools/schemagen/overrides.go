@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
 	"reflect"
@@ -415,7 +416,8 @@ func (o *kindOverrides) keepStored(attrs []*attr, belowList bool) []string {
 			problems = append(problems, problem)
 		}
 
-		problems = append(problems, o.keepStored(field.Children, belowList || listOfObjects)...)
+		planned := override.FollowConfig && field.Kind == kindObject && field.SpecPath == field.SpecKey
+		problems = append(problems, o.keepStored(field.Children, belowList || listOfObjects || planned)...)
 	}
 
 	return problems
@@ -444,6 +446,41 @@ const (
 	falseWhenLeftOut = "falseWhenLeftOut()"
 )
 
+// blockDefaults returns the value of an object whose fields the API fills with
+// their defaults, under the attribute names; ok is false when a field has none
+// or a collection of objects is not empty.
+func blockDefaults(field *attr) (map[string]any, bool) {
+	if field.Default != "{}" {
+		return nil, false
+	}
+
+	values := map[string]any{}
+
+	for _, child := range field.Children {
+		if child.Kind == kindObject {
+			block, ok := blockDefaults(child)
+			if !ok {
+				return nil, false
+			}
+
+			values[child.Name] = block
+
+			continue
+		}
+
+		if child.Default == "" || child.Children != nil && child.Default != "[]" && child.Default != "{}" {
+			return nil, false
+		}
+
+		values[child.Name] = json.RawMessage(child.Default)
+		if child.Kind == kindString {
+			values[child.Name] = strings.Trim(child.Default, `"`)
+		}
+	}
+
+	return values, true
+}
+
 func (o *kindOverrides) addFollowConfig(field *attr, override attributeOverride, belowList bool) string {
 	switch {
 	case !o.KeepStored:
@@ -465,11 +502,27 @@ func (o *kindOverrides) addFollowConfig(field *attr, override attributeOverride,
 	case kindString:
 		field.PlannedAs = strings.Trim(field.Default, `"`)
 		field.PlanDefault = "stringdefault.StaticString(" + strconv.Quote(field.PlannedAs) + ")"
+	case kindObject:
+		defaults, ok := blockDefaults(field)
+		if !ok {
+			return noFollowConfigRule(field)
+		}
+
+		block, err := json.Marshal(defaults)
+		if err != nil {
+			return field.SpecPath + ": " + err.Error()
+		}
+
+		field.PlanModifiers = append(field.PlanModifiers, "defaultsWhenLeftOut("+goRaw(string(block))+")")
 	default:
-		return field.SpecPath + ": followConfig has no rule for this attribute"
+		return noFollowConfigRule(field)
 	}
 
 	return ""
+}
+
+func noFollowConfigRule(field *attr) string {
+	return field.SpecPath + ": followConfig has no rule for this attribute"
 }
 
 func addPlanDefault(field *attr, override attributeOverride) string {

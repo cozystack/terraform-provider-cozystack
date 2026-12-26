@@ -297,7 +297,12 @@ const followConfigSchema = `{"type":"object","properties":{
 	"peers":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"open":{"type":"boolean","default":false}}}},
 	"users":{"type":"object","default":{},"additionalProperties":{"type":"object","required":["limit"],"properties":{"role":{"type":"string"},"super":{"type":"boolean"},"limit":{"type":"integer"},"grants":{"type":"object","properties":{"admin":{"type":"array","items":{"type":"string"}}}}}}},
 	"disks":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"allow":{"type":"array","items":{"type":"string"}}}}},
-	"gateway":{"type":"object","default":{},"properties":{"open":{"type":"boolean","default":false},"nat":{"type":"boolean","default":true},"class":{"type":"string"}}}
+	"gateway":{"type":"object","default":{},"properties":{"open":{"type":"boolean","default":false},"nat":{"type":"boolean","default":true},"class":{"type":"string"}}},
+	"identity":{"type":"object","default":{},"properties":{
+		"mode":{"type":"string","default":"None"},
+		"admins":{"type":"array","default":[],"items":{"type":"object","required":["email"],"properties":{"email":{"type":"string"}}}},
+		"custom":{"type":"object","default":{},"properties":{"secretRef":{"type":"object","default":{},"properties":{"name":{"type":"string","default":""}}}}}}},
+	"preset":{"type":"object","default":{"on":true},"properties":{"on":{"type":"boolean","default":false}}}
 }}`
 
 func TestFollowConfigPlansTheDefault(t *testing.T) {
@@ -316,6 +321,7 @@ attributes:
   disks: {key: ["name"]}
   disks.allow: {followConfig: true}
   gateway.open: {followConfig: true}
+  identity: {followConfig: true}
 `)
 
 	files, err := generate(definitions, overridesDir, "fixture")
@@ -339,6 +345,8 @@ attributes:
 		"Left out of the configuration, it is planned as `0`\\.\"",
 		"Left out of a configured `gateway`, it is planned as `false`\\.\"",
 		`planmodifier\.Bool\{falseWhenLeftOut\(\)\}`,
+		"planmodifier\\.Object\\{defaultsWhenLeftOut\\(`\\{\"admins\":\\[\\],\"custom\":\\{\"secret_ref\":\\{\"name\":\"\"\\}\\},\"mode\":\"None\"\\}`\\)\\}",
+		`"mode": rschema\.StringAttribute\{\s+Optional: +true,\s+Computed: +true,\s+MarkdownDescription`,
 		`"github\.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"`,
 		`"github\.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"`,
 	} {
@@ -371,9 +379,12 @@ func TestFollowConfigIsRefusedWithoutARule(t *testing.T) {
 			"keepStored: true\nattributes: {gateway.class: {planDefault: 0}}",
 			"gateway.class: planDefault needs a computed integer without a default",
 		},
-		"no default":        {"keepStored: true\nattributes: {note: {followConfig: true}}", "note: followConfig needs a default"},
-		"number":            {"keepStored: true\nattributes: {count: {followConfig: true}}", "count: " + noRule},
-		"block":             {"keepStored: true\nattributes: {gateway: {followConfig: true}}", "gateway: " + noRule},
+		"no default": {"keepStored: true\nattributes: {note: {followConfig: true}}", "note: followConfig needs a default"},
+		"number":     {"keepStored: true\nattributes: {count: {followConfig: true}}", "count: " + noRule},
+		"block":      {"keepStored: true\nattributes: {gateway: {followConfig: true}}", "gateway: " + noRule},
+		"block with a default": {
+			"keepStored: true\nattributes: {preset: {followConfig: true}}", "preset: " + noRule,
+		},
 		"nested true":       {"keepStored: true\nattributes: {gateway.nat: {followConfig: true}}", "gateway.nat: " + noNestedRule},
 		"nested no default": {"keepStored: true\nattributes: {gateway.class: {followConfig: true}}", "gateway.class: " + noNestedRule},
 		"switch in a list":  {"keepStored: true\nattributes: {peers.open: {followConfig: true}}", "peers.open: " + noNestedRule},

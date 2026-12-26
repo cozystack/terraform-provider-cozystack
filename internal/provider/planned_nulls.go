@@ -85,10 +85,7 @@ func withKnownNulls(
 	}
 
 	if unsetIn(planned, configured, stored) && !slices.Contains(defaults, dotted) {
-		null, nullDiags := nullOf(ctx, planned)
-		diags.Append(nullDiags...)
-
-		return null
+		return nullOf(ctx, planned.Type(ctx))
 	}
 
 	if planned.IsUnknown() || planned.IsNull() || stored.IsNull() {
@@ -207,6 +204,10 @@ func refuseUnplannedValues(
 		for name, value := range values {
 			unplanned = append(unplanned, unplannedValues(ctx, plan.Schema.GetAttributes()[name],
 				value.planned, value.configured, value.stored, live[keys[name]], path.Root(name), name, keys)...)
+
+			if blockChanged(ctx, plan.Schema.GetAttributes()[name], value.stored, live[keys[name]], name, keys) {
+				unplanned = append(unplanned, name)
+			}
 		}
 
 		if len(unplanned) == 0 {
@@ -217,6 +218,48 @@ func refuseUnplannedValues(
 
 		return errors.Wrap(errLiveValueNotRefreshed, strings.Join(unplanned, ", "))
 	}
+}
+
+// blockChanged reports whether a block that is planned with its defaults holds
+// something else on the server than in state: the update would overwrite access
+// that the plan did not show. A field that is null in state does not count: an
+// update keeps it unless the configuration sets it.
+func blockChanged(ctx context.Context, attribute any, stored attr.Value, live any, name string, keys map[string]string) bool {
+	block, _ := attribute.(rschema.SingleNestedAttribute)
+	followsConfig := slices.ContainsFunc(block.PlanModifiers, func(modifier planmodifier.Object) bool {
+		_, ok := modifier.(defaultsWhenLeftOutModifier)
+
+		return ok
+	})
+
+	if !followsConfig || stored.IsNull() {
+		return false
+	}
+
+	var diags diag.Diagnostics
+
+	before, _ := expandSpecValue(ctx, stored, name, keys, &diags)
+	now, _ := expandSpecValue(ctx, flattenSpecValue(ctx, live, stored.Type(ctx), name, keys, &diags), name, keys, &diags)
+
+	return diags.HasError() || !holdsStored(now, before)
+}
+
+// holdsStored reports whether live has every value of stored.
+func holdsStored(live, stored any) bool {
+	fields, isMap := stored.(map[string]any)
+	if !isMap {
+		return reflect.DeepEqual(live, stored)
+	}
+
+	current, _ := live.(map[string]any)
+
+	for key, value := range fields {
+		if !holdsStored(current[key], value) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // unplannedValues lists the paths at and below planned that are null in the

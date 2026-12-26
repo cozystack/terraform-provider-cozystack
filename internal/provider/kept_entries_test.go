@@ -48,6 +48,7 @@ func followingEntries() map[string][]string {
 		"bucket":           {"users"},
 		"clickhouse":       {"users"},
 		"kafka":            {"users"},
+		"kubernetes":       {"oidc.users"},
 		"kubernetes_nodes": {"kernel_modules", "kernel_modules.parameters"},
 		"mariadb":          {"databases.roles.admin", "databases.roles.readonly", "users"},
 		"mongodb":          {"databases.roles.admin", "databases.roles.readonly", "users"},
@@ -222,7 +223,8 @@ func TestAnUpdateStopsOverAnEntryAddedToALeftOutCollection(t *testing.T) {
 
 		for _, dotted := range slices.Concat(keptEntries()[typeSuffix], followingEntries()[typeSuffix]) {
 			root, _, nested := strings.Cut(dotted, ".")
-			if nested && kind.schema().Attributes[root].IsComputed() && !slices.Contains(followingEntries()[typeSuffix], root) {
+			if nested && kind.schema().Attributes[root].IsComputed() && !slices.Contains(followingEntries()[typeSuffix], root) &&
+				!carriesModifier[defaultsWhenLeftOutModifier](kind.attribute(root)) {
 				t.Run(typeSuffix+"/"+dotted+"/below a left out "+root, func(t *testing.T) {
 					t.Parallel()
 					checkAddedEntry(t, kind, dotted, root)

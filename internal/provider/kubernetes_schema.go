@@ -4,9 +4,7 @@ import (
 	"context"
 	"maps"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -15,90 +13,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// k8sOIDCResourceAttribute returns the tenant kube-apiserver identity block.
-func k8sOIDCResourceAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional: true,
-		MarkdownDescription: "OIDC authentication and per-user RBAC for the tenant kube-apiserver. " +
-			"Follows the platform default (identity off, static admin kubeconfig only) while unset. " +
-			"Leaving out a block that the cluster holds, an imported one for example, plans its removal, " +
-			"which revokes the access of the users in it.",
-		Attributes: map[string]rschema.Attribute{
-			"mode": rschema.StringAttribute{
-				Optional:   true,
-				Validators: []validator.String{stringvalidator.OneOf("None", "System", "CustomConfig")},
-				MarkdownDescription: "Identity mode. `None` leaves only the static admin kubeconfig working. " +
-					"`System` trusts the platform realm through a per-cluster public client with audience " +
-					"binding. `CustomConfig` trusts a tenant-supplied issuer directly, taking the platform " +
-					"realm out of the path. Follows the platform default (`None`) while unset.",
-			},
-			"users":         k8sOIDCUsersResourceAttribute(),
-			"custom_config": k8sOIDCCustomConfigResourceAttribute(),
-		},
-	}
-}
-
-func k8sOIDCUsersResourceAttribute() rschema.ListNestedAttribute {
-	return rschema.ListNestedAttribute{
-		Optional: true,
-		MarkdownDescription: "Users granted access to the tenant cluster; each entry becomes one " +
-			"ClusterRoleBinding inside it. Applies to both `System` and `CustomConfig`. The platform " +
-			"defaults the list to empty, so an empty list and an unset attribute both bind nobody; " +
-			"writing the empty list only records the choice in state.",
-		NestedObject: rschema.NestedAttributeObject{
-			Attributes: map[string]rschema.Attribute{
-				"email": rschema.StringAttribute{
-					Required: true,
-					MarkdownDescription: "Email matched against the issuer's `email` claim and used verbatim " +
-						"as the binding subject.",
-				},
-				"role": rschema.StringAttribute{
-					Required:            true,
-					Validators:          []validator.String{stringvalidator.OneOf("admin", "view")},
-					MarkdownDescription: "Role to bind: `admin` maps to `cluster-admin`, `view` maps to `view`.",
-				},
-			},
-		},
-	}
-}
-
-func k8sOIDCCustomConfigResourceAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional: true,
-		MarkdownDescription: "Tenant-supplied `AuthenticationConfiguration`, read only when " +
-			"`mode = \"CustomConfig\"`. Supply it inline or by Secret reference, never both.",
-		Attributes: map[string]rschema.Attribute{
-			"config": rschema.StringAttribute{
-				Optional: true,
-				Validators: []validator.String{
-					stringvalidator.ConflictsWith(path.MatchRelative().AtParent().AtName("secret_ref")),
-				},
-				MarkdownDescription: "Inline `apiserver.config.k8s.io/v1beta1` AuthenticationConfiguration " +
-					"YAML. The chart writes it verbatim into a Secret mounted on the kube-apiserver. " +
-					"Conflicts with `secret_ref`.",
-			},
-			"secret_ref": rschema.SingleNestedAttribute{
-				Optional: true,
-				MarkdownDescription: "Reference to an existing Secret in the tenant namespace holding the " +
-					"AuthenticationConfiguration. Conflicts with `config`.",
-				Attributes: map[string]rschema.Attribute{
-					attrName: rschema.StringAttribute{
-						Required: true,
-						MarkdownDescription: "Name of a Secret in the release namespace whose `config.yaml` " +
-							"key holds the AuthenticationConfiguration.",
-					},
-				},
-			},
-		},
-	}
-}
-
 func kubernetesSchema() rschema.Schema {
 	attributes := identityResourceAttributes("Kubernetes cluster name (`metadata.name`). Immutable.")
 	attributes[attrSchedulingClass] = appSchedulingClassAttribute()
 
 	maps.Copy(attributes, map[string]rschema.Attribute{
-		attrOIDC: k8sOIDCResourceAttribute(),
 		"kubeconfig": rschema.StringAttribute{
 			Computed:  true,
 			Sensitive: true,
@@ -153,4 +72,29 @@ func replacesForAnUnknownNetwork() planmodifier.Object {
 		func(_ context.Context, req planmodifier.ObjectRequest, resp *objectplanmodifier.RequiresReplaceIfFuncResponse) {
 			resp.RequiresReplace = !req.StateValue.IsNull() && req.ConfigValue.IsUnknown()
 		}, description, description)
+}
+
+// conflictsWithInlineConfig refuses an OIDC Secret next to an inline
+// configuration. An empty string stands for neither, as in state.
+func conflictsWithInlineConfig() validator.Object { return inlineConfigConflict{} }
+
+type inlineConfigConflict struct{}
+
+func (inlineConfigConflict) Description(context.Context) string {
+	return "cannot name a Secret together with a config that is not empty"
+}
+
+func (v inlineConfigConflict) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (inlineConfigConflict) ValidateObject(ctx context.Context, req validator.ObjectRequest, resp *validator.ObjectResponse) {
+	var inline types.String
+
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, req.Path.ParentPath().AtName("config"), &inline)...)
+
+	if knownText(inline) && knownText(req.ConfigValue.Attributes()[attrName]) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Conflicting OIDC configuration",
+			"Set custom_config.config or custom_config.secret_ref.name, not both.")
+	}
 }
