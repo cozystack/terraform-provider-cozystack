@@ -297,7 +297,7 @@ const followConfigSchema = `{"type":"object","properties":{
 	"peers":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"open":{"type":"boolean","default":false}}}},
 	"users":{"type":"object","default":{},"additionalProperties":{"type":"object","required":["limit"],"properties":{"role":{"type":"string"},"super":{"type":"boolean"},"limit":{"type":"integer"},"grants":{"type":"object","properties":{"admin":{"type":"array","items":{"type":"string"}}}}}}},
 	"disks":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"allow":{"type":"array","items":{"type":"string"}}}}},
-	"gateway":{"type":"object","default":{},"properties":{"open":{"type":"boolean","default":false},"nat":{"type":"boolean","default":true},"class":{"type":"string"}}},
+	"gateway":{"type":"object","default":{},"properties":{"open":{"type":"boolean","default":false},"nat":{"type":"boolean","default":true},"clients":{"type":"array","default":[],"items":{"type":"string"}},"class":{"type":"string"}}},
 	"identity":{"type":"object","default":{},"properties":{
 		"mode":{"type":"string","default":"None"},
 		"admins":{"type":"array","default":[],"items":{"type":"object","required":["email"],"properties":{"email":{"type":"string"}}}},
@@ -321,6 +321,7 @@ attributes:
   disks: {key: ["name"]}
   disks.allow: {followConfig: true}
   gateway.open: {followConfig: true}
+  gateway.clients: {followConfig: true}
   identity: {followConfig: true}
 `)
 
@@ -345,6 +346,7 @@ attributes:
 		"Left out of the configuration, it is planned as `0`\\.\"",
 		"Left out of a configured `gateway`, it is planned as `false`\\.\"",
 		`planmodifier\.Bool\{falseWhenLeftOut\(\)\}`,
+		"Left out of a configured `gateway`, it is planned as an empty list\\.\"",
 		"planmodifier\\.Object\\{defaultsWhenLeftOut\\(`\\{\"admins\":\\[\\],\"custom\":\\{\"secret_ref\":\\{\"name\":\"\"\\}\\},\"mode\":\"None\"\\}`\\)\\}",
 		`"mode": rschema\.StringAttribute\{\s+Optional: +true,\s+Computed: +true,\s+MarkdownDescription`,
 		`"github\.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"`,

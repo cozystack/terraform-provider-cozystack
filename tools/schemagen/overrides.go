@@ -73,7 +73,8 @@ type attributeOverride struct {
 	// FollowConfig makes leaving the attribute out of the configuration plan
 	// the default of the API, or null for an attribute without one, instead of
 	// the stored value. A nested attribute does so only in a block or an entry
-	// that the configuration sets.
+	// that the configuration sets. A block has to be at the top of the spec,
+	// with an API default for every field.
 	FollowConfig bool `json:"followConfig"`
 
 	// PlanDefault is the integer planned for an attribute left out of the
@@ -547,6 +548,8 @@ func followConfigNested(field *attr, belowList bool) string {
 		field.PlanModifiers = append(field.PlanModifiers, "nullWhenLeftOut()")
 	case field.Kind == kindBool && !belowList && field.Default == "false":
 		field.PlanModifiers = append(field.PlanModifiers, falseWhenLeftOut)
+	case field.Kind == kindList && !belowList && field.Default == "[]":
+		field.PlanModifiers = append(field.PlanModifiers, emptyWhenLeftOut)
 	default:
 		return field.SpecPath + ": followConfig has no rule for this nested attribute"
 	}

@@ -344,7 +344,12 @@ func description(field *attr, override schemaOverride) string {
 	case slices.Contains(field.PlanModifiers, falseWhenLeftOut):
 		text += " Left out of a configured `" + strings.TrimSuffix(field.SpecPath, "."+field.SpecKey) + "`, it is planned as `false`."
 	case field.Kind == kindList && slices.Contains(field.PlanModifiers, emptyWhenLeftOut):
-		text += " Left out of the configuration, it is planned as an empty list."
+		where := "the configuration"
+		if parent, nested := strings.CutSuffix(field.SpecPath, "."+field.SpecKey); nested {
+			where = "a configured `" + parent + "`"
+		}
+
+		text += " Left out of " + where + ", it is planned as an empty list."
 	}
 
 	// The docs list such an attribute as optional, so the description carries
