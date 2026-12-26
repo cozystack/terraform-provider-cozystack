@@ -276,17 +276,6 @@ func TestSpecStringOrNull_DistinguishesAbsentFromEmpty(t *testing.T) {
 	}
 }
 
-// optionalSpecQuantity is the collapsing counterpart, reading a stored empty
-// string back as null. Pinned so the presence-preserving reader is not swapped
-// for it by mistake.
-func TestOptionalSpecQuantity_CollapsesEmptyToNull(t *testing.T) {
-	t.Parallel()
-
-	if got := optionalSpecQuantity(map[string]any{attrCPU: ""}, attrCPU); !got.IsNull() {
-		t.Errorf("stored empty string = %v, want null for the collapsing helper", got)
-	}
-}
-
 // specModel is the expand/flatten pair every application model implements. It
 // lets the shared-block tests below drive each kind through the same checks.
 type specModel interface {
@@ -312,12 +301,4 @@ func flattenSpec(t *testing.T, model specModel, spec map[string]any) {
 	if diags := model.flatten(app); diags.HasError() {
 		t.Fatalf("flatten diagnostics: %v", diags)
 	}
-}
-
-// resourcesBlock exercises both resource fields in spec-coverage fixtures.
-func resourcesBlock() types.Object {
-	return types.ObjectValueMust(resourcesObjectType(), map[string]attr.Value{
-		"cpu":    types.StringValue("500m"),
-		"memory": types.StringValue("512Mi"),
-	})
 }

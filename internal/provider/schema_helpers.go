@@ -19,55 +19,6 @@ import (
 
 // Shared schema fragments reused by every resource/data source kind.
 
-// presetAttribute returns the optional/computed resources_preset attribute.
-func presetAttribute(def string) rschema.StringAttribute {
-	return rschema.StringAttribute{
-		Optional:            true,
-		Computed:            true,
-		Default:             stringdefault.StaticString(def),
-		MarkdownDescription: "Sizing preset applied when `resources` is omitted.",
-	}
-}
-
-// storageClassAttribute returns the optional/computed storage_class attribute,
-// defaulting to def.
-//
-// Changing a configured value replaces the object. Kubernetes fixes a volume's
-// storage class when the volume is created and never migrates it afterwards,
-// and the aggregated apiserver does not evaluate the immutability rule the
-// upstream schema carries — it accepts the write, the stored spec changes, and
-// the data stays on the original class. Planning a replacement is what keeps
-// state and reality from parting ways silently.
-//
-// The modifier is the configured-only variant on purpose. Attribute defaults
-// are applied to the planned value whenever the configuration is null, and that
-// happens before plan modifiers run, so an instance imported without the
-// attribute — or one whose attribute was just deleted from the configuration —
-// would otherwise plan the default against the stored class and destroy a
-// database nobody asked to move.
-func storageClassAttribute(def string) rschema.StringAttribute {
-	return rschema.StringAttribute{
-		Optional:      true,
-		Computed:      true,
-		Default:       stringdefault.StaticString(def),
-		PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
-		MarkdownDescription: "StorageClass used to store the data. Changing a value set here replaces " +
-			"the object, because an existing volume is never migrated to another class. Removing the " +
-			"attribute from the configuration does not: the object keeps its volumes and the recorded " +
-			"class becomes the default.",
-	}
-}
-
-// externalAttribute returns the optional/computed external attribute.
-func externalAttribute() rschema.BoolAttribute {
-	return rschema.BoolAttribute{
-		Optional:            true,
-		Computed:            true,
-		Default:             booldefault.StaticBool(false),
-		MarkdownDescription: "Enable external access from outside the cluster.",
-	}
-}
-
 // appSchedulingClassAttribute returns the per-application scheduling_class
 // attribute. It carries no default, so an unset class leaves the key out of the
 // spec. An empty string would read back as null, so it is refused.
@@ -144,24 +95,6 @@ func statusResourceAttributes() map[string]rschema.Attribute {
 		attrChartVersion: rschema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Deployed chart version (`status.version`).",
-		},
-	}
-}
-
-// resourcesResourceAttribute returns the optional resources{cpu,memory} block.
-func resourcesResourceAttribute() rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional:            true,
-		MarkdownDescription: "Explicit CPU and memory per replica; overrides `resources_preset` for any field set.",
-		Attributes: map[string]rschema.Attribute{
-			attrCPU: rschema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "CPU available to each replica (quantity, e.g. `500m`).",
-			},
-			attrMemory: rschema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "Memory available to each replica (quantity, e.g. `512Mi`).",
-			},
 		},
 	}
 }

@@ -131,20 +131,6 @@ func TestFlatten_ReadsIntegerQuantities(t *testing.T) {
 	}
 }
 
-func TestFlattenResources_ReadsNumbers(t *testing.T) {
-	t.Parallel()
-
-	resources, diags := flattenResources(map[string]any{attrCPU: int64(4), attrMemory: float64(1073741824)})
-
-	if got := objectString(t, resources, diags, attrCPU); got != "4" {
-		t.Errorf("cpu = %q, want 4", got)
-	}
-
-	if got := objectString(t, resources, diags, attrMemory); got != "1073741824" {
-		t.Errorf("memory = %q, want 1073741824", got)
-	}
-}
-
 func TestVMInstanceFlattenReadsResourceNumbers(t *testing.T) {
 	t.Parallel()
 
