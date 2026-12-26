@@ -39,9 +39,26 @@ func (o *kindOverrides) typeOpenObjects(root *node) error {
 		}
 	}
 
-	for path := range o.Attributes {
+	// In this order an undeclared object exists before its fields are added.
+	paths := slices.Sorted(maps.Keys(o.Attributes))
+	for _, path := range paths {
 		if kind := o.Attributes[path].Undeclared; kind != "" {
 			problems = append(problems, root.addUndeclared(path, kind)...)
+		}
+	}
+
+	for _, path := range paths {
+		if o.Attributes[path].Undeclared != undeclaredObject {
+			continue
+		}
+
+		if !slices.ContainsFunc(paths, func(other string) bool { return strings.HasPrefix(other, path+".") }) {
+			problems = append(problems, path+": an undeclared object without undeclared fields")
+		}
+
+		// Below an optional and computed block it would have to be computed too.
+		if dot := strings.LastIndex(path, "."); dot >= 0 && !o.inUndeclaredObject(path[:dot]) {
+			problems = append(problems, path+": an undeclared object has to be at the top of the spec or in another one")
 		}
 	}
 
@@ -82,9 +99,25 @@ func (n *node) fieldsFromDefault(path string, listed []string) []string {
 	return nil
 }
 
+const undeclaredObject = "object"
+
+func undeclaredNode(kind string) *node {
+	switch kind {
+	case "string", "boolean":
+		return &node{Type: kind}
+	case "strings":
+		return &node{Type: "array", Items: &node{Type: "string"}}
+	case undeclaredObject:
+		return &node{Type: kind, Properties: map[string]*node{}}
+	}
+
+	return nil
+}
+
 func (n *node) addUndeclared(path, kind string) []string {
-	if kind != "string" && kind != "boolean" {
-		return []string{path + ": undeclared takes string or boolean, not " + kind}
+	added := undeclaredNode(kind)
+	if added == nil {
+		return []string{path + ": undeclared takes string, boolean, strings or object, not " + kind}
 	}
 
 	object, key := n, path
@@ -110,7 +143,7 @@ func (n *node) addUndeclared(path, kind string) []string {
 		return []string{path + ": undeclared, but the definition declares it"}
 	}
 
-	object.Properties[key] = &node{Type: kind}
+	object.Properties[key] = added
 
 	return nil
 }

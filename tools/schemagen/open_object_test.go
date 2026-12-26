@@ -154,7 +154,49 @@ func TestUndeclaredAddsAnAttribute(t *testing.T) {
 	}
 
 	_, err = generated("  extraKey: {undeclared: integer}\n")
-	if want := "extraKey: undeclared takes string or boolean, not integer"; err == nil || !strings.Contains(err.Error(), want) {
+	if want := "extraKey: undeclared takes string, boolean, strings or object, not integer"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("error = %v, want one containing %q", err, want)
+	}
+}
+
+func TestUndeclaredObjectFollowsTheConfiguration(t *testing.T) {
+	t.Parallel()
+
+	schema := `{"type":"object","properties":{"declared":{"type":"object","default":{},"properties":{"mode":{"type":"string"}}}}}`
+	generated := func(attributes string) (string, error) {
+		definitions, overridesDir := writeFixture(t, schema, fixtureIdentity+"keepStored: true\nattributes:\n"+attributes)
+		files, err := generate(definitions, overridesDir, "fixture")
+
+		return squeezed(string(files["zz_widget_gen.go"])), err
+	}
+
+	code, err := generated("  extra: {undeclared: object}\n  extra.mode: {undeclared: string}\n  extra.hosts: {undeclared: strings}\n  extra.deep: {undeclared: object}\n" +
+		"  extra.deep.flag: {undeclared: boolean}\n  extraKey: {undeclared: string}\n  names: {undeclared: strings}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{
+		`"extra": rschema.SingleNestedAttribute{ Optional: true, Attributes:`,
+		`"hosts": rschema.ListAttribute{ Optional: true, ElementType: types.StringType, MarkdownDescription:`,
+		`"mode": rschema.StringAttribute{ Optional: true, MarkdownDescription:`,
+		`"flag": rschema.BoolAttribute{ Optional: true, MarkdownDescription:`,
+		`"extra_key": rschema.StringAttribute{ Optional: true, Computed: true,`,
+		`"names": rschema.ListAttribute{ Optional: true, Computed: true, ElementType: types.StringType, PlanModifiers: []planmodifier.List{clearWhenLeftOut()},`,
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("no %s in the generated code:\n%s", want, code)
+		}
+	}
+
+	for attributes, message := range map[string]string{
+		"  declared: {undeclared: object}\n": "declared: undeclared, but the definition declares it",
+		"  extra: {undeclared: object}\n":    "extra: an undeclared object without undeclared fields",
+		"  declared.extra: {undeclared: object}\n  declared.extra.mode: {undeclared: string}\n": "declared.extra: an undeclared object has to be at the top of the spec or in another one",
+	} {
+		_, err := generated(attributes)
+		if err == nil || !strings.Contains(err.Error(), message) {
+			t.Errorf("%s: error = %v, want one containing %q", attributes, err, message)
+		}
 	}
 }
