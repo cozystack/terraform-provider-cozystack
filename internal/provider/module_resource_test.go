@@ -1311,6 +1311,47 @@ func TestModuleWaitTimeoutIsAlwaysChecked(t *testing.T) {
 	}
 }
 
+func TestIngressCreateStopsOverAStoredProxySetting(t *testing.T) {
+	t.Parallel()
+
+	yes, no := tftypes.NewValue(tftypes.Bool, true), tftypes.NewValue(tftypes.Bool, false)
+
+	for name, test := range map[string]struct {
+		stored  string
+		config  map[string]tftypes.Value
+		refused bool
+	}{
+		"proxy protocol stored":   {"proxyProtocol", map[string]tftypes.Value{"cloudflare_proxy": yes}, true},
+		"Cloudflare proxy stored": {"cloudflareProxy", map[string]tftypes.Value{"proxy_protocol": yes}, true},
+		"stored one turned off":   {"proxyProtocol", map[string]tftypes.Value{"cloudflare_proxy": yes, "proxy_protocol": no}, false},
+		"only the stored one":     {"proxyProtocol", nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			api := applicationAPI(client.IngressResource(), "ingress", map[string]any{test.stored: true})
+			h, _ := moduleServer(t, "ingress", api)
+			none, config := tftypes.NewValue(h.objectType, nil), h.moduleConfig(test.config)
+			applied, state, _ := h.applyUnchecked(none, config, h.plan("plan", none, config, nil))
+			got := summaries(applied.Diagnostics)
+
+			if !test.refused {
+				h.failOn("create", applied.Diagnostics)
+
+				return
+			}
+
+			if !strings.HasPrefix(got, "ERROR ") || !strings.Contains(got, "both cloudflareProxy and proxyProtocol set to true") || !strings.Contains(got, "to false") {
+				t.Errorf("diagnostics = %q", got)
+			}
+
+			if !state.IsNull() || len(writes(api)) > 0 {
+				t.Errorf("state = %v, writes = %v", state, writes(api))
+			}
+		})
+	}
+}
+
 func TestIngressRefusesBothProxySettings(t *testing.T) {
 	t.Parallel()
 

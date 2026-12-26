@@ -1,5 +1,7 @@
 package client
 
+import "github.com/cockroachdb/errors"
+
 // EtcdResource describes the apps.cozystack.io Etcd resource.
 func EtcdResource() Resource {
 	return Resource{
@@ -14,8 +16,21 @@ func IngressResource() Resource {
 	return Resource{
 		Resource: "ingresses",
 		Kind:     "Ingress",
+		Refuse:   refuseTwoProxySettings,
 		Managed:  []string{"cloudflareProxy", "proxyProtocol", "replicas", "resources", "resourcesPreset", "schedulingClass", "whitelist"},
 	}
+}
+
+var errTwoProxySettings = errors.New("the update would leave both cloudflareProxy and proxyProtocol set to true, " +
+	"and the chart refuses the two together: an attribute left out of the configuration keeps the stored value, " +
+	"so set cloudflare_proxy or proxy_protocol to false")
+
+func refuseTwoProxySettings(spec map[string]any) error {
+	if spec["cloudflareProxy"] == true && spec["proxyProtocol"] == true {
+		return errTwoProxySettings
+	}
+
+	return nil
 }
 
 // ComputePlaneResource describes the apps.cozystack.io ComputePlane resource.
