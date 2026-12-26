@@ -104,3 +104,45 @@ func TestJSONOverridesAnObjectWithoutProperties(t *testing.T) {
 		}
 	}
 }
+
+func TestUndeclaredAddsAString(t *testing.T) {
+	t.Parallel()
+
+	schema := `{"type":"object","properties":{
+		"outer":{"type":"object","default":{},"properties":{"mode":{"type":"string"}}},
+		"open":{"type":"object","default":{"a":"b"}}
+	}}`
+
+	generated := func(attributes string) (string, error) {
+		definitions, overridesDir := writeFixture(t, schema, fixtureIdentity+"attributes:\n"+attributes)
+		files, err := generate(definitions, overridesDir, "fixture")
+
+		return squeezed(string(files["zz_widget_gen.go"])), err
+	}
+
+	code, err := generated("  open: {json: true}\n  outer.scrapeConfig: {undeclared: true, sensitive: true}\n  extraKey: {undeclared: true}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{
+		`"scrape_config": rschema.StringAttribute{ Optional: true, Computed: true, Sensitive: true,`,
+		`"scrape_config": dsschema.StringAttribute{ Computed: true, Sensitive: true,`,
+		`"extra_key": rschema.StringAttribute{ Optional: true,`,
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("the generated code lacks %q:\n%s", want, code)
+		}
+	}
+
+	for path, message := range map[string]string{
+		"outer.mode": "outer.mode: undeclared, but the definition declares it",
+		"nope.key":   "nope.key: undeclared needs a declared parent",
+		"open.key":   "open.key: undeclared needs a parent with declared properties",
+	} {
+		_, err := generated("  open: {json: true}\n  " + path + ": {undeclared: true}\n")
+		if err == nil || !strings.Contains(err.Error(), message) {
+			t.Errorf("%s: error = %v, want one containing %q", path, err, message)
+		}
+	}
+}

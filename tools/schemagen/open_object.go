@@ -10,13 +10,17 @@ import (
 )
 
 // typeOpenObjects gives an object that accepts unknown fields the properties
-// its override lists. The list has to match the keys of the default, the only
+// its override lists, and adds the strings marked undeclared. The list has to match the keys of the default, the only
 // place where such a definition names them. A path with json set becomes a
 // JSON string.
 func (o *kindOverrides) typeOpenObjects(root *node) error {
 	var problems []string
 
 	for path := range o.Attributes {
+		if o.Attributes[path].Undeclared {
+			problems = append(problems, root.addUndeclared(path)...)
+		}
+
 		if o.Attributes[path].JSON {
 			problems = append(problems, root.markJSON(path)...)
 		}
@@ -70,6 +74,34 @@ func (n *node) fieldsFromDefault(path string, listed []string) []string {
 	}
 
 	n.Properties, n.PreserveUnknown = properties, false
+
+	return nil
+}
+
+// addUndeclared looks through objects only, not into list and map elements.
+func (n *node) addUndeclared(path string) []string {
+	object, key := n, path
+
+	for {
+		parent, rest, nested := strings.Cut(key, ".")
+		if !nested {
+			break
+		}
+
+		object, key = object.Properties[parent], rest
+		if object == nil {
+			return []string{path + ": undeclared needs a declared parent"}
+		}
+	}
+
+	switch {
+	case object.Properties == nil:
+		return []string{path + ": undeclared needs a parent with declared properties"}
+	case object.Properties[key] != nil:
+		return []string{path + ": undeclared, but the definition declares it"}
+	}
+
+	object.Properties[key] = &node{Type: "string"}
 
 	return nil
 }
