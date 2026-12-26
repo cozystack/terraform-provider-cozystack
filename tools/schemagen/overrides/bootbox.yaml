@@ -4,7 +4,7 @@ definition: bootbox.yaml
 keepStored: true
 attributes:
   host:
-    undeclared: true
+    undeclared: string
     validators: ['stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must be a DNS name in lowercase or an empty string")']
     planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]
   machines: {key: ["hostname"]}

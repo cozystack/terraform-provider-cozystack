@@ -1023,6 +1023,116 @@ func TestMonitoringUpdateKeepsTheKeysOutsideTheAPISchema(t *testing.T) {
 	}
 }
 
+func TestNodeGroupKeepsTheKeysOutsideTheAPISchema(t *testing.T) {
+	t.Parallel()
+
+	stored := map[string]any{
+		"diskSize": "20Gi", "logSerialConsole": true, "maxNodeProvisionTime": "40m", "maxUnhealthy": "30%", "nodeStartupTimeout": "25m",
+		"podCpuLimit": "4", "podCpuRequest": "2", "readyFalseTimeout": "15m", "readyUnknownTimeout": "6m",
+	}
+	attributes := map[string]string{
+		"logSerialConsole": "log_serial_console", "maxNodeProvisionTime": "max_node_provision_time", "maxUnhealthy": "max_unhealthy",
+		"nodeStartupTimeout": "node_startup_timeout", "podCpuLimit": "pod_cpu_limit", "podCpuRequest": "pod_cpu_request",
+		"readyFalseTimeout": "ready_false_timeout", "readyUnknownTimeout": "ready_unknown_timeout",
+	}
+
+	reference, _ := moduleServer(t, "computeplane", applicationAPI(client.ComputePlaneResource(), "computeplane", nil))
+	group := func(fields map[string]tftypes.Value) map[string]tftypes.Value {
+		return map[string]tftypes.Value{"node_groups": withFields(t, reference, "node_groups", fields)}
+	}
+	size := func(value string) map[string]tftypes.Value {
+		return map[string]tftypes.Value{"disk_size": tftypes.NewValue(tftypes.String, value)}
+	}
+
+	api := applicationAPI(client.ComputePlaneResource(), "computeplane", map[string]any{"nodeGroups": map[string]any{"general": runtime.DeepCopyJSON(stored)}})
+	h, kind := moduleServer(t, "computeplane", api)
+	state, private := tftypes.NewValue(h.objectType, nil), []byte(nil)
+
+	apply := func(step string, fields map[string]tftypes.Value) map[string]any {
+		t.Helper()
+
+		config := h.moduleConfig(group(fields))
+		applied, next := h.apply(state, config, h.plan(step, state, config, private))
+		h.failOn(step, applied.Diagnostics)
+
+		state, private = next, applied.Private
+		groups, _ := liveSpec(t, client.New(api), kind.res, "computeplane")["nodeGroups"].(map[string]any)
+		live, _ := groups["general"].(map[string]any)
+
+		return live
+	}
+	compare := func(step string, live map[string]any) {
+		t.Helper()
+
+		for key := range attributes {
+			if live[key] != stored[key] {
+				t.Errorf("%s: %s = %v, want %v", step, key, live[key], stored[key])
+			}
+		}
+	}
+
+	compare("create", apply("create", size("20Gi")))
+	compare("update", apply("update", size("30Gi")))
+
+	configured := size("30Gi")
+	for key, attribute := range attributes {
+		if value, ok := stored[key].(string); ok {
+			configured[attribute] = tftypes.NewValue(tftypes.String, value)
+		}
+	}
+
+	configured["log_serial_console"] = tftypes.NewValue(tftypes.Bool, false)
+
+	if got := apply("configure", configured)["logSerialConsole"]; got != false {
+		t.Errorf("logSerialConsole = %v, want false", got)
+	}
+
+	cleared := apply("clear", size("40Gi"))
+	for key := range attributes {
+		if value, ok := cleared[key]; ok {
+			t.Errorf("%s = %v is left after it was removed from the configuration", key, value)
+		}
+	}
+
+	for attribute, refused := range map[string]string{
+		"max_unhealthy": "half", "max_node_provision_time": "0s", "ready_false_timeout": "0s", "ready_unknown_timeout": "soon",
+	} {
+		fields := map[string]tftypes.Value{attribute: tftypes.NewValue(tftypes.String, refused)}
+
+		validated, err := h.server.ValidateResourceConfig(context.Background(), &tfprotov6.ValidateResourceConfigRequest{
+			TypeName: h.typeName, Config: h.dynamic(h.moduleConfig(group(fields))),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !strings.Contains(summaries(validated.Diagnostics), "ERROR") {
+			t.Errorf("%s = %q is accepted", attribute, refused)
+		}
+	}
+}
+
+// withFields returns a map attribute with one entry, general, that has only the fields given.
+func withFields(t *testing.T, h *kindServer, attribute string, fields map[string]tftypes.Value) tftypes.Value {
+	t.Helper()
+
+	object, _ := h.objectType.(tftypes.Object)
+	entries, _ := object.AttributeTypes[attribute].(tftypes.Map)
+	entry, ok := entries.ElementType.(tftypes.Object)
+	if !ok {
+		t.Fatalf("%s is not a map of objects", attribute)
+	}
+
+	values := map[string]tftypes.Value{}
+	for name, fieldType := range entry.AttributeTypes {
+		values[name] = tftypes.NewValue(fieldType, nil)
+	}
+
+	maps.Copy(values, fields)
+
+	return tftypes.NewValue(entries, map[string]tftypes.Value{"general": tftypes.NewValue(entry, values)})
+}
+
 func TestBootboxHost(t *testing.T) {
 	t.Parallel()
 

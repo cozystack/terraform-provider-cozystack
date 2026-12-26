@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -12,7 +13,7 @@ import (
 // typeOpenObjects gives an object that accepts unknown fields the properties
 // its override lists. The list has to match the keys of the default, the only
 // place where such a definition names them. A path with json set becomes a
-// JSON string. Strings marked undeclared come last, because their parent can
+// JSON string. Attributes marked undeclared come last, because their parent can
 // be an object that gets its properties here.
 func (o *kindOverrides) typeOpenObjects(root *node) error {
 	var problems []string
@@ -39,8 +40,8 @@ func (o *kindOverrides) typeOpenObjects(root *node) error {
 	}
 
 	for path := range o.Attributes {
-		if o.Attributes[path].Undeclared {
-			problems = append(problems, root.addUndeclared(path)...)
+		if kind := o.Attributes[path].Undeclared; kind != "" {
+			problems = append(problems, root.addUndeclared(path, kind)...)
 		}
 	}
 
@@ -81,8 +82,11 @@ func (n *node) fieldsFromDefault(path string, listed []string) []string {
 	return nil
 }
 
-// addUndeclared looks through objects only, not into list and map elements.
-func (n *node) addUndeclared(path string) []string {
+func (n *node) addUndeclared(path, kind string) []string {
+	if kind != "string" && kind != "boolean" {
+		return []string{path + ": undeclared takes string or boolean, not " + kind}
+	}
+
 	object, key := n, path
 
 	for {
@@ -95,6 +99,8 @@ func (n *node) addUndeclared(path string) []string {
 		if object == nil {
 			return []string{path + ": undeclared needs a declared parent"}
 		}
+
+		object = cmp.Or(object.AdditionalProperties, object.Items, object)
 	}
 
 	switch {
@@ -104,7 +110,7 @@ func (n *node) addUndeclared(path string) []string {
 		return []string{path + ": undeclared, but the definition declares it"}
 	}
 
-	object.Properties[key] = &node{Type: "string"}
+	object.Properties[key] = &node{Type: kind}
 
 	return nil
 }

@@ -604,6 +604,14 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "node_groups.log_serial_console": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "node_groups.max_node_provision_time": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "node_groups.max_replicas": {
       "type": "Int64Attribute",
       "mode": "computed"
@@ -612,8 +620,32 @@
       "type": "Int64Attribute",
       "mode": "computed"
     },
+    "node_groups.max_unhealthy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "node_groups.min_replicas": {
       "type": "Int64Attribute",
+      "mode": "computed"
+    },
+    "node_groups.node_startup_timeout": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.pod_cpu_limit": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.pod_cpu_request": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.ready_false_timeout": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "node_groups.ready_unknown_timeout": {
+      "type": "StringAttribute",
       "mode": "computed"
     },
     "node_groups.resources": {
@@ -5822,6 +5854,14 @@
       "type": "StringAttribute",
       "mode": "optional+computed"
     },
+    "node_groups.log_serial_console": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.max_node_provision_time": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "node_groups.max_replicas": {
       "type": "Int64Attribute",
       "mode": "optional+computed"
@@ -5830,8 +5870,32 @@
       "type": "Int64Attribute",
       "mode": "optional+computed"
     },
+    "node_groups.max_unhealthy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "node_groups.min_replicas": {
       "type": "Int64Attribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.node_startup_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.pod_cpu_limit": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.pod_cpu_request": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.ready_false_timeout": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "node_groups.ready_unknown_timeout": {
+      "type": "StringAttribute",
       "mode": "optional+computed"
     },
     "node_groups.resources": {

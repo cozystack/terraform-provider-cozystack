@@ -128,6 +128,8 @@ func moduleKinds() map[string]moduleKind {
 					"evictionHardMemory": "7%", "evictionSoftMemory": "10%", "kubeReservedCpu": "100m",
 					"kubeReservedMemory": "256Mi", "systemReservedCpu": "100m", "systemReservedMemory": "256Mi",
 				},
+				"logSerialConsole": true, "maxNodeProvisionTime": "40m", "maxUnhealthy": "40%", "nodeStartupTimeout": "25m",
+				"podCpuLimit": "4", "podCpuRequest": "500m", "readyFalseTimeout": "15m", "readyUnknownTimeout": "6m",
 				"maxReplicas": int64(10), "maxUnavailable": int64(1), "minReplicas": int64(0),
 				"resources": map[string]any{"cpu": "4", "memory": "8Gi"}, "roles": []any{"ingress-nginx"}, "storageClass": "local",
 			}},

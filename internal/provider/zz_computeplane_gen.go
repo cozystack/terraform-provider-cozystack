@@ -4,6 +4,7 @@ package provider
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
@@ -96,6 +97,19 @@ func genComputeplaneSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					PlanModifiers:       []planmodifier.Object{clearWhenLeftOut()},
 					MarkdownDescription: "Kubelet resource reservations for this node group. Written to `nodeGroups.kubelet`.",
 				},
+				"log_serial_console": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
+					MarkdownDescription: "Whether to stream the guest serial console of each worker VM into a `guest-console-log` container readable with `kubectl logs`. A change rolls the workers of the group. Unset, the chart uses `false`. Written to `nodeGroups.logSerialConsole`.",
+				},
+				"max_node_provision_time": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[1-9][0-9]{0,4}[smh]([0-9]{1,5}[smh]){0,2}$`), "must be whole hours, minutes or seconds, such as 30m or 1h30m")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register as a node. A duration of whole hours, minutes or seconds, such as `30m` or `1h30m`. Unset, the chart uses `30m`. Written to `nodeGroups.maxNodeProvisionTime`.",
+				},
 				"max_replicas": rschema.Int64Attribute{
 					Optional:            true,
 					Computed:            true,
@@ -109,11 +123,53 @@ func genComputeplaneSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					PlanModifiers:       []planmodifier.Int64{clearWhenLeftOut()},
 					MarkdownDescription: "How many workers a rollout may remove before their replacements are up. Unset, the chart uses `1` on a group with `gpus` and `0` on any other. Written to `nodeGroups.maxUnavailable`.",
 				},
+				"max_unhealthy": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[0-9]+%?$`), "must be a whole number or a whole percentage, such as 1 or 50%")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "How many nodes of the group may be unhealthy before remediation pauses, as a percentage (`50%`) or a whole number (`1`). Unset, the chart uses `50%`. Written to `nodeGroups.maxUnhealthy`.",
+				},
 				"min_replicas": rschema.Int64Attribute{
 					Optional:            true,
 					Computed:            true,
 					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
 					MarkdownDescription: "Minimum number of replicas. Written to `nodeGroups.minReplicas`. The chart default is `0`.",
+				},
+				"node_startup_timeout": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^(0|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`), "must be a duration, such as 20m or 1h30m")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "How long a new machine may take to register its node before it counts as unhealthy. A duration such as `20m` or `1h30m`. Unset, the chart uses `20m`. Written to `nodeGroups.nodeStartupTimeout`.",
+				},
+				"pod_cpu_limit": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU limit for the virt-launcher `compute` container of each worker VM. It needs `resources` with `cpu` and `memory`; the chart refuses it next to `instance_type` sizing. Written to `nodeGroups.podCpuLimit`.",
+				},
+				"pod_cpu_request": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU request for the virt-launcher `compute` container of each worker VM. It needs `resources` with `cpu` and `memory`; the chart refuses it next to `instance_type` sizing and above `pod_cpu_limit`. Written to `nodeGroups.podCpuRequest`.",
+				},
+				"ready_false_timeout": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[1-9][0-9]{0,4}[smh]([0-9]{1,5}[smh]){0,2}$`), "must be whole hours, minutes or seconds, such as 30m or 1h30m")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "How long a worker node may report `Ready=False` before its machine counts as unhealthy. A duration of whole hours, minutes or seconds, such as `10m` or `1h30m`. Unset, the chart uses `10m`. Written to `nodeGroups.readyFalseTimeout`.",
+				},
+				"ready_unknown_timeout": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[1-9][0-9]{0,4}[smh]([0-9]{1,5}[smh]){0,2}$`), "must be whole hours, minutes or seconds, such as 30m or 1h30m")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy. A duration of whole hours, minutes or seconds, such as `5m` or `1h30m`. Unset, the chart uses `5m`. Written to `nodeGroups.readyUnknownTimeout`.",
 				},
 				"resources": rschema.SingleNestedAttribute{
 					Optional: true,
@@ -161,7 +217,7 @@ func genComputeplaneSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "The settings of the compute plane of a tenant, a Cozystack-managed cluster for applications that run untrusted code. The tenant chart creates it under the name `computeplane` while `computeplane = true` on `cozystack_tenant`, and deletes it once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when the object holds an entry that a configured map or list of objects leaves out: add it to the configuration, or import the object to see the removal in the plan. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. The exception is a field of a node group that has no chart default: an in-place update drops it when the last apply set it and the configuration now leaves it out. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there. Use one resource per namespace: two of them overwrite each other's settings.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "The settings of the compute plane of a tenant, a Cozystack-managed cluster for applications that run untrusted code. The tenant chart creates it under the name `computeplane` while `computeplane = true` on `cozystack_tenant`, and deletes it once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when the object holds an entry that a configured map or list of objects leaves out: add it to the configuration, or import the object to see the removal in the plan. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. The exception is a field without a default in the API that a configured node group leaves out: an in-place update drops it when the last apply set it. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there. Use one resource per namespace: two of them overwrite each other's settings.", Attributes: attributes}
 }
 
 func genComputeplaneDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
@@ -217,6 +273,14 @@ func genComputeplaneDataSourceSchema(legacy map[string]dsschema.Attribute) dssch
 					},
 					MarkdownDescription: "Kubelet resource reservations for this node group. Read from `nodeGroups.kubelet`.",
 				},
+				"log_serial_console": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether the guest serial console of each worker VM is streamed into a `guest-console-log` container. Read from `nodeGroups.logSerialConsole`.",
+				},
+				"max_node_provision_time": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "How long the cluster-autoscaler waits for a new worker to register as a node. Read from `nodeGroups.maxNodeProvisionTime`.",
+				},
 				"max_replicas": dsschema.Int64Attribute{
 					Computed:            true,
 					MarkdownDescription: "Maximum number of replicas. Read from `nodeGroups.maxReplicas`. The chart default is `10`.",
@@ -225,9 +289,33 @@ func genComputeplaneDataSourceSchema(legacy map[string]dsschema.Attribute) dssch
 					Computed:            true,
 					MarkdownDescription: "Workers a rollout may remove before their replacement is up. Read from `nodeGroups.maxUnavailable`.",
 				},
+				"max_unhealthy": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "How many nodes of the group may be unhealthy before remediation pauses. Read from `nodeGroups.maxUnhealthy`.",
+				},
 				"min_replicas": dsschema.Int64Attribute{
 					Computed:            true,
 					MarkdownDescription: "Minimum number of replicas. Read from `nodeGroups.minReplicas`. The chart default is `0`.",
+				},
+				"node_startup_timeout": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "How long a new machine may take to register its node before it counts as unhealthy. Read from `nodeGroups.nodeStartupTimeout`.",
+				},
+				"pod_cpu_limit": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "CPU limit for the virt-launcher `compute` container of each worker VM. Read from `nodeGroups.podCpuLimit`.",
+				},
+				"pod_cpu_request": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "CPU request for the virt-launcher `compute` container of each worker VM. Read from `nodeGroups.podCpuRequest`.",
+				},
+				"ready_false_timeout": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "How long a worker node may report `Ready=False` before its machine counts as unhealthy. Read from `nodeGroups.readyFalseTimeout`.",
+				},
+				"ready_unknown_timeout": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy. Read from `nodeGroups.readyUnknownTimeout`.",
 				},
 				"resources": dsschema.SingleNestedAttribute{
 					Computed: true,
@@ -281,9 +369,17 @@ var computeplaneSpecKeys = map[string]string{
 	"node_groups.kubelet.kube_reserved_memory":   "kubeReservedMemory",
 	"node_groups.kubelet.system_reserved_cpu":    "systemReservedCpu",
 	"node_groups.kubelet.system_reserved_memory": "systemReservedMemory",
+	"node_groups.log_serial_console":             "logSerialConsole",
+	"node_groups.max_node_provision_time":        "maxNodeProvisionTime",
 	"node_groups.max_replicas":                   "maxReplicas",
 	"node_groups.max_unavailable":                "maxUnavailable",
+	"node_groups.max_unhealthy":                  "maxUnhealthy",
 	"node_groups.min_replicas":                   "minReplicas",
+	"node_groups.node_startup_timeout":           "nodeStartupTimeout",
+	"node_groups.pod_cpu_limit":                  "podCpuLimit",
+	"node_groups.pod_cpu_request":                "podCpuRequest",
+	"node_groups.ready_false_timeout":            "readyFalseTimeout",
+	"node_groups.ready_unknown_timeout":          "readyUnknownTimeout",
 	"node_groups.resources":                      "resources",
 	"node_groups.resources.cpu":                  "cpu",
 	"node_groups.resources.memory":               "memory",

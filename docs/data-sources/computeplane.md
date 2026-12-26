@@ -48,9 +48,17 @@ Read-Only:
 - `gpus` (Attributes List) List of GPUs to attach (NVIDIA driver requires at least 4 GiB RAM). Read from `nodeGroups.gpus`. (see [below for nested schema](#nestedatt--node_groups--gpus))
 - `instance_type` (String) Virtual machine instance type. Read from `nodeGroups.instanceType`. The chart default is `u1.medium`.
 - `kubelet` (Attributes) Kubelet resource reservations for this node group. Read from `nodeGroups.kubelet`. (see [below for nested schema](#nestedatt--node_groups--kubelet))
+- `log_serial_console` (Boolean) Whether the guest serial console of each worker VM is streamed into a `guest-console-log` container. Read from `nodeGroups.logSerialConsole`.
+- `max_node_provision_time` (String) How long the cluster-autoscaler waits for a new worker to register as a node. Read from `nodeGroups.maxNodeProvisionTime`.
 - `max_replicas` (Number) Maximum number of replicas. Read from `nodeGroups.maxReplicas`. The chart default is `10`.
 - `max_unavailable` (Number) Workers a rollout may remove before their replacement is up. Read from `nodeGroups.maxUnavailable`.
+- `max_unhealthy` (String) How many nodes of the group may be unhealthy before remediation pauses. Read from `nodeGroups.maxUnhealthy`.
 - `min_replicas` (Number) Minimum number of replicas. Read from `nodeGroups.minReplicas`. The chart default is `0`.
+- `node_startup_timeout` (String) How long a new machine may take to register its node before it counts as unhealthy. Read from `nodeGroups.nodeStartupTimeout`.
+- `pod_cpu_limit` (String) CPU limit for the virt-launcher `compute` container of each worker VM. Read from `nodeGroups.podCpuLimit`.
+- `pod_cpu_request` (String) CPU request for the virt-launcher `compute` container of each worker VM. Read from `nodeGroups.podCpuRequest`.
+- `ready_false_timeout` (String) How long a worker node may report `Ready=False` before its machine counts as unhealthy. Read from `nodeGroups.readyFalseTimeout`.
+- `ready_unknown_timeout` (String) How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy. Read from `nodeGroups.readyUnknownTimeout`.
 - `resources` (Attributes) Explicit CPU and memory for each worker node, as an alternative to `instanceType` sizing. Read from `nodeGroups.resources`. (see [below for nested schema](#nestedatt--node_groups--resources))
 - `roles` (List of String) List of node roles. Read from `nodeGroups.roles`.
 - `storage_class` (String) StorageClass for worker node persistent disks. Read from `nodeGroups.storageClass`.

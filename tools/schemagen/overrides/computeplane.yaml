@@ -3,13 +3,43 @@ type: computeplane
 definition: computeplane.yaml
 keepStored: true
 attributes:
+  nodeGroups.logSerialConsole: {undeclared: boolean}
+  nodeGroups.maxNodeProvisionTime:
+    undeclared: string
+    validators: ['stringvalidator.RegexMatches(regexp.MustCompile(`^[1-9][0-9]{0,4}[smh]([0-9]{1,5}[smh]){0,2}$`), "must be whole hours, minutes or seconds, such as 30m or 1h30m")']
+  nodeGroups.maxUnhealthy:
+    undeclared: string
+    validators: ['stringvalidator.RegexMatches(regexp.MustCompile(`^[0-9]+%?$`), "must be a whole number or a whole percentage, such as 1 or 50%")']
+  nodeGroups.nodeStartupTimeout:
+    undeclared: string
+    validators: ['stringvalidator.RegexMatches(regexp.MustCompile(`^(0|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`), "must be a duration, such as 20m or 1h30m")']
+  nodeGroups.podCpuLimit:
+    undeclared: string
+    validators: ['stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")']
+  nodeGroups.podCpuRequest:
+    undeclared: string
+    validators: ['stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")']
+  nodeGroups.readyFalseTimeout:
+    undeclared: string
+    validators: ['stringvalidator.RegexMatches(regexp.MustCompile(`^[1-9][0-9]{0,4}[smh]([0-9]{1,5}[smh]){0,2}$`), "must be whole hours, minutes or seconds, such as 30m or 1h30m")']
+  nodeGroups.readyUnknownTimeout:
+    undeclared: string
+    validators: ['stringvalidator.RegexMatches(regexp.MustCompile(`^[1-9][0-9]{0,4}[smh]([0-9]{1,5}[smh]){0,2}$`), "must be whole hours, minutes or seconds, such as 30m or 1h30m")']
   nodeGroups.roles: {validators: ["listvalidator.NoNullValues()"]}
 resource:
-  description: "The settings of the compute plane of a tenant, a Cozystack-managed cluster for applications that run untrusted code. The tenant chart creates it under the name `computeplane` while `computeplane = true` on `cozystack_tenant`, and deletes it once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when the object holds an entry that a configured map or list of objects leaves out: add it to the configuration, or import the object to see the removal in the plan. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. The exception is a field of a node group that has no chart default: an in-place update drops it when the last apply set it and the configuration now leaves it out. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there. Use one resource per namespace: two of them overwrite each other's settings."
+  description: "The settings of the compute plane of a tenant, a Cozystack-managed cluster for applications that run untrusted code. The tenant chart creates it under the name `computeplane` while `computeplane = true` on `cozystack_tenant`, and deletes it once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when the object holds an entry that a configured map or list of objects leaves out: add it to the configuration, or import the object to see the removal in the plan. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. The exception is a field without a default in the API that a configured node group leaves out: an in-place update drops it when the last apply set it. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there. Use one resource per namespace: two of them overwrite each other's settings."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
     nodeGroups: "Worker node groups of the cluster, keyed by a name of at most 15 lowercase letters, digits and `-`. An empty map stands for one group `md0` that scales from zero. Configured groups replace it, and at least one needs `ingress-nginx` in `roles` and `max_replicas` above zero, or the chart does not render. An update removes a group left out of a configured map; a create stops before the write instead. Written to `nodeGroups`. The chart default is an empty map."
     nodeGroups.instanceType: "Virtual machine instance type. Ignored while `resources` sizes the nodes. Written to `nodeGroups.instanceType`. The chart default is `u1.medium`."
+    nodeGroups.logSerialConsole: "Whether to stream the guest serial console of each worker VM into a `guest-console-log` container readable with `kubectl logs`. A change rolls the workers of the group. Unset, the chart uses `false`. Written to `nodeGroups.logSerialConsole`."
+    nodeGroups.maxNodeProvisionTime: "How long the cluster-autoscaler waits for a new worker to register as a node. A duration of whole hours, minutes or seconds, such as `30m` or `1h30m`. Unset, the chart uses `30m`. Written to `nodeGroups.maxNodeProvisionTime`."
+    nodeGroups.maxUnhealthy: "How many nodes of the group may be unhealthy before remediation pauses, as a percentage (`50%`) or a whole number (`1`). Unset, the chart uses `50%`. Written to `nodeGroups.maxUnhealthy`."
+    nodeGroups.nodeStartupTimeout: "How long a new machine may take to register its node before it counts as unhealthy. A duration such as `20m` or `1h30m`. Unset, the chart uses `20m`. Written to `nodeGroups.nodeStartupTimeout`."
+    nodeGroups.podCpuLimit: "CPU limit for the virt-launcher `compute` container of each worker VM. It needs `resources` with `cpu` and `memory`; the chart refuses it next to `instance_type` sizing. Written to `nodeGroups.podCpuLimit`."
+    nodeGroups.podCpuRequest: "CPU request for the virt-launcher `compute` container of each worker VM. It needs `resources` with `cpu` and `memory`; the chart refuses it next to `instance_type` sizing and above `pod_cpu_limit`. Written to `nodeGroups.podCpuRequest`."
+    nodeGroups.readyFalseTimeout: "How long a worker node may report `Ready=False` before its machine counts as unhealthy. A duration of whole hours, minutes or seconds, such as `10m` or `1h30m`. Unset, the chart uses `10m`. Written to `nodeGroups.readyFalseTimeout`."
+    nodeGroups.readyUnknownTimeout: "How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy. A duration of whole hours, minutes or seconds, such as `5m` or `1h30m`. Unset, the chart uses `5m`. Written to `nodeGroups.readyUnknownTimeout`."
     nodeGroups.maxUnavailable: "How many workers a rollout may remove before their replacements are up. Unset, the chart uses `1` on a group with `gpus` and `0` on any other. Written to `nodeGroups.maxUnavailable`."
     nodeGroups.resources.cpu: "CPU cores of each node, a whole number such as `4`. Requires `memory`. Written to `nodeGroups.resources.cpu`."
     nodeGroups.resources.memory: "Memory of each node, such as `8Gi`. Requires `cpu`. Written to `nodeGroups.resources.memory`."
@@ -19,3 +49,11 @@ dataSource:
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
     nodeGroups: "Worker node groups of the cluster, keyed by group name. For an empty map the chart creates one group `md0`. Read from `nodeGroups`."
+    nodeGroups.logSerialConsole: "Whether the guest serial console of each worker VM is streamed into a `guest-console-log` container. Read from `nodeGroups.logSerialConsole`."
+    nodeGroups.maxNodeProvisionTime: "How long the cluster-autoscaler waits for a new worker to register as a node. Read from `nodeGroups.maxNodeProvisionTime`."
+    nodeGroups.maxUnhealthy: "How many nodes of the group may be unhealthy before remediation pauses. Read from `nodeGroups.maxUnhealthy`."
+    nodeGroups.nodeStartupTimeout: "How long a new machine may take to register its node before it counts as unhealthy. Read from `nodeGroups.nodeStartupTimeout`."
+    nodeGroups.podCpuLimit: "CPU limit for the virt-launcher `compute` container of each worker VM. Read from `nodeGroups.podCpuLimit`."
+    nodeGroups.podCpuRequest: "CPU request for the virt-launcher `compute` container of each worker VM. Read from `nodeGroups.podCpuRequest`."
+    nodeGroups.readyFalseTimeout: "How long a worker node may report `Ready=False` before its machine counts as unhealthy. Read from `nodeGroups.readyFalseTimeout`."
+    nodeGroups.readyUnknownTimeout: "How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy. Read from `nodeGroups.readyUnknownTimeout`."
