@@ -55,8 +55,10 @@ func keepStoredKinds() map[string]keepStoredKind {
 		"kubernetes":   newKeepStoredKind[kubernetesResourceModel](client.KubernetesResource(), "kubernetes", kubernetesSchema, fullKubernetesSpec()),
 		"kubernetes_nodes": newKeepStoredKind[kubernetesNodesResourceModel](client.KubernetesNodesResource(), "kubernetes_nodes", kubernetesNodesSchema,
 			withoutKey(fullKubernetesNodesSpec(), "routeTable"), withoutKey(kubernetesNodesSpecFromFactory(), "routeTable")),
-		"mariadb":     newKeepStoredKind[mariadbResourceModel](client.MariaDBResource(), "mariadb", mariadbSchema, fullMariadbSpec()),
-		"mongodb":     newKeepStoredKind[mongodbResourceModel](client.MongoDBResource(), "mongodb", mongodbSchema, fullMongodbSpec()),
+		"mariadb": newKeepStoredKind[mariadbResourceModel](client.MariaDBResource(), "mariadb", mariadbSchema, fullMariadbSpec()),
+		"mongodb": newKeepStoredKind[mongodbResourceModel](client.MongoDBResource(), "mongodb", mongodbSchema, fullMongodbSpec()),
+		"monitoring": newKeepStoredKind[monitoringResourceModel](
+			client.MonitoringResource(), "monitoring", moduleResourceSchema("monitoring", genMonitoringSchema), fullMonitoringSpec()),
 		"nats":        newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
 		"openbao":     newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
 		"opensearch":  newKeepStoredKind[opensearchResourceModel](client.OpenSearchResource(), "opensearch", opensearchSchema, fullOpensearchSpec()),

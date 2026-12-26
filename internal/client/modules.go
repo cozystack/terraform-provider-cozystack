@@ -36,7 +36,16 @@ func BootBoxResource() Resource {
 }
 
 // MonitoringResource describes the apps.cozystack.io Monitoring resource.
-func MonitoringResource() Resource { return Resource{Resource: "monitorings", Kind: "Monitoring"} }
+func MonitoringResource() Resource {
+	return Resource{
+		Resource: "monitorings",
+		Kind:     "Monitoring",
+		Managed: []string{
+			"alerta", "grafana", "host", "logsStorages", "metricsStorages", "oidc", "schedulingClass",
+			"tracingCentralHost", "tracingCollector", "tracingStorages", "vmagent",
+		},
+	}
+}
 
 // SeaweedFSResource describes the apps.cozystack.io SeaweedFS resource.
 func SeaweedFSResource() Resource { return Resource{Resource: "seaweedfses", Kind: "SeaweedFS"} }

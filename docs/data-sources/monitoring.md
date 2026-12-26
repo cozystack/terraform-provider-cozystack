@@ -88,7 +88,9 @@ Read-Only:
 
 Read-Only:
 
+- `dashboard_url` (String) URL of the Alerta web interface for the link in the default message. Read from `alerta.alerts.slack.dashboardUrl`.
 - `disabled_severity` (List of String) List of severities without alerts (e.g. ["informational","warning"]). Read from `alerta.alerts.slack.disabledSeverity`.
+- `summary_fmt` (String) Jinja template of the message. Read from `alerta.alerts.slack.summaryFmt`.
 - `url` (String, Sensitive) Webhook URL for Slack alerts. Read from `alerta.alerts.slack.url`.
 
 
@@ -376,4 +378,5 @@ Read-Only:
 Read-Only:
 
 - `external_labels` (String) Labels for the metrics that the vmagent of the tenant sends, as a JSON object; the chart uses the keys `cluster` and `environment`. Read from `vmagent.externalLabels`.
+- `inline_scrape_config` (String, Sensitive) Scrape configs for the vmagent of the tenant in the format of Prometheus, as a YAML list in a string. It may hold credentials of the targets, so it is marked sensitive. Read from `vmagent.inlineScrapeConfig`.
 - `remote_write` (String, Sensitive) Remote write targets as a JSON object with a list `urls`. Read from `vmagent.remoteWrite`.

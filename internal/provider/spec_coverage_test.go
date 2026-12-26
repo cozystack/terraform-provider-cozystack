@@ -353,7 +353,7 @@ func TestSpecCoverageEmptyStructIsChecked(t *testing.T) {
 func TestManagedKeysOfModulesAreTheKeysOfTheModel(t *testing.T) {
 	t.Parallel()
 
-	for _, typeSuffix := range []string{"etcd", "ingress", "bootbox"} {
+	for _, typeSuffix := range []string{"etcd", "ingress", "bootbox", "monitoring"} {
 		kind := keepStoredKinds()[typeSuffix]
 		emitted := map[string]any{}
 

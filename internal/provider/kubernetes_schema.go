@@ -4,6 +4,8 @@ import (
 	"context"
 	"maps"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
@@ -75,7 +77,8 @@ func replacesForAnUnknownNetwork() planmodifier.Object {
 }
 
 // conflictsWithInlineConfig refuses an OIDC Secret next to an inline
-// configuration. An empty string stands for neither, as in state.
+// configuration. An empty string, and `{}` for a JSON config, stand for neither,
+// as in state.
 func conflictsWithInlineConfig() validator.Object { return inlineConfigConflict{} }
 
 type inlineConfigConflict struct{}
@@ -89,9 +92,18 @@ func (v inlineConfigConflict) MarkdownDescription(ctx context.Context) string {
 }
 
 func (inlineConfigConflict) ValidateObject(ctx context.Context, req validator.ObjectRequest, resp *validator.ObjectResponse) {
-	var inline types.String
+	var inline attr.Value
 
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, req.Path.ParentPath().AtName("config"), &inline)...)
+
+	if document, isJSON := inline.(sensitiveJSON); isJSON && !document.IsNull() && !document.IsUnknown() {
+		empty, diags := document.StringSemanticEquals(ctx, sensitiveJSON{jsontypes.NewNormalizedValue("{}")})
+		resp.Diagnostics.Append(diags...)
+
+		if empty {
+			return
+		}
+	}
 
 	if knownText(inline) && knownText(req.ConfigValue.Attributes()[attrName]) {
 		resp.Diagnostics.AddAttributeError(req.Path, "Conflicting OIDC configuration",

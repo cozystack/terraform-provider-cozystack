@@ -11,8 +11,10 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -292,10 +294,10 @@ func TestBootboxCreateKeepsTheFieldsOfAMachine(t *testing.T) {
 }
 
 const (
-	mapEntries  = "a create stops over a left out key"
-	whitelisted = "a create stops over a left out value"
-	follows     = "a create stops when left out over another value"
-	wholeList   = "a create replaces the list"
+	mapEntries   = "a create stops over a left out key"
+	leftOutValue = "a create stops over a left out value"
+	follows      = "a create stops when left out over another value"
+	wholeList    = "a create replaces the list"
 )
 
 // moduleCollections says what a create of each settings resource does with every
@@ -305,10 +307,16 @@ func moduleCollections() map[string]map[string]string {
 	return map[string]map[string]string{
 		"cozystack_bootbox": {
 			"machines": "hostname", "machines.mac": wholeList, "machines.name_servers": wholeList, "machines.time_servers": wholeList,
-			"whitelist": whitelisted, "whitelist_http": follows,
+			"whitelist": leftOutValue, "whitelist_http": follows,
 		},
 		"cozystack_etcd":    {},
-		"cozystack_ingress": {"whitelist": whitelisted},
+		"cozystack_ingress": {"whitelist": leftOutValue},
+		"cozystack_monitoring": {
+			"logs_storages": "name", "metrics_storages": "name", "tracing_storages": "name", "oidc": follows, "oidc.users": "email",
+			"alerta.alerts.email.alertnames": wholeList, "alerta.alerts.email.severities": wholeList,
+			"alerta.alerts.slack.disabled_severity": wholeList, "alerta.alerts.telegram.disabled_severity": wholeList,
+			"tracing_collector.redact_attributes": leftOutValue,
+		},
 	}
 }
 
@@ -334,8 +342,8 @@ func collections(attributes map[string]rschema.Attribute, prefix string, found m
 			collections(nested.NestedObject.Attributes, dotted, found)
 		case rschema.ListAttribute:
 			found[dotted] = wholeList
-			if isWhitelist(attribute, dotted) {
-				found[dotted] = whitelisted
+			if isProtective(attribute, dotted) {
+				found[dotted] = leftOutValue
 			}
 		case rschema.MapAttribute, rschema.SetAttribute, rschema.SetNestedAttribute:
 			found[dotted] = "not handled"
@@ -389,6 +397,9 @@ func TestModuleCreateStopsOverAnUnseenChange(t *testing.T) {
 		}
 	}
 
+	stack := func(name string) any { return map[string]any{"name": name, "storage": "10Gi"} }
+	user := func(email, role string) map[string]any { return map[string]any{"email": email, "role": role} }
+
 	for name, test := range map[string]struct {
 		kind, attribute  string
 		live, configured map[string]any
@@ -413,6 +424,39 @@ func TestModuleCreateStopsOverAnUnseenChange(t *testing.T) {
 			`whitelist["192.0.2.0/24"]`,
 		},
 		"open HTTP": {"bootbox", "whitelist_http", map[string]any{"whitelistHTTP": false}, nil, "whitelist_http"},
+		"logs storages": {
+			"monitoring", "logs_storages",
+			map[string]any{"logsStorages": []any{stack("generic"), stack("own")}},
+			map[string]any{"logsStorages": []any{stack("own")}},
+			`logs_storages["generic"]`,
+		},
+		"metrics storages": {
+			"monitoring", "metrics_storages",
+			map[string]any{"metricsStorages": []any{stack("shortterm"), stack("longterm")}},
+			map[string]any{"metricsStorages": []any{stack("other")}},
+			`metrics_storages["longterm"], metrics_storages["shortterm"]`,
+		},
+		"tracing storages": {
+			"monitoring", "tracing_storages",
+			map[string]any{"tracingStorages": []any{stack("generic")}},
+			map[string]any{"tracingStorages": []any{}},
+			`tracing_storages["generic"]`,
+		},
+		"users": {
+			"monitoring", "oidc",
+			map[string]any{"oidc": grafanaOIDC("System", user("a@example.com", "Admin"), user("b@example.com", "Viewer"))},
+			map[string]any{"oidc": grafanaOIDC("System", user("a@example.com", "Editor"))},
+			`oidc.users["b@example.com"]`,
+		},
+		"redacted attributes": {
+			"monitoring", "tracing_collector",
+			map[string]any{"tracingCollector": map[string]any{"redactAttributes": []any{"db.statement", "http.url"}}},
+			map[string]any{"tracingCollector": map[string]any{"redactAttributes": []any{"http.url", "user.id"}}},
+			`tracing_collector.redact_attributes["db.statement"]`,
+		},
+		"OIDC": {
+			"monitoring", "oidc", map[string]any{"oidc": grafanaOIDC("System", user("a@example.com", "Admin"))}, nil, "oidc",
+		},
 		"no machines": {
 			"bootbox", "machines",
 			map[string]any{"machines": []any{machine("node1")}},
@@ -453,7 +497,7 @@ func TestModuleCreateStopsOverAnUnseenChange(t *testing.T) {
 			h.failOn("update after an import", applied.Diagnostics)
 		})
 
-		if test.configured == nil {
+		if test.configured == nil || test.attribute == "oidc" {
 			continue
 		}
 
@@ -702,10 +746,82 @@ func TestModuleCreateStopsOverAnUnreadableValue(t *testing.T) {
 	}
 }
 
+// storage is a configured entry of the list, with every field left out but those given.
+func storage(list tftypes.Type, fields map[string]string) tftypes.Value {
+	entries, _ := list.(tftypes.List)
+	entry, _ := entries.ElementType.(tftypes.Object)
+	values := map[string]tftypes.Value{}
+
+	for name, typ := range entry.AttributeTypes {
+		values[name] = tftypes.NewValue(typ, nil)
+	}
+
+	for name, value := range fields {
+		values[name] = tftypes.NewValue(tftypes.String, value)
+	}
+
+	return tftypes.NewValue(list, []tftypes.Value{tftypes.NewValue(entry, values)})
+}
+
+func TestModuleCreateKeepsTheFieldsOfAListedStorage(t *testing.T) {
+	t.Parallel()
+
+	for attribute, key := range map[string]string{
+		"logs_storages": "logsStorages", "metrics_storages": "metricsStorages", "tracing_storages": "tracingStorages",
+	} {
+		t.Run(attribute, func(t *testing.T) {
+			t.Parallel()
+
+			entry := map[string]any{"name": "main", "retentionPeriod": "3", "storage": "50Gi", "storageClassName": "own"}
+			config := map[string]string{"name": "main", "retention_period": "7"}
+
+			if attribute == "metrics_storages" {
+				entry["deduplicationInterval"], config["deduplication_interval"] = "15s", "15s"
+				entry["vminsert"] = map[string]any{"maxAllowed": map[string]any{"cpu": "2", "memory": "1Gi"}}
+			}
+
+			api := applicationAPI(client.MonitoringResource(), "monitoring", map[string]any{key: []any{entry}})
+			h, kind := moduleServer(t, "monitoring", api)
+			none := tftypes.NewValue(h.objectType, nil)
+			object, _ := h.objectType.(tftypes.Object)
+			configured := h.moduleConfig(map[string]tftypes.Value{attribute: storage(object.AttributeTypes[attribute], config)})
+
+			applied, state := h.apply(none, configured, h.plan("plan", none, configured, nil))
+			h.failOn("create", applied.Diagnostics)
+
+			want := runtime.DeepCopyJSON(entry)
+			want["retentionPeriod"] = "7"
+
+			if got := liveSpec(t, client.New(api), kind.res, "monitoring")[key]; !reflect.DeepEqual(got, []any{want}) {
+				t.Errorf("%s = %v, want %v", key, got, want)
+			}
+
+			if again := h.plannedValue(state, configured); !again.Equal(state) {
+				t.Errorf("the plan after the create changes %v to %v", state, again)
+			}
+
+			config["retention_period"], want["retentionPeriod"] = "9", "9"
+			configured = h.moduleConfig(map[string]tftypes.Value{attribute: storage(object.AttributeTypes[attribute], config)})
+
+			applied, _ = h.apply(state, configured, h.plan("plan", state, configured, nil))
+			h.failOn("update", applied.Diagnostics)
+
+			if attribute == "metrics_storages" {
+				delete(want, "storageClassName")
+				delete(want, "vminsert")
+			}
+
+			if got := liveSpec(t, client.New(api), kind.res, "monitoring")[key]; !reflect.DeepEqual(got, []any{want}) {
+				t.Errorf("%s after the update = %v, want %v", key, got, want)
+			}
+		})
+	}
+}
+
 func TestModuleClearsTheSchedulingClass(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{"etcd", "ingress", "bootbox"} {
+	for _, name := range []string{"etcd", "ingress", "bootbox", "monitoring"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -723,6 +839,102 @@ func TestModuleClearsTheSchedulingClass(t *testing.T) {
 
 			if got := rawAttribute(t, state, "scheduling_class"); !got.Equal(tftypes.NewValue(tftypes.String, "")) {
 				t.Errorf("scheduling_class in state = %v, want an empty string", got)
+			}
+		})
+	}
+}
+
+func TestMonitoringUpdateKeepsTheKeysOutsideTheAPISchema(t *testing.T) {
+	t.Parallel()
+
+	slack := map[string]any{"url": "", "dashboardUrl": "https://alerta.example.com", "summaryFmt": "{{ alert.event }}"}
+	agent := map[string]any{"inlineScrapeConfig": "- job_name: a\n"}
+	api := applicationAPI(client.MonitoringResource(), "monitoring", map[string]any{
+		"alerta": map[string]any{"alerts": map[string]any{"slack": slack}}, "vmagent": agent,
+	})
+	h, kind := moduleServer(t, "monitoring", api)
+	state, private := tftypes.NewValue(h.objectType, nil), []byte(nil)
+
+	for step, attributes := range []map[string]tftypes.Value{
+		{"host": tftypes.NewValue(tftypes.String, "a.example.com")},
+		{"host": tftypes.NewValue(tftypes.String, "b.example.com")},
+		{"vmagent": terraformValue(t, schemaBlock(h.schema, map[string]attr.Value{"inline_scrape_config": types.StringValue("- job_name: b\n")}, "vmagent"))},
+		{"host": tftypes.NewValue(tftypes.String, "c.example.com"), "vmagent": terraformValue(t, schemaBlock(h.schema, nil, "vmagent"))},
+	} {
+		if step == 2 {
+			agent["inlineScrapeConfig"] = "- job_name: b\n"
+		}
+
+		config := h.moduleConfig(attributes)
+		applied, next := h.apply(state, config, h.plan("plan", state, config, private))
+		h.failOn("apply", applied.Diagnostics)
+
+		state, private = next, applied.Private
+
+		spec := liveSpec(t, client.New(api), kind.res, "monitoring")
+		if got, _, _ := unstructured.NestedMap(spec, "alerta", "alerts", "slack"); !reflect.DeepEqual(got, slack) {
+			t.Errorf("step %d: slack = %v, want %v", step, got, slack)
+		}
+
+		if got, _, _ := unstructured.NestedMap(spec, "vmagent"); !reflect.DeepEqual(got, agent) {
+			t.Errorf("step %d: vmagent = %v, want %v", step, got, agent)
+		}
+	}
+}
+
+// The API defaults of oidc are what the create writes for a part left out.
+func TestMonitoringCreateReadsThePartsOfOIDC(t *testing.T) {
+	t.Parallel()
+
+	user := map[string]any{"email": "a@example.com", "role": "Admin"}
+	custom := grafanaOIDC("CustomConfig")
+	custom["customConfig"] = map[string]any{"config": map[string]any{"client_id": "x"}, "secretRef": map[string]any{"name": ""}}
+
+	for name, test := range map[string]struct {
+		live       map[string]any
+		configured bool
+		names      string
+	}{
+		"defaults":                        {grafanaOIDC("None"), false, ""},
+		"no block":                        {nil, false, ""},
+		"the mode alone, users stored":    {grafanaOIDC("System", user), true, "oidc.users"},
+		"the mode alone, settings stored": {custom, true, "oidc.custom_config"},
+		"the mode alone, nothing stored":  {grafanaOIDC("None"), true, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			spec := map[string]any{"host": "example.com"}
+			if test.live != nil {
+				spec["oidc"] = test.live
+			}
+
+			api := applicationAPI(client.MonitoringResource(), "monitoring", runtime.DeepCopyJSON(spec))
+			h, _ := moduleServer(t, "monitoring", api)
+			none, config := tftypes.NewValue(h.objectType, nil), h.moduleConfig(nil)
+
+			if test.configured {
+				object, _ := h.objectType.(tftypes.Object)
+				block, _ := object.AttributeTypes["oidc"].(tftypes.Object)
+				parts := map[string]tftypes.Value{}
+
+				for part, typ := range block.AttributeTypes {
+					parts[part] = tftypes.NewValue(typ, nil)
+				}
+
+				parts["mode"] = tftypes.NewValue(tftypes.String, "System")
+				config = h.moduleConfig(map[string]tftypes.Value{"oidc": tftypes.NewValue(block, parts)})
+			}
+
+			applied, _ := h.apply(none, config, h.plan("plan", none, config, nil))
+
+			got := summaries(applied.Diagnostics)
+			if test.names == "" && got != "" || test.names != "" && !strings.Contains(got, "/monitoring: "+test.names+": "+errUnseenChange.Error()) {
+				t.Errorf("create diagnostics = %q, want a stop over %q", got, test.names)
+			}
+
+			if stopped := len(writes(api)) == 0; stopped != (test.names != "") {
+				t.Errorf("the create sent %v", writes(api))
 			}
 		})
 	}
@@ -924,4 +1136,58 @@ func TestIngressRefusesBothProxySettings(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMonitoringChecksTheTwoOIDCConfigs(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		inline, secret any
+		refused        bool
+	}{
+		"as in state":               {"{}", "", false},
+		"an empty object, a Secret": {"{ }", "auth", false},
+		"inline":                    {`{"client_id":"a"}`, "", false},
+		"both":                      {`{"client_id":"a"}`, "auth", true},
+		"inline not known yet":      {tftypes.UnknownValue, "auth", false},
+		"a Secret alone":            {nil, "auth", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			h, _ := moduleServer(t, "monitoring", applicationAPI(client.MonitoringResource(), "monitoring", map[string]any{}))
+			block := schemaBlock(h.schema, map[string]attr.Value{
+				"custom_config": schemaBlock(h.schema, map[string]attr.Value{
+					"config":     mustFromTerraform(t, sensitiveJSONType{}, tt.inline),
+					"secret_ref": schemaBlock(h.schema, map[string]attr.Value{"name": mustFromTerraform(t, types.StringType, tt.secret)}, "oidc", "custom_config", "secret_ref"),
+				}, "oidc", "custom_config"),
+			}, "oidc")
+
+			validated, err := h.server.ValidateResourceConfig(context.Background(), &tfprotov6.ValidateResourceConfigRequest{
+				TypeName: h.typeName, Config: h.dynamic(h.moduleConfig(map[string]tftypes.Value{"oidc": terraformValue(t, block)})),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if got := strings.Contains(summaries(validated.Diagnostics), "ERROR Conflicting OIDC configuration"); got != tt.refused {
+				t.Errorf("refused = %v, want %v: %s", got, tt.refused, summaries(validated.Diagnostics))
+			}
+
+			if !tt.refused && strings.Contains(summaries(validated.Diagnostics), "ERROR") {
+				t.Errorf("the configuration is refused: %s", summaries(validated.Diagnostics))
+			}
+		})
+	}
+}
+
+func mustFromTerraform(t *testing.T, valueType attr.Type, value any) attr.Value {
+	t.Helper()
+
+	out, err := valueType.ValueFromTerraform(context.Background(), tftypes.NewValue(tftypes.String, value))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return out
 }

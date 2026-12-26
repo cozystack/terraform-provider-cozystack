@@ -66,6 +66,10 @@ type attributeOverride struct {
 	FieldsFromDefault []string `json:"fieldsFromDefault"`
 	JSON              bool     `json:"json"`
 
+	// Undeclared adds a string that the chart reads although the definition
+	// does not declare it.
+	Undeclared bool `json:"undeclared"`
+
 	// FollowConfig makes leaving the attribute out of the configuration plan
 	// the default of the API, or null for an attribute without one, instead of
 	// the stored value. A nested attribute does so only in a block or an entry

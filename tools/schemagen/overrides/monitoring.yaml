@@ -1,17 +1,84 @@
 kind: Monitoring
 type: monitoring
 definition: monitoring.yaml
-dataSourceOnly: true
+keepStored: true
 attributes:
+  alerta.alerts.email.alertnames: {validators: ["listvalidator.NoNullValues()"]}
+  alerta.alerts.email.severities: {validators: ["listvalidator.NoNullValues()"]}
+  alerta.alerts.slack.dashboardUrl: {undeclared: true, planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]}
+  alerta.alerts.slack.disabledSeverity: {validators: ["listvalidator.NoNullValues()"]}
+  alerta.alerts.slack.summaryFmt: {undeclared: true, planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]}
   alerta.alerts.slack.url: {sensitive: true}
+  alerta.alerts.telegram.disabledSeverity: {validators: ["listvalidator.NoNullValues()"]}
   alerta.alerts.telegram.token: {sensitive: true}
-  oidc.customConfig.config: {json: true, sensitive: true}
-  vmagent.externalLabels: {json: true}
-  vmagent.remoteWrite: {json: true, sensitive: true}
+  logsStorages: {key: ["name"], validators: ["listvalidator.SizeAtLeast(1)"]}
+  metricsStorages: {key: ["name"]}
+  oidc: {followConfig: true}
+  oidc.customConfig.secretRef: {validators: ["conflictsWithInlineConfig()"]}
+  oidc.customConfig.config: {json: true, sensitive: true, validators: ["jsonObject()"]}
+  tracingCollector.redactAttributes: {validators: ["listvalidator.NoNullValues()"]}
+  tracingStorages: {key: ["name"]}
+  vmagent.externalLabels: {json: true, validators: ["jsonObject()"]}
+  vmagent.inlineScrapeConfig: {undeclared: true, sensitive: true, planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]}
+  vmagent.remoteWrite: {json: true, sensitive: true, validators: ["jsonObject()"]}
+resource:
+  description: "The settings of the monitoring stack of a tenant. The tenant chart creates it under the name `monitoring` while `monitoring = true` on `cozystack_tenant`, and deletes it with its data once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when the object holds an entry that a configured list of objects leaves out, a value that a configured `redact_attributes` leaves out, or settings in `oidc` other than the API defaults that the configuration leaves out: add them to the configuration, or import the object to see the change in the plan. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. There are two exceptions: the `oidc` block follows the configuration, and an in-place update drops a field without a chart default that is left out of an entry of the storages. An in-place update also drops, without a sign in the plan, a key inside a block that has no attribute here. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there: the release loses its dependency on the VictoriaMetrics operator and no longer waits for it, and the timeout of an install or upgrade becomes `15m` instead of `10m`. Use one resource per namespace: two of them overwrite each other's settings."
+  extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    alerta.alerts.email: "Email alerts. Alertmanager sends an email for an alert with the label `notify_email` set to the string `true` and a severity from `severities`, and for an alert from `alertnames`. The heartbeat, an alert with the severity `none` and the alerts `CDIDefaultStorageClassDegraded` and `CDINoDefaultStorageClass` are never emailed. The chart does not render when any attribute of the block is set without `to`, `from` and `smarthost`; to turn email off, set every one to an empty value. Written to `alerta.alerts.email`."
+    alerta.alerts.email.alertnames: "Alert names to email without the label and the severity that other alerts need; the alerts that are never emailed, listed on `alerta.alerts.email`, stay without an email. `[]` names none. Written to `alerta.alerts.email.alertnames`. The chart default is an empty list."
+    alerta.alerts.email.authUsername: "Username for the SMTP server. Alertmanager reads the password from the key `password` of the Secret `alertmanager-email-password` in the namespace of the tenant, and does not start without that Secret. Written to `alerta.alerts.email.authUsername`. The chart default is an empty string."
+    alerta.alerts.email.severities: "Severities to email; an empty list stands for `critical` and `major`. Written to `alerta.alerts.email.severities`. The chart default is an empty list."
+    alerta.alerts.slack.dashboardUrl: "URL of the Alerta web interface for the link in the default message. Used only with a `url`. Written to `alerta.alerts.slack.dashboardUrl`. The chart default is an empty string."
+    alerta.alerts.slack.disabledSeverity: "Severities without alerts, for example `[\"informational\", \"warning\"]`. Written to `alerta.alerts.slack.disabledSeverity`. The chart default is an empty list."
+    alerta.alerts.slack.summaryFmt: "Jinja template of the message, for example `{{ alert.severity }}: {{ alert.event }}`, an empty string for the default message. Used only with a `url`. Written to `alerta.alerts.slack.summaryFmt`. The chart default is an empty string."
+    alerta.alerts.slack.url: "Webhook URL for Slack alerts, an empty string for none. Written to `alerta.alerts.slack.url`. The chart default is an empty string."
+    alerta.alerts.telegram.disabledSeverity: "Severities without alerts, for example `[\"informational\", \"warning\"]`. Written to `alerta.alerts.telegram.disabledSeverity`. The chart default is an empty list."
+    host: "Domain that the `grafana` and `alerta` host names are built on; an empty string stands for the host of the tenant. Written to `host`. The chart default is an empty string."
+    logsStorages: "Storages for logs, matched by `name`; the chart needs at least one. The log collector of Cozystack writes to the storage `generic` by its name. An update removes an entry left out of a configured list; a create stops before the write instead. Written to `logsStorages`. The chart default is one storage, `generic`."
+    metricsStorages: "Storages for metrics, matched by `name`. Alert rules are evaluated against the first entry. Other parts of Cozystack use the storage `shortterm` by its name, for example the autoscaling of PostgreSQL. An update removes an entry left out of a configured list; a create stops before the write instead, over a default storage too, so a new resource has to list both. A `storage_class_name`, `vminsert`, `vmselect` or `vmstorage` left out of an entry plans no change by itself and stays on create; the next in-place update drops it, and its plan shows the value. The targets in `vmagent.remote_write` do not follow the names. Written to `metricsStorages`. The chart default is two storages, `shortterm` and `longterm`."
+    metricsStorages.vminsert.maxAllowed: "Highest CPU and memory requests that the autoscaler sets for vminsert. Written to `metricsStorages.vminsert.maxAllowed`."
+    metricsStorages.vminsert.maxAllowed.cpu: "Highest CPU request. Written to `metricsStorages.vminsert.maxAllowed.cpu`."
+    metricsStorages.vminsert.maxAllowed.memory: "Highest memory request. Written to `metricsStorages.vminsert.maxAllowed.memory`."
+    metricsStorages.vminsert.minAllowed: "Lowest CPU and memory requests that the autoscaler sets for vminsert. Written to `metricsStorages.vminsert.minAllowed`."
+    metricsStorages.vminsert.minAllowed.cpu: "Lowest CPU request. Written to `metricsStorages.vminsert.minAllowed.cpu`."
+    metricsStorages.vminsert.minAllowed.memory: "Lowest memory request. Written to `metricsStorages.vminsert.minAllowed.memory`."
+    metricsStorages.vmselect.maxAllowed: "Highest CPU and memory requests that the autoscaler sets for vmselect. Written to `metricsStorages.vmselect.maxAllowed`."
+    metricsStorages.vmselect.maxAllowed.cpu: "Highest CPU request. Written to `metricsStorages.vmselect.maxAllowed.cpu`."
+    metricsStorages.vmselect.maxAllowed.memory: "Highest memory request. Written to `metricsStorages.vmselect.maxAllowed.memory`."
+    metricsStorages.vmselect.minAllowed: "Lowest CPU and memory requests that the autoscaler sets for vmselect. Written to `metricsStorages.vmselect.minAllowed`."
+    metricsStorages.vmselect.minAllowed.cpu: "Lowest CPU request. Written to `metricsStorages.vmselect.minAllowed.cpu`."
+    metricsStorages.vmselect.minAllowed.memory: "Lowest memory request. Written to `metricsStorages.vmselect.minAllowed.memory`."
+    metricsStorages.vmstorage.maxAllowed: "Highest CPU and memory requests that the autoscaler sets for vmstorage. Written to `metricsStorages.vmstorage.maxAllowed`."
+    metricsStorages.vmstorage.maxAllowed.cpu: "Highest CPU request. Written to `metricsStorages.vmstorage.maxAllowed.cpu`."
+    metricsStorages.vmstorage.maxAllowed.memory: "Highest memory request. Written to `metricsStorages.vmstorage.maxAllowed.memory`."
+    metricsStorages.vmstorage.minAllowed: "Lowest CPU and memory requests that the autoscaler sets for vmstorage. Written to `metricsStorages.vmstorage.minAllowed`."
+    metricsStorages.vmstorage.minAllowed.cpu: "Lowest CPU request. Written to `metricsStorages.vmstorage.minAllowed.cpu`."
+    metricsStorages.vmstorage.minAllowed.memory: "Lowest memory request. Written to `metricsStorages.vmstorage.minAllowed.memory`."
+    oidc: "OIDC authentication for Grafana. Left out of the configuration, the block is planned with the API defaults, mode `None` and no users, which turns OIDC off. Written to `oidc`."
+    oidc.customConfig: "The settings of Grafana for the mode `CustomConfig`, which needs `config` or `secret_ref`, never both. Written to `oidc.customConfig`."
+    oidc.customConfig.config: "`[auth.generic_oauth]` settings of Grafana as a JSON object. Conflicts with `secret_ref`. Left out of the configuration, it is planned as `{}`. Written to `oidc.customConfig.config`."
+    oidc.customConfig.secretRef: "Secret that holds the settings. On Cozystack v1.8.0 Grafana does not load it, so use `config`. Conflicts with `config`. Written to `oidc.customConfig.secretRef`."
+    oidc.customConfig.secretRef.name: "Name of a Secret in the namespace of the tenant whose `auth.ini` key holds an `[auth.generic_oauth]` block. Left out of the configuration, it is planned as an empty string. Written to `oidc.customConfig.secretRef.name`."
+    oidc.mode: "Identity mode: `None` leaves only the login with the `grafana-admin-password` Secret, `System` trusts the Keycloak realm of the platform and needs OIDC on in the platform settings, `CustomConfig` stands for the settings in `custom_config`. Left out of the configuration, it is planned as `None`. Written to `oidc.mode`."
+    oidc.users: "Users with a role in the Grafana organization; not supported together with `custom_config.secret_ref`. Left out of the configuration, it is planned as an empty list. On Cozystack v1.8.0 a user left out of a list with other users loses the membership, but an empty list leaves the present members as they are: remove them in Grafana. Written to `oidc.users`."
+    schedulingClass: "The application's `schedulingClass`, an empty string for the class of the tenant. Cozystack decides which class the pods actually get. Written to `schedulingClass`."
+    tracingCentralHost: "Whether the store `generic` of `tracing_storages`, which must be in the mode `cluster`, also takes the traces of the tenants with `tracing_central`. Only for the monitoring of `tenant-root`. Written to `tracingCentralHost`. The chart default is `false`."
+    tracingCollector.enabled: "Whether to deploy the collector. While it is on, the chart accepts at most one entry in `tracing_storages`. Written to `tracingCollector.enabled`. The chart default is `true`."
+    tracingCollector.redactAttributes: "Span attributes to drop before the export, for example `db.statement`. An update removes a value left out of a configured list; a create stops before the write instead. Written to `tracingCollector.redactAttributes`. The chart default is an empty list."
+    tracingStorages: "Storages for traces, matched by `name`; without one there is no tracing in the tenant itself. An update removes an entry left out of a configured list; a create stops before the write instead. Changing the `name` or the `mode` of an entry starts an empty storage. Written to `tracingStorages`. The chart default is an empty list."
+    tracingStorages.mode: "`cluster` spreads the traces over two storage nodes without a second copy, `single` runs one instance. Written to `tracingStorages.mode`."
+    tracingStorages.name: "Name of the storage, at most 42 characters. Written to `tracingStorages.name`."
+    tracingStorages.retentionDiskUsageBytes: "Disk usage at which the oldest traces are dropped, for example `8GB` or `8GiB`; for each of the two storage nodes in the mode `cluster`. Written to `tracingStorages.retentionDiskUsageBytes`."
+    vmagent.externalLabels: "Labels for the metrics that the vmagent of the tenant sends, as a JSON object; the chart uses the keys `cluster` and `environment`. Written to `vmagent.externalLabels`."
+    vmagent.inlineScrapeConfig: "Scrape configs for the vmagent of the tenant in the format of Prometheus, as a YAML list in a string, an empty string for none. It may hold credentials of the targets, so it is marked sensitive; it is still stored in the state. The monitoring of `tenant-root` does not use it. Written to `vmagent.inlineScrapeConfig`."
+    vmagent.remoteWrite: "Remote write targets as a JSON object with a list `urls`; a configured value replaces the whole object. Written to `vmagent.remoteWrite`. The chart default writes to the storages `shortterm` and `longterm`."
 dataSource:
   description: "Read the monitoring stack of a tenant. The tenant chart creates it under the name `monitoring` while `monitoring = true` on `cozystack_tenant`."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
+    alerta.alerts.slack.dashboardUrl: "URL of the Alerta web interface for the link in the default message. Read from `alerta.alerts.slack.dashboardUrl`."
+    alerta.alerts.slack.summaryFmt: "Jinja template of the message. Read from `alerta.alerts.slack.summaryFmt`."
     alerta.alerts.slack.url: "Webhook URL for Slack alerts. Read from `alerta.alerts.slack.url`."
     host: "Domain that the `grafana` and `alerta` host names are built on; an empty string stands for the host of the tenant. Read from `host`. The chart default is an empty string."
     metricsStorages.vminsert.maxAllowed: "Highest CPU and memory requests that the autoscaler sets for vminsert. Read from `metricsStorages.vminsert.maxAllowed`."
@@ -38,4 +105,5 @@ dataSource:
     oidc.mode: "Identity mode: `None` leaves only the login with the `grafana-admin-password` Secret, `System` trusts the Keycloak realm of the platform, `CustomConfig` stands for the settings in `custom_config`. Read from `oidc.mode`. The chart default is `None`."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
     vmagent.externalLabels: "Labels for the metrics that the vmagent of the tenant sends, as a JSON object; the chart uses the keys `cluster` and `environment`. Read from `vmagent.externalLabels`."
+    vmagent.inlineScrapeConfig: "Scrape configs for the vmagent of the tenant in the format of Prometheus, as a YAML list in a string. It may hold credentials of the targets, so it is marked sensitive. Read from `vmagent.inlineScrapeConfig`."
     vmagent.remoteWrite: "Remote write targets as a JSON object with a list `urls`. Read from `vmagent.remoteWrite`."

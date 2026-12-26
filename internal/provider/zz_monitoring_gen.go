@@ -4,12 +4,768 @@ package provider
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+func genMonitoringSchema(legacy map[string]rschema.Attribute) rschema.Schema {
+	attributes := map[string]rschema.Attribute{
+		"alerta": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"alerts": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"email": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"alertnames": rschema.ListAttribute{
+									Optional:            true,
+									Computed:            true,
+									ElementType:         types.StringType,
+									Validators:          []validator.List{listvalidator.NoNullValues()},
+									PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Alert names to email without the label and the severity that other alerts need; the alerts that are never emailed, listed on `alerta.alerts.email`, stay without an email. `[]` names none. Written to `alerta.alerts.email.alertnames`. The chart default is an empty list.",
+								},
+								"auth_username": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Username for the SMTP server. Alertmanager reads the password from the key `password` of the Secret `alertmanager-email-password` in the namespace of the tenant, and does not start without that Secret. Written to `alerta.alerts.email.authUsername`. The chart default is an empty string.",
+								},
+								"from": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Sender address, one only. Written to `alerta.alerts.email.from`. The chart default is an empty string.",
+								},
+								"repeat_interval": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Minimum time before a still-firing alert is emailed again, as an Alertmanager duration with units `y`, `w`, `d`, `h`, `m`, `s`, `ms` in descending order, each at most once, such as `5m`, `12h` or `1h30m`. Written to `alerta.alerts.email.repeatInterval`. The chart default is an empty string.",
+								},
+								"severities": rschema.ListAttribute{
+									Optional:            true,
+									Computed:            true,
+									ElementType:         types.StringType,
+									Validators:          []validator.List{listvalidator.NoNullValues()},
+									PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Severities to email; an empty list stands for `critical` and `major`. Written to `alerta.alerts.email.severities`. The chart default is an empty list.",
+								},
+								"smarthost": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "SMTP server as `host:port` (e.g. \"smtp.example.com:465\"). Written to `alerta.alerts.email.smarthost`. The chart default is an empty string.",
+								},
+								"template": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Text of an Alertmanager template file that changes how the emails look. Written to `alerta.alerts.email.template`. The chart default is an empty string.",
+								},
+								"to": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Recipient address, or several separated by commas. Written to `alerta.alerts.email.to`. The chart default is an empty string.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Email alerts. Alertmanager sends an email for an alert with the label `notify_email` set to the string `true` and a severity from `severities`, and for an alert from `alertnames`. The heartbeat, an alert with the severity `none` and the alerts `CDIDefaultStorageClassDegraded` and `CDINoDefaultStorageClass` are never emailed. The chart does not render when any attribute of the block is set without `to`, `from` and `smarthost`; to turn email off, set every one to an empty value. Written to `alerta.alerts.email`.",
+						},
+						"slack": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"dashboard_url": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "URL of the Alerta web interface for the link in the default message. Used only with a `url`. Written to `alerta.alerts.slack.dashboardUrl`. The chart default is an empty string.",
+								},
+								"disabled_severity": rschema.ListAttribute{
+									Optional:            true,
+									Computed:            true,
+									ElementType:         types.StringType,
+									Validators:          []validator.List{listvalidator.NoNullValues()},
+									PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Severities without alerts, for example `[\"informational\", \"warning\"]`. Written to `alerta.alerts.slack.disabledSeverity`. The chart default is an empty list.",
+								},
+								"summary_fmt": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Jinja template of the message, for example `{{ alert.severity }}: {{ alert.event }}`, an empty string for the default message. Used only with a `url`. Written to `alerta.alerts.slack.summaryFmt`. The chart default is an empty string.",
+								},
+								"url": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Sensitive:           true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^(https?://[^\s"\\]*)?$`), "must match `^(https?://[^\\s\"\\\\]*)?$`")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Webhook URL for Slack alerts, an empty string for none. Written to `alerta.alerts.slack.url`. The chart default is an empty string.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Configuration for Slack alerts. Written to `alerta.alerts.slack`.",
+						},
+						"telegram": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"chat_id": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[-@A-Za-z0-9_, ]*$`), "must match `^[-@A-Za-z0-9_, ]*$`")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Telegram chat ID(s), separated by commas. Written to `alerta.alerts.telegram.chatID`. The chart default is an empty string.",
+								},
+								"disabled_severity": rschema.ListAttribute{
+									Optional:            true,
+									Computed:            true,
+									ElementType:         types.StringType,
+									Validators:          []validator.List{listvalidator.NoNullValues()},
+									PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Severities without alerts, for example `[\"informational\", \"warning\"]`. Written to `alerta.alerts.telegram.disabledSeverity`. The chart default is an empty list.",
+								},
+								"token": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Sensitive:           true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^([0-9]+:[A-Za-z0-9_-]+)?$`), "must match `^([0-9]+:[A-Za-z0-9_-]+)?$`")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Telegram bot token. Written to `alerta.alerts.telegram.token`. The chart default is an empty string.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Configuration for Telegram alerts. Written to `alerta.alerts.telegram`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Alert routing configuration. Written to `alerta.alerts`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"limits": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "CPU limit. Written to `alerta.resources.limits.cpu`. The chart default is `1`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Memory limit. Written to `alerta.resources.limits.memory`. The chart default is `1Gi`.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Resource limits. Written to `alerta.resources.limits`.",
+						},
+						"requests": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "CPU request. Written to `alerta.resources.requests.cpu`. The chart default is `100m`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Memory request. Written to `alerta.resources.requests.memory`. The chart default is `256Mi`.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Resource requests. Written to `alerta.resources.requests`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Resource configuration. Written to `alerta.resources`.",
+				},
+				"storage": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^((\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?)?$`), "must match `^((\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Persistent volume size for the database. Written to `alerta.storage`. The chart default is `10Gi`.",
+				},
+				"storage_class_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "StorageClass used for the database. Written to `alerta.storageClassName`. The chart default is an empty string.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Configuration for the Alerta service. Written to `alerta`.",
+		},
+		"grafana": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"db": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"size": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^((\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?)?$`), "must match `^((\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?)?$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Persistent volume size for the database. Written to `grafana.db.size`. The chart default is `10Gi`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Database configuration. Written to `grafana.db`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"limits": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "CPU limit. Written to `grafana.resources.limits.cpu`. The chart default is `1`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Memory limit. Written to `grafana.resources.limits.memory`. The chart default is `1Gi`.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Resource limits. Written to `grafana.resources.limits`.",
+						},
+						"requests": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "CPU request. Written to `grafana.resources.requests.cpu`. The chart default is `100m`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Memory request. Written to `grafana.resources.requests.memory`. The chart default is `256Mi`.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Resource requests. Written to `grafana.resources.requests`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Resource configuration. Written to `grafana.resources`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Configuration for Grafana. Written to `grafana`.",
+		},
+		"host": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Domain that the `grafana` and `alerta` host names are built on; an empty string stands for the host of the tenant. Written to `host`. The chart default is an empty string.",
+		},
+		"logs_storages": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`")},
+					MarkdownDescription: "Name of the storage instance. Written to `logsStorages.name`. Required when the enclosing object is configured.",
+				},
+				"retention_period": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					MarkdownDescription: "Retention period for logs. Written to `logsStorages.retentionPeriod`. The chart default is `1`.",
+				},
+				"storage": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					MarkdownDescription: "Persistent volume size. Written to `logsStorages.storage`. The chart default is `10Gi`.",
+				},
+				"storage_class_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					MarkdownDescription: "StorageClass used to store the data. Written to `logsStorages.storageClassName`. The chart default is `replicated`.",
+				},
+			}},
+			Validators:          []validator.List{listvalidator.SizeAtLeast(1)},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"name"}, "retention_period", "storage", "storage_class_name")},
+			MarkdownDescription: "Storages for logs, matched by `name`; the chart needs at least one. The log collector of Cozystack writes to the storage `generic` by its name. An update removes an entry left out of a configured list; a create stops before the write instead. Written to `logsStorages`. The chart default is one storage, `generic`.",
+		},
+		"metrics_storages": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"deduplication_interval": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig()},
+					MarkdownDescription: "Deduplication interval for metrics. Written to `metricsStorages.deduplicationInterval`. Required when the enclosing object is configured.",
+				},
+				"name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(63), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`")},
+					MarkdownDescription: "Name of the storage instance. Written to `metricsStorages.name`. Required when the enclosing object is configured.",
+				},
+				"retention_period": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig()},
+					MarkdownDescription: "Retention period for metrics. Written to `metricsStorages.retentionPeriod`. Required when the enclosing object is configured.",
+				},
+				"storage": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					MarkdownDescription: "Persistent volume size. Written to `metricsStorages.storage`. The chart default is `10Gi`.",
+				},
+				"storage_class_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					MarkdownDescription: "StorageClass used for the data. Written to `metricsStorages.storageClassName`.",
+				},
+				"vminsert": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"max_allowed": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Highest CPU request. Written to `metricsStorages.vminsert.maxAllowed.cpu`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Highest memory request. Written to `metricsStorages.vminsert.maxAllowed.memory`.",
+								},
+							},
+							MarkdownDescription: "Highest CPU and memory requests that the autoscaler sets for vminsert. Written to `metricsStorages.vminsert.maxAllowed`.",
+						},
+						"min_allowed": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Lowest CPU request. Written to `metricsStorages.vminsert.minAllowed.cpu`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Lowest memory request. Written to `metricsStorages.vminsert.minAllowed.memory`.",
+								},
+							},
+							MarkdownDescription: "Lowest CPU and memory requests that the autoscaler sets for vminsert. Written to `metricsStorages.vminsert.minAllowed`.",
+						},
+					},
+					MarkdownDescription: "Configuration for vminsert. Written to `metricsStorages.vminsert`.",
+				},
+				"vmselect": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"max_allowed": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Highest CPU request. Written to `metricsStorages.vmselect.maxAllowed.cpu`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Highest memory request. Written to `metricsStorages.vmselect.maxAllowed.memory`.",
+								},
+							},
+							MarkdownDescription: "Highest CPU and memory requests that the autoscaler sets for vmselect. Written to `metricsStorages.vmselect.maxAllowed`.",
+						},
+						"min_allowed": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Lowest CPU request. Written to `metricsStorages.vmselect.minAllowed.cpu`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Lowest memory request. Written to `metricsStorages.vmselect.minAllowed.memory`.",
+								},
+							},
+							MarkdownDescription: "Lowest CPU and memory requests that the autoscaler sets for vmselect. Written to `metricsStorages.vmselect.minAllowed`.",
+						},
+					},
+					MarkdownDescription: "Configuration for vmselect. Written to `metricsStorages.vmselect`.",
+				},
+				"vmstorage": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"max_allowed": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Highest CPU request. Written to `metricsStorages.vmstorage.maxAllowed.cpu`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Highest memory request. Written to `metricsStorages.vmstorage.maxAllowed.memory`.",
+								},
+							},
+							MarkdownDescription: "Highest CPU and memory requests that the autoscaler sets for vmstorage. Written to `metricsStorages.vmstorage.maxAllowed`.",
+						},
+						"min_allowed": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Lowest CPU request. Written to `metricsStorages.vmstorage.minAllowed.cpu`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									MarkdownDescription: "Lowest memory request. Written to `metricsStorages.vmstorage.minAllowed.memory`.",
+								},
+							},
+							MarkdownDescription: "Lowest CPU and memory requests that the autoscaler sets for vmstorage. Written to `metricsStorages.vmstorage.minAllowed`.",
+						},
+					},
+					MarkdownDescription: "Configuration for vmstorage. Written to `metricsStorages.vmstorage`.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"name"}, "storage", "vminsert.max_allowed.cpu", "vminsert.max_allowed.memory", "vminsert.min_allowed.cpu", "vminsert.min_allowed.memory", "vmselect.max_allowed.cpu", "vmselect.max_allowed.memory", "vmselect.min_allowed.cpu", "vmselect.min_allowed.memory", "vmstorage.max_allowed.cpu", "vmstorage.max_allowed.memory", "vmstorage.min_allowed.cpu", "vmstorage.min_allowed.memory")},
+			MarkdownDescription: "Storages for metrics, matched by `name`. Alert rules are evaluated against the first entry. Other parts of Cozystack use the storage `shortterm` by its name, for example the autoscaling of PostgreSQL. An update removes an entry left out of a configured list; a create stops before the write instead, over a default storage too, so a new resource has to list both. A `storage_class_name`, `vminsert`, `vmselect` or `vmstorage` left out of an entry plans no change by itself and stays on create; the next in-place update drops it, and its plan shows the value. The targets in `vmagent.remote_write` do not follow the names. Written to `metricsStorages`. The chart default is two storages, `shortterm` and `longterm`.",
+		},
+		"oidc": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"custom_config": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"config": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Sensitive:           true,
+							CustomType:          sensitiveJSONType{},
+							Validators:          []validator.String{jsonObject()},
+							MarkdownDescription: "`[auth.generic_oauth]` settings of Grafana as a JSON object. Conflicts with `secret_ref`. Left out of the configuration, it is planned as `{}`. Written to `oidc.customConfig.config`.",
+						},
+						"secret_ref": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"name": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+									MarkdownDescription: "Name of a Secret in the namespace of the tenant whose `auth.ini` key holds an `[auth.generic_oauth]` block. Left out of the configuration, it is planned as an empty string. Written to `oidc.customConfig.secretRef.name`.",
+								},
+							},
+							Validators:          []validator.Object{conflictsWithInlineConfig()},
+							MarkdownDescription: "Secret that holds the settings. On Cozystack v1.8.0 Grafana does not load it, so use `config`. Conflicts with `config`. Written to `oidc.customConfig.secretRef`.",
+						},
+					},
+					MarkdownDescription: "The settings of Grafana for the mode `CustomConfig`, which needs `config` or `secret_ref`, never both. Written to `oidc.customConfig`.",
+				},
+				"mode": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("CustomConfig", "None", "System")},
+					MarkdownDescription: "Identity mode: `None` leaves only the login with the `grafana-admin-password` Secret, `System` trusts the Keycloak realm of the platform and needs OIDC on in the platform settings, `CustomConfig` stands for the settings in `custom_config`. Left out of the configuration, it is planned as `None`. Written to `oidc.mode`.",
+				},
+				"users": rschema.ListNestedAttribute{
+					Optional: true,
+					Computed: true,
+					NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+						"email": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig()},
+							MarkdownDescription: "Email address matched against the `email` claim from the issuer. Written to `oidc.users.email`. Required when the enclosing object is configured.",
+						},
+						"role": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{requiredInConfig(), stringvalidator.OneOf("Admin", "Editor", "Viewer")},
+							MarkdownDescription: "Grafana org role to bind: `Admin`, `Editor`, or `Viewer`. Written to `oidc.users.role`; one of `Admin`, `Editor`, `Viewer`. Required when the enclosing object is configured.",
+						},
+					}},
+					MarkdownDescription: "Users with a role in the Grafana organization; not supported together with `custom_config.secret_ref`. Left out of the configuration, it is planned as an empty list. On Cozystack v1.8.0 a user left out of a list with other users loses the membership, but an empty list leaves the present members as they are: remove them in Grafana. Written to `oidc.users`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{defaultsWhenLeftOut(`{"custom_config":{"config":{},"secret_ref":{"name":""}},"mode":"None","users":[]}`)},
+			MarkdownDescription: "OIDC authentication for Grafana. Left out of the configuration, the block is planned with the API defaults, mode `None` and no users, which turns OIDC off. Written to `oidc`.",
+		},
+		"scheduling_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(63)},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "The application's `schedulingClass`, an empty string for the class of the tenant. Cozystack decides which class the pods actually get. Written to `schedulingClass`.",
+		},
+		"tracing_central_host": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Whether the store `generic` of `tracing_storages`, which must be in the mode `cluster`, also takes the traces of the tenants with `tracing_central`. Only for the monitoring of `tenant-root`. Written to `tracingCentralHost`. The chart default is `false`.",
+		},
+		"tracing_collector": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether to deploy the collector. While it is on, the chart accepts at most one entry in `tracing_storages`. Written to `tracingCollector.enabled`. The chart default is `true`.",
+				},
+				"redact_attributes": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues()},
+					PlanModifiers:       []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Span attributes to drop before the export, for example `db.statement`. An update removes a value left out of a configured list; a create stops before the write instead. Written to `tracingCollector.redactAttributes`. The chart default is an empty list.",
+				},
+				"replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.Int64{int64validator.AtLeast(1)},
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Number of collector replicas. Written to `tracingCollector.replicas`. The chart default is `1`.",
+				},
+				"resources": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"limits": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "CPU limit. Written to `tracingCollector.resources.limits.cpu`. The chart default is `1`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Memory limit. Written to `tracingCollector.resources.limits.memory`. The chart default is `1Gi`.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Resource limits. Written to `tracingCollector.resources.limits`.",
+						},
+						"requests": rschema.SingleNestedAttribute{
+							Optional: true,
+							Computed: true,
+							Attributes: map[string]rschema.Attribute{
+								"cpu": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "CPU request. Written to `tracingCollector.resources.requests.cpu`. The chart default is `100m`.",
+								},
+								"memory": rschema.StringAttribute{
+									Optional:            true,
+									Computed:            true,
+									Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+									PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+									MarkdownDescription: "Memory request. Written to `tracingCollector.resources.requests.memory`. The chart default is `256Mi`.",
+								},
+							},
+							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Resource requests. Written to `tracingCollector.resources.requests`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Resource configuration for the collector. Written to `tracingCollector.resources`.",
+				},
+				"sampling_percentage": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.Int64{int64validator.Between(0, 100)},
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Head-sampling percentage applied at the collector before export. Written to `tracingCollector.samplingPercentage`. The chart default is `10`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "OpenTelemetry Collector for trace ingestion. Written to `tracingCollector`.",
+		},
+		"tracing_storages": rschema.ListNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"mode": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("cluster", "single")},
+					MarkdownDescription: "`cluster` spreads the traces over two storage nodes without a second copy, `single` runs one instance. Written to `tracingStorages.mode`.",
+				},
+				"name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{requiredInConfig(), stringvalidator.LengthAtMost(42), stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), "must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`")},
+					MarkdownDescription: "Name of the storage, at most 42 characters. Written to `tracingStorages.name`. Required when the enclosing object is configured.",
+				},
+				"retention_disk_usage_bytes": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					MarkdownDescription: "Disk usage at which the oldest traces are dropped, for example `8GB` or `8GiB`; for each of the two storage nodes in the mode `cluster`. Written to `tracingStorages.retentionDiskUsageBytes`.",
+				},
+				"retention_period": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					MarkdownDescription: "Retention period for traces. Written to `tracingStorages.retentionPeriod`. The chart default is `14d`.",
+				},
+				"storage": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					MarkdownDescription: "Persistent volume size. Written to `tracingStorages.storage`. The chart default is `10Gi`.",
+				},
+				"storage_class_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					MarkdownDescription: "StorageClass used to store the data. Written to `tracingStorages.storageClassName`. The chart default is `replicated`.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"name"}, "mode", "retention_period", "storage", "storage_class_name")},
+			MarkdownDescription: "Storages for traces, matched by `name`; without one there is no tracing in the tenant itself. An update removes an entry left out of a configured list; a create stops before the write instead. Changing the `name` or the `mode` of an entry starts an empty storage. Written to `tracingStorages`. The chart default is an empty list.",
+		},
+		"vmagent": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"external_labels": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					CustomType:          jsontypes.NormalizedType{},
+					Validators:          []validator.String{jsonObject()},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Labels for the metrics that the vmagent of the tenant sends, as a JSON object; the chart uses the keys `cluster` and `environment`. Written to `vmagent.externalLabels`.",
+				},
+				"inline_scrape_config": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Scrape configs for the vmagent of the tenant in the format of Prometheus, as a YAML list in a string, an empty string for none. It may hold credentials of the targets, so it is marked sensitive; it is still stored in the state. The monitoring of `tenant-root` does not use it. Written to `vmagent.inlineScrapeConfig`.",
+				},
+				"remote_write": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					CustomType:          sensitiveJSONType{},
+					Validators:          []validator.String{jsonObject()},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Remote write targets as a JSON object with a list `urls`; a configured value replaces the whole object. Written to `vmagent.remoteWrite`. The chart default writes to the storages `shortterm` and `longterm`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Configuration for VictoriaMetrics Agent. Written to `vmagent`.",
+		},
+	}
+
+	for _, name := range []string{"chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"} {
+		attributes[name] = legacy[name]
+	}
+
+	return rschema.Schema{MarkdownDescription: "The settings of the monitoring stack of a tenant. The tenant chart creates it under the name `monitoring` while `monitoring = true` on `cozystack_tenant`, and deletes it with its data once the flag is off. Creating the resource takes the existing object, which has to appear within `wait_timeout`, and writes only what the configuration sets. The other settings stay and are read into the state. Creating it stops before the write when the object holds an entry that a configured list of objects leaves out, a value that a configured `redact_attributes` leaves out, or settings in `oidc` other than the API defaults that the configuration leaves out: add them to the configuration, or import the object to see the change in the plan. A user whose rights in a new tenant namespace come from the tenant itself needs `wait_for_ready = true` on the `cozystack_tenant`: before the tenant is ready, the API refuses the request and the create fails. An attribute left out of the configuration keeps the value the object holds. There are two exceptions: the `oidc` block follows the configuration, and an in-place update drops a field without a chart default that is left out of an entry of the storages. An in-place update also drops, without a sign in the plan, a key inside a block that has no attribute here. Destroying the resource only removes it from the Terraform state: the object and its settings stay as they are. On Cozystack v1.8.0 any change of the object through the API, from this resource or another client, writes its HelmRelease anew, without the settings that the tenant chart put there: the release loses its dependency on the VictoriaMetrics operator and no longer waits for it, and the timeout of an install or upgrade becomes `15m` instead of `10m`. Use one resource per namespace: two of them overwrite each other's settings.", Attributes: attributes}
+}
 
 func genMonitoringDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
@@ -62,10 +818,18 @@ func genMonitoringDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 						"slack": dsschema.SingleNestedAttribute{
 							Computed: true,
 							Attributes: map[string]dsschema.Attribute{
+								"dashboard_url": dsschema.StringAttribute{
+									Computed:            true,
+									MarkdownDescription: "URL of the Alerta web interface for the link in the default message. Read from `alerta.alerts.slack.dashboardUrl`.",
+								},
 								"disabled_severity": dsschema.ListAttribute{
 									Computed:            true,
 									ElementType:         types.StringType,
 									MarkdownDescription: "List of severities without alerts (e.g. [\"informational\",\"warning\"]). Read from `alerta.alerts.slack.disabledSeverity`.",
+								},
+								"summary_fmt": dsschema.StringAttribute{
+									Computed:            true,
+									MarkdownDescription: "Jinja template of the message. Read from `alerta.alerts.slack.summaryFmt`.",
 								},
 								"url": dsschema.StringAttribute{
 									Computed:            true,
@@ -496,6 +1260,11 @@ func genMonitoringDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 					CustomType:          jsontypes.NormalizedType{},
 					MarkdownDescription: "Labels for the metrics that the vmagent of the tenant sends, as a JSON object; the chart uses the keys `cluster` and `environment`. Read from `vmagent.externalLabels`.",
 				},
+				"inline_scrape_config": dsschema.StringAttribute{
+					Computed:            true,
+					Sensitive:           true,
+					MarkdownDescription: "Scrape configs for the vmagent of the tenant in the format of Prometheus, as a YAML list in a string. It may hold credentials of the targets, so it is marked sensitive. Read from `vmagent.inlineScrapeConfig`.",
+				},
 				"remote_write": dsschema.StringAttribute{
 					Computed:            true,
 					Sensitive:           true,
@@ -541,7 +1310,9 @@ var monitoringSpecKeys = map[string]string{
 	"alerta.alerts.email.template":                  "template",
 	"alerta.alerts.email.to":                        "to",
 	"alerta.alerts.slack":                           "slack",
+	"alerta.alerts.slack.dashboard_url":             "dashboardUrl",
 	"alerta.alerts.slack.disabled_severity":         "disabledSeverity",
+	"alerta.alerts.slack.summary_fmt":               "summaryFmt",
 	"alerta.alerts.slack.url":                       "url",
 	"alerta.alerts.telegram":                        "telegram",
 	"alerta.alerts.telegram.chat_id":                "chatID",
@@ -631,9 +1402,106 @@ var monitoringSpecKeys = map[string]string{
 	"tracing_storages.storage_class_name":         "storageClassName",
 	"vmagent":                                     "vmagent",
 	"vmagent.external_labels":                     "externalLabels",
+	"vmagent.inline_scrape_config":                "inlineScrapeConfig",
 	"vmagent.remote_write":                        "remoteWrite",
 }
 
+func (*monitoringSpec) specKeys() map[string]string { return monitoringSpecKeys }
+
+func (*monitoringSpec) specDefaults() []string {
+	return []string{
+		"alerta",
+		"alerta.alerts",
+		"alerta.alerts.email",
+		"alerta.alerts.email.alertnames",
+		"alerta.alerts.email.auth_username",
+		"alerta.alerts.email.from",
+		"alerta.alerts.email.repeat_interval",
+		"alerta.alerts.email.severities",
+		"alerta.alerts.email.smarthost",
+		"alerta.alerts.email.template",
+		"alerta.alerts.email.to",
+		"alerta.alerts.slack",
+		"alerta.alerts.slack.disabled_severity",
+		"alerta.alerts.slack.url",
+		"alerta.alerts.telegram",
+		"alerta.alerts.telegram.chat_id",
+		"alerta.alerts.telegram.disabled_severity",
+		"alerta.alerts.telegram.token",
+		"alerta.resources",
+		"alerta.resources.limits",
+		"alerta.resources.limits.cpu",
+		"alerta.resources.limits.memory",
+		"alerta.resources.requests",
+		"alerta.resources.requests.cpu",
+		"alerta.resources.requests.memory",
+		"alerta.storage",
+		"alerta.storage_class_name",
+		"grafana",
+		"grafana.db",
+		"grafana.db.size",
+		"grafana.resources",
+		"grafana.resources.limits",
+		"grafana.resources.limits.cpu",
+		"grafana.resources.limits.memory",
+		"grafana.resources.requests",
+		"grafana.resources.requests.cpu",
+		"grafana.resources.requests.memory",
+		"host",
+		"logs_storages",
+		"logs_storages.retention_period",
+		"logs_storages.storage",
+		"logs_storages.storage_class_name",
+		"metrics_storages",
+		"metrics_storages.storage",
+		"metrics_storages.vminsert.max_allowed.cpu",
+		"metrics_storages.vminsert.max_allowed.memory",
+		"metrics_storages.vminsert.min_allowed.cpu",
+		"metrics_storages.vminsert.min_allowed.memory",
+		"metrics_storages.vmselect.max_allowed.cpu",
+		"metrics_storages.vmselect.max_allowed.memory",
+		"metrics_storages.vmselect.min_allowed.cpu",
+		"metrics_storages.vmselect.min_allowed.memory",
+		"metrics_storages.vmstorage.max_allowed.cpu",
+		"metrics_storages.vmstorage.max_allowed.memory",
+		"metrics_storages.vmstorage.min_allowed.cpu",
+		"metrics_storages.vmstorage.min_allowed.memory",
+		"oidc",
+		"oidc.custom_config",
+		"oidc.custom_config.config",
+		"oidc.custom_config.secret_ref",
+		"oidc.custom_config.secret_ref.name",
+		"oidc.mode",
+		"oidc.users",
+		"scheduling_class",
+		"tracing_central_host",
+		"tracing_collector",
+		"tracing_collector.enabled",
+		"tracing_collector.redact_attributes",
+		"tracing_collector.replicas",
+		"tracing_collector.resources",
+		"tracing_collector.resources.limits",
+		"tracing_collector.resources.limits.cpu",
+		"tracing_collector.resources.limits.memory",
+		"tracing_collector.resources.requests",
+		"tracing_collector.resources.requests.cpu",
+		"tracing_collector.resources.requests.memory",
+		"tracing_collector.sampling_percentage",
+		"tracing_storages",
+		"tracing_storages.mode",
+		"tracing_storages.retention_period",
+		"tracing_storages.storage",
+		"tracing_storages.storage_class_name",
+		"vmagent",
+		"vmagent.external_labels",
+		"vmagent.remote_write",
+	}
+}
+
+func (s *monitoringSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genMonitoringSchema(nil), monitoringSpecKeys)
+}
+
 func (s *monitoringSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
-	return flattenGeneratedDataSource(ctx, spec, s, genMonitoringDataSourceSchema(nil), monitoringSpecKeys)
+	return flattenGeneratedSpec(ctx, spec, s, genMonitoringSchema(nil), monitoringSpecKeys)
 }

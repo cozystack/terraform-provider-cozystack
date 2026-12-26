@@ -103,6 +103,7 @@ func TestGeneratedSchemasFitTheModels(t *testing.T) {
 		"kubernetes_nodes": {kubernetesNodesResourceModel{}, kubernetesNodesModel{}},
 		"mariadb":          {mariadbResourceModel{}, mariadbModel{}},
 		"mongodb":          {mongodbResourceModel{}, mongodbModel{}},
+		"monitoring":       {monitoringResourceModel{}, monitoringModel{}},
 		"nats":             {natsResourceModel{}, natsModel{}},
 		"openbao":          {openbaoResourceModel{}, openbaoModel{}},
 		"opensearch":       {opensearchResourceModel{}, opensearchModel{}},
