@@ -40,25 +40,27 @@ output "gpu_pool_node_startup_timeout" {
 - `id` (String) Synthetic identifier `namespace/name`.
 - `instance_type` (String) Instance type.
 - `kernel_modules` (Attributes List) Kernel modules listed for every worker to load; null when unset. (see [below for nested schema](#nestedatt--kernel_modules))
-- `kubelet` (Attributes) Kubelet resource reservations. (see [below for nested schema](#nestedatt--kubelet))
+- `kubelet` (Attributes) Kubelet resource reservations and eviction thresholds. (see [below for nested schema](#nestedatt--kubelet))
 - `log_serial_console` (Boolean) The spec's `logSerialConsole`.
 - `max_node_provision_time` (String) The spec's `maxNodeProvisionTime`.
 - `max_replicas` (Number) Maximum number of nodes.
 - `max_unavailable` (Number) The spec's `maxUnavailable`, null when unset.
 - `max_unhealthy` (String) Unhealthy-node budget before remediation pauses.
 - `min_replicas` (Number) Minimum number of nodes.
-- `network` (Attributes) The spec's `network`, null when unset. (see [below for nested schema](#nestedatt--network))
+- `network` (Attributes) Cozyplane VPC of the pool's worker VMs. (see [below for nested schema](#nestedatt--network))
 - `node_startup_timeout` (String) The spec's `nodeStartupTimeout`.
-- `os_image` (Attributes) Worker OS image source; null when unset. (see [below for nested schema](#nestedatt--os_image))
+- `os_image` (Attributes) Worker OS image source; both fields are null when unset. (see [below for nested schema](#nestedatt--os_image))
 - `pod_cpu_limit` (String) The spec's `podCpuLimit`, null when unset.
 - `pod_cpu_request` (String) The spec's `podCpuRequest`, null when unset.
+- `proxmox` (Attributes) Proxmox settings of the pool. (see [below for nested schema](#nestedatt--proxmox))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `ready_false_timeout` (String) The spec's `readyFalseTimeout`.
 - `ready_unknown_timeout` (String) The spec's `readyUnknownTimeout`.
-- `resources` (Attributes) Explicit CPU and memory per node, when set. (see [below for nested schema](#nestedatt--resources))
+- `resources` (Attributes) Explicit CPU and memory per node. (see [below for nested schema](#nestedatt--resources))
 - `roles` (List of String) Node roles.
 - `route_table` (String) The spec's `routeTable`.
 - `storage_class` (String) The spec's `storageClass`.
+- `substrate` (String) Where the workers run, `kubevirt` or `proxmox`.
 - `talos` (Attributes) Talos worker configuration for this pool. (see [below for nested schema](#nestedatt--talos))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `version` (String) Kubernetes version the pool joins.
@@ -126,6 +128,29 @@ Read-Only:
 - `image_factory_url` (String) Image Factory base URL.
 - `schematic_id` (String) Talos schematic.
 - `version` (String) Talos release.
+
+
+
+<a id="nestedatt--proxmox"></a>
+### Nested Schema for `proxmox`
+
+Read-Only:
+
+- `dns_servers` (List of String) Nameservers of the workers.
+- `full` (Boolean) Whether the workers are full clones of the template.
+- `network` (Attributes) Network interface of the worker VMs. (see [below for nested schema](#nestedatt--proxmox--network))
+- `pool` (String) Proxmox resource pool of the worker VMs.
+- `storage` (String) Proxmox storage of the cloned disk.
+- `template_tags` (List of String) Tags of the Talos VM template.
+
+<a id="nestedatt--proxmox--network"></a>
+### Nested Schema for `proxmox.network`
+
+Read-Only:
+
+- `bridge` (String) Proxmox bridge the interface attaches to.
+- `mtu` (Number) MTU of the interface, null when unset.
+- `vlan` (Number) VLAN tag of the interface, null when unset.
 
 
 

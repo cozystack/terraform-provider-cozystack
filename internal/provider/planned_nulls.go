@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -160,8 +161,9 @@ func unsetIn(planned, configured, stored attr.Value) bool {
 }
 
 // refuseUnplannedValues returns a check of the live spec for a value where the
-// plan and the state it was made from both hold null. The update would remove
-// such a value, and the plan did not show it.
+// plan and the state it was made from both hold null, and for another value of
+// an immutable attribute where state holds null. The update would remove or
+// change such a value, and the plan did not show it.
 func refuseUnplannedValues(ctx context.Context, plan tfsdk.Plan, state tfsdk.State, keys map[string]string, diags *diag.Diagnostics) func(live map[string]any) error {
 	type attributeValues struct{ planned, stored attr.Value }
 
@@ -199,7 +201,7 @@ func refuseUnplannedValues(ctx context.Context, plan tfsdk.Plan, state tfsdk.Sta
 }
 
 // unplannedValues lists the paths at and below planned that are null in the
-// plan and in state while live has a value there.
+// plan and in state while live has a value there, and those of unreadImmutables.
 func unplannedValues(attribute any, planned, stored attr.Value, live any, attributePath path.Path, dotted string, keys map[string]string) []string {
 	if stored == nil || live == nil || planned.IsUnknown() {
 		return nil
@@ -210,7 +212,7 @@ func unplannedValues(attribute any, planned, stored attr.Value, live any, attrib
 			return []string{attributePath.String()}
 		}
 
-		return nil
+		return unreadImmutables(attribute, planned, live, attributePath)
 	}
 
 	var out []string
@@ -243,6 +245,23 @@ func unplannedValues(attribute any, planned, stored attr.Value, live any, attrib
 	}
 
 	return out
+}
+
+// unreadImmutables lists the path of an immutable attribute that state holds no
+// value of and whose planned value differs from the live one.
+func unreadImmutables(attribute any, planned attr.Value, live any, attributePath path.Path) []string {
+	text, _ := attribute.(rschema.StringAttribute)
+	immutable := slices.ContainsFunc(text.PlanModifiers, func(modifier planmodifier.String) bool {
+		_, ok := modifier.(immutableString)
+
+		return ok
+	})
+
+	if value, ok := planned.(types.String); ok && immutable && value.ValueString() != live {
+		return []string{attributePath.String()}
+	}
+
+	return nil
 }
 
 // childAttribute returns the schema of the attribute name inside a nested

@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -293,6 +294,24 @@ func throughFloat64(value any) ([]byte, error) {
 
 	return returned, errors.Wrap(err, "encode JSON")
 }
+
+// replacesAStoredValue is RequiresReplaceIfConfigured for an immutable
+// attribute with an API default. The server returns one on every read, so a null
+// in state means that no refresh has read it since the provider got the
+// attribute. The plan cannot tell then whether the value changes, and an update
+// stops when the object holds another one.
+func replacesAStoredValue() immutableString {
+	const description = "replaces the object when the configured value differs from a stored one"
+
+	return immutableString{stringplanmodifier.RequiresReplaceIf(
+		func(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+			resp.RequiresReplace = !req.StateValue.IsNull() && !req.ConfigValue.IsNull()
+		}, description, description)}
+}
+
+// immutableString marks an attribute whose planned value unplannedValues
+// compares with the live one when state holds none.
+type immutableString struct{ planmodifier.String }
 
 // clearWhenLeftOut is for an attribute without a schema default that is
 // computed only below an optional and computed block. Left out of a configured

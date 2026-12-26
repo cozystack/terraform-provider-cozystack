@@ -1,17 +1,91 @@
 kind: KubernetesNodes
 type: kubernetes_nodes
 definition: kubernetes-nodes.yaml
-skip: ["proxmox", "substrate"]
+keepStored: true
+attributes:
+  gpus:
+    keepWhole: true
+  kernelModules:
+    key: ["name"]
+  kernelModules.parameters:
+    validators: ["listvalidator.NoNullValues()"]
+  osImage:
+    planModifiers: ["oneImageSource()"]
+  osImage.builtin:
+    planModifiers: ["clearWhenLeftOut()", 'droppedForSibling("factory")']
+    validators: ['conflictsWithSibling("factory")']
+  osImage.factory:
+    planModifiers: ["clearWhenLeftOut()", 'droppedForSibling("builtin")']
+  proxmox.dnsServers:
+    validators: ["listvalidator.NoNullValues()"]
+  proxmox.templateTags:
+    validators: ["listvalidator.NoNullValues()"]
+  resources.cpu:
+    validators: ['stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")', 'requiresSibling("memory")']
+  resources.memory:
+    validators: ['stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")', 'requiresSibling("cpu")']
+  roles:
+    validators: ["listvalidator.NoNullValues()"]
+  substrate:
+    planModifiers: ["replacesAStoredValue()", "stringplanmodifier.UseNonNullStateForUnknown()"]
 resource:
-  description: "A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the pool itself must be named `<cluster>-<pool>`.\n\nEach `talos` and `kubelet` field is left out of the spec unless set, and an unset block stays out of state except after an import.\n\nAn attribute whose description ends with its `Chart default:` is computed: a pool that never sets it reads the value the server applies back into state. Removing such an attribute from the configuration plans no change. The spec keeps the removed value until the pool's next update for another reason, which plans the attribute as `(known after apply)` and leaves the key out of the spec. Set the chart default explicitly to write it at once.\n\nAn import reads the pool back as the server holds it, so the first plan shows a removal for each value of a non-computed attribute the configuration leaves out. Copy into the configuration the values the pool should keep: the value of an attribute the configuration leaves out is removed by the first apply that updates the pool. The plan shows that change, for some attributes only as `(known after apply)`, but only the configuration can prevent it."
-  replace: ["cluster", "diskSize", "gpus", "instanceType", "kernelModules", "kubelet", "maxReplicas", "maxUnhealthy", "minReplicas", "network", "nodeStartupTimeout", "osImage", "podCpuLimit", "podCpuRequest", "resources", "roles", "routeTable", "storageClass", "talos", "version"]
+  description: "A worker node pool for a Cozystack managed Kubernetes cluster. The pool attaches to its parent cluster by name: `cluster` names the `cozystack_kubernetes` object in the same namespace, and the pool itself must be named `<cluster>-<pool>`.\n\nRemoving an attribute with a chart default from the configuration keeps the stored value. `pod_cpu_limit`, `pod_cpu_request`, `max_unavailable` and `kernel_modules` have none and follow the configuration: removing one removes it from the spec. The fields of `talos` follow the platform while unset."
+  replace: ["cluster", "talos"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
-    logSerialConsole: "Whether to stream each worker VM's guest serial console into a `guest-console-log` container readable with `kubectl logs`, written to `logSerialConsole`. Chart default: `false`."
-    maxNodeProvisionTime: "How long the cluster-autoscaler waits for a new worker to register as a node, written to `maxNodeProvisionTime`. A duration such as `30m` or `1h30m`. Chart default: `30m`."
-    maxUnavailable: "How many workers a rollout may remove before their replacements are up, written to `maxUnavailable`. Unset, the key is left out of the spec."
-    readyFalseTimeout: "How long a worker node may report `Ready=False` before its machine counts as unhealthy, written to `readyFalseTimeout`. A duration such as `30m` or `1h30m`. Chart default: `10m`."
-    readyUnknownTimeout: "How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy, written to `readyUnknownTimeout`. A duration such as `30m` or `1h30m`. Chart default: `5m`."
+    diskSize: "System disk size of each worker VM. An `os_image.builtin` pool needs at least the size of the golden image. Written to `diskSize`. The chart default is `20Gi`."
+    gpus: "GPUs to attach to each node (the NVIDIA driver needs at least 4 GiB of memory). Removing the attribute from the configuration keeps the stored list; `[]` detaches them. Written to `gpus`."
+    gpus.name: "GPU resource name, such as `nvidia.com/AD102GL_L40S`. Written to `gpus.name`."
+    instanceType: "Virtual machine instance type. Ignored while `resources` sizes the nodes. Written to `instanceType`. The chart default is `u1.medium`."
+    kernelModules: "Kernel modules listed for every worker to load, emitted as Talos `machine.kernel.modules`. Unset, the key is left out of the spec, and the chart lists `nvidia` (with `NVreg_NvLinkDisable=1`), `nvidia_uvm`, `nvidia_drm`, and `nvidia_modeset` on a pool whose `gpus` names an `nvidia.com/` resource and none on any other pool. A list replaces that choice, so `[]` lists none even there. A change to the resulting module list rolls the pool's workers. Written to `kernelModules`."
+    kernelModules.name: "Module name as `modprobe` takes it, such as `nvidia_uvm`. Written to `kernelModules.name`."
+    kernelModules.parameters: "Module parameters, each a bare `key=value` string. Written to `kernelModules.parameters`."
+    kubelet: "Kubelet resource reservations and eviction thresholds. Leaving the block out keeps the stored values. Written to `kubelet`."
+    kubelet.evictionHardMemory: "Hard memory eviction threshold, absolute (`200Mi`) or a percentage (`7%`). Written to `kubelet.evictionHardMemory`. The chart default is `7%`."
+    kubelet.evictionSoftMemory: "Soft memory eviction threshold, absolute (`1Gi`) or a percentage (`10%`). Written to `kubelet.evictionSoftMemory`. The chart default is `10%`."
+    kubelet.kubeReservedCpu: "CPU reserved for kubelet and the container runtime. While the spec does not hold it, the chart reserves 5% of the worker's CPU, at least `50m` and at most `500m`. Leaving it out of a configured `kubelet` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `kubelet.kubeReservedCpu`."
+    kubelet.kubeReservedMemory: "Memory reserved for kubelet and the container runtime. While the spec does not hold it, the chart reserves 5% of the worker's memory, at least `256Mi` and at most `1Gi`. Leaving it out of a configured `kubelet` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `kubelet.kubeReservedMemory`."
+    kubelet.systemReservedCpu: "CPU reserved for the host OS. While the spec does not hold it, the chart reserves 5% of the worker's CPU, at least `50m` and at most `500m`. Leaving it out of a configured `kubelet` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `kubelet.systemReservedCpu`."
+    kubelet.systemReservedMemory: "Memory reserved for the host OS. While the spec does not hold it, the chart reserves 5% of the worker's memory, at least `256Mi` and at most `1Gi`. Leaving it out of a configured `kubelet` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `kubelet.systemReservedMemory`."
+    logSerialConsole: "Whether to stream each worker VM's guest serial console into a `guest-console-log` container readable with `kubectl logs`. A change rolls the pool's workers. Written to `logSerialConsole`. The chart default is `false`."
+    maxNodeProvisionTime: "How long the cluster-autoscaler waits for a new worker to register as a node. A duration of whole hours, minutes or seconds, such as `30m` or `1h30m`. Written to `maxNodeProvisionTime`. The chart default is `30m`."
+    maxReplicas: "Maximum number of nodes in the pool; the cluster-autoscaler ceiling. `0` pauses the pool: its workers are scaled down to zero. Written to `maxReplicas`. The chart default is `10`."
+    maxUnavailable: "How many workers a rollout may remove before their replacements are up. Unset, the key is left out of the spec, and the chart uses `1` on a pool with `gpus` and `0` on any other. Written to `maxUnavailable`."
+    maxUnhealthy: "How many of the pool's nodes may be unhealthy before remediation pauses, as a percentage (`50%`) or a bare integer (`1`). Written to `maxUnhealthy`. The chart default is `50%`."
+    minReplicas: "Minimum number of nodes in the pool; the cluster-autoscaler floor. Written to `minReplicas`. The chart default is `0`."
+    network: "Cozyplane VPC of the pool's worker VMs. A pool of a cluster in a VPC has to set it, naming that VPC. A change rolls the pool's workers. Leaving the block out keeps the stored VPC. Written to `network`."
+    network.name: "Name of the VirtualPrivateCloud in the pool's namespace, without the `virtualprivatecloud-` prefix. Leaving it out of a configured `network` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `network.name`."
+    nodeStartupTimeout: "How long a machine may take to reach `Ready` before it counts as unhealthy. A duration such as `20m` or `1h30m`. Written to `nodeStartupTimeout`. The chart default is `20m`."
+    osImage: "Worker OS image source: `builtin` or `factory`, which exclude each other. Without either, the workers of a `kubevirt` pool import the image that `talos` names; the chart refuses a source with `substrate = \"proxmox\"`. A change re-images the pool. Leaving the block out keeps the stored source; configuring the other source replaces it. `os_image = {}` clears the stored source only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool. On an upgraded or imported pool, or once an update ran with the block left out, first apply the block with its source together with a change to another attribute, such as `wait_timeout`. Written to `osImage`."
+    osImage.builtin: "Clone a golden image from the platform's worker image catalog. The pool's Talos release and schematic apply for the fields the spec does not hold, so on a new pool `builtin = {}` takes both. Written to `osImage.builtin`."
+    osImage.builtin.schematicID: "Talos schematic of the golden image. While the spec does not hold it, the pool's Talos schematic applies. Leaving it out of a configured `builtin` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `osImage.builtin.schematicID`."
+    osImage.builtin.version: "Talos release of the golden image. While the spec does not hold it, the pool's Talos release applies. Leaving it out of a configured `builtin` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `osImage.builtin.version`."
+    osImage.factory: "Import the image from an Image Factory. Written to `osImage.factory`."
+    osImage.factory.imageFactoryURL: "Image Factory base URL, without a trailing slash. While the spec does not hold it, the pool's Talos image factory applies. Leaving it out of a configured `factory` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `osImage.factory.imageFactoryURL`."
+    osImage.factory.schematicID: "Talos schematic. While the spec does not hold it, the pool's Talos schematic applies. Leaving it out of a configured `factory` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `osImage.factory.schematicID`."
+    osImage.factory.version: "Talos release. While the spec does not hold it, the pool's Talos release applies. Leaving it out of a configured `factory` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `osImage.factory.version`."
+    podCpuLimit: "CPU limit for each worker VM's virt-launcher `compute` container. It needs `resources` with `cpu` and `memory`; the chart refuses it next to `instance_type` sizing. Unset, the key is left out of the spec. Written to `podCpuLimit`."
+    podCpuRequest: "CPU request for each worker VM's virt-launcher `compute` container. It needs `resources` with `cpu` and `memory`; the chart refuses it next to `instance_type` sizing and above `pod_cpu_limit`. Unset, the key is left out of the spec. Written to `podCpuRequest`."
+    proxmox: "Settings of a pool with `substrate = \"proxmox\"`. Leaving the block out keeps the stored values. Written to `proxmox`."
+    proxmox.dnsServers: "IP addresses of the nameservers for the workers, which cannot reach the management cluster's CoreDNS. Required with `substrate = \"proxmox\"`. Written to `proxmox.dnsServers`."
+    proxmox.full: "Whether to make a full clone of the template instead of a linked one. The template of a linked clone cannot be removed while the clone uses it. Written to `proxmox.full`. The chart default is `false`."
+    proxmox.network: "Network interface of the worker VMs. Written to `proxmox.network`."
+    proxmox.network.bridge: "Proxmox bridge the interface attaches to, such as `vmbr0`. Required with `substrate = \"proxmox\"`. Written to `proxmox.network.bridge`. The chart default is an empty string."
+    proxmox.network.mtu: "MTU of the interface. Leaving it out of a configured `network` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `proxmox.network.mtu`."
+    proxmox.network.vlan: "VLAN tag of the interface. Leaving it out of a configured `network` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the pool; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `proxmox.network.vlan`."
+    proxmox.pool: "Proxmox resource pool the worker VMs are added to. It must exist. Empty adds them to none. Written to `proxmox.pool`. The chart default is an empty string."
+    proxmox.storage: "Proxmox storage for the cloned disk, which needs `full = true`. Empty keeps the template's storage. Written to `proxmox.storage`. The chart default is an empty string."
+    proxmox.templateTags: "Tags of the Talos VM template to clone. A template matches only when its set of tags equals this list. The chart refuses a `talos-vX.Y.Z` tag that names another release than `talos.version`. Required with `substrate = \"proxmox\"`. Written to `proxmox.templateTags`."
+    readyFalseTimeout: "How long a worker node may report `Ready=False` before its machine counts as unhealthy. A duration of whole hours, minutes or seconds, such as `10m` or `1h30m`. Written to `readyFalseTimeout`. The chart default is `10m`."
+    readyUnknownTimeout: "How long a worker node may report `Ready=Unknown` before its machine counts as unhealthy. A duration of whole hours, minutes or seconds, such as `5m` or `1h30m`. Written to `readyUnknownTimeout`. The chart default is `5m`."
+    resources: "Explicit CPU and memory per node, replacing `instance_type` sizing. Set both fields or neither. On an in-place update, `resources = {}` clears the stored values, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the pool; any other stored value stays. A replacement writes only the configured fields. On an upgraded or imported pool, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. Written to `resources`."
+    resources.cpu: "CPU cores of each node, a whole number such as `4` unless `substrate` is `proxmox`, which rounds up. Requires `memory`. Written to `resources.cpu`."
+    resources.memory: "Memory of each node, such as `8Gi`. Requires `cpu`. Written to `resources.memory`."
+    roles: "Node roles. Each role `r` labels the pool's nodes `node-role.kubernetes.io/<r>`; use `[\"ingress-nginx\"]` for a pool hosting the tenant ingress controller. Removing the attribute from the configuration keeps the stored roles; `[]` removes them. Written to `roles`."
+    routeTable: "Name of a cozyplane RouteTable in the VPC's namespace for the pool's worker VMs. A named table requires `network`; empty uses the VPC's default table. A change rolls the pool's workers. Written to `routeTable`. The chart default is an empty string."
+    storageClass: "StorageClass of the workers' system disks. The disks need a class with ReadWriteMany volumes, such as a replicated one. A configured value that differs from the stored one replaces the pool. Written to `storageClass`. The chart default is `replicated`."
+    substrate: "Where the workers run: `kubevirt` inside the Cozystack cluster, or `proxmox` on an external Proxmox VE cluster, which also needs `resources` and `proxmox`. With `proxmox`, the disk of a worker is a clone of the VM template: `disk_size`, `storage_class` and `instance_type` have no effect, and the chart refuses an `os_image` source, `gpus`, `log_serial_console = true`, `pod_cpu_limit`, `pod_cpu_request`, `network.name` and a named `route_table`. It must match the parent cluster's substrate. A configured value that differs from the stored one replaces the pool. Written to `substrate`. The chart default is `kubevirt`."
+    version: "Kubernetes major.minor version the pool joins. It must not be ahead of the parent cluster's version, and may lag it during a rolling upgrade: bump the parent first, then each pool. It must also satisfy the Talos/Kubernetes support matrix against `talos.version`, and against the release `os_image` pins when it pins one. Left out on create, the platform's default applies, and the first update writes it into the spec: it does not follow a later default of the platform, so raise the version here. Written to `version`. The chart default is `v1.35`."
 dataSource:
   description: "Read an existing Cozystack Kubernetes worker node pool by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
@@ -24,7 +98,7 @@ dataSource:
     kernelModules: "Kernel modules listed for every worker to load; null when unset."
     kernelModules.name: "Module name."
     kernelModules.parameters: "Module parameters."
-    kubelet: "Kubelet resource reservations."
+    kubelet: "Kubelet resource reservations and eviction thresholds."
     kubelet.evictionHardMemory: "Hard memory eviction threshold."
     kubelet.evictionSoftMemory: "Soft memory eviction threshold."
     kubelet.kubeReservedCpu: "CPU reserved for kubelet and the container runtime."
@@ -37,10 +111,10 @@ dataSource:
     maxUnavailable: "The spec's `maxUnavailable`, null when unset."
     maxUnhealthy: "Unhealthy-node budget before remediation pauses."
     minReplicas: "Minimum number of nodes."
-    network: "The spec's `network`, null when unset."
+    network: "Cozyplane VPC of the pool's worker VMs."
     network.name: "VirtualPrivateCloud name."
     nodeStartupTimeout: "The spec's `nodeStartupTimeout`."
-    osImage: "Worker OS image source; null when unset."
+    osImage: "Worker OS image source; both fields are null when unset."
     osImage.builtin: "The spec's `osImage.builtin`, null when unset."
     osImage.builtin.schematicID: "Talos schematic."
     osImage.builtin.version: "Talos release."
@@ -50,14 +124,25 @@ dataSource:
     osImage.factory.version: "Talos release."
     podCpuLimit: "The spec's `podCpuLimit`, null when unset."
     podCpuRequest: "The spec's `podCpuRequest`, null when unset."
+    proxmox: "Proxmox settings of the pool."
+    proxmox.dnsServers: "Nameservers of the workers."
+    proxmox.full: "Whether the workers are full clones of the template."
+    proxmox.network: "Network interface of the worker VMs."
+    proxmox.network.bridge: "Proxmox bridge the interface attaches to."
+    proxmox.network.mtu: "MTU of the interface, null when unset."
+    proxmox.network.vlan: "VLAN tag of the interface, null when unset."
+    proxmox.pool: "Proxmox resource pool of the worker VMs."
+    proxmox.storage: "Proxmox storage of the cloned disk."
+    proxmox.templateTags: "Tags of the Talos VM template."
     readyFalseTimeout: "The spec's `readyFalseTimeout`."
     readyUnknownTimeout: "The spec's `readyUnknownTimeout`."
-    resources: "Explicit CPU and memory per node, when set."
+    resources: "Explicit CPU and memory per node."
     resources.cpu: "CPU available to each node."
     resources.memory: "Memory available to each node."
     roles: "Node roles."
     routeTable: "The spec's `routeTable`."
     storageClass: "The spec's `storageClass`."
+    substrate: "Where the workers run, `kubevirt` or `proxmox`."
     talos: "Talos worker configuration for this pool."
     talos.imageFactoryCA: "PEM CA bundle."
     talos.imageFactoryURL: "Talos Image Factory base URL."
