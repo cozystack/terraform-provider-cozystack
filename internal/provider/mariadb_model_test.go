@@ -52,6 +52,21 @@ func mariadbNames(names ...string) types.List {
 	return types.ListValueMust(types.StringType, values)
 }
 
+func fullMariadbBackup() map[string]attr.Value {
+	str := types.StringValue
+
+	return map[string]attr.Value{
+		attrEnabled:        types.BoolValue(true),
+		"schedule":         str("0 4 * * *"),
+		"cleanup_strategy": str("--keep-last=5"),
+		"s3_bucket":        str("s3.example.com/bucket"),
+		"s3_region":        str("eu-west-1"),
+		"s3_access_key":    str("id"),
+		"s3_secret_key":    str("key"),
+		attrResticPassword: str("restic"),
+	}
+}
+
 func fullMariadbModel() mariadbModel {
 	str := types.StringValue
 
@@ -60,6 +75,7 @@ func fullMariadbModel() mariadbModel {
 		Namespace:       str("tenant-root"),
 		SchedulingClass: str("gpu-west"),
 		mariadbSpec: mariadbSpec{
+			Backup:          mariadbBlock("backup", fullMariadbBackup()),
 			Replicas:        types.Int64Value(3),
 			Resources:       mariadbBlock("resources", map[string]attr.Value{"cpu": str("500m"), "memory": str("512Mi")}),
 			ResourcesPreset: str("t1.medium"),
@@ -76,6 +92,16 @@ func fullMariadbModel() mariadbModel {
 
 func fullMariadbSpec() map[string]any {
 	return map[string]any{
+		"backup": map[string]any{
+			"enabled":         true,
+			"schedule":        "0 4 * * *",
+			"cleanupStrategy": "--keep-last=5",
+			"s3Bucket":        "s3.example.com/bucket",
+			"s3Region":        "eu-west-1",
+			"s3AccessKey":     "id",
+			"s3SecretKey":     "key",
+			"resticPassword":  "restic",
+		},
 		"replicas":        int64(3),
 		"resources":       map[string]any{"cpu": "500m", "memory": "512Mi"},
 		"resourcesPreset": "t1.medium",
@@ -138,7 +164,7 @@ func TestMariadbExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertManagedKeys(t, got.Spec, client.MariaDBResource())
-	assertSpecCoverage(t, got.Spec, mariadb.ConfigSpec{}, "backup")
+	assertSpecCoverage(t, got.Spec, mariadb.ConfigSpec{})
 	assertSpecCoverage(t, nestedSpec(t, got.Spec, "users", "app"), mariadb.User{})
 	assertSpecCoverage(t, nestedSpec(t, got.Spec, "databases", "app"), mariadb.Database{})
 }
@@ -348,7 +374,7 @@ func TestMariadbRolesNeedTheirUsers(t *testing.T) {
 			planned := fullMariadbModel()
 			planned.Users, planned.Databases = tt.users, tt.databases
 
-			diags := planned.validatePlan(ctx, tfsdk.Config{}, state)
+			diags := planned.validatePlan(ctx, tfsdk.Config{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}, state)
 
 			if tt.severity == diag.SeverityInvalid {
 				if len(diags) != 0 {
@@ -411,6 +437,100 @@ func TestMariadbReplacementDropsTheStoredRoles(t *testing.T) {
 
 			if planned := h.planUnchecked(state, leftOut(t, other, "users"), nil); len(planned.Diagnostics) != 1 {
 				t.Errorf("diagnostics with the roles configured = %v, want one", planned.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestMariadbValidatesTheBackup(t *testing.T) {
+	t.Parallel()
+
+	str := types.StringValue
+	on, off := types.BoolValue(true), types.BoolValue(false)
+	needed := []string{attrResticPassword, "s3_access_key", "s3_bucket", "s3_secret_key"}
+
+	backup := func(values map[string]attr.Value) types.Object { return mariadbBlock("backup", values) }
+	with := func(name string, value attr.Value) types.Object {
+		values := fullMariadbBackup()
+		values[name] = value
+
+		return backup(values)
+	}
+
+	// defaulted holds what the API fills in for an object without settings.
+	defaulted := map[string]any{"enabled": false, "schedule": "0 2 * * *", "cleanupStrategy": "--keep-last=3", "s3Region": "us-east-1"}
+	for name, placeholder := range backupPlaceholders("mariadb") {
+		defaulted[map[string]string{
+			attrResticPassword: "resticPassword", "s3_access_key": "s3AccessKey", "s3_bucket": "s3Bucket", "s3_secret_key": "s3SecretKey",
+		}[name]] = placeholder
+	}
+
+	running := maps.Clone(defaulted)
+	running["enabled"] = true
+
+	full, _ := fullMariadbSpec()["backup"].(map[string]any)
+
+	for name, tt := range map[string]struct {
+		stored     map[string]any // nil for a create
+		configured types.Object
+		renamed    bool
+		want       []string
+	}{
+		"every setting":                     {nil, backup(fullMariadbBackup()), false, nil},
+		"enabled alone":                     {nil, backup(map[string]attr.Value{attrEnabled: on}), false, needed},
+		"enabled over stored defaults":      {defaulted, backup(map[string]attr.Value{attrEnabled: on}), false, needed},
+		"enabled over stored settings":      {full, backup(map[string]attr.Value{attrEnabled: on}), false, nil},
+		"enabled on a replacement":          {full, backup(map[string]attr.Value{attrEnabled: on}), true, needed},
+		"schedule over a stored enabled":    {running, backup(map[string]attr.Value{"schedule": str("@daily")}), false, needed},
+		"schedule on a replacement":         {running, backup(map[string]attr.Value{"schedule": str("@daily")}), true, nil},
+		"disabled over a stored enabled":    {running, backup(map[string]attr.Value{attrEnabled: off}), false, nil},
+		"no block over a stored enabled":    {running, types.ObjectNull(backup(nil).AttributeTypes(context.Background())), false, nil},
+		"unknown block over stored enabled": {running, types.ObjectUnknown(backup(nil).AttributeTypes(context.Background())), false, nil},
+		"unknown enabled":                   {nil, backup(map[string]attr.Value{attrEnabled: types.BoolUnknown()}), false, nil},
+		"unknown key":                       {nil, with("s3_secret_key", types.StringUnknown()), false, nil},
+		"empty key":                         {nil, with("s3_access_key", str("")), false, []string{"s3_access_key"}},
+		"placeholder key":                   {nil, with("s3_secret_key", str("<your-secret-key>")), false, []string{"s3_secret_key"}},
+		"empty cleanup strategy":            {nil, with("cleanup_strategy", str("")), false, []string{"cleanup_strategy"}},
+		"empty schedule":                    {nil, with("schedule", str("")), false, []string{"schedule"}},
+		"empty region":                      {nil, with("s3_region", str("")), false, nil},
+		"no schedule, strategy or region": {nil, backup(map[string]attr.Value{
+			attrEnabled: on, "s3_bucket": str("h/b"), "s3_access_key": str("id"), "s3_secret_key": str("key"), attrResticPassword: str("p"),
+		}), false, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			spec := fullMariadbSpec()
+			spec["backup"] = tt.stored
+
+			kind := keepStoredKinds()["mariadb"]
+			h := newKindServer(t, kind.typeName, kind.schema(), applicationClient(kind.res, "db", spec), kind.resource)
+			prior := h.read("db")
+			config := replaced(t, h.configurationOf(prior), map[string]tftypes.Value{"backup": terraformValue(t, tt.configured)})
+
+			if tt.renamed {
+				config = replaced(t, config, map[string]tftypes.Value{"name": tftypes.NewValue(tftypes.String, "other")})
+			}
+
+			if tt.stored == nil {
+				prior = tftypes.NewValue(h.objectType, nil)
+			}
+
+			var got []string
+
+			for _, diagnostic := range h.planUnchecked(prior, config, nil).Diagnostics {
+				if diagnostic.Severity != tfprotov6.DiagnosticSeverityError {
+					continue
+				}
+
+				step, _ := diagnostic.Attribute.LastStep().(tftypes.AttributeName)
+				got = append(got, string(step))
+			}
+
+			slices.Sort(got)
+
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("errors on %v, want %v", got, tt.want)
 			}
 		})
 	}

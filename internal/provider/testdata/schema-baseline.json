@@ -2179,6 +2179,44 @@
     }
   },
   "data source mariadb": {
+    "backup": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "backup.cleanup_strategy": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "backup.restic_password": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "backup.s3_access_key": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_bucket": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_region": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "backup.s3_secret_key": {
+      "type": "StringAttribute",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "backup.schedule": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -7041,6 +7079,44 @@
     }
   },
   "resource mariadb": {
+    "backup": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.cleanup_strategy": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.restic_password": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "backup.s3_access_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_bucket": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_region": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "backup.s3_secret_key": {
+      "type": "StringAttribute",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "backup.schedule": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
     "chart_version": {
       "type": "StringAttribute",
       "mode": "computed"

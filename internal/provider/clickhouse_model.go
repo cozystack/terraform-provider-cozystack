@@ -47,13 +47,13 @@ const (
 	attrResticPassword = "restic_password"
 )
 
-// clickhouseBackupPlaceholders returns the API defaults of the backup settings
-// that name no real bucket or credential.
-func clickhouseBackupPlaceholders() map[string]string {
+// backupPlaceholders returns the API defaults of the restic backup settings of
+// an application that name no real bucket or credential.
+func backupPlaceholders(application string) map[string]string {
 	return map[string]string{
 		attrResticPassword: "<password>",
 		"s3_access_key":    "<your-access-key>",
-		"s3_bucket":        "s3.example.org/clickhouse-backups",
+		"s3_bucket":        "s3.example.org/" + application + "-backups",
 		"s3_secret_key":    "<your-secret-key>",
 	}
 }
@@ -113,7 +113,7 @@ func missingClickhouseBackupSettings(value func(name string, below ...string) at
 		needed = append(needed, attrResticPassword)
 	}
 
-	placeholders := clickhouseBackupPlaceholders()
+	placeholders := backupPlaceholders("clickhouse")
 
 	var missing []string
 

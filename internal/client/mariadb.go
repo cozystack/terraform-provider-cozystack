@@ -5,6 +5,6 @@ func MariaDBResource() Resource {
 	return Resource{
 		Resource: "mariadbs",
 		Kind:     "MariaDB",
-		Managed:  []string{"databases", "external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "users", "version"},
+		Managed:  []string{"backup", "databases", "external", "replicas", "resources", "resourcesPreset", "schedulingClass", "size", "storageClass", "tls", "users", "version"},
 	}
 }

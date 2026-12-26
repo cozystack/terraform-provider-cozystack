@@ -454,23 +454,25 @@ func TestClickhouseVersionValidator(t *testing.T) {
 	}
 }
 
-func TestClickhouseBackupPlaceholdersAreTheAPIDefaults(t *testing.T) {
+func TestBackupPlaceholdersAreTheAPIDefaults(t *testing.T) {
 	t.Parallel()
 
-	paths, err := filepath.Glob("../../tools/schemagen/definitions/*/clickhouse.yaml")
-	if err != nil || len(paths) == 0 {
-		t.Fatalf("definitions = %v: %v", paths, err)
-	}
-
-	for _, file := range paths {
-		definition, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
+	for _, application := range []string{"clickhouse", "mariadb"} {
+		paths, err := filepath.Glob("../../tools/schemagen/definitions/*/" + application + ".yaml")
+		if err != nil || len(paths) == 0 {
+			t.Fatalf("definitions = %v: %v", paths, err)
 		}
 
-		for name, placeholder := range clickhouseBackupPlaceholders() {
-			if !strings.Contains(string(definition), `"default":"`+placeholder+`"`) {
-				t.Errorf("%s has no default %s, the placeholder of %s", file, placeholder, name)
+		for _, file := range paths {
+			definition, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for name, placeholder := range backupPlaceholders(application) {
+				if !strings.Contains(string(definition), `"default":"`+placeholder+`"`) {
+					t.Errorf("%s has no default %s, the placeholder of %s", file, placeholder, name)
+				}
 			}
 		}
 	}
@@ -502,7 +504,7 @@ func TestClickhouseValidatesThePlannedBackup(t *testing.T) {
 	defaulted := map[string]attr.Value{
 		attrEnabled: off, attrUseSystemBucket: off, "schedule": str(""), "s3_credentials_secret": secret(str("")), attrS3PathOverride: str(""),
 	}
-	for name, placeholder := range clickhouseBackupPlaceholders() {
+	for name, placeholder := range backupPlaceholders("clickhouse") {
 		defaulted[name] = str(placeholder)
 	}
 

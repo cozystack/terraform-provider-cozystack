@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
@@ -23,6 +24,68 @@ import (
 
 func genMariadbSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 	attributes := map[string]rschema.Attribute{
+		"backup": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cleanup_strategy": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^( *(--keep-(last|hourly|daily|weekly|monthly|yearly|tag|within|within-hourly|within-daily|within-weekly|within-monthly|within-yearly)(=| +)|-[lHdwmy](=| *))[A-Za-z0-9:_,./-]+)* *$`), "must match `^( *(--keep-(last|hourly|daily|weekly|monthly|yearly|tag|within|within-hourly|within-daily|within-weekly|within-monthly|within-yearly)(=| +)|-[lHdwmy](=| *))[A-Za-z0-9:_,./-]+)* *$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. `restic forget` options that remove old snapshots. Written to `backup.cleanupStrategy`. The chart default is `--keep-last=3 --keep-daily=3 --keep-within-weekly=1m`.",
+				},
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. Whether the chart renders the backup CronJob, which cannot start on Cozystack v1.8.0. Written to `backup.enabled`. The chart default is `false`.",
+				},
+				"restic_password": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. Password that encrypts the restic repositories. Written to `backup.resticPassword`. The chart default is the placeholder `<password>`.",
+				},
+				"s3_access_key": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 access key ID. Written to `backup.s3AccessKey`. The chart default is the placeholder `<your-access-key>`.",
+				},
+				"s3_bucket": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. Endpoint host and bucket for the backups, `<host>/<bucket>`; each database gets a restic repository under it. Written to `backup.s3Bucket`. The chart default is the placeholder `s3.example.org/mariadb-backups`.",
+				},
+				"s3_region": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[A-Za-z0-9_.-]*$`), "must match `^[A-Za-z0-9_.-]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 region. Written to `backup.s3Region`. The chart default is `us-east-1`.",
+				},
+				"s3_secret_key": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 secret access key. Written to `backup.s3SecretKey`. The chart default is the placeholder `<your-secret-key>`.",
+				},
+				"schedule": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[-0-9A-Za-z*/,@? ]*$`), "must match `^[-0-9A-Za-z*/,@? ]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. Cron schedule of the backups. Written to `backup.schedule`. The chart default is `0 2 * * *`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Deprecated scheduled backups of the chart. On Cozystack v1.8.0 none is made: the CronJob cannot start, because it reads the root password from a Secret that the chart does not create. Use a `cozystack_backup_plan` or a `cozystack_backup_job` with a BackupClass such as the platform `cozy-default` instead. With `enabled = true`, the plan is refused unless `s3_bucket`, `s3_access_key`, `s3_secret_key` and `restic_password` are set, and when `cleanup_strategy` or `schedule` is an empty string. A flag that has to survive a replacement must be set in the configuration. Written to `backup`.",
+		},
 		"databases": rschema.MapNestedAttribute{
 			Optional: true,
 			Computed: true,
@@ -156,11 +219,51 @@ func genMariadbSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		attributes[name] = legacy[name]
 	}
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack managed MariaDB instance, deployed inside a tenant namespace. The deprecated inline backup block is not managed; use the BackupClass / Plan flow instead.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack managed MariaDB instance, deployed inside a tenant namespace.", Attributes: attributes}
 }
 
 func genMariadbDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {
 	attributes := map[string]dsschema.Attribute{
+		"backup": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"cleanup_strategy": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. `restic forget` options that remove old snapshots. Read from `backup.cleanupStrategy`.",
+				},
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. Whether the chart renders the backup CronJob, which cannot start on Cozystack v1.8.0. Read from `backup.enabled`.",
+				},
+				"restic_password": dsschema.StringAttribute{
+					Computed:            true,
+					Sensitive:           true,
+					MarkdownDescription: "Deprecated. Password that encrypts the restic repositories. Read from `backup.resticPassword`.",
+				},
+				"s3_access_key": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. S3 access key ID. Read from `backup.s3AccessKey`.",
+				},
+				"s3_bucket": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. Endpoint host and bucket for the backups, `<host>/<bucket>`; each database gets a restic repository under it. Read from `backup.s3Bucket`.",
+				},
+				"s3_region": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. S3 region. Read from `backup.s3Region`.",
+				},
+				"s3_secret_key": dsschema.StringAttribute{
+					Computed:            true,
+					Sensitive:           true,
+					MarkdownDescription: "Deprecated. S3 secret access key. Read from `backup.s3SecretKey`.",
+				},
+				"schedule": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. Cron schedule of the backups. Read from `backup.schedule`.",
+				},
+			},
+			MarkdownDescription: "Deprecated scheduled backups of the chart. On Cozystack v1.8.0 none is made: the CronJob cannot start, because it reads the root password from a Secret that the chart does not create. Use a `cozystack_backup_plan` or a `cozystack_backup_job` with a BackupClass such as the platform `cozy-default` instead. Read from `backup`.",
+		},
 		"databases": dsschema.MapNestedAttribute{
 			Computed: true,
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
@@ -259,6 +362,7 @@ func genMariadbDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.S
 }
 
 type mariadbSpec struct {
+	Backup          types.Object `tfsdk:"backup"`
 	Databases       types.Map    `tfsdk:"databases"`
 	External        types.Bool   `tfsdk:"external"`
 	Replicas        types.Int64  `tfsdk:"replicas"`
@@ -272,6 +376,15 @@ type mariadbSpec struct {
 }
 
 var mariadbSpecKeys = map[string]string{
+	"backup":                     "backup",
+	"backup.cleanup_strategy":    "cleanupStrategy",
+	"backup.enabled":             "enabled",
+	"backup.restic_password":     "resticPassword",
+	"backup.s3_access_key":       "s3AccessKey",
+	"backup.s3_bucket":           "s3Bucket",
+	"backup.s3_region":           "s3Region",
+	"backup.s3_secret_key":       "s3SecretKey",
+	"backup.schedule":            "schedule",
 	"databases":                  "databases",
 	"databases.roles":            "roles",
 	"databases.roles.admin":      "admin",
@@ -296,6 +409,15 @@ func (*mariadbSpec) specKeys() map[string]string { return mariadbSpecKeys }
 
 func (*mariadbSpec) specDefaults() []string {
 	return []string{
+		"backup",
+		"backup.cleanup_strategy",
+		"backup.enabled",
+		"backup.restic_password",
+		"backup.s3_access_key",
+		"backup.s3_bucket",
+		"backup.s3_region",
+		"backup.s3_secret_key",
+		"backup.schedule",
 		"databases",
 		"external",
 		"replicas",

@@ -3,12 +3,12 @@
 page_title: "cozystack_mariadb Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed MariaDB instance, deployed inside a tenant namespace. The deprecated inline backup block is not managed; use the BackupClass / Plan flow instead.
+  A Cozystack managed MariaDB instance, deployed inside a tenant namespace.
 ---
 
 # cozystack_mariadb (Resource)
 
-A Cozystack managed MariaDB instance, deployed inside a tenant namespace. The deprecated inline backup block is not managed; use the BackupClass / Plan flow instead.
+A Cozystack managed MariaDB instance, deployed inside a tenant namespace.
 
 ## Example Usage
 
@@ -45,6 +45,7 @@ resource "cozystack_mariadb" "app" {
 
 ### Optional
 
+- `backup` (Attributes) Deprecated scheduled backups of the chart. On Cozystack v1.8.0 none is made: the CronJob cannot start, because it reads the root password from a Secret that the chart does not create. Use a `cozystack_backup_plan` or a `cozystack_backup_job` with a BackupClass such as the platform `cozy-default` instead. With `enabled = true`, the plan is refused unless `s3_bucket`, `s3_access_key`, `s3_secret_key` and `restic_password` are set, and when `cleanup_strategy` or `schedule` is an empty string. A flag that has to survive a replacement must be set in the configuration. Written to `backup`. (see [below for nested schema](#nestedatt--backup))
 - `databases` (Attributes Map) Databases keyed by name. Leaving the attribute out keeps the stored databases together with the access their roles grant. Leaving a database out of a configured map deletes it with its data, so `databases = {}` deletes every database; a refreshed plan shows the removal. Written to `databases`. (see [below for nested schema](#nestedatt--databases))
 - `external` (Boolean) Enable external access from outside the cluster. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.
 - `replicas` (Number) Number of MariaDB replicas. Written to `replicas`. The chart default is `2`.
@@ -65,6 +66,21 @@ resource "cozystack_mariadb" "app" {
 - `id` (String) Synthetic identifier in the form `namespace/name`.
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `uid` (String) Server-assigned object UID (`metadata.uid`). Stable across updates; changes on recreate.
+
+<a id="nestedatt--backup"></a>
+### Nested Schema for `backup`
+
+Optional:
+
+- `cleanup_strategy` (String) Deprecated. `restic forget` options that remove old snapshots. Written to `backup.cleanupStrategy`. The chart default is `--keep-last=3 --keep-daily=3 --keep-within-weekly=1m`.
+- `enabled` (Boolean) Deprecated. Whether the chart renders the backup CronJob, which cannot start on Cozystack v1.8.0. Written to `backup.enabled`. The chart default is `false`.
+- `restic_password` (String, Sensitive) Deprecated. Password that encrypts the restic repositories. Written to `backup.resticPassword`. The chart default is the placeholder `<password>`.
+- `s3_access_key` (String) Deprecated. S3 access key ID. Written to `backup.s3AccessKey`. The chart default is the placeholder `<your-access-key>`.
+- `s3_bucket` (String) Deprecated. Endpoint host and bucket for the backups, `<host>/<bucket>`; each database gets a restic repository under it. Written to `backup.s3Bucket`. The chart default is the placeholder `s3.example.org/mariadb-backups`.
+- `s3_region` (String) Deprecated. S3 region. Written to `backup.s3Region`. The chart default is `us-east-1`.
+- `s3_secret_key` (String, Sensitive) Deprecated. S3 secret access key. Written to `backup.s3SecretKey`. The chart default is the placeholder `<your-secret-key>`.
+- `schedule` (String) Deprecated. Cron schedule of the backups. Written to `backup.schedule`. The chart default is `0 2 * * *`.
+
 
 <a id="nestedatt--databases"></a>
 ### Nested Schema for `databases`
