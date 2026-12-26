@@ -9,6 +9,7 @@ import (
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
@@ -24,8 +25,8 @@ func genTcpbalancerSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		"external": rschema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
-			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Enable external access from outside the cluster. Written to `external`. The chart default is `false`.",
+			Default:             booldefault.StaticBool(false),
+			MarkdownDescription: "Enable external access from outside the cluster. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.",
 		},
 		"http_and_https": rschema.SingleNestedAttribute{
 			Optional: true,

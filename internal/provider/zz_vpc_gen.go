@@ -35,8 +35,8 @@ func genVpcSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					MarkdownDescription: "Logical name of the remote VPC (without \"virtualprivatecloud-\" prefix). Written to `peers.vpcName`. Required when the enclosing object is configured.",
 				},
 			}},
-			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"tenant_namespace", "vpc_name"})},
-			MarkdownDescription: "VPC peering connections (bidirectional declaration required). Written to `peers`.",
+			PlanModifiers:       []planmodifier.List{emptyWhenLeftOut()},
+			MarkdownDescription: "VPC peering connections (bidirectional declaration required). Written to `peers`. Left out of the configuration, it is planned as an empty list.",
 		},
 		"routes": rschema.ListNestedAttribute{
 			Optional: true,
@@ -67,13 +67,14 @@ func genVpcSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Computed:            true,
 					ElementType:         types.StringType,
 					Validators:          []validator.List{listvalidator.NoNullValues()},
-					MarkdownDescription: "Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.allowSubnets`.",
+					PlanModifiers:       []planmodifier.List{nullWhenLeftOut()},
+					MarkdownDescription: "Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Removing it from a configured `subnets` entry closes the subnet to them; leaving out the whole of `subnets` keeps the stored entries. Written to `subnets.allowSubnets`.",
 				},
 				"cidr": rschema.StringAttribute{
 					Optional:            true,
 					Computed:            true,
 					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[0-9A-Fa-f.:/,]*$`), "must match `^[0-9A-Fa-f.:/,]*$`")},
-					MarkdownDescription: "IP address range (CIDR). Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.cidr`.",
+					MarkdownDescription: "IP address range (CIDR). Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it; an update that only removes `peers` or `allow_subnets` does not. Written to `subnets.cidr`.",
 				},
 				"name": rschema.StringAttribute{
 					Optional:            true,

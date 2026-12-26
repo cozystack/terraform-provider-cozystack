@@ -10,7 +10,7 @@ import (
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -24,14 +24,14 @@ func genValkeySchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		"auth_enabled": rschema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
-			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Whether clients need a password. The chart generates it and stores it under the key `password` of the Secret `valkey-<name>-auth`; turning this off removes the Secret, and turning it on again generates a new password. Written to `authEnabled`. The chart default is `true`.",
+			Default:             booldefault.StaticBool(true),
+			MarkdownDescription: "Whether clients need a password. The chart generates it and stores it under the key `password` of the Secret `valkey-<name>-auth`; turning this off removes the Secret, and turning it on again generates a new password. Written to `authEnabled`. The chart default is `true`. Left out of the configuration, it is planned as `true`.",
 		},
 		"external": rschema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
-			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Whether to expose the primary outside the cluster through the LoadBalancer Service `valkey-<name>-external-lb`. Written to `external`. The chart default is `false`.",
+			Default:             booldefault.StaticBool(false),
+			MarkdownDescription: "Whether to expose the primary outside the cluster through the LoadBalancer Service `valkey-<name>-external-lb`. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.",
 		},
 		"replicas": rschema.Int64Attribute{
 			Optional:            true,

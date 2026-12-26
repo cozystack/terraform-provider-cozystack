@@ -311,6 +311,11 @@ func (e *emitter) resourceAttr(field *attr, override schemaOverride) {
 		e.printf("Validators: []validator.%s{%s},\n", info.valueType, strings.Join(field.Validators, ", "))
 	}
 
+	if field.PlanDefault != "" {
+		e.useReferencedPackages([]string{field.PlanDefault})
+		e.printf("Default: %s,\n", field.PlanDefault)
+	}
+
 	if len(field.PlanModifiers) > 0 {
 		e.use(pkgPlanMod)
 		e.useReferencedPackages(field.PlanModifiers)
@@ -331,6 +336,15 @@ func description(field *attr, override schemaOverride) string {
 	text, ok := override.Descriptions[field.SpecPath]
 	if !ok {
 		text = field.Description + keepStoredDescription(field)
+	}
+
+	switch {
+	case field.PlanDefault != "":
+		text += " Left out of the configuration, it is planned as `" + strings.Trim(field.Default, `"`) + "`."
+	case slices.Contains(field.PlanModifiers, falseWhenLeftOut):
+		text += " Left out of a configured `" + strings.TrimSuffix(field.SpecPath, "."+field.SpecKey) + "`, it is planned as `false`."
+	case field.Kind == kindList && slices.Contains(field.PlanModifiers, emptyWhenLeftOut):
+		text += " Left out of the configuration, it is planned as an empty list."
 	}
 
 	// The docs list such an attribute as optional, so the description carries
@@ -429,7 +443,7 @@ func (e *emitter) useReferencedPackages(expressions []string) {
 
 	for _, pkg := range []string{
 		"stringplanmodifier", "int64planmodifier", "float64planmodifier", "boolplanmodifier",
-		"objectplanmodifier", "listplanmodifier", "mapplanmodifier",
+		"objectplanmodifier", "listplanmodifier", "mapplanmodifier", "booldefault", "stringdefault",
 	} {
 		if strings.Contains(joined, pkg+".") {
 			e.use(`"github.com/hashicorp/terraform-plugin-framework/resource/schema/` + pkg + `"`)

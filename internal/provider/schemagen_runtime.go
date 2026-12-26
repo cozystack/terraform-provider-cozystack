@@ -458,8 +458,8 @@ func (l nameLimit) PlanModifyString(_ context.Context, req planmodifier.StringRe
 	}
 }
 
-// emptyWhenLeftOut is for an optional and computed map whose entries grant
-// access: left out of the configuration, it plans an empty map, so a create
+// emptyWhenLeftOut is for an optional and computed map or list whose entries
+// grant access: left out of the configuration, it plans an empty one, so a create
 // sends one that the installation defaults do not fill, and an update shows
 // whose access it revokes. A null in the state of an existing object stays
 // alone, because a plan over it cannot show the live entries.
@@ -468,7 +468,7 @@ func emptyWhenLeftOut() emptyWhenLeftOutModifier { return emptyWhenLeftOutModifi
 type emptyWhenLeftOutModifier struct{}
 
 func (emptyWhenLeftOutModifier) Description(context.Context) string {
-	return "plans an empty map when the configuration leaves the map out"
+	return "plans an empty value when the configuration leaves the attribute out"
 }
 
 func (m emptyWhenLeftOutModifier) MarkdownDescription(ctx context.Context) string {
@@ -479,6 +479,65 @@ func (emptyWhenLeftOutModifier) PlanModifyMap(ctx context.Context, req planmodif
 	if req.ConfigValue.IsNull() && (req.State.Raw.IsNull() || !req.StateValue.IsNull()) {
 		resp.PlanValue = types.MapValueMust(req.StateValue.ElementType(ctx), map[string]attr.Value{})
 	}
+}
+
+func (emptyWhenLeftOutModifier) PlanModifyList(ctx context.Context, req planmodifier.ListRequest, resp *planmodifier.ListResponse) {
+	if req.ConfigValue.IsNull() && (req.State.Raw.IsNull() || !req.StateValue.IsNull()) {
+		resp.PlanValue = types.ListValueMust(req.StateValue.ElementType(ctx), []attr.Value{})
+	}
+}
+
+// nullWhenLeftOut is for a list that grants access in the elements of a list of
+// objects and that the API leaves out while it is unset: a configured element
+// without it plans null, so the update leaves the key out. An element of a list
+// the configuration leaves out keeps its value with the list. A stored empty
+// list, which grants nothing, is no reason for an update.
+func nullWhenLeftOut() nullWhenLeftOutModifier { return nullWhenLeftOutModifier{} }
+
+type nullWhenLeftOutModifier struct{}
+
+func (nullWhenLeftOutModifier) Description(context.Context) string {
+	return "plans null when a configured element leaves the list out"
+}
+
+func (m nullWhenLeftOutModifier) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (nullWhenLeftOutModifier) PlanModifyList(ctx context.Context, req planmodifier.ListRequest, resp *planmodifier.ListResponse) {
+	if req.ConfigValue.IsNull() && configuresParent(ctx, req.Config, req.Path) && (resp.PlanValue.IsUnknown() || len(resp.PlanValue.Elements()) > 0) {
+		resp.PlanValue = types.ListNull(req.PlanValue.ElementType(ctx))
+	}
+}
+
+// falseWhenLeftOut is for a switch that grants access inside a block: a
+// configured block without it plans false. A schema default would also plan
+// false for a stored block that the configuration leaves out.
+func falseWhenLeftOut() falseWhenLeftOutModifier { return falseWhenLeftOutModifier{} }
+
+type falseWhenLeftOutModifier struct{}
+
+func (falseWhenLeftOutModifier) Description(context.Context) string {
+	return "plans false when a configured block leaves the attribute out"
+}
+
+func (m falseWhenLeftOutModifier) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (falseWhenLeftOutModifier) PlanModifyBool(ctx context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
+	if req.ConfigValue.IsNull() && configuresParent(ctx, req.Config, req.Path) {
+		resp.PlanValue = types.BoolValue(false)
+	}
+}
+
+// configuresParent reports whether the configuration sets the object that
+// holds the attribute at attributePath.
+func configuresParent(ctx context.Context, config tfsdk.Config, attributePath path.Path) bool {
+	var parent types.Object
+	diags := config.GetAttribute(ctx, attributePath.ParentPath(), &parent)
+
+	return !diags.HasError() && !parent.IsNull() && !parent.IsUnknown()
 }
 
 // configuredPathsKey names the private state entry in which Create and Update
@@ -562,13 +621,19 @@ func hasClearWhenLeftOut(attributes map[string]rschema.Attribute) bool {
 }
 
 func carriesClearWhenLeftOut(attribute rschema.Attribute) bool {
+	return carriesModifier[clearWhenLeftOutModifier](attribute)
+}
+
+// carriesModifier reports whether a schema attribute has a plan modifier of
+// type M.
+func carriesModifier[M any](attribute any) bool {
 	modifiers := reflect.ValueOf(attribute).FieldByName("PlanModifiers")
 	if !modifiers.IsValid() {
 		return false
 	}
 
 	for i := range modifiers.Len() {
-		if _, ok := reflect.TypeAssert[clearWhenLeftOutModifier](modifiers.Index(i)); ok {
+		if _, ok := reflect.TypeAssert[M](modifiers.Index(i)); ok {
 			return true
 		}
 	}

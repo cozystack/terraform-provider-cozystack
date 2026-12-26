@@ -30,7 +30,7 @@ data "cozystack_vpn" "gateway" {
 ### Read-Only
 
 - `chart_version` (String) Deployed chart version.
-- `external` (Boolean) Enable external access from outside the cluster. Read from `external`. The chart default is `false`.
+- `external` (Boolean) The `externalTrafficPolicy` of the service without `external_ips`: `Local` for `true`, `Cluster` for `false`. With `external_ips` it is `Cluster` whatever the value. On Cozystack v1.8.0 the service of a VPN is public with either value. Read from `external`. The chart default is `false`.
 - `external_ips` (List of String) List of externalIPs for service. Read from `externalIPs`.
 - `host` (String) Host used to substitute into generated URLs: a DNS name, an IPv4 address or an IPv6 address. Read from `host`. The chart default is an empty string.
 - `id` (String) Synthetic identifier `namespace/name`.

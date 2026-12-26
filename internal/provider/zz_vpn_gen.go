@@ -10,7 +10,7 @@ import (
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
@@ -25,8 +25,8 @@ func genVpnSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		"external": rschema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
-			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Enable external access from outside the cluster. Written to `external`. The chart default is `false`.",
+			Default:             booldefault.StaticBool(false),
+			MarkdownDescription: "The `externalTrafficPolicy` of the service without `external_ips`: `Local` for `true`, `Cluster` for `false`. With `external_ips` it is `Cluster` whatever the value. On Cozystack v1.8.0 the service of a VPN is public with either value. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.",
 		},
 		"external_ips": rschema.ListAttribute{
 			Optional:            true,
@@ -105,7 +105,7 @@ func genVpnDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schem
 	attributes := map[string]dsschema.Attribute{
 		"external": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "Enable external access from outside the cluster. Read from `external`. The chart default is `false`.",
+			MarkdownDescription: "The `externalTrafficPolicy` of the service without `external_ips`: `Local` for `true`, `Cluster` for `false`. With `external_ips` it is `Cluster` whatever the value. On Cozystack v1.8.0 the service of a VPN is public with either value. Read from `external`. The chart default is `false`.",
 		},
 		"external_ips": dsschema.ListAttribute{
 			Computed:            true,

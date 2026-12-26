@@ -237,7 +237,8 @@ func besideExclusiveSibling(ctx context.Context, plan tfsdk.Plan, attributePath 
 
 // markKnownNulls marks unknown each known null the plan holds for a computed
 // attribute without a default, those inside a block the configuration leaves out
-// only with inLeftOutBlocks, and those beside a set exclusive sibling never.
+// only with inLeftOutBlocks, and never those beside a set exclusive sibling or
+// those that nullWhenLeftOut plans in a configured block.
 func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse, inLeftOutBlocks bool) {
 	marked, err := tftypes.Transform(resp.Plan.Raw, func(attributePath *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
 		if !value.IsKnown() || !value.IsNull() || len(attributePath.Steps()) == 0 {
@@ -250,7 +251,8 @@ func markKnownNulls(ctx context.Context, req resource.ModifyPlanRequest, resp *r
 		}
 
 		// The configuration has no value at a path below a null.
-		if _, _, err := tftypes.WalkAttributePath(req.Config.Raw, attributePath); err != nil && !inLeftOutBlocks {
+		_, _, err = tftypes.WalkAttributePath(req.Config.Raw, attributePath)
+		if leftOut := err != nil; leftOut && !inLeftOutBlocks || !leftOut && carriesModifier[nullWhenLeftOutModifier](attribute) {
 			return value, nil
 		}
 

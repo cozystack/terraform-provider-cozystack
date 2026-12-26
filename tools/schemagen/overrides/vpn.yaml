@@ -3,8 +3,9 @@ type: vpn
 definition: vpn.yaml
 keepStored: true
 attributes:
+  external: {followConfig: true}
   users:
-    planModifiers: ['emptyWhenLeftOut()']
+    followConfig: true
   users.password:
     sensitive: true
     planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]
@@ -13,6 +14,7 @@ resource:
   replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
+    external: "The `externalTrafficPolicy` of the service without `external_ips`: `Local` for `true`, `Cluster` for `false`. With `external_ips` it is `Cluster` whatever the value. On Cozystack v1.8.0 the service of a VPN is public with either value. Written to `external`. The chart default is `false`."
     externalIPs: "External IPs for the service. With none, the chart creates a LoadBalancer service. Written to `externalIPs`."
     users: "VPN users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`."
     users.password: "Password for the user. The chart generates a password only for a user it holds none for, so emptying a password leaves the old one valid; to revoke it, set a new value. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
@@ -20,6 +22,7 @@ dataSource:
   description: "Read an existing Cozystack VPN by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
+    external: "The `externalTrafficPolicy` of the service without `external_ips`: `Local` for `true`, `Cluster` for `false`. With `external_ips` it is `Cluster` whatever the value. On Cozystack v1.8.0 the service of a VPN is public with either value. Read from `external`. The chart default is `false`."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
     users: "VPN users keyed by user name. Read from `users`."
     users.password: "Password stored in the spec; null when the spec holds none. Read from `users.password`."

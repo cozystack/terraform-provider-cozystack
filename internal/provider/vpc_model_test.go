@@ -320,13 +320,19 @@ func updatedVPCSubnets(entries ...map[string]any) []any {
 func TestVPCValuesRemovedFromASubnet(t *testing.T) {
 	t.Parallel()
 
-	kept, _ := fullVPCSpec()["subnets"].([]any)
+	closed, _ := fullVPCSpec()["subnets"].([]any)
+	delete(closed[0].(map[string]any), "allowSubnets")
 
 	for name, tt := range map[string]struct {
 		change func(*vpcResourceModel)
 		want   []any
 	}{
-		"nothing else changes": {func(*vpcResourceModel) {}, kept},
+		"nothing else changes": {func(*vpcResourceModel) {}, closed},
+		"the peers go too": {
+			func(config *vpcResourceModel) {
+				config.Peers = types.ListNull(config.Peers.ElementType(context.Background()))
+			}, closed,
+		},
 		"another attribute changes": {
 			func(config *vpcResourceModel) { config.WaitTimeout = types.StringValue("20m") },
 			updatedVPCSubnets(map[string]any{"name": "web"}, map[string]any{"name": "db"}),
@@ -459,7 +465,7 @@ func TestVPCListsAreMatchedByWhatIdentifiesAnEntry(t *testing.T) {
 	t.Parallel()
 
 	for name, want := range map[string]string{
-		"subnets": "name", "peers": "tenant_namespace, vpc_name", "routes": "cidr, next_hop_ip",
+		"subnets": "name", "routes": "cidr, next_hop_ip",
 	} {
 		list, _ := vpcSchema().Attributes[name].(rschema.ListNestedAttribute)
 		if len(list.PlanModifiers) != 1 {

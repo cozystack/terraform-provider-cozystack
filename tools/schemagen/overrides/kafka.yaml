@@ -3,19 +3,20 @@ type: kafka
 definition: kafka.yaml
 keepStored: true
 attributes:
+  external: {followConfig: true}
   topics:
     key: ["name"]
   topics.config:
     validators: ["jsonObject()"]
   users:
-    planModifiers: ['emptyWhenLeftOut()']
+    followConfig: true
     validators: ["kafkaUserNames()"]
 resource:
   description: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace."
   replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
-    external: "Enable external access from outside the cluster. The external listener on port 9094 accepts only the SCRAM-SHA-512 users declared in `users`. Removing the attribute from the configuration keeps the access; set `external = false` to close it. Written to `external`. The chart default is `false`."
+    external: "Enable external access from outside the cluster. The external listener on port 9094 accepts only the SCRAM-SHA-512 users declared in `users`. Written to `external`. The chart default is `false`."
     kafka: "Kafka broker configuration. Written to `kafka`."
     kafka.controllerStorageSize: "Persistent Volume size for the metadata of each KRaft controller. Written to `kafka.controllerStorageSize`. The chart default is `5Gi`."
     kafka.replicas: "Number of Kafka brokers. A cluster created with one broker gets one KRaft controller, any other gets three, and a later change does not alter that count. Written to `kafka.replicas`. The chart default is `3`."

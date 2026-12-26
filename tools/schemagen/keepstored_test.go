@@ -146,11 +146,11 @@ func TestKeepStoredRejectsWhatItCannotKeep(t *testing.T) {
 		},
 		"key on a list the resource replaces": {
 			func(o *kindOverrides) { o.Attributes["legacy"] = attributeOverride{Key: []string{"name"}} },
-			"legacy: validators, plan modifiers, key or keepWhole of an attribute the resource replaces",
+			"legacy: validators, plan modifiers, key, keepWhole or followConfig of an attribute the resource replaces",
 		},
 		"keepWhole on a list the resource replaces": {
 			func(o *kindOverrides) { o.Attributes["legacy"] = attributeOverride{KeepWhole: true} },
-			"legacy: validators, plan modifiers, key or keepWhole of an attribute the resource replaces",
+			"legacy: validators, plan modifiers, key, keepWhole or followConfig of an attribute the resource replaces",
 		},
 		"key on a list cleared when left out": {
 			func(o *kindOverrides) { o.Attributes["resources.peers"] = attributeOverride{Key: []string{"name"}} },
@@ -285,6 +285,92 @@ func TestKeepStoredBlocksAndPresetsAreDescribed(t *testing.T) {
 			if strings.Contains(code, lack) {
 				t.Errorf("%s: generated code has %s", name, lack)
 			}
+		}
+	}
+}
+
+const followConfigSchema = `{"type":"object","properties":{
+	"open":{"type":"boolean","default":false},
+	"method":{"type":"string","default":"PortList"},
+	"note":{"type":"string"},
+	"count":{"type":"integer","default":1},
+	"peers":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"open":{"type":"boolean","default":false}}}},
+	"users":{"type":"object","default":{},"additionalProperties":{"type":"object","properties":{"role":{"type":"string"}}}},
+	"disks":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"allow":{"type":"array","items":{"type":"string"}}}}},
+	"gateway":{"type":"object","default":{},"properties":{"open":{"type":"boolean","default":false},"nat":{"type":"boolean","default":true},"class":{"type":"string"}}}
+}}`
+
+func TestFollowConfigPlansTheDefault(t *testing.T) {
+	t.Parallel()
+
+	definitions, overridesDir := writeFixture(t, followConfigSchema, fixtureIdentity+`keepStored: true
+attributes:
+  open: {followConfig: true}
+  method: {followConfig: true}
+  peers: {followConfig: true}
+  users: {followConfig: true}
+  disks: {key: ["name"]}
+  disks.allow: {followConfig: true}
+  gateway.open: {followConfig: true}
+`)
+
+	files, err := generate(definitions, overridesDir, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	code := string(files["zz_widget_gen.go"])
+	for _, want := range []string{
+		"Left out of the configuration, it is planned as `false`\\.\"",
+		`Default:\s+booldefault\.StaticBool\(false\),`,
+		"Left out of the configuration, it is planned as `PortList`\\.\"",
+		`Default:\s+stringdefault\.StaticString\("PortList"\),`,
+		`Left out of the configuration, it is planned as an empty list\."`,
+		`planmodifier\.List\{emptyWhenLeftOut\(\)\}`,
+		`planmodifier\.Map\{emptyWhenLeftOut\(\)\}`,
+		`planmodifier\.List\{nullWhenLeftOut\(\)\}`,
+		"Left out of a configured `gateway`, it is planned as `false`\\.\"",
+		`planmodifier\.Bool\{falseWhenLeftOut\(\)\}`,
+		`"github\.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"`,
+		`"github\.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"`,
+	} {
+		if !regexp.MustCompile(want).MatchString(code) {
+			t.Errorf("generated code lacks %s", want)
+		}
+	}
+}
+
+func TestFollowConfigIsRefusedWithoutARule(t *testing.T) {
+	t.Parallel()
+
+	const noRule, noNestedRule = "followConfig has no rule for this attribute", "followConfig has no rule for this nested attribute"
+
+	for name, tt := range map[string]struct{ overrides, message string }{
+		"without keepStored": {"attributes: {open: {followConfig: true}}", "open: followConfig without keepStored"},
+		"with plan modifiers": {
+			"keepStored: true\nattributes: {open: {followConfig: true, planModifiers: []}}",
+			"open: followConfig excludes planModifiers, key and keepWhole",
+		},
+		"with a key": {
+			"keepStored: true\nattributes: {peers: {followConfig: true, key: [\"name\"]}}",
+			"peers: followConfig excludes planModifiers, key and keepWhole",
+		},
+		"no default":        {"keepStored: true\nattributes: {note: {followConfig: true}}", "note: followConfig needs a default"},
+		"number":            {"keepStored: true\nattributes: {count: {followConfig: true}}", "count: " + noRule},
+		"block":             {"keepStored: true\nattributes: {gateway: {followConfig: true}}", "gateway: " + noRule},
+		"nested true":       {"keepStored: true\nattributes: {gateway.nat: {followConfig: true}}", "gateway.nat: " + noNestedRule},
+		"nested no default": {"keepStored: true\nattributes: {gateway.class: {followConfig: true}}", "gateway.class: " + noNestedRule},
+		"switch in a list":  {"keepStored: true\nattributes: {peers.open: {followConfig: true}}", "peers.open: " + noNestedRule},
+		"replaced": {
+			"keepStored: true\nattributes: {open: {followConfig: true}}\nresource: {replace: [\"open\"]}",
+			"open: validators, plan modifiers, key, keepWhole or followConfig of an attribute the resource replaces",
+		},
+	} {
+		definitions, overridesDir := writeFixture(t, followConfigSchema, fixtureIdentity+tt.overrides+"\n")
+
+		_, err := generate(definitions, overridesDir, "fixture")
+		if err == nil || !strings.Contains(err.Error(), tt.message) {
+			t.Errorf("%s: error = %v, want one containing %q", name, err, tt.message)
 		}
 	}
 }

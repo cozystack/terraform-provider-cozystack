@@ -8,7 +8,7 @@ attributes:
   backup.s3SecretKey:
     sensitive: true
   users:
-    planModifiers: ['emptyWhenLeftOut()']
+    followConfig: true
   users.password:
     sensitive: true
     planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]

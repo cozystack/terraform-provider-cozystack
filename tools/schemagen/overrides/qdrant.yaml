@@ -2,6 +2,8 @@ kind: Qdrant
 type: qdrant
 definition: qdrant.yaml
 keepStored: true
+attributes:
+  external: {followConfig: true}
 resource:
   description: "A Cozystack managed Qdrant vector database, deployed inside a tenant namespace."
   replace: ["schedulingClass"]

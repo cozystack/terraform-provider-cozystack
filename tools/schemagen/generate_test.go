@@ -168,11 +168,11 @@ func TestOverridesRejectWhatTheDefinitionLacks(t *testing.T) {
 		},
 		"validators of a replaced resource attribute": {
 			"attributes:\n  size: {validators: []}\nresource:\n  replace: [\"size\"]\n",
-			"size: validators, plan modifiers, key or keepWhole of an attribute the resource replaces",
+			"size: validators, plan modifiers, key, keepWhole or followConfig of an attribute the resource replaces",
 		},
 		"plan modifiers below a replaced resource attribute": {
 			"attributes:\n  extra.one: {planModifiers: []}\nresource:\n  replace: [\"extra\"]\n",
-			"extra.one: validators, plan modifiers, key or keepWhole of an attribute the resource replaces",
+			"extra.one: validators, plan modifiers, key, keepWhole or followConfig of an attribute the resource replaces",
 		},
 		"unknown data source replace key":   {"dataSource:\n  replace: [\"nope\"]\n", "nope: not in the definition"},
 		"nested data source replace key":    {"dataSource:\n  replace: [\"extra.one\"]\n", "extra.one: replace takes top-level keys only"},

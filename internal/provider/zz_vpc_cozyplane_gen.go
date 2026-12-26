@@ -41,8 +41,8 @@ func genVpcCozyplaneSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				"ingress_load_balancer": rschema.BoolAttribute{
 					Optional:            true,
 					Computed:            true,
-					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Whether the gateway admits traffic of LoadBalancer Services to the workloads of the VPC. Written to `gateway.ingressLoadBalancer`. The chart default is `false`.",
+					PlanModifiers:       []planmodifier.Bool{falseWhenLeftOut()},
+					MarkdownDescription: "Whether the gateway admits traffic of LoadBalancer Services to the workloads of the VPC. Written to `gateway.ingressLoadBalancer`. The chart default is `false`. Left out of a configured `gateway`, it is planned as `false`.",
 				},
 				"load_balancer_class": rschema.StringAttribute{
 					Optional:            true,
@@ -58,7 +58,7 @@ func genVpcCozyplaneSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Gateway between the VPC and the outside. Removing the block, or a field of it, from the configuration keeps the stored value, so set `enabled = false` to remove the gateway. Written to `gateway`.",
+			MarkdownDescription: "Gateway between the VPC and the outside. Removing the block, or a field of it other than `ingress_load_balancer`, from the configuration keeps the stored value, so set `enabled = false` to remove the gateway. Written to `gateway`.",
 		},
 		"mtu": rschema.Int64Attribute{
 			Optional:            true,
@@ -83,8 +83,8 @@ func genVpcCozyplaneSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					MarkdownDescription: "Name of the remote VPC, without the `virtualprivatecloud-` prefix. Written to `peers.vpcName`. Required when the enclosing object is configured.",
 				},
 			}},
-			PlanModifiers:       []planmodifier.List{keepStoredElementsByKey([]string{"tenant_namespace", "vpc_name"})},
-			MarkdownDescription: "VPCs to peer with. A peering works only while the other VPC lists this one too. Written to `peers`.",
+			PlanModifiers:       []planmodifier.List{emptyWhenLeftOut()},
+			MarkdownDescription: "VPCs to peer with. A peering works only while the other VPC lists this one too. Written to `peers`. Left out of the configuration, it is planned as an empty list.",
 		},
 	}
 

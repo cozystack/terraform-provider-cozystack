@@ -6,14 +6,14 @@ attributes:
   cidrs:
     required: true
     validators: ["listvalidator.NoNullValues()", "listvalidator.SizeAtLeast(1)", "listvalidator.ValueStringsAre(canonicalCIDR())"]
-  peers:
-    key: ["tenantNamespace", "vpcName"]
+  peers: {followConfig: true}
+  gateway.ingressLoadBalancer: {followConfig: true}
 resource:
   description: "A Cozystack virtual private cloud (VPC) on a cluster with the `cozyplane` networking variant, deployed inside a tenant namespace. On any other variant use `cozystack_vpc`: both write a `VirtualPrivateCloud`, and the API accepts this one there, but the chart ignores every setting except `peers`."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
     cidrs: "Address ranges of the VPC, each in canonical form: `10.0.0.0/24`, not `10.0.0.5/24`. The API of Cozystack v1.8.0 accepts an empty list, but no VPC appears, so the provider requires at least one. On Cozystack v1.8.0 workloads get addresses only from the first range, so an IPv4 and an IPv6 range together do not make the VPC dual-stack. The ranges may overlap with those of another VPC, unless the two are peers. Written to `cidrs`."
-    gateway: "Gateway between the VPC and the outside. Removing the block, or a field of it, from the configuration keeps the stored value, so set `enabled = false` to remove the gateway. Written to `gateway`."
+    gateway: "Gateway between the VPC and the outside. Removing the block, or a field of it other than `ingress_load_balancer`, from the configuration keeps the stored value, so set `enabled = false` to remove the gateway. Written to `gateway`."
     gateway.enabled: "Whether the VPC has a gateway. `false` removes it together with the NAT gateway, the default routes and the default route table that the platform created for it; other routes that use them stop working. Without the gateway the other fields have no effect. Written to `gateway.enabled`. The chart default is `false`."
     gateway.ingressLoadBalancer: "Whether the gateway admits traffic of LoadBalancer Services to the workloads of the VPC. Written to `gateway.ingressLoadBalancer`. The chart default is `false`."
     gateway.loadBalancerClass: "LoadBalancer implementation that allocates the external address for outgoing traffic; empty selects the cluster default. On Cozystack v1.8.0 a change has no effect once the LoadBalancer Service for that address exists, even while the address is pending. Written to `gateway.loadBalancerClass`. The chart default is an empty string."

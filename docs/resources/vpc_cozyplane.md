@@ -37,9 +37,9 @@ resource "cozystack_vpc_cozyplane" "net" {
 
 ### Optional
 
-- `gateway` (Attributes) Gateway between the VPC and the outside. Removing the block, or a field of it, from the configuration keeps the stored value, so set `enabled = false` to remove the gateway. Written to `gateway`. (see [below for nested schema](#nestedatt--gateway))
+- `gateway` (Attributes) Gateway between the VPC and the outside. Removing the block, or a field of it other than `ingress_load_balancer`, from the configuration keeps the stored value, so set `enabled = false` to remove the gateway. Written to `gateway`. (see [below for nested schema](#nestedatt--gateway))
 - `mtu` (Number) MTU of the VPC; `0` selects the platform default. On Cozystack v1.8.0 it has no effect while the cozyplane agent has an MTU of its own, `1450` by default. Any other value outside 576 to 65535 is refused only after the apply: no VPC appears, or an existing one keeps its address ranges and MTU. Written to `mtu`. The chart default is `0`.
-- `peers` (Attributes List) VPCs to peer with. A peering works only while the other VPC lists this one too. Written to `peers`. (see [below for nested schema](#nestedatt--peers))
+- `peers` (Attributes List) VPCs to peer with. A peering works only while the other VPC lists this one too. Written to `peers`. Left out of the configuration, it is planned as an empty list. (see [below for nested schema](#nestedatt--peers))
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -56,7 +56,7 @@ resource "cozystack_vpc_cozyplane" "net" {
 Optional:
 
 - `enabled` (Boolean) Whether the VPC has a gateway. `false` removes it together with the NAT gateway, the default routes and the default route table that the platform created for it; other routes that use them stop working. Without the gateway the other fields have no effect. Written to `gateway.enabled`. The chart default is `false`.
-- `ingress_load_balancer` (Boolean) Whether the gateway admits traffic of LoadBalancer Services to the workloads of the VPC. Written to `gateway.ingressLoadBalancer`. The chart default is `false`.
+- `ingress_load_balancer` (Boolean) Whether the gateway admits traffic of LoadBalancer Services to the workloads of the VPC. Written to `gateway.ingressLoadBalancer`. The chart default is `false`. Left out of a configured `gateway`, it is planned as `false`.
 - `load_balancer_class` (String) LoadBalancer implementation that allocates the external address for outgoing traffic; empty selects the cluster default. On Cozystack v1.8.0 a change has no effect once the LoadBalancer Service for that address exists, even while the address is pending. Written to `gateway.loadBalancerClass`. The chart default is an empty string.
 - `nat` (Boolean) Whether the gateway gives workloads without an external address of their own a shared one for outgoing traffic. `false` removes the NAT gateway with that address, and the default routes and the default route table that the platform created for it; other routes that use them stop working. Written to `gateway.nat`. The chart default is `true`.
 

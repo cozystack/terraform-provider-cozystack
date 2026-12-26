@@ -3,20 +3,20 @@ type: vpc
 definition: virtualprivatecloud.yaml
 keepStored: true
 attributes:
-  peers:
-    key: ["tenantNamespace", "vpcName"]
+  peers: {followConfig: true}
   routes:
     key: ["cidr", "nextHopIP"]
   subnets:
     key: ["name"]
   subnets.allowSubnets:
+    followConfig: true
     validators: ["listvalidator.NoNullValues()"]
 resource:
   description: "A Cozystack virtual private cloud (VPC), deployed inside a tenant namespace. On a cluster with the `cozyplane` networking variant use `cozystack_vpc_cozyplane`: the API accepts this resource there, but no VPC appears, because the resource does not write the `cidrs` it needs."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
-    subnets.allowSubnets: "Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.allowSubnets`."
-    subnets.cidr: "IP address range (CIDR). Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it. Written to `subnets.cidr`."
+    subnets.allowSubnets: "Additional source CIDRs admitted into this private subnet, such as remote networks routed in through a gateway VM. Removing it from a configured `subnets` entry closes the subnet to them; leaving out the whole of `subnets` keeps the stored entries. Written to `subnets.allowSubnets`."
+    subnets.cidr: "IP address range (CIDR). Once the value is removed from a configured `subnets` entry, the spec keeps it until an update that changes another attribute drops it; an update that only removes `peers` or `allow_subnets` does not. Written to `subnets.cidr`."
 dataSource:
   description: "Read an existing Cozystack VPC by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]

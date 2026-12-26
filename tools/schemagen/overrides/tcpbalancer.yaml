@@ -2,6 +2,8 @@ kind: TCPBalancer
 type: tcpbalancer
 definition: tcp-balancer.yaml
 keepStored: true
+attributes:
+  external: {followConfig: true}
 resource:
   description: "A Cozystack managed TCP balancer, deployed inside a tenant namespace."
   replace: ["schedulingClass"]

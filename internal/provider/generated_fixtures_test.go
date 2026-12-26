@@ -11,6 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -271,12 +273,47 @@ func withTypedNullsIn(ctx context.Context, schema rschema.Schema, model any) {
 	}
 }
 
+// planDefaultWhenLeftOut is the value that attribute plans over a stored one
+// when the configuration leaves it out, or nil.
+func planDefaultWhenLeftOut(attribute rschema.Attribute) attr.Value {
+	ctx := context.Background()
+
+	switch typed := attribute.(type) {
+	case rschema.BoolAttribute:
+		if typed.Default != nil {
+			var resp defaults.BoolResponse
+
+			typed.Default.DefaultBool(ctx, defaults.BoolRequest{}, &resp)
+
+			return resp.PlanValue
+		}
+	case rschema.StringAttribute:
+		if typed.Default != nil {
+			var resp defaults.StringResponse
+
+			typed.Default.DefaultString(ctx, defaults.StringRequest{}, &resp)
+
+			return resp.PlanValue
+		}
+	case rschema.ListNestedAttribute:
+		if slices.Contains(typed.PlanModifiers, planmodifier.List(emptyWhenLeftOut())) {
+			elementType, _ := typed.GetType().(types.ListType)
+
+			return types.ListValueMust(elementType.ElemType, []attr.Value{})
+		}
+	}
+
+	return nil
+}
+
 // withoutComputedValues resets every field of spec, a pointer to a generated
-// spec struct, whose attribute schema marks computed.
+// spec struct, whose stored value the provider keeps when the configuration
+// leaves the attribute out, and every map that it empties.
 func withoutComputedValues(schema rschema.Schema, spec any) {
 	fields := reflect.ValueOf(spec).Elem()
 	for i := range fields.NumField() {
-		if schema.Attributes[fields.Type().Field(i).Tag.Get("tfsdk")].IsComputed() {
+		attribute := schema.Attributes[fields.Type().Field(i).Tag.Get("tfsdk")]
+		if attribute.IsComputed() && planDefaultWhenLeftOut(attribute) == nil {
 			fields.Field(i).SetZero()
 		}
 	}

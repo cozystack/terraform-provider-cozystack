@@ -4,6 +4,8 @@ definition: vm-instance.yaml
 skip: ["subnets"]
 keepStored: true
 attributes:
+  external: {followConfig: true}
+  externalMethod: {followConfig: true}
   disks:
     key: ["name"]
   networks:
@@ -22,6 +24,7 @@ resource:
   descriptions:
     disks.bootOrder: "Boot priority of the disk, 1 being tried first. Unset falls back to the disk's position in `disks` (the first disk gets 1), so set it to boot from a disk other than the first, such as an attached installer or rescue ISO, without reordering the list. Effective boot orders must be unique across disks: when one disk is given a value that another takes from its position, set both. Once the value is removed from a configured `disks` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `resources` or `firmware` values does not. Written to `disks.bootOrder`."
     disks.bus: "Disk bus type (e.g. `sata`). Once the value is removed from a configured `disks` entry, the spec keeps it until an update that changes another attribute drops it; an update that only clears `resources` or `firmware` values does not. Written to `disks.bus`."
+    externalMethod: "How `external` exposes the VM. `WholeIP` passes all traffic to the address of the VM. `PortList` passes only the TCP ports in `external_ports`, which keeps its stored value when left out, and ICMP unless `external_allow_icmp` is `false`. Written to `externalMethod`. The chart default is `PortList`."
     firmware.efiPersistent: "Persist EFI NVRAM (e.g. enrolled Secure Boot keys, such as an updated Microsoft UEFI CA) across reboots. Only applies when `bootloader` is `uefi`. Written to `firmware.efiPersistent`."
     firmware.secureBoot: "Enable UEFI Secure Boot. Only applies when `bootloader` is `uefi`. Written to `firmware.secureBoot`."
     instanceType: "Virtual Machine instance type. Ignored while `resources` sizes the VM, with whole-number `cpu` and `sockets` and a `memory`, stored `resources` that the configuration leaves out included. Written to `instanceType`. The chart default is `u1.medium`."
