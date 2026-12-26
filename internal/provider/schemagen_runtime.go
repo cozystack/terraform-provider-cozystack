@@ -554,7 +554,7 @@ func (m nullWhenLeftOutModifier) PlanModifyObject(ctx context.Context, req planm
 	if m.empty {
 		values := make(map[string]attr.Value, len(attributes))
 		for name, valueType := range attributes {
-			values[name], _ = valueType.ValueFromTerraform(ctx, tftypes.NewValue(valueType.TerraformType(ctx), nil))
+			values[name] = nullOf(ctx, valueType)
 		}
 
 		resp.PlanValue = types.ObjectValueMust(attributes, values)
@@ -580,6 +580,111 @@ func (falseWhenLeftOutModifier) PlanModifyBool(ctx context.Context, req planmodi
 	if req.ConfigValue.IsNull() && configuresParent(ctx, req.Config, req.Path) {
 		resp.PlanValue = types.BoolValue(false)
 	}
+}
+
+// defaultsWhenLeftOut is for a block that grants access and whose fields all
+// have an API default: whatever the configuration leaves out of it, or the whole
+// block, is planned as that default. A field that is null in the state of an
+// existing object stays alone, as with emptyWhenLeftOut. The parameter is the
+// block of defaults as JSON.
+func defaultsWhenLeftOut(block string) defaultsWhenLeftOutModifier {
+	return defaultsWhenLeftOutModifier{block}
+}
+
+type defaultsWhenLeftOutModifier struct{ block string }
+
+func (defaultsWhenLeftOutModifier) Description(context.Context) string {
+	return "plans the API default of each field that the configuration leaves out"
+}
+
+func (m defaultsWhenLeftOutModifier) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (m defaultsWhenLeftOutModifier) PlanModifyObject(ctx context.Context, req planmodifier.ObjectRequest, resp *planmodifier.ObjectResponse) {
+	var stored attr.Value
+	if !req.State.Raw.IsNull() {
+		stored = req.StateValue
+	}
+
+	block, err := decodeSpecJSON(m.block)
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid defaults", err.Error())
+
+		return
+	}
+
+	defaults := blockOfDefaults(ctx, block, req.PlanValue.Type(ctx), &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.PlanValue, _ = withDefaults(ctx, req.ConfigValue, stored, defaults).(types.Object)
+}
+
+func blockOfDefaults(ctx context.Context, raw any, valueType attr.Type, diags *diag.Diagnostics) attr.Value {
+	blockType, isBlock := valueType.(types.ObjectType)
+	if !isBlock {
+		return flattenSpecValue(ctx, raw, valueType, "", nil, diags)
+	}
+
+	fields, _ := raw.(map[string]any)
+	values := make(map[string]attr.Value, len(blockType.AttrTypes))
+
+	for name, fieldType := range blockType.AttrTypes {
+		values[name] = blockOfDefaults(ctx, fields[name], fieldType, diags)
+	}
+
+	return types.ObjectValueMust(blockType.AttrTypes, values)
+}
+
+// withDefaults returns configured with its default in place of every null in it
+// that is not null in stored too. A nil stored value has no object in state.
+func withDefaults(ctx context.Context, configured, stored, defaults attr.Value) attr.Value {
+	left := configured == nil || configured.IsNull()
+
+	switch {
+	case !left && configured.IsUnknown():
+		return configured
+	case left && stored != nil && stored.IsNull():
+		return nullOf(ctx, defaults.Type(ctx))
+	}
+
+	block, isBlock := defaults.(types.Object)
+	if !isBlock {
+		if left {
+			return defaults
+		}
+
+		return configured
+	}
+
+	configuredBlock, _ := configured.(types.Object)
+	storedBlock, _ := stored.(types.Object)
+	values := block.Attributes()
+
+	for name, value := range values {
+		var held attr.Value
+
+		if stored != nil {
+			held = storedBlock.Attributes()[name]
+			if held == nil {
+				held = nullOf(ctx, value.Type(ctx))
+			}
+		}
+
+		values[name] = withDefaults(ctx, configuredBlock.Attributes()[name], held, value)
+	}
+
+	return types.ObjectValueMust(block.AttributeTypes(ctx), values)
+}
+
+// nullOf returns the null of a type of this provider or the framework, which
+// all have one.
+func nullOf(ctx context.Context, valueType attr.Type) attr.Value {
+	value, _ := valueType.ValueFromTerraform(ctx, tftypes.NewValue(valueType.TerraformType(ctx), nil))
+
+	return value
 }
 
 // configuresParent reports whether the configuration sets the object that

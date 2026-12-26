@@ -1201,21 +1201,17 @@ func TestAccKubernetesResource(t *testing.T) {
 					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "id", "tenant-root/tfacck8s"),
 					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "host", "tfacck8s.example.test"),
 					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "control_plane.replicas", "2"),
-					resource.TestCheckNoResourceAttr("cozystack_kubernetes.test", "oidc.mode"),
+					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "oidc.mode", "None"),
 				),
 			},
 			{
 				Config: kubernetesAccConfig("tfacck8s-updated.example.test"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "host", "tfacck8s-updated.example.test"),
-					resource.TestCheckNoResourceAttr("cozystack_kubernetes.test", "oidc.mode"),
+					resource.TestCheckResourceAttr("cozystack_kubernetes.test", "oidc.mode", "None"),
 				),
 			},
 			{
-				// An explicitly empty list. It means the same to the chart as an
-				// absent key, but the provider sends it as configured, and only a
-				// real server says whether an empty list survives the round trip
-				// into state.
 				Config: `
 resource "cozystack_kubernetes" "test" {
   name      = "tfacck8s"
@@ -1236,7 +1232,7 @@ resource "cozystack_kubernetes" "test" {
 				ImportState:             true,
 				ImportStateId:           "tenant-root/tfacck8s",
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"wait_for_ready", "wait_timeout", "ready", "chart_version", "oidc"},
+				ImportStateVerifyIgnore: []string{"wait_for_ready", "wait_timeout", "ready", "chart_version"},
 			},
 		},
 	})

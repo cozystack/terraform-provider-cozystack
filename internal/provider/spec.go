@@ -131,37 +131,6 @@ func stringsToAny(items []string) []any {
 	return out
 }
 
-// expandObjectList decodes a Terraform list of nested objects into a []any of
-// spec maps, delegating per-element conversion to build. A null or unknown list
-// yields an empty slice.
-func expandObjectList[T any](
-	ctx context.Context,
-	value types.List,
-	build func(T) map[string]any,
-) ([]any, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	out := []any{}
-
-	if value.IsNull() || value.IsUnknown() {
-		return out, diags
-	}
-
-	var items []T
-
-	diags.Append(value.ElementsAs(ctx, &items, false)...)
-
-	if diags.HasError() {
-		return out, diags
-	}
-
-	for _, item := range items {
-		out = append(out, build(item))
-	}
-
-	return out, diags
-}
-
 // Presence-preserving spec fields.
 //
 // Most optional spec keys treat "absent" and "empty" alike, so the helpers above
@@ -204,68 +173,6 @@ func specNonEmptyStringOrNull(spec map[string]any, key string) types.String {
 	}
 
 	return types.StringNull()
-}
-
-// setOptionalObjectList writes a nested-object list into spec under key,
-// delegating per-element conversion to build. A null or unknown attribute leaves
-// the key out; an empty list writes an empty list.
-func setOptionalObjectList[T any](
-	ctx context.Context,
-	spec map[string]any,
-	key string,
-	value types.List,
-	build func(T) map[string]any,
-) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	if value.IsNull() || value.IsUnknown() {
-		return diags
-	}
-
-	items, itemDiags := expandObjectList(ctx, value, build)
-	diags.Append(itemDiags...)
-
-	if diags.HasError() {
-		return diags
-	}
-
-	spec[key] = items
-
-	return diags
-}
-
-// specObjectListOrNull builds a nested-object list from a spec value,
-// delegating per-element conversion to build. An absent key flattens to null; a
-// present empty list flattens to an empty list.
-func specObjectListOrNull(
-	raw any,
-	objectType map[string]attr.Type,
-	build func(map[string]any) map[string]attr.Value,
-) (types.List, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	elementType := types.ObjectType{AttrTypes: objectType}
-
-	items, ok := raw.([]any)
-	if !ok {
-		return types.ListNull(elementType), diags
-	}
-
-	elements := make([]attr.Value, 0, len(items))
-
-	for _, item := range items {
-		entry, _ := item.(map[string]any)
-
-		object, objectDiags := types.ObjectValue(objectType, build(entry))
-		diags.Append(objectDiags...)
-
-		elements = append(elements, object)
-	}
-
-	value, listDiags := types.ListValue(elementType, elements)
-	diags.Append(listDiags...)
-
-	return value, diags
 }
 
 // setOptionalBool writes a boolean into spec under key. A null or unknown

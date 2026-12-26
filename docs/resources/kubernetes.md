@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Worker pools are separate cozystack_kubernetes_nodes resources.
   Removing an attribute with a chart default from the configuration keeps the stored value.
-  scheduling_class and the oidc block are the exceptions: they follow the configuration. A field of oidc left unset stays out of every request, so the platform's own default applies and keeps moving with the platform. When the cluster holds another value than that default in a field the configuration leaves out, for example after an import, a change by kubectl or a create that the installation's defaults filled in, the plan shows its removal and applying the plan removes it. To keep the value, add it to the configuration. The cozystack_kubernetes data source shows the defaults too.
+  scheduling_class and the oidc block are the exceptions: they follow the configuration. Whatever the configuration leaves out of oidc, or the whole block, is planned as the API default. When the cluster holds another value, for example after an import or a change by kubectl, the plan shows its removal. To keep the value, add it to the configuration.
 ---
 
 # cozystack_kubernetes (Resource)
@@ -14,7 +14,7 @@ A Cozystack managed Kubernetes cluster, deployed inside a tenant namespace. Work
 
 Removing an attribute with a chart default from the configuration keeps the stored value.
 
-`scheduling_class` and the `oidc` block are the exceptions: they follow the configuration. A field of `oidc` left unset stays out of every request, so the platform's own default applies and keeps moving with the platform. When the cluster holds another value than that default in a field the configuration leaves out, for example after an import, a change by `kubectl` or a create that the installation's defaults filled in, the plan shows its removal and applying the plan removes it. To keep the value, add it to the configuration. The `cozystack_kubernetes` data source shows the defaults too.
+`scheduling_class` and the `oidc` block are the exceptions: they follow the configuration. Whatever the configuration leaves out of `oidc`, or the whole block, is planned as the API default. When the cluster holds another value, for example after an import or a change by `kubectl`, the plan shows its removal. To keep the value, add it to the configuration.
 
 ## Example Usage
 
@@ -185,7 +185,7 @@ resource "cozystack_kubernetes" "byo_identity" {
 - `etcd` (Attributes) Settings of the cluster's own etcd. A cluster that runs on its tenant's shared etcd ignores them. Written to `etcd`. (see [below for nested schema](#nestedatt--etcd))
 - `host` (String) External hostname of the cluster; empty selects `kubernetes-<name>.<tenant host>`. Written to `host`. The chart default is an empty string.
 - `network` (Attributes) Cozyplane VPC to run the cluster in; every pool has to name the same one. It needs `substrate = "kubevirt"` and the cluster's own etcd. A configured value that differs from the stored one replaces the cluster, a value set on a cluster stored without a VPC included; the chart refuses to render a change to it on an existing cluster. Leaving the block out keeps the stored VPC on an in-place update. Written to `network`. (see [below for nested schema](#nestedatt--network))
-- `oidc` (Attributes) OIDC authentication and per-user RBAC for the tenant kube-apiserver. Follows the platform default (identity off, static admin kubeconfig only) while unset. Leaving out a block that the cluster holds, an imported one for example, plans its removal, which revokes the access of the users in it. (see [below for nested schema](#nestedatt--oidc))
+- `oidc` (Attributes) OIDC authentication and per-user RBAC for the tenant kube-apiserver. Left out of the configuration, the block is planned with the API defaults, mode `None` and no users, which turns OIDC off. Written to `oidc`. (see [below for nested schema](#nestedatt--oidc))
 - `proxmox` (Attributes) Settings of a cluster with `substrate = "proxmox"`. Leaving the block or a field with a chart default out keeps the stored value. Written to `proxmox`. (see [below for nested schema](#nestedatt--proxmox))
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
 - `storage_class` (String) Default StorageClass inside a tenant cluster with `substrate = "kubevirt"`, provided the platform passes that class on to the tenant; empty selects `replicated`. A configured value that differs from the stored one replaces the cluster. Written to `storageClass`. The chart default is `replicated`.
@@ -443,34 +443,34 @@ Optional:
 
 Optional:
 
-- `custom_config` (Attributes) Tenant-supplied `AuthenticationConfiguration`, read only when `mode = "CustomConfig"`. Supply it inline or by Secret reference, never both. (see [below for nested schema](#nestedatt--oidc--custom_config))
-- `mode` (String) Identity mode. `None` leaves only the static admin kubeconfig working. `System` trusts the platform realm through a per-cluster public client with audience binding. `CustomConfig` trusts a tenant-supplied issuer directly, taking the platform realm out of the path. Follows the platform default (`None`) while unset.
-- `users` (Attributes List) Users granted access to the tenant cluster; each entry becomes one ClusterRoleBinding inside it. Applies to both `System` and `CustomConfig`. The platform defaults the list to empty, so an empty list and an unset attribute both bind nobody; writing the empty list only records the choice in state. (see [below for nested schema](#nestedatt--oidc--users))
+- `custom_config` (Attributes) Tenant-supplied `AuthenticationConfiguration`, read only when `mode = "CustomConfig"`. Set `config` or `secret_ref`, never both. Written to `oidc.customConfig`. (see [below for nested schema](#nestedatt--oidc--custom_config))
+- `mode` (String) Identity mode. `None` leaves only the static admin kubeconfig working. `System` trusts the platform realm through a per-cluster public client with audience binding. `CustomConfig` trusts a tenant-supplied issuer directly, taking the platform realm out of the path. Left out of the configuration, it is planned as `None`. Written to `oidc.mode`.
+- `users` (Attributes List) Users granted access to the tenant cluster; while `mode` is `System` or `CustomConfig`, each entry becomes one ClusterRoleBinding inside it. Left out of the configuration, it is planned as an empty list. Written to `oidc.users`. (see [below for nested schema](#nestedatt--oidc--users))
 
 <a id="nestedatt--oidc--custom_config"></a>
 ### Nested Schema for `oidc.custom_config`
 
 Optional:
 
-- `config` (String) Inline `apiserver.config.k8s.io/v1beta1` AuthenticationConfiguration YAML. The chart writes it verbatim into a Secret mounted on the kube-apiserver. Conflicts with `secret_ref`.
-- `secret_ref` (Attributes) Reference to an existing Secret in the tenant namespace holding the AuthenticationConfiguration. Conflicts with `config`. (see [below for nested schema](#nestedatt--oidc--custom_config--secret_ref))
+- `config` (String) Inline `apiserver.config.k8s.io/v1beta1` AuthenticationConfiguration YAML. The chart writes it into a Secret mounted on the kube-apiserver. Conflicts with `secret_ref`. Left out of the configuration, it is planned as an empty string. Written to `oidc.customConfig.config`.
+- `secret_ref` (Attributes) Reference to an existing Secret in the tenant namespace holding the AuthenticationConfiguration. Conflicts with `config`. Written to `oidc.customConfig.secretRef`. (see [below for nested schema](#nestedatt--oidc--custom_config--secret_ref))
 
 <a id="nestedatt--oidc--custom_config--secret_ref"></a>
 ### Nested Schema for `oidc.custom_config.secret_ref`
 
-Required:
+Optional:
 
-- `name` (String) Name of a Secret in the release namespace whose `config.yaml` key holds the AuthenticationConfiguration.
+- `name` (String) Name of a Secret in the namespace of the cluster whose `config.yaml` key holds the AuthenticationConfiguration. Written to `oidc.customConfig.secretRef.name`. Required when the enclosing object is configured.
 
 
 
 <a id="nestedatt--oidc--users"></a>
 ### Nested Schema for `oidc.users`
 
-Required:
+Optional:
 
-- `email` (String) Email matched against the issuer's `email` claim and used verbatim as the binding subject.
-- `role` (String) Role to bind: `admin` maps to `cluster-admin`, `view` maps to `view`.
+- `email` (String) Email matched against the issuer's `email` claim and used verbatim as the binding subject. Written to `oidc.users.email`. Required when the enclosing object is configured.
+- `role` (String) Role to bind: `admin` maps to `cluster-admin`, `view` maps to `view`. Written to `oidc.users.role`. Required when the enclosing object is configured.
 
 
 

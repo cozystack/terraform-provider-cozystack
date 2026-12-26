@@ -308,6 +308,18 @@ func planDefaultWhenLeftOut(attribute rschema.Attribute) attr.Value {
 
 			return types.ListValueMust(elementType.ElemType, []attr.Value{})
 		}
+	case rschema.SingleNestedAttribute:
+		for _, modifier := range typed.PlanModifiers {
+			if defaults, ok := modifier.(defaultsWhenLeftOutModifier); ok {
+				resp := planmodifier.ObjectResponse{}
+				blockType, _ := typed.GetType().(types.ObjectType)
+				null := types.ObjectNull(blockType.AttrTypes)
+
+				defaults.PlanModifyObject(ctx, planmodifier.ObjectRequest{ConfigValue: null, PlanValue: null, StateValue: null}, &resp)
+
+				return resp.PlanValue
+			}
+		}
 	}
 
 	return nil
