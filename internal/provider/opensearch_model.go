@@ -33,6 +33,8 @@ type opensearchModel struct {
 	TLS types.Object `tfsdk:"tls"`
 }
 
+const attrIssuer = "issuer"
+
 func opensearchTLSObjectType() map[string]attr.Type {
 	return map[string]attr.Type{attrIssuer: types.StringType}
 }

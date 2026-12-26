@@ -33,6 +33,9 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 	qdrant := withoutQdrantSpecValues(storedQdrant())
 	qdrant.ResourcesPreset = preset
 
+	mariadb := withoutMariadbSpecValues(storedMariadb())
+	mariadb.ResourcesPreset = preset
+
 	redis := withoutRedisSpecValues(storedRedis())
 	redis.ResourcesPreset = preset
 
@@ -53,6 +56,7 @@ func TestPresetChangeKeepsTheStoredResources(t *testing.T) {
 		"cozystack_clickhouse":   {clickhouseSchema(), storedClickhouse(), clickhouse, storedClickhouse().Resources},
 		"cozystack_external_dns": {externalDNSSchema(), storedExternalDNS(), externalDNS, storedExternalDNS().Resources},
 		"cozystack_foundationdb": {foundationdbSchema(), storedFoundationDB(), foundationdb, storedFoundationDB().Resources},
+		"cozystack_mariadb":      {mariadbSchema(), storedMariadb(), mariadb, storedMariadb().Resources},
 		"cozystack_nats":         {natsSchema(), storedNats(), nats, storedNats().Resources},
 		"cozystack_openbao":      {openbaoSchema(), storedOpenbao(), openbao, storedOpenbao().Resources},
 		"cozystack_qdrant":       {qdrantSchema(), storedQdrant(), qdrant, storedQdrant().Resources},

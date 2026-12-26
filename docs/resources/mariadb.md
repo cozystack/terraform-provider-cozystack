@@ -45,17 +45,17 @@ resource "cozystack_mariadb" "app" {
 
 ### Optional
 
-- `databases` (Attributes Map) Databases keyed by name, each with admin/readonly user roles. (see [below for nested schema](#nestedatt--databases))
-- `external` (Boolean) Enable external access from outside the cluster.
-- `replicas` (Number) Number of MariaDB replicas.
-- `resources` (Attributes) Explicit CPU and memory per replica; overrides `resources_preset` for any field set. (see [below for nested schema](#nestedatt--resources))
-- `resources_preset` (String) Sizing preset applied when `resources` is omitted.
+- `databases` (Attributes Map) Databases keyed by name. Leaving the attribute out keeps the stored databases together with the access their roles grant. Leaving a database out of a configured map deletes it with its data, so `databases = {}` deletes every database; a refreshed plan shows the removal. Written to `databases`. (see [below for nested schema](#nestedatt--databases))
+- `external` (Boolean) Enable external access from outside the cluster. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.
+- `replicas` (Number) Number of MariaDB replicas. Written to `replicas`. The chart default is `2`.
+- `resources` (Attributes) Explicit CPU and memory configuration for each MariaDB replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--resources))
+- `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
 - `scheduling_class` (String) SchedulingClass (`cozystack_scheduling_class`) written to the application's `schedulingClass`, for its pods to use in place of the tenant's class. An unset value is left out of every request; without an installation default for it, the server's empty default reads back as null. Cozystack decides which class the pods actually get and may reject or override this value.
-- `size` (String) Persistent volume size (quantity, e.g. `10Gi`).
-- `storage_class` (String) StorageClass used to store the data. Changing a value set here replaces the object, because an existing volume is never migrated to another class. Removing the attribute from the configuration does not: the object keeps its volumes and the recorded class becomes the default.
-- `tls` (Attributes) TLS settings, written to the spec's `tls`. A field left unset is left out of every request. Removing the whole block plans no change: the spec keeps it until an update made for another reason leaves `tls` out. (see [below for nested schema](#nestedatt--tls))
-- `users` (Attributes Map) MariaDB users keyed by user name. The platform generates every user's password and keeps it in the `mariadb-<name>-credentials` Secret; it cannot be set here. (see [below for nested schema](#nestedatt--users))
-- `version` (String) MariaDB version (`v11.8`, `v11.4`, `v10.11`, `v10.6`).
+- `size` (String) Persistent Volume Claim size available for application data. Written to `size`. The chart default is `10Gi`.
+- `storage_class` (String) StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.
+- `tls` (Attributes) TLS settings. TLS is served whatever they say. Leaving the block out keeps the stored ones. Written to `tls`. (see [below for nested schema](#nestedatt--tls))
+- `users` (Attributes Map) MariaDB users keyed by user name. The platform generates every user's password and keeps it in the `mariadb-<name>-credentials` Secret; it cannot be set here. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. The plan fails when it removes a user whom the roles of `databases` still name. Written to `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) MariaDB major.minor version to deploy. Written to `version`; one of `v11.8`, `v11.4`, `v10.11`, `v10.6`. The chart default is `v11.8`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
 - `wait_timeout` (String) Maximum time to wait when `wait_for_ready` is set (positive Go duration, e.g. `10m`). Readiness and outputs share this budget; outputs that never appear leave a warning and their attributes stay null until the next refresh.
 
@@ -71,15 +71,15 @@ resource "cozystack_mariadb" "app" {
 
 Optional:
 
-- `roles` (Attributes) User roles for this entry. (see [below for nested schema](#nestedatt--databases--roles))
+- `roles` (Attributes) Users with access to the database. Every name except `root` needs an entry in `users`. Leaving the block, or a role in it, out of a configured database revokes that access. Written to `databases.roles`. (see [below for nested schema](#nestedatt--databases--roles))
 
 <a id="nestedatt--databases--roles"></a>
 ### Nested Schema for `databases.roles`
 
 Optional:
 
-- `admin` (List of String) Users with admin privileges.
-- `readonly` (List of String) Users with read-only privileges.
+- `admin` (List of String) Users with all privileges on the database. Written to `databases.roles.admin`.
+- `readonly` (List of String) Users who can only read the database. Written to `databases.roles.readonly`.
 
 
 
@@ -88,8 +88,8 @@ Optional:
 
 Optional:
 
-- `cpu` (String) CPU available to each replica (quantity, e.g. `500m`).
-- `memory` (String) Memory available to each replica (quantity, e.g. `512Mi`).
+- `cpu` (String) CPU available to each replica. Written to `resources.cpu`.
+- `memory` (String) Memory (RAM) available to each replica. Written to `resources.memory`.
 
 
 <a id="nestedatt--tls"></a>
@@ -97,8 +97,8 @@ Optional:
 
 Optional:
 
-- `issuer` (String) Written to `tls.issuer`: `operator` for the CA mariadb-operator manages, or `cert-manager` for a CA of the instance's own; with `external = true`, it also covers the external hostname. The API default is `operator`. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
-- `required` (Boolean) Written to `tls.required`, which sets MariaDB's `require_secure_transport`; turn it on once every remote client connects over TLS. Unset, the key is left out of every request and the spec's value is read back, null when the spec does not set it. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.
+- `issuer` (String) Who issues the server certificate: `operator` for the CA that mariadb-operator manages, `cert-manager` for a CA of the instance's own, which with `external = true` also covers the external hostname. Written to `tls.issuer`. The chart default is `operator`.
+- `required` (Boolean) Whether the server refuses plaintext connections (MariaDB's `require_secure_transport`); turn it on once every remote client connects over TLS. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.required`.
 
 
 <a id="nestedatt--users"></a>
@@ -106,7 +106,7 @@ Optional:
 
 Optional:
 
-- `max_user_connections` (Number) Maximum number of connections for the user.
+- `max_user_connections` (Number) Maximum number of simultaneous connections of the user; `0` sets none for this user. Written to `users.maxUserConnections`. Left out of the configuration, it is planned as `0`.
 
 ## Import
 

@@ -28,6 +28,7 @@ func keptEntries() map[string][]string {
 			"proxmox.dns_servers", "proxmox.ipv4_config.addresses",
 		},
 		"kubernetes_nodes": {"gpus", "proxmox.dns_servers", "proxmox.template_tags", "roles"},
+		"mariadb":          {"databases"},
 		"tcpbalancer":      {"http_and_https.endpoints", "whitelist"},
 		"tenant":           {"allowed_scheduling_classes", "resource_quotas"},
 		"vminstance":       {"disks", "external_ports", "gpus", "networks", "ssh_keys"},
@@ -45,6 +46,7 @@ func followingEntries() map[string][]string {
 		"clickhouse":       {"users"},
 		"kafka":            {"users"},
 		"kubernetes_nodes": {"kernel_modules", "kernel_modules.parameters"},
+		"mariadb":          {"databases.roles.admin", "databases.roles.readonly", "users"},
 		"nats":             {"users"},
 		"vpc":              {"peers", "subnets.allow_subnets"},
 		"vpc_cozyplane":    {"cidrs", "peers"},
@@ -285,6 +287,10 @@ func TestAnUpdateReplacesACollectionTheConfigurationDecides(t *testing.T) {
 		}
 	}
 
+	admins := func(names ...any) map[string]any {
+		return map[string]any{"databases": map[string]any{"d": map[string]any{"roles": map[string]any{"admin": names}}}}
+	}
+
 	for name, tt := range map[string]struct {
 		typeSuffix         string
 		omitted            []string
@@ -296,6 +302,7 @@ func TestAnUpdateReplacesACollectionTheConfigurationDecides(t *testing.T) {
 			map[string]any{"topics": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"}}},
 			map[string]any{"topics": []any{map[string]any{"name": "a"}}},
 		},
+		"configured in a map entry": {"mariadb", nil, admins("root"), admins("root", "app"), admins("root")},
 		"empty when left out": {
 			"vpn",
 			[]string{"users"},
