@@ -65,6 +65,7 @@ func followingEntries() map[string][]string {
 		"postgres":         {"databases.roles.admin", "databases.roles.readonly", "users"},
 		"rabbitmq":         {"users", "vhosts.roles.admin", "vhosts.roles.readonly"},
 		"seaweedfs":        {"filer.whitelist", "volume.zones.pools"},
+		"tcpbalancer":      {"kubernetes_and_talos.endpoints"},
 		"vpc":              {"peers", "subnets.allow_subnets"},
 		"vpc_cozyplane":    {"cidrs", "peers"},
 		"vpn":              {"users"},

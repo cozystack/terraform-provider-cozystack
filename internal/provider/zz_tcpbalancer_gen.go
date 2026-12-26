@@ -4,7 +4,9 @@ package provider
 
 import (
 	"context"
+	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -69,6 +71,23 @@ func genTcpbalancerSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
 			MarkdownDescription: "HTTP and HTTPS configuration. Written to `httpAndHttps`.",
+		},
+		"kubernetes_and_talos": rschema.SingleNestedAttribute{
+			Optional: true,
+			Attributes: map[string]rschema.Attribute{
+				"endpoints": rschema.ListAttribute{
+					Optional:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues(), listvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^[A-Za-z0-9]([-A-Za-z0-9_.:]*[A-Za-z0-9])?$|^\[[0-9A-Fa-f:.]+\]$`), "must be an IP address or a host name"))},
+					MarkdownDescription: "IP addresses or host names of the control plane nodes. Written to `kubernetesAndTalos.endpoints`.",
+				},
+				"mode": rschema.StringAttribute{
+					Optional:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("tcp", "tcp-with-proxy")},
+					MarkdownDescription: "Mode for both ports; `tcp-with-proxy` sends the PROXY protocol to the endpoints. Unset, the chart uses `tcp`. Written to `kubernetesAndTalos.mode`; one of `tcp`, `tcp-with-proxy`.",
+				},
+			},
+			MarkdownDescription: "Balancing of the Kubernetes API and the Talos API. A block with `endpoints` or `mode` set opens the ports `6443` and `50000` on the balancer and sends them to the same ports of `endpoints`; an empty block opens nothing. A non-empty `whitelist` applies to these ports too, whatever `whitelist_http` says. Left out of the configuration, the block is removed from the spec and the ports close. Written to `kubernetesAndTalos`.",
 		},
 		"replicas": rschema.Int64Attribute{
 			Optional:            true,
@@ -162,6 +181,21 @@ func genTcpbalancerDataSourceSchema(legacy map[string]dsschema.Attribute) dssche
 			},
 			MarkdownDescription: "HTTP and HTTPS configuration. Read from `httpAndHttps`.",
 		},
+		"kubernetes_and_talos": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"endpoints": dsschema.ListAttribute{
+					Computed:            true,
+					ElementType:         types.StringType,
+					MarkdownDescription: "IP addresses or host names that both ports are sent to. Read from `kubernetesAndTalos.endpoints`.",
+				},
+				"mode": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Mode for both ports; null stands for `tcp`. Read from `kubernetesAndTalos.mode`.",
+				},
+			},
+			MarkdownDescription: "Balancing of the Kubernetes API on port `6443` and the Talos API on port `50000`. Null when the spec has no such block; an empty one opens nothing. Read from `kubernetesAndTalos`.",
+		},
 		"replicas": dsschema.Int64Attribute{
 			Computed:            true,
 			MarkdownDescription: "Number of HAProxy replicas. Read from `replicas`. The chart default is `2`.",
@@ -207,13 +241,14 @@ func genTcpbalancerDataSourceSchema(legacy map[string]dsschema.Attribute) dssche
 }
 
 type tcpbalancerSpec struct {
-	External        types.Bool   `tfsdk:"external"`
-	HTTPAndHTTPS    types.Object `tfsdk:"http_and_https"`
-	Replicas        types.Int64  `tfsdk:"replicas"`
-	Resources       types.Object `tfsdk:"resources"`
-	ResourcesPreset types.String `tfsdk:"resources_preset"`
-	Whitelist       types.List   `tfsdk:"whitelist"`
-	WhitelistHTTP   types.Bool   `tfsdk:"whitelist_http"`
+	External           types.Bool   `tfsdk:"external"`
+	HTTPAndHTTPS       types.Object `tfsdk:"http_and_https"`
+	KubernetesAndTalos types.Object `tfsdk:"kubernetes_and_talos"`
+	Replicas           types.Int64  `tfsdk:"replicas"`
+	Resources          types.Object `tfsdk:"resources"`
+	ResourcesPreset    types.String `tfsdk:"resources_preset"`
+	Whitelist          types.List   `tfsdk:"whitelist"`
+	WhitelistHTTP      types.Bool   `tfsdk:"whitelist_http"`
 }
 
 var tcpbalancerSpecKeys = map[string]string{
@@ -224,6 +259,9 @@ var tcpbalancerSpecKeys = map[string]string{
 	"http_and_https.target_ports":       "targetPorts",
 	"http_and_https.target_ports.http":  "http",
 	"http_and_https.target_ports.https": "https",
+	"kubernetes_and_talos":              "kubernetesAndTalos",
+	"kubernetes_and_talos.endpoints":    "endpoints",
+	"kubernetes_and_talos.mode":         "mode",
 	"replicas":                          "replicas",
 	"resources":                         "resources",
 	"resources.cpu":                     "cpu",

@@ -47,6 +47,10 @@ func fullTCPBalancerModel() tcpbalancerModel {
 					"http": types.Int64Value(8080), "https": types.Int64Value(8443),
 				}, "http_and_https", "target_ports"),
 			}, "http_and_https"),
+			KubernetesAndTalos: tcpbalancerBlock(map[string]attr.Value{
+				"endpoints": types.ListValueMust(types.StringType, []attr.Value{types.StringValue("192.0.2.11")}),
+				"mode":      types.StringValue("tcp-with-proxy"),
+			}, "kubernetes_and_talos"),
 		},
 	}
 	withTypedNulls(context.Background(), &model)
@@ -71,7 +75,8 @@ func fullTCPBalancerSpec() map[string]any {
 			"mode":        "tcp-with-proxy",
 			"targetPorts": map[string]any{"http": int64(8080), "https": int64(8443)},
 		},
-		"schedulingClass": "gpu-west",
+		"kubernetesAndTalos": map[string]any{"endpoints": []any{"192.0.2.11"}, "mode": "tcp-with-proxy"},
+		"schedulingClass":    "gpu-west",
 	}
 }
 
@@ -139,6 +144,8 @@ func TestTCPBalancerExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertManagedKeys(t, got.Spec, client.TCPBalancerResource())
+	// The chart reads this key, ConfigSpec does not declare it.
+	delete(got.Spec, "kubernetesAndTalos")
 	assertSpecCoverage(t, got.Spec, tcpbalancer.ConfigSpec{})
 }
 
@@ -559,5 +566,44 @@ func TestTCPBalancerClearedCPUStaysCleared(t *testing.T) {
 	resources, planned := h.plannedResources(h.plan("plan again", state, changed, private))
 	if !planned.Equal(state) || !resources.Equal(want) {
 		t.Errorf("planned %v after the update, want the state %v with resources %v", planned, state, want)
+	}
+}
+
+func TestTCPBalancerChecksTheKubernetesAndTalosBlock(t *testing.T) {
+	t.Parallel()
+
+	h := newBalancerServer(t, applicationClient(client.TCPBalancerResource(), "lb", nil))
+
+	for _, test := range []struct {
+		endpoint attr.Value
+		mode     string
+		refused  bool
+	}{
+		{types.StringValue("192.0.2.1"), "tcp", false},
+		{types.StringValue("cp-1.example.com"), "tcp-with-proxy", false},
+		{types.StringValue("2001:db8::1"), "tcp", false},
+		{types.StringValue("[2001:db8::1]"), "tcp", false},
+		{types.StringValue("192.0.2.0/24"), "tcp", true},
+		{types.StringValue(""), "tcp", true},
+		{types.StringValue("a b"), "tcp", true},
+		{types.StringNull(), "tcp", true},
+		{types.StringValue("192.0.2.1"), "http", true},
+	} {
+		config := tcpbalancerResourceModel{tcpbalancerModel: tcpbalancerModel{Name: types.StringValue("lb"), Namespace: types.StringValue("tenant-root")}}
+		config.KubernetesAndTalos = tcpbalancerBlock(map[string]attr.Value{
+			"endpoints": types.ListValueMust(types.StringType, []attr.Value{test.endpoint}), "mode": types.StringValue(test.mode),
+		}, "kubernetes_and_talos")
+		withTypedNulls(context.Background(), &config.tcpbalancerModel)
+
+		validated, err := h.server.ValidateResourceConfig(context.Background(), &tfprotov6.ValidateResourceConfigRequest{
+			TypeName: h.typeName, Config: h.dynamic(modelRaw(context.Background(), t, h.schema, &config)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := strings.Contains(summaries(validated.Diagnostics), "ERROR"); got != test.refused {
+			t.Errorf("endpoint %s with mode %s refused = %v, want %v: %s", test.endpoint, test.mode, got, test.refused, summaries(validated.Diagnostics))
+		}
 	}
 }
