@@ -15,6 +15,10 @@ resource "cozystack_postgres" "app" {
 
   audit = { enabled = true, log = "ddl, role" }
 
+  # A commit waits for one replica while a replica is ready.
+  quorum     = { min_sync_replicas = 1, max_sync_replicas = 1 }
+  postgresql = { parameters = { max_connections = "200" } }
+
   # Passwords are issued through the Cozystack credentials API, not set here.
   users = {
     app      = {}

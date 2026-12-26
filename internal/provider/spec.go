@@ -43,9 +43,8 @@ const (
 	attrEnabled         = "enabled"
 	attrUseSystemBucket = "use_system_bucket"
 
-	specTLS             = "tls"
-	specBackup          = "backup"
-	specUseSystemBucket = "useSystemBucket"
+	specTLS    = "tls"
+	specBackup = "backup"
 )
 
 // Attribute and spec-key names of the per-application scheduling class.
@@ -531,72 +530,22 @@ func specObjectListOrNull(
 	return value, diags
 }
 
-// tlsObjectType is the {enabled} object of the tls block.
-func tlsObjectType() map[string]attr.Type {
-	return map[string]attr.Type{attrEnabled: types.BoolType}
-}
-
-// backupObjectType is the {use_system_bucket, enabled} object of the backup block.
-func backupObjectType() map[string]attr.Type {
-	return map[string]attr.Type{attrUseSystemBucket: types.BoolType, attrEnabled: types.BoolType}
-}
-
-// backupSpecKeys maps each backup block flag to its spec key.
-func backupSpecKeys() map[string]string {
-	return map[string]string{attrUseSystemBucket: specUseSystemBucket, attrEnabled: attrEnabled}
-}
-
-// setOptionalBackup writes each set backup flag into spec; a block with no flag
-// set leaves the backup key out.
-func setOptionalBackup(spec map[string]any, value types.Object) {
-	block := map[string]any{}
-
-	for name, key := range backupSpecKeys() {
-		if flag, ok := optionalBlockFlag(value, name); ok {
-			block[key] = flag
-		}
-	}
-
-	if len(block) > 0 {
-		spec[specBackup] = block
-	}
-}
-
-// flattenBackup builds the backup block from a spec value, keeping the
-// unmanaged sibling fields out of state. A block holding neither flag flattens
-// to null.
-func flattenBackup(raw any) types.Object {
-	block, _ := raw.(map[string]any)
-	attributes := map[string]attr.Value{}
-	found := false
-
-	for name, key := range backupSpecKeys() {
-		attributes[name] = types.BoolNull()
-
-		if flag, ok := block[key].(bool); ok {
-			attributes[name] = types.BoolValue(flag)
-			found = true
-		}
-	}
-
-	if !found {
-		return types.ObjectNull(backupObjectType())
-	}
-
-	return types.ObjectValueMust(backupObjectType(), attributes)
-}
-
-// optionalBlockFlag reads one boolean of a flag block, reporting whether it is
-// set.
-func optionalBlockFlag(value types.Object, name string) (bool, bool) {
+// setOptionalBool writes a boolean into spec under key. A null or unknown
+// attribute leaves the key out; an explicit false is written.
+func setOptionalBool(spec map[string]any, key string, value types.Bool) {
 	if value.IsNull() || value.IsUnknown() {
-		return false, false
+		return
 	}
 
-	flag, ok := value.Attributes()[name].(types.Bool)
-	if !ok || flag.IsNull() || flag.IsUnknown() {
-		return false, false
+	spec[key] = value.ValueBool()
+}
+
+// specBoolOrNull reads a boolean from spec, flattening an absent key to null.
+func specBoolOrNull(spec map[string]any, key string) types.Bool {
+	value, ok := spec[key].(bool)
+	if !ok {
+		return types.BoolNull()
 	}
 
-	return flag.ValueBool(), true
+	return types.BoolValue(value)
 }

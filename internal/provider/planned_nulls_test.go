@@ -52,6 +52,7 @@ func keepStoredKinds() map[string]keepStoredKind {
 		"mariadb":     newKeepStoredKind[mariadbResourceModel](client.MariaDBResource(), "mariadb", mariadbSchema, fullMariadbSpec()),
 		"nats":        newKeepStoredKind[natsResourceModel](client.NATSResource(), "nats", natsSchema, fullNatsSpec()),
 		"openbao":     newKeepStoredKind[openbaoResourceModel](client.OpenBaoResource(), "openbao", openbaoSchema, fullOpenbaoSpec()),
+		"postgres":    newKeepStoredKind[postgresqlResourceModel](client.PostgresResource(), "postgres", postgresSchema, fullPostgresSpec()),
 		"qdrant":      newKeepStoredKind[qdrantResourceModel](client.QdrantResource(), "qdrant", qdrantSchema, fullQdrantSpec()),
 		"redis":       newKeepStoredKind[redisResourceModel](client.RedisResource(), "redis", redisSchema, fullRedisSpec()),
 		"tcpbalancer": newKeepStoredKind[tcpbalancerResourceModel](client.TCPBalancerResource(), "tcpbalancer", tcpbalancerSchema, fullTCPBalancerSpec()),
@@ -130,6 +131,8 @@ func (k keepStoredKind) followsConfiguredParent(dotted string) bool {
 		return slices.Contains(typed.PlanModifiers, planmodifier.Object(nullWhenLeftOut()))
 	case rschema.ListAttribute:
 		return slices.Contains(typed.PlanModifiers, planmodifier.List(nullWhenLeftOut()))
+	case rschema.BoolAttribute:
+		return slices.Contains(typed.PlanModifiers, planmodifier.Bool(nullWhenLeftOut()))
 	}
 
 	return false

@@ -3,8 +3,22 @@
 package provider
 
 import (
+	"context"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -13,11 +27,457 @@ func genPostgresSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		"allow_collation_change": rschema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "Written to `allowCollationChange`. On a cluster created on a Debian bullseye image, `true` lets the next upgrade move it to the new image without a clean locale check; until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates, so set it in a maintenance window. Unset, the key is left out of every request and the value the server applies is read back. Removing a configured value plans no change: the spec keeps it until an update made for another reason leaves it out.",
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Whether a cluster created on a Debian bullseye image may move to the new image on the next upgrade without a clean locale check. Until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates. Turn it on in a maintenance window. Written to `allowCollationChange`. The chart default is `false`.",
+		},
+		"audit": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether PostgreSQL records connections and the statement classes of `log` in the instance log. A change restarts PostgreSQL. Written to `audit.enabled`. The chart default is `false`.",
+				},
+				"log": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^(\s*-?(read|write|function|role|ddl|misc_set|misc|all|none)\s*(,\s*-?(read|write|function|role|ddl|misc_set|misc|all|none)\s*)*)?$`), "must match `^(\\s*-?(read|write|function|role|ddl|misc_set|misc|all|none)\\s*(,\\s*-?(read|write|function|role|ddl|misc_set|misc|all|none)\\s*)*)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Comma-separated list of the pgaudit classes `read`, `write`, `function`, `role`, `ddl`, `misc`, `misc_set`, `all` and `none`, each optionally prefixed with `-`. A `pgaudit.log` in `postgresql.parameters` takes its place. Written to `audit.log`. The chart default is `write, ddl, role`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "pgaudit settings. Written to `audit`.",
+		},
+		"autoscaling": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"dry_run": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether to run `replicas` instances and render the autoscaler with both scaling directions paused. Written to `autoscaling.dryRun`. The chart default is `false`.",
+				},
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether KEDA sets the number of instances. The chart refuses to render it on a cluster without KEDA, which an administrator installs, and with `replicas` above `max_replicas`. Written to `autoscaling.enabled`. The chart default is `false`.",
+				},
+				"max_replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Highest number of instances, the primary included: at most `100`, and at least `min_replicas` and `quorum.max_sync_replicas` + 1. Written to `autoscaling.maxReplicas`. The chart default is `6`.",
+				},
+				"max_replication_lag_seconds": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Replication lag in seconds above which scaling stops while the primary is writing; `0` sets no limit. Written to `autoscaling.maxReplicationLagSeconds`. The chart default is `0`.",
+				},
+				"metric": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.OneOf("ReadCPUUtilization", "ReadConnections")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Load that drives the scaling: `ReadConnections` or `ReadCPUUtilization`. Written to `autoscaling.metric`. The chart default is `ReadConnections`.",
+				},
+				"min_replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Lowest number of instances, the primary included. The chart raises it to `2` and to `quorum.max_sync_replicas` + 1. Written to `autoscaling.minReplicas`. The chart default is `2`.",
+				},
+				"server_address": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "URL of the Prometheus API with the load metrics; empty selects the short-term vmselect of the tenant's monitoring. The host has to be a Service, `<service>.<namespace>.svc`, in the tenant's namespace, one of its parents or `tenant-root`. Written to `autoscaling.serverAddress`. The chart default is an empty string.",
+				},
+				"target": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Load per read replica to aim for, at least `1`: connections for `ReadConnections`, CPU millicores for `ReadCPUUtilization`. Written to `autoscaling.target`. The chart default is `150`.",
+				},
+				"transition": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "The first step of handing a running instance to the autoscaler. It renders the same as `dry_run`: set `replicas` to the current number of instances, apply with `true`, then with `false`. Written to `autoscaling.transition`. The chart default is `false`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Autoscaling of the read replicas with KEDA. Written to `autoscaling`.",
+		},
+		"backup": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"destination_path": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 path of the backups, such as `s3://bucket/path/`. Written to `backup.destinationPath`. The chart default is `s3://bucket/path/to/folder/`.",
+				},
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether the chart archives the WAL itself, which also needs `destination_path`, S3 credentials and `use_system_bucket = false`. Written to `backup.enabled`. The chart default is `false`.",
+				},
+				"endpoint_ca": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"key": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^[-._a-zA-Z0-9]*$`), "must match `^[-._a-zA-Z0-9]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Key of the bundle in the Secret; empty selects `ca.crt`. Written to `backup.endpointCA.key`. The chart default is an empty string.",
+						},
+						"name": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Name of the Secret in the application namespace; empty selects the system trust store. Written to `backup.endpointCA.name`. The chart default is an empty string.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. Secret with the CA bundle to trust for the S3 endpoint. Written to `backup.endpointCA`.",
+				},
+				"endpoint_url": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. URL of the S3 endpoint. Written to `backup.endpointURL`. The chart default is `http://minio-gateway-service:9000`.",
+				},
+				"retention_policy": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "How long to keep the backups of the chart, such as `30d`. Written to `backup.retentionPolicy`. The chart default is `30d`.",
+				},
+				"s3_access_key": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 access key ID, used without `s3_credentials_secret.name`. Written to `backup.s3AccessKey`. The chart default is an empty string.",
+				},
+				"s3_credentials_secret": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"access_key_id_key": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^[-._a-zA-Z0-9]*$`), "must match `^[-._a-zA-Z0-9]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Key of the access key ID in the Secret; empty selects `AWS_ACCESS_KEY_ID`. Written to `backup.s3CredentialsSecret.accessKeyIDKey`. The chart default is an empty string.",
+						},
+						"name": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Name of the Secret in the application namespace. Written to `backup.s3CredentialsSecret.name`. The chart default is an empty string.",
+						},
+						"secret_access_key_key": rschema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^[-._a-zA-Z0-9]*$`), "must match `^[-._a-zA-Z0-9]*$`")},
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+							MarkdownDescription: "Key of the secret access key in the Secret; empty selects `AWS_SECRET_ACCESS_KEY`. Written to `backup.s3CredentialsSecret.secretAccessKeyKey`. The chart default is an empty string.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. Existing Secret with the S3 credentials, used in place of `s3_access_key` and `s3_secret_key`. Written to `backup.s3CredentialsSecret`.",
+				},
+				"s3_secret_key": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Sensitive:           true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Deprecated. S3 secret access key, used without `s3_credentials_secret.name`. Written to `backup.s3SecretKey`. The chart default is an empty string.",
+				},
+				"schedule": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Legacy. Cron schedule of the chart's backups, with five fields, or six with the seconds first; empty schedules none. Use a `cozystack_backup_plan` instead. Written to `backup.schedule`. The chart default is an empty string.",
+				},
+				"use_system_bucket": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether the instance uses the platform-managed bucket. The chart then renders none of its own backup resources, and refuses to render with `bootstrap.enabled = true`. An update that would write both fails. Written to `backup.useSystemBucket`. The chart default is `false`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Backup configuration. Backups come from a `cozystack_backup_plan` or `cozystack_backup_job` on a BackupClass such as the platform `cozy-default`. The S3 settings, `enabled`, `retention_policy` and `schedule` are for the legacy backups that the chart manages itself; a recovery through `bootstrap` reads the S3 settings too. A restore through a BackupClass writes the S3 settings, so leave them out of the configuration to keep what it wrote. A flag that has to survive a replacement must be set in the configuration. Written to `backup`.",
+		},
+		"bootstrap": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"backup_id": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "ID of the base backup to recover from; empty selects the newest one that `recovery_time` allows. Written to `bootstrap.backupID`. The chart default is an empty string.",
+				},
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether to recover from a backup. While it is on, the chart does not create or delete databases, nor create extensions or grant privileges on databases to their roles. Turn it off once the recovery is done. Written to `bootstrap.enabled`. The chart default is `false`.",
+				},
+				"new_server_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Prefix under which the recovered cluster archives its WAL; empty selects `postgres-<name>`. It has to differ from `server_name`. Written to `bootstrap.newServerName`. The chart default is an empty string.",
+				},
+				"old_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Name of the cluster the backup was taken from. Written to `bootstrap.oldName`. The chart default is an empty string.",
+				},
+				"recovery_time": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[0-9TZtz:.+ -]*$`), "must match `^[0-9TZtz:.+ -]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "RFC 3339 time to recover to; empty selects the latest. Written to `bootstrap.recoveryTime`. The chart default is an empty string.",
+				},
+				"server_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[^\\s\"'$`\\x5c;&|<>(){}]*$"), "must match `^[^\\s\"'$`\\x5c;&|<>(){}]*$`")},
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Prefix under which the source cluster wrote its backups; empty selects `old_name`. Written to `bootstrap.serverName`. The chart default is an empty string.",
+				},
+				"source_image_name": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Image of the cluster the backup was taken from. The chart uses it only for one of the Debian bullseye images it used to run, see `allow_collation_change`. Written to `bootstrap.sourceImageName`. The chart default is an empty string.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Recovery from a backup of another PostgreSQL cluster, read when the cluster is created. The S3 settings in `backup` say where the backup is. A restore through a BackupClass writes this block, so leave it out of the configuration to keep what it wrote. An update stops before it writes anything when the block changed on the server since the state was read; refresh the state and plan again. Written to `bootstrap`.",
+		},
+		"databases": rschema.MapNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"extensions": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					PlanModifiers:       []planmodifier.List{clearWhenLeftOut()},
+					MarkdownDescription: "PostgreSQL extensions to create in the database. Taking one out of the list does not drop it from the database. Left out of a configured `databases` entry, it is cleared under the conditions given for `resources`. Written to `databases.extensions`.",
+				},
+				"roles": rschema.SingleNestedAttribute{
+					Optional: true,
+					Computed: true,
+					Attributes: map[string]rschema.Attribute{
+						"admin": rschema.ListAttribute{
+							Optional:            true,
+							Computed:            true,
+							ElementType:         types.StringType,
+							PlanModifiers:       []planmodifier.List{nullWhenLeftOut()},
+							MarkdownDescription: "Users with all privileges on the database. Written to `databases.roles.admin`.",
+						},
+						"readonly": rschema.ListAttribute{
+							Optional:            true,
+							Computed:            true,
+							ElementType:         types.StringType,
+							PlanModifiers:       []planmodifier.List{nullWhenLeftOut()},
+							MarkdownDescription: "Users who can only read the database. Written to `databases.roles.readonly`.",
+						},
+					},
+					PlanModifiers:       []planmodifier.Object{nullWhenLeftOut()},
+					MarkdownDescription: "Users with access to the database. A name without an entry in `users` has no effect. Leaving the block, or a role in it, out of a configured database revokes that access. Written to `databases.roles`.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Databases keyed by name. Leaving the attribute out keeps the stored databases together with the access their roles grant. Leaving a database out of a configured map deletes it with its data, so `databases = {}` deletes every database; a refreshed plan shows the removal. Written to `databases`.",
+		},
+		"external": rschema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			Default:             booldefault.StaticBool(false),
+			MarkdownDescription: "Whether a LoadBalancer Service publishes the primary outside the cluster. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.",
+		},
+		"flavor": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("postgis", "postgresql")},
+			PlanModifiers:       []planmodifier.String{replacesAStoredValue(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Image flavor: `postgresql`, or `postgis` for the image with the PostGIS extensions. A configured value that differs from the stored one replaces the instance. Written to `flavor`. The chart default is `postgresql`.",
+		},
+		"postgresql": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"parameters": rschema.MapAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Server parameters by name. A configured map replaces the stored one whole. The chart refuses the parameters that run commands or load libraries, such as `archive_command` and `shared_preload_libraries`, and `ssl = \"off\"` while `tls.required` is in effect. Written to `postgresql.parameters`. The chart default is `{\"max_connections\":\"100\"}`.",
+				},
+				"shared_preload_libraries": rschema.ListAttribute{
+					Optional:            true,
+					Computed:            true,
+					ElementType:         types.StringType,
+					Validators:          []validator.List{listvalidator.NoNullValues(), listvalidator.ValueStringsAre(stringvalidator.OneOf("auto_explain", "pg_prewarm", "pg_stat_statements", "pgaudit"))},
+					PlanModifiers:       []planmodifier.List{clearWhenLeftOut()},
+					MarkdownDescription: "Libraries to load at server start, out of `pg_stat_statements`, `auto_explain`, `pgaudit` and `pg_prewarm`. A change restarts PostgreSQL. Left out of a configured `postgresql`, it is cleared under the conditions given for `resources`. Written to `postgresql.sharedPreloadLibraries`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "PostgreSQL server settings. Written to `postgresql`.",
+		},
+		"quorum": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"max_sync_replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Highest number of synchronous replicas. The chart refuses to render unless it is lower than `replicas`, except while autoscaling runs. Written to `quorum.maxSyncReplicas`. The chart default is `0`.",
+				},
+				"min_sync_replicas": rschema.Int64Attribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Lowest number of synchronous replicas that confirm a commit. While fewer replicas are ready, the operator lowers it to their number, down to `0`. Written to `quorum.minSyncReplicas`. The chart default is `0`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Quorum of synchronous replication. Written to `quorum`.",
+		},
+		"replicas": rschema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Number of instances, the primary included. While autoscaling runs, it is the number to start from. Written to `replicas`. The chart default is `2`.",
+		},
+		"resources": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"cpu": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "CPU available to each replica. Written to `resources.cpu`.",
+				},
+				"memory": rschema.StringAttribute{
+					Optional:            true,
+					Computed:            true,
+					Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+					PlanModifiers:       []planmodifier.String{clearWhenLeftOut()},
+					MarkdownDescription: "Memory (RAM) available to each replica. Written to `resources.memory`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Explicit CPU and memory configuration for each PostgreSQL replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+		},
+		"resources_preset": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("2xlarge", "c1.2xlarge", "c1.4xlarge", "c1.large", "c1.medium", "c1.micro", "c1.nano", "c1.small", "c1.xlarge", "large", "m1.2xlarge", "m1.4xlarge", "m1.large", "m1.medium", "m1.micro", "m1.nano", "m1.small", "m1.xlarge", "medium", "micro", "nano", "s1.2xlarge", "s1.4xlarge", "s1.large", "s1.medium", "s1.micro", "s1.nano", "s1.small", "s1.xlarge", "small", "t1.2xlarge", "t1.4xlarge", "t1.large", "t1.medium", "t1.micro", "t1.nano", "t1.small", "t1.xlarge", "u1.2xlarge", "u1.4xlarge", "u1.large", "u1.medium", "u1.micro", "u1.nano", "u1.small", "u1.xlarge", "xlarge")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.micro`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.",
+		},
+		"size": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.RegexMatches(quantityRegexp, "must be a Kubernetes quantity")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "Persistent volume size of each instance. Written to `size`. The chart default is `10Gi`.",
+		},
+		"storage_class": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.",
+		},
+		"tls": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
+					MarkdownDescription: "Whether the server certificate of an instance with `external = true` also covers its external hostnames; while the spec does not hold it, it follows `external`. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.enabled`.",
+				},
+				"required": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
+					MarkdownDescription: "Whether the server refuses remote sessions that are not encrypted; while the spec does not hold it, it follows `external`. Left out of a configured `tls`, it is cleared under the conditions given for `resources`. Written to `tls.required`.",
+				},
+			},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "TLS settings. The instance serves TLS whatever they say. Leaving the block out keeps the stored ones. Written to `tls`.",
+		},
+		"users": rschema.MapNestedAttribute{
+			Optional: true,
+			Computed: true,
+			NestedObject: rschema.NestedAttributeObject{Attributes: map[string]rschema.Attribute{
+				"bypass_rls": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{nullWhenLeftOut()},
+					MarkdownDescription: "Whether the user bypasses row-level security (BYPASSRLS). Leaving it out of a configured user takes the attribute away. Written to `users.bypassRls`.",
+				},
+				"create_role": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{nullWhenLeftOut()},
+					MarkdownDescription: "Whether the user can create roles (CREATEROLE). The chart refuses to render `true`. Leaving it out of a configured user takes the attribute away. Written to `users.createRole`.",
+				},
+				"replication": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{nullWhenLeftOut()},
+					MarkdownDescription: "Whether the user can replicate (REPLICATION). Leaving it out of a configured user takes the attribute away. Written to `users.replication`.",
+				},
+			}},
+			PlanModifiers:       []planmodifier.Map{emptyWhenLeftOut()},
+			MarkdownDescription: "PostgreSQL users keyed by user name. A password cannot be set here: Cozystack issues passwords through its credentials API (`core.cozystack.io`). Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`.",
+		},
+		"version": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Validators:          []validator.String{stringvalidator.OneOf("v13", "v14", "v15", "v16", "v17", "v18")},
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "PostgreSQL major version, one of `v18`, `v17`, `v16`, `v15`, `v14` and `v13`. Written to `version`. The chart default is `v18`.",
 		},
 	}
 
-	for _, name := range []string{"audit", "backup", "chart_version", "databases", "endpoints", "external", "flavor", "id", "name", "namespace", "ready", "replicas", "resources", "resources_preset", "scheduling_class", "size", "storage_class", "tls", "uid", "users", "version", "wait_for_ready", "wait_timeout"} {
+	for _, name := range []string{"chart_version", "endpoints", "id", "name", "namespace", "ready", "scheduling_class", "uid", "wait_for_ready", "wait_timeout"} {
 		attributes[name] = legacy[name]
 	}
 
@@ -28,35 +488,168 @@ func genPostgresDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.
 	attributes := map[string]dsschema.Attribute{
 		"allow_collation_change": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "Whether a cluster created on a Debian bullseye image may move to the new image on the next upgrade without a clean locale check; until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates.",
+			MarkdownDescription: "Whether a cluster created on a Debian bullseye image may move to the new image on the next upgrade without a clean locale check. Until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates. Read from `allowCollationChange`.",
 		},
 		"audit": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
 				"enabled": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "The spec's `audit.enabled`.",
+					MarkdownDescription: "Whether PostgreSQL records connections and the statement classes of `log` in the instance log. A change restarts PostgreSQL. Read from `audit.enabled`.",
 				},
 				"log": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "The spec's `audit.log`, a comma-separated list of pgaudit classes.",
+					MarkdownDescription: "Comma-separated list of the pgaudit classes `read`, `write`, `function`, `role`, `ddl`, `misc`, `misc_set`, `all` and `none`, each optionally prefixed with `-`. A `pgaudit.log` in `postgresql.parameters` takes its place. Read from `audit.log`.",
 				},
 			},
-			MarkdownDescription: "pgaudit settings.",
+			MarkdownDescription: "pgaudit settings. Read from `audit`.",
+		},
+		"autoscaling": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"dry_run": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether to run `replicas` instances and render the autoscaler with both scaling directions paused. Read from `autoscaling.dryRun`.",
+				},
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether KEDA sets the number of instances. The chart refuses to render it on a cluster without KEDA, which an administrator installs, and with `replicas` above `max_replicas`. Read from `autoscaling.enabled`.",
+				},
+				"max_replicas": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Highest number of instances, the primary included: at most `100`, and at least `min_replicas` and `quorum.max_sync_replicas` + 1. Read from `autoscaling.maxReplicas`.",
+				},
+				"max_replication_lag_seconds": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Replication lag in seconds above which scaling stops while the primary is writing; `0` sets no limit. Read from `autoscaling.maxReplicationLagSeconds`.",
+				},
+				"metric": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Load that drives the scaling: `ReadConnections` or `ReadCPUUtilization`. Read from `autoscaling.metric`.",
+				},
+				"min_replicas": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Lowest number of instances, the primary included. The chart raises it to `2` and to `quorum.max_sync_replicas` + 1. Read from `autoscaling.minReplicas`.",
+				},
+				"server_address": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "URL of the Prometheus API with the load metrics; empty selects the short-term vmselect of the tenant's monitoring. The host has to be a Service, `<service>.<namespace>.svc`, in the tenant's namespace, one of its parents or `tenant-root`. Read from `autoscaling.serverAddress`.",
+				},
+				"target": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Load per read replica to aim for, at least `1`: connections for `ReadConnections`, CPU millicores for `ReadCPUUtilization`. Read from `autoscaling.target`.",
+				},
+				"transition": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "The first step of handing a running instance to the autoscaler. It renders the same as `dry_run`: set `replicas` to the current number of instances, apply with `true`, then with `false`. Read from `autoscaling.transition`.",
+				},
+			},
+			MarkdownDescription: "Autoscaling of the read replicas with KEDA. Read from `autoscaling`.",
 		},
 		"backup": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
+				"destination_path": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. S3 path of the backups, such as `s3://bucket/path/`. Read from `backup.destinationPath`.",
+				},
 				"enabled": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "Value of `backup.enabled`.",
+					MarkdownDescription: "Whether the chart archives the WAL itself, which also needs `destination_path`, S3 credentials and `use_system_bucket = false`. Read from `backup.enabled`.",
+				},
+				"endpoint_ca": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"key": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Key of the bundle in the Secret; empty selects `ca.crt`. Read from `backup.endpointCA.key`.",
+						},
+						"name": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Name of the Secret in the application namespace; empty selects the system trust store. Read from `backup.endpointCA.name`.",
+						},
+					},
+					MarkdownDescription: "Deprecated. Secret with the CA bundle to trust for the S3 endpoint. Read from `backup.endpointCA`.",
+				},
+				"endpoint_url": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. URL of the S3 endpoint. Read from `backup.endpointURL`.",
+				},
+				"retention_policy": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "How long to keep the backups of the chart, such as `30d`. Read from `backup.retentionPolicy`.",
+				},
+				"s3_access_key": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Deprecated. S3 access key ID, used without `s3_credentials_secret.name`. Read from `backup.s3AccessKey`.",
+				},
+				"s3_credentials_secret": dsschema.SingleNestedAttribute{
+					Computed: true,
+					Attributes: map[string]dsschema.Attribute{
+						"access_key_id_key": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Key of the access key ID in the Secret; empty selects `AWS_ACCESS_KEY_ID`. Read from `backup.s3CredentialsSecret.accessKeyIDKey`.",
+						},
+						"name": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Name of the Secret in the application namespace. Read from `backup.s3CredentialsSecret.name`.",
+						},
+						"secret_access_key_key": dsschema.StringAttribute{
+							Computed:            true,
+							MarkdownDescription: "Key of the secret access key in the Secret; empty selects `AWS_SECRET_ACCESS_KEY`. Read from `backup.s3CredentialsSecret.secretAccessKeyKey`.",
+						},
+					},
+					MarkdownDescription: "Deprecated. Existing Secret with the S3 credentials, used in place of `s3_access_key` and `s3_secret_key`. Read from `backup.s3CredentialsSecret`.",
+				},
+				"s3_secret_key": dsschema.StringAttribute{
+					Computed:            true,
+					Sensitive:           true,
+					MarkdownDescription: "Deprecated. S3 secret access key, used without `s3_credentials_secret.name`. Read from `backup.s3SecretKey`.",
+				},
+				"schedule": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Legacy. Cron schedule of the chart's backups, with five fields, or six with the seconds first; empty schedules none. Read from `backup.schedule`.",
 				},
 				"use_system_bucket": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "Value of `backup.useSystemBucket`.",
+					MarkdownDescription: "Whether the instance uses the platform-managed bucket. The chart then renders none of its own backup resources, and refuses to render with `bootstrap.enabled = true`. Read from `backup.useSystemBucket`.",
 				},
 			},
-			MarkdownDescription: "Backup configuration, limited to the modelled flags.",
+			MarkdownDescription: "Backup configuration. Read from `backup`.",
+		},
+		"bootstrap": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"backup_id": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "ID of the base backup to recover from; empty selects the newest one that `recovery_time` allows. Read from `bootstrap.backupID`.",
+				},
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether to recover from a backup. While it is on, the chart does not create or delete databases, nor create extensions or grant privileges on databases to their roles. Read from `bootstrap.enabled`.",
+				},
+				"new_server_name": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Prefix under which the recovered cluster archives its WAL; empty selects `postgres-<name>`. It has to differ from `server_name`. Read from `bootstrap.newServerName`.",
+				},
+				"old_name": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Name of the cluster the backup was taken from. Read from `bootstrap.oldName`.",
+				},
+				"recovery_time": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "RFC 3339 time to recover to; empty selects the latest. Read from `bootstrap.recoveryTime`.",
+				},
+				"server_name": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Prefix under which the source cluster wrote its backups; empty selects `old_name`. Read from `bootstrap.serverName`.",
+				},
+				"source_image_name": dsschema.StringAttribute{
+					Computed:            true,
+					MarkdownDescription: "Image of the cluster the backup was taken from. The chart uses it only for one of the Debian bullseye images it used to run, see `allow_collation_change`. Read from `bootstrap.sourceImageName`.",
+				},
+			},
+			MarkdownDescription: "Recovery from a backup of another PostgreSQL cluster, read when the cluster is created. Read from `bootstrap`.",
 		},
 		"databases": dsschema.MapNestedAttribute{
 			Computed: true,
@@ -64,7 +657,7 @@ func genPostgresDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.
 				"extensions": dsschema.ListAttribute{
 					Computed:            true,
 					ElementType:         types.StringType,
-					MarkdownDescription: "Enabled extensions.",
+					MarkdownDescription: "PostgreSQL extensions to create in the database. Read from `databases.extensions`.",
 				},
 				"roles": dsschema.SingleNestedAttribute{
 					Computed: true,
@@ -72,44 +665,74 @@ func genPostgresDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.
 						"admin": dsschema.ListAttribute{
 							Computed:            true,
 							ElementType:         types.StringType,
-							MarkdownDescription: "Admin users.",
+							MarkdownDescription: "Users with all privileges on the database. Read from `databases.roles.admin`.",
 						},
 						"readonly": dsschema.ListAttribute{
 							Computed:            true,
 							ElementType:         types.StringType,
-							MarkdownDescription: "Read-only users.",
+							MarkdownDescription: "Users who can only read the database. Read from `databases.roles.readonly`.",
 						},
 					},
-					MarkdownDescription: "User roles for this database.",
+					MarkdownDescription: "Users with access to the database. Read from `databases.roles`.",
 				},
 			}},
-			MarkdownDescription: "Databases keyed by name.",
+			MarkdownDescription: "Databases keyed by name. Read from `databases`.",
 		},
 		"external": dsschema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "The spec's `external`.",
+			MarkdownDescription: "Whether a LoadBalancer Service publishes the primary outside the cluster. Read from `external`.",
 		},
 		"flavor": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Image flavor.",
+			MarkdownDescription: "Image flavor: `postgresql`, or `postgis` for the image with the PostGIS extensions. Read from `flavor`.",
+		},
+		"postgresql": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"parameters": dsschema.MapAttribute{
+					Computed:            true,
+					ElementType:         types.StringType,
+					MarkdownDescription: "Server parameters by name. Read from `postgresql.parameters`.",
+				},
+				"shared_preload_libraries": dsschema.ListAttribute{
+					Computed:            true,
+					ElementType:         types.StringType,
+					MarkdownDescription: "Libraries to load at server start, out of `pg_stat_statements`, `auto_explain`, `pgaudit` and `pg_prewarm`. A change restarts PostgreSQL. Read from `postgresql.sharedPreloadLibraries`.",
+				},
+			},
+			MarkdownDescription: "PostgreSQL server settings. Read from `postgresql`.",
+		},
+		"quorum": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"max_sync_replicas": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Highest number of synchronous replicas. The chart refuses to render unless it is lower than `replicas`, except while autoscaling runs. Read from `quorum.maxSyncReplicas`.",
+				},
+				"min_sync_replicas": dsschema.Int64Attribute{
+					Computed:            true,
+					MarkdownDescription: "Lowest number of synchronous replicas that confirm a commit. While fewer replicas are ready, the operator lowers it to their number, down to `0`. Read from `quorum.minSyncReplicas`.",
+				},
+			},
+			MarkdownDescription: "Quorum of synchronous replication. Read from `quorum`.",
 		},
 		"replicas": dsschema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "Number of replicas.",
+			MarkdownDescription: "Number of instances, the primary included. While autoscaling runs, it is the number to start from. Read from `replicas`.",
 		},
 		"resources": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
 				"cpu": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "CPU available to each replica.",
+					MarkdownDescription: "CPU available to each instance.",
 				},
 				"memory": dsschema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Memory available to each replica.",
+					MarkdownDescription: "Memory available to each instance.",
 				},
 			},
-			MarkdownDescription: "Explicit CPU and memory per replica, when set.",
+			MarkdownDescription: "Explicit CPU and memory per instance, when set.",
 		},
 		"resources_preset": dsschema.StringAttribute{
 			Computed:            true,
@@ -121,47 +744,47 @@ func genPostgresDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.
 		},
 		"size": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Persistent volume size.",
+			MarkdownDescription: "Persistent volume size of each instance. Read from `size`.",
 		},
 		"storage_class": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "StorageClass used to store the data.",
+			MarkdownDescription: "StorageClass used to store the data. Read from `storageClass`.",
 		},
 		"tls": dsschema.SingleNestedAttribute{
 			Computed: true,
 			Attributes: map[string]dsschema.Attribute{
 				"enabled": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "Whether the external hostnames are added to the server certificate. Null when the spec does not set it.",
+					MarkdownDescription: "Whether the server certificate of an instance with `external = true` also covers its external hostnames; while the spec does not hold it, it follows `external`. Read from `tls.enabled`.",
 				},
 				"required": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "The spec's `tls.required`; null when the spec does not set it.",
+					MarkdownDescription: "Whether the server refuses remote sessions that are not encrypted; while the spec does not hold it, it follows `external`. Read from `tls.required`.",
 				},
 			},
-			MarkdownDescription: "TLS settings. Null when neither flag is set.",
+			MarkdownDescription: "TLS settings. The instance serves TLS whatever they say. Read from `tls`.",
 		},
 		"users": dsschema.MapNestedAttribute{
 			Computed: true,
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
 				"bypass_rls": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "The user's `bypassRls`.",
+					MarkdownDescription: "Whether the user bypasses row-level security (BYPASSRLS). Read from `users.bypassRls`.",
 				},
 				"create_role": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "The user's `createRole`.",
+					MarkdownDescription: "Whether the user can create roles (CREATEROLE). The chart refuses to render `true`. Read from `users.createRole`.",
 				},
 				"replication": dsschema.BoolAttribute{
 					Computed:            true,
-					MarkdownDescription: "The user's `replication`.",
+					MarkdownDescription: "Whether the user can replicate (REPLICATION). Read from `users.replication`.",
 				},
 			}},
-			MarkdownDescription: "PostgreSQL users keyed by user name.",
+			MarkdownDescription: "PostgreSQL users keyed by user name. Read from `users`.",
 		},
 		"version": dsschema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "PostgreSQL major version.",
+			MarkdownDescription: "PostgreSQL major version, one of `v18`, `v17`, `v16`, `v15`, `v14` and `v13`. Read from `version`.",
 		},
 	}
 
@@ -170,4 +793,163 @@ func genPostgresDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.
 	}
 
 	return dsschema.Schema{MarkdownDescription: "Read an existing Cozystack PostgreSQL instance by name and namespace.", Attributes: attributes}
+}
+
+type postgresSpec struct {
+	AllowCollationChange types.Bool   `tfsdk:"allow_collation_change"`
+	Audit                types.Object `tfsdk:"audit"`
+	Autoscaling          types.Object `tfsdk:"autoscaling"`
+	Backup               types.Object `tfsdk:"backup"`
+	Bootstrap            types.Object `tfsdk:"bootstrap"`
+	Databases            types.Map    `tfsdk:"databases"`
+	External             types.Bool   `tfsdk:"external"`
+	Flavor               types.String `tfsdk:"flavor"`
+	Postgresql           types.Object `tfsdk:"postgresql"`
+	Quorum               types.Object `tfsdk:"quorum"`
+	Replicas             types.Int64  `tfsdk:"replicas"`
+	Resources            types.Object `tfsdk:"resources"`
+	ResourcesPreset      types.String `tfsdk:"resources_preset"`
+	Size                 types.String `tfsdk:"size"`
+	StorageClass         types.String `tfsdk:"storage_class"`
+	TLS                  types.Object `tfsdk:"tls"`
+	Users                types.Map    `tfsdk:"users"`
+	Version              types.String `tfsdk:"version"`
+}
+
+var postgresSpecKeys = map[string]string{
+	"allow_collation_change":   "allowCollationChange",
+	"audit":                    "audit",
+	"audit.enabled":            "enabled",
+	"audit.log":                "log",
+	"autoscaling":              "autoscaling",
+	"autoscaling.dry_run":      "dryRun",
+	"autoscaling.enabled":      "enabled",
+	"autoscaling.max_replicas": "maxReplicas",
+	"autoscaling.max_replication_lag_seconds":            "maxReplicationLagSeconds",
+	"autoscaling.metric":                                 "metric",
+	"autoscaling.min_replicas":                           "minReplicas",
+	"autoscaling.server_address":                         "serverAddress",
+	"autoscaling.target":                                 "target",
+	"autoscaling.transition":                             "transition",
+	"backup":                                             "backup",
+	"backup.destination_path":                            "destinationPath",
+	"backup.enabled":                                     "enabled",
+	"backup.endpoint_ca":                                 "endpointCA",
+	"backup.endpoint_ca.key":                             "key",
+	"backup.endpoint_ca.name":                            "name",
+	"backup.endpoint_url":                                "endpointURL",
+	"backup.retention_policy":                            "retentionPolicy",
+	"backup.s3_access_key":                               "s3AccessKey",
+	"backup.s3_credentials_secret":                       "s3CredentialsSecret",
+	"backup.s3_credentials_secret.access_key_id_key":     "accessKeyIDKey",
+	"backup.s3_credentials_secret.name":                  "name",
+	"backup.s3_credentials_secret.secret_access_key_key": "secretAccessKeyKey",
+	"backup.s3_secret_key":                               "s3SecretKey",
+	"backup.schedule":                                    "schedule",
+	"backup.use_system_bucket":                           "useSystemBucket",
+	"bootstrap":                                          "bootstrap",
+	"bootstrap.backup_id":                                "backupID",
+	"bootstrap.enabled":                                  "enabled",
+	"bootstrap.new_server_name":                          "newServerName",
+	"bootstrap.old_name":                                 "oldName",
+	"bootstrap.recovery_time":                            "recoveryTime",
+	"bootstrap.server_name":                              "serverName",
+	"bootstrap.source_image_name":                        "sourceImageName",
+	"databases":                                          "databases",
+	"databases.extensions":                               "extensions",
+	"databases.roles":                                    "roles",
+	"databases.roles.admin":                              "admin",
+	"databases.roles.readonly":                           "readonly",
+	"external":                                           "external",
+	"flavor":                                             "flavor",
+	"postgresql":                                         "postgresql",
+	"postgresql.parameters":                              "parameters",
+	"postgresql.shared_preload_libraries":                "sharedPreloadLibraries",
+	"quorum":                                             "quorum",
+	"quorum.max_sync_replicas":                           "maxSyncReplicas",
+	"quorum.min_sync_replicas":                           "minSyncReplicas",
+	"replicas":                                           "replicas",
+	"resources":                                          "resources",
+	"resources.cpu":                                      "cpu",
+	"resources.memory":                                   "memory",
+	"resources_preset":                                   "resourcesPreset",
+	"size":                                               "size",
+	"storage_class":                                      "storageClass",
+	"tls":                                                "tls",
+	"tls.enabled":                                        "enabled",
+	"tls.required":                                       "required",
+	"users":                                              "users",
+	"users.bypass_rls":                                   "bypassRls",
+	"users.create_role":                                  "createRole",
+	"users.replication":                                  "replication",
+	"version":                                            "version",
+}
+
+func (*postgresSpec) specKeys() map[string]string { return postgresSpecKeys }
+
+func (*postgresSpec) specDefaults() []string {
+	return []string{
+		"allow_collation_change",
+		"audit",
+		"audit.enabled",
+		"audit.log",
+		"autoscaling",
+		"autoscaling.dry_run",
+		"autoscaling.enabled",
+		"autoscaling.max_replicas",
+		"autoscaling.max_replication_lag_seconds",
+		"autoscaling.metric",
+		"autoscaling.min_replicas",
+		"autoscaling.server_address",
+		"autoscaling.target",
+		"autoscaling.transition",
+		"backup",
+		"backup.destination_path",
+		"backup.enabled",
+		"backup.endpoint_ca",
+		"backup.endpoint_ca.key",
+		"backup.endpoint_ca.name",
+		"backup.endpoint_url",
+		"backup.retention_policy",
+		"backup.s3_access_key",
+		"backup.s3_credentials_secret",
+		"backup.s3_credentials_secret.access_key_id_key",
+		"backup.s3_credentials_secret.name",
+		"backup.s3_credentials_secret.secret_access_key_key",
+		"backup.s3_secret_key",
+		"backup.schedule",
+		"backup.use_system_bucket",
+		"bootstrap",
+		"bootstrap.backup_id",
+		"bootstrap.enabled",
+		"bootstrap.new_server_name",
+		"bootstrap.old_name",
+		"bootstrap.recovery_time",
+		"bootstrap.server_name",
+		"bootstrap.source_image_name",
+		"databases",
+		"external",
+		"flavor",
+		"postgresql",
+		"postgresql.parameters",
+		"quorum",
+		"quorum.max_sync_replicas",
+		"quorum.min_sync_replicas",
+		"replicas",
+		"resources",
+		"resources_preset",
+		"size",
+		"storage_class",
+		"tls",
+		"users",
+		"version",
+	}
+}
+
+func (s *postgresSpec) expandSpec(ctx context.Context) (map[string]any, diag.Diagnostics) {
+	return expandGeneratedSpec(ctx, s, genPostgresSchema(nil), postgresSpecKeys)
+}
+
+func (s *postgresSpec) flattenSpec(ctx context.Context, spec map[string]any) diag.Diagnostics {
+	return flattenGeneratedSpec(ctx, spec, s, genPostgresSchema(nil), postgresSpecKeys)
 }

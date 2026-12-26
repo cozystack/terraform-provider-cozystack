@@ -473,7 +473,7 @@ func addPlanDefault(field *attr, override attributeOverride) string {
 
 func followConfigNested(field *attr, belowList bool) string {
 	switch {
-	case (field.Kind == kindList || field.Kind == kindObject && !belowList) && field.Default == "":
+	case (field.Kind == kindList || (field.Kind == kindObject || field.Kind == kindBool) && !belowList) && field.Default == "":
 		field.PlanModifiers = append(field.PlanModifiers, "nullWhenLeftOut()")
 	case field.Kind == kindBool && !belowList && field.Default == "false":
 		field.PlanModifiers = append(field.PlanModifiers, falseWhenLeftOut)

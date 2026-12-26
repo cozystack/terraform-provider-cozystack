@@ -703,36 +703,6 @@ func TestUpdateLeavesAnUnsetSchedulingClassOut(t *testing.T) {
 	}
 }
 
-func TestCreateKeepsAnUnsetTLSBlockNull(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	api := installationDefaultsClient(client.PostgresResource(), map[string]any{specTLS: map[string]any{attrEnabled: true}})
-
-	configured := postgresqlResourceModel{postgresqlModel: fullPostgresqlModel()}
-	configured.TLS = types.ObjectNull(pgTLSObjectType())
-	configured.Endpoints = types.ObjectNull(pgConnectionObjectType())
-	configured.WaitForReady = types.BoolValue(false)
-	configured.WaitTimeout = types.StringValue("10m")
-
-	newPostgres := func() resource.Resource {
-		return newAppResource[postgresqlResourceModel, *postgresqlResourceModel](
-			client.PostgresResource(), "postgres", postgresSchema,
-		)()
-	}
-
-	_, state := createThrough(ctx, t, "cozystack_postgres", newPostgres, api, &configured)
-
-	var got types.Object
-	if diags := state.GetAttribute(ctx, path.Root(specTLS), &got); diags.HasError() {
-		t.Fatalf("reading tls: %v", diags)
-	}
-
-	if !got.IsNull() {
-		t.Errorf("tls = %v, want null", got)
-	}
-}
-
 func TestKeepPlannedNullsLeavesAnAbsentStateAbsent(t *testing.T) {
 	t.Parallel()
 

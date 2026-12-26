@@ -29,34 +29,54 @@ data "cozystack_postgres" "app" {
 
 ### Read-Only
 
-- `allow_collation_change` (Boolean) Whether a cluster created on a Debian bullseye image may move to the new image on the next upgrade without a clean locale check; until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates.
-- `audit` (Attributes) pgaudit settings. (see [below for nested schema](#nestedatt--audit))
-- `backup` (Attributes) Backup configuration, limited to the modelled flags. (see [below for nested schema](#nestedatt--backup))
+- `allow_collation_change` (Boolean) Whether a cluster created on a Debian bullseye image may move to the new image on the next upgrade without a clean locale check. Until the indexes on affected text are rebuilt, replicas can return wrong results through `-ro` and unique indexes can accept duplicates. Read from `allowCollationChange`.
+- `audit` (Attributes) pgaudit settings. Read from `audit`. (see [below for nested schema](#nestedatt--audit))
+- `autoscaling` (Attributes) Autoscaling of the read replicas with KEDA. Read from `autoscaling`. (see [below for nested schema](#nestedatt--autoscaling))
+- `backup` (Attributes) Backup configuration. Read from `backup`. (see [below for nested schema](#nestedatt--backup))
+- `bootstrap` (Attributes) Recovery from a backup of another PostgreSQL cluster, read when the cluster is created. Read from `bootstrap`. (see [below for nested schema](#nestedatt--bootstrap))
 - `chart_version` (String) Deployed chart version.
-- `databases` (Attributes Map) Databases keyed by name. (see [below for nested schema](#nestedatt--databases))
+- `databases` (Attributes Map) Databases keyed by name. Read from `databases`. (see [below for nested schema](#nestedatt--databases))
 - `endpoints` (Attributes) Connection endpoints. (see [below for nested schema](#nestedatt--endpoints))
-- `external` (Boolean) The spec's `external`.
-- `flavor` (String) Image flavor.
+- `external` (Boolean) Whether a LoadBalancer Service publishes the primary outside the cluster. Read from `external`.
+- `flavor` (String) Image flavor: `postgresql`, or `postgis` for the image with the PostGIS extensions. Read from `flavor`.
 - `id` (String) Synthetic identifier `namespace/name`.
+- `postgresql` (Attributes) PostgreSQL server settings. Read from `postgresql`. (see [below for nested schema](#nestedatt--postgresql))
+- `quorum` (Attributes) Quorum of synchronous replication. Read from `quorum`. (see [below for nested schema](#nestedatt--quorum))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
-- `replicas` (Number) Number of replicas.
-- `resources` (Attributes) Explicit CPU and memory per replica, when set. (see [below for nested schema](#nestedatt--resources))
+- `replicas` (Number) Number of instances, the primary included. While autoscaling runs, it is the number to start from. Read from `replicas`.
+- `resources` (Attributes) Explicit CPU and memory per instance, when set. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset.
 - `scheduling_class` (String) The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get.
-- `size` (String) Persistent volume size.
-- `storage_class` (String) StorageClass used to store the data.
-- `tls` (Attributes) TLS settings. Null when neither flag is set. (see [below for nested schema](#nestedatt--tls))
+- `size` (String) Persistent volume size of each instance. Read from `size`.
+- `storage_class` (String) StorageClass used to store the data. Read from `storageClass`.
+- `tls` (Attributes) TLS settings. The instance serves TLS whatever they say. Read from `tls`. (see [below for nested schema](#nestedatt--tls))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
-- `users` (Attributes Map) PostgreSQL users keyed by user name. (see [below for nested schema](#nestedatt--users))
-- `version` (String) PostgreSQL major version.
+- `users` (Attributes Map) PostgreSQL users keyed by user name. Read from `users`. (see [below for nested schema](#nestedatt--users))
+- `version` (String) PostgreSQL major version, one of `v18`, `v17`, `v16`, `v15`, `v14` and `v13`. Read from `version`.
 
 <a id="nestedatt--audit"></a>
 ### Nested Schema for `audit`
 
 Read-Only:
 
-- `enabled` (Boolean) The spec's `audit.enabled`.
-- `log` (String) The spec's `audit.log`, a comma-separated list of pgaudit classes.
+- `enabled` (Boolean) Whether PostgreSQL records connections and the statement classes of `log` in the instance log. A change restarts PostgreSQL. Read from `audit.enabled`.
+- `log` (String) Comma-separated list of the pgaudit classes `read`, `write`, `function`, `role`, `ddl`, `misc`, `misc_set`, `all` and `none`, each optionally prefixed with `-`. A `pgaudit.log` in `postgresql.parameters` takes its place. Read from `audit.log`.
+
+
+<a id="nestedatt--autoscaling"></a>
+### Nested Schema for `autoscaling`
+
+Read-Only:
+
+- `dry_run` (Boolean) Whether to run `replicas` instances and render the autoscaler with both scaling directions paused. Read from `autoscaling.dryRun`.
+- `enabled` (Boolean) Whether KEDA sets the number of instances. The chart refuses to render it on a cluster without KEDA, which an administrator installs, and with `replicas` above `max_replicas`. Read from `autoscaling.enabled`.
+- `max_replicas` (Number) Highest number of instances, the primary included: at most `100`, and at least `min_replicas` and `quorum.max_sync_replicas` + 1. Read from `autoscaling.maxReplicas`.
+- `max_replication_lag_seconds` (Number) Replication lag in seconds above which scaling stops while the primary is writing; `0` sets no limit. Read from `autoscaling.maxReplicationLagSeconds`.
+- `metric` (String) Load that drives the scaling: `ReadConnections` or `ReadCPUUtilization`. Read from `autoscaling.metric`.
+- `min_replicas` (Number) Lowest number of instances, the primary included. The chart raises it to `2` and to `quorum.max_sync_replicas` + 1. Read from `autoscaling.minReplicas`.
+- `server_address` (String) URL of the Prometheus API with the load metrics; empty selects the short-term vmselect of the tenant's monitoring. The host has to be a Service, `<service>.<namespace>.svc`, in the tenant's namespace, one of its parents or `tenant-root`. Read from `autoscaling.serverAddress`.
+- `target` (Number) Load per read replica to aim for, at least `1`: connections for `ReadConnections`, CPU millicores for `ReadCPUUtilization`. Read from `autoscaling.target`.
+- `transition` (Boolean) The first step of handing a running instance to the autoscaler. It renders the same as `dry_run`: set `replicas` to the current number of instances, apply with `true`, then with `false`. Read from `autoscaling.transition`.
 
 
 <a id="nestedatt--backup"></a>
@@ -64,8 +84,49 @@ Read-Only:
 
 Read-Only:
 
-- `enabled` (Boolean) Value of `backup.enabled`.
-- `use_system_bucket` (Boolean) Value of `backup.useSystemBucket`.
+- `destination_path` (String) Deprecated. S3 path of the backups, such as `s3://bucket/path/`. Read from `backup.destinationPath`.
+- `enabled` (Boolean) Whether the chart archives the WAL itself, which also needs `destination_path`, S3 credentials and `use_system_bucket = false`. Read from `backup.enabled`.
+- `endpoint_ca` (Attributes) Deprecated. Secret with the CA bundle to trust for the S3 endpoint. Read from `backup.endpointCA`. (see [below for nested schema](#nestedatt--backup--endpoint_ca))
+- `endpoint_url` (String) Deprecated. URL of the S3 endpoint. Read from `backup.endpointURL`.
+- `retention_policy` (String) How long to keep the backups of the chart, such as `30d`. Read from `backup.retentionPolicy`.
+- `s3_access_key` (String) Deprecated. S3 access key ID, used without `s3_credentials_secret.name`. Read from `backup.s3AccessKey`.
+- `s3_credentials_secret` (Attributes) Deprecated. Existing Secret with the S3 credentials, used in place of `s3_access_key` and `s3_secret_key`. Read from `backup.s3CredentialsSecret`. (see [below for nested schema](#nestedatt--backup--s3_credentials_secret))
+- `s3_secret_key` (String, Sensitive) Deprecated. S3 secret access key, used without `s3_credentials_secret.name`. Read from `backup.s3SecretKey`.
+- `schedule` (String) Legacy. Cron schedule of the chart's backups, with five fields, or six with the seconds first; empty schedules none. Read from `backup.schedule`.
+- `use_system_bucket` (Boolean) Whether the instance uses the platform-managed bucket. The chart then renders none of its own backup resources, and refuses to render with `bootstrap.enabled = true`. Read from `backup.useSystemBucket`.
+
+<a id="nestedatt--backup--endpoint_ca"></a>
+### Nested Schema for `backup.endpoint_ca`
+
+Read-Only:
+
+- `key` (String) Key of the bundle in the Secret; empty selects `ca.crt`. Read from `backup.endpointCA.key`.
+- `name` (String) Name of the Secret in the application namespace; empty selects the system trust store. Read from `backup.endpointCA.name`.
+
+
+<a id="nestedatt--backup--s3_credentials_secret"></a>
+### Nested Schema for `backup.s3_credentials_secret`
+
+Read-Only:
+
+- `access_key_id_key` (String) Key of the access key ID in the Secret; empty selects `AWS_ACCESS_KEY_ID`. Read from `backup.s3CredentialsSecret.accessKeyIDKey`.
+- `name` (String) Name of the Secret in the application namespace. Read from `backup.s3CredentialsSecret.name`.
+- `secret_access_key_key` (String) Key of the secret access key in the Secret; empty selects `AWS_SECRET_ACCESS_KEY`. Read from `backup.s3CredentialsSecret.secretAccessKeyKey`.
+
+
+
+<a id="nestedatt--bootstrap"></a>
+### Nested Schema for `bootstrap`
+
+Read-Only:
+
+- `backup_id` (String) ID of the base backup to recover from; empty selects the newest one that `recovery_time` allows. Read from `bootstrap.backupID`.
+- `enabled` (Boolean) Whether to recover from a backup. While it is on, the chart does not create or delete databases, nor create extensions or grant privileges on databases to their roles. Read from `bootstrap.enabled`.
+- `new_server_name` (String) Prefix under which the recovered cluster archives its WAL; empty selects `postgres-<name>`. It has to differ from `server_name`. Read from `bootstrap.newServerName`.
+- `old_name` (String) Name of the cluster the backup was taken from. Read from `bootstrap.oldName`.
+- `recovery_time` (String) RFC 3339 time to recover to; empty selects the latest. Read from `bootstrap.recoveryTime`.
+- `server_name` (String) Prefix under which the source cluster wrote its backups; empty selects `old_name`. Read from `bootstrap.serverName`.
+- `source_image_name` (String) Image of the cluster the backup was taken from. The chart uses it only for one of the Debian bullseye images it used to run, see `allow_collation_change`. Read from `bootstrap.sourceImageName`.
 
 
 <a id="nestedatt--databases"></a>
@@ -73,16 +134,16 @@ Read-Only:
 
 Read-Only:
 
-- `extensions` (List of String) Enabled extensions.
-- `roles` (Attributes) User roles for this database. (see [below for nested schema](#nestedatt--databases--roles))
+- `extensions` (List of String) PostgreSQL extensions to create in the database. Read from `databases.extensions`.
+- `roles` (Attributes) Users with access to the database. Read from `databases.roles`. (see [below for nested schema](#nestedatt--databases--roles))
 
 <a id="nestedatt--databases--roles"></a>
 ### Nested Schema for `databases.roles`
 
 Read-Only:
 
-- `admin` (List of String) Admin users.
-- `readonly` (List of String) Read-only users.
+- `admin` (List of String) Users with all privileges on the database. Read from `databases.roles.admin`.
+- `readonly` (List of String) Users who can only read the database. Read from `databases.roles.readonly`.
 
 
 
@@ -96,13 +157,31 @@ Read-Only:
 - `read_host` (String) Replica (read-only) service host.
 
 
+<a id="nestedatt--postgresql"></a>
+### Nested Schema for `postgresql`
+
+Read-Only:
+
+- `parameters` (Map of String) Server parameters by name. Read from `postgresql.parameters`.
+- `shared_preload_libraries` (List of String) Libraries to load at server start, out of `pg_stat_statements`, `auto_explain`, `pgaudit` and `pg_prewarm`. A change restarts PostgreSQL. Read from `postgresql.sharedPreloadLibraries`.
+
+
+<a id="nestedatt--quorum"></a>
+### Nested Schema for `quorum`
+
+Read-Only:
+
+- `max_sync_replicas` (Number) Highest number of synchronous replicas. The chart refuses to render unless it is lower than `replicas`, except while autoscaling runs. Read from `quorum.maxSyncReplicas`.
+- `min_sync_replicas` (Number) Lowest number of synchronous replicas that confirm a commit. While fewer replicas are ready, the operator lowers it to their number, down to `0`. Read from `quorum.minSyncReplicas`.
+
+
 <a id="nestedatt--resources"></a>
 ### Nested Schema for `resources`
 
 Read-Only:
 
-- `cpu` (String) CPU available to each replica.
-- `memory` (String) Memory available to each replica.
+- `cpu` (String) CPU available to each instance.
+- `memory` (String) Memory available to each instance.
 
 
 <a id="nestedatt--tls"></a>
@@ -110,8 +189,8 @@ Read-Only:
 
 Read-Only:
 
-- `enabled` (Boolean) Whether the external hostnames are added to the server certificate. Null when the spec does not set it.
-- `required` (Boolean) The spec's `tls.required`; null when the spec does not set it.
+- `enabled` (Boolean) Whether the server certificate of an instance with `external = true` also covers its external hostnames; while the spec does not hold it, it follows `external`. Read from `tls.enabled`.
+- `required` (Boolean) Whether the server refuses remote sessions that are not encrypted; while the spec does not hold it, it follows `external`. Read from `tls.required`.
 
 
 <a id="nestedatt--users"></a>
@@ -119,6 +198,6 @@ Read-Only:
 
 Read-Only:
 
-- `bypass_rls` (Boolean) The user's `bypassRls`.
-- `create_role` (Boolean) The user's `createRole`.
-- `replication` (Boolean) The user's `replication`.
+- `bypass_rls` (Boolean) Whether the user bypasses row-level security (BYPASSRLS). Read from `users.bypassRls`.
+- `create_role` (Boolean) Whether the user can create roles (CREATEROLE). The chart refuses to render `true`. Read from `users.createRole`.
+- `replication` (Boolean) Whether the user can replicate (REPLICATION). Read from `users.replication`.

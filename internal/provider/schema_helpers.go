@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -54,107 +53,6 @@ func storageClassAttribute(def string) rschema.StringAttribute {
 			"the object, because an existing volume is never migrated to another class. Removing the " +
 			"attribute from the configuration does not: the object keeps its volumes and the recorded " +
 			"class becomes the default.",
-	}
-}
-
-// backupResourceAttribute returns the backup block. Only the enabled and
-// system-bucket flags are modelled; upstream superseded the per-release S3
-// fields with the platform-managed default BackupClass, so they stay unmanaged
-// and an omitted block writes no backup key unless state holds an opt-in.
-//
-// The block is computed, because its upstream schema defaults both flags: the
-// aggregated apiserver materialises schema defaults on every read, so an
-// instance that never asked for backups still reads back as `backup:
-// {useSystemBucket: false, enabled: false}`. Without Computed that value has
-// nowhere to go when the practitioner omits the block, and every update ends
-// in an inconsistent-result error.
-//
-// Both flags are computed as well. For an optional block whose prior value
-// sets a non-computed attribute, Terraform core proposes the configuration's
-// null instead of the prior block, and a plan that leaves the block out would
-// then never converge.
-func backupResourceAttribute(description string) rschema.SingleNestedAttribute {
-	return rschema.SingleNestedAttribute{
-		Optional:            true,
-		Computed:            true,
-		PlanModifiers:       []planmodifier.Object{keepBackupOptIn{}},
-		MarkdownDescription: description,
-		Attributes: map[string]rschema.Attribute{
-			attrUseSystemBucket: rschema.BoolAttribute{
-				Optional: true, Computed: true,
-				PlanModifiers: []planmodifier.Bool{keepStoredTrue{}},
-				MarkdownDescription: "Value of `backup.useSystemBucket`: take bucket coordinates and credentials " +
-					"from the platform-managed system bucket instead of per-release S3 settings.",
-			},
-			attrEnabled: rschema.BoolAttribute{
-				Optional: true, Computed: true,
-				PlanModifiers:       []planmodifier.Bool{keepStoredTrue{}},
-				MarkdownDescription: "Value of `backup.enabled`, the chart's own backup switch.",
-			},
-		},
-	}
-}
-
-// keepBackupOptIn plans the stored opt-ins when the configuration omits the
-// backup block on a plan that changes something else, which plans the block
-// unknown: each flag stored true is kept and every other flag stays unknown.
-// The server reads both flags back as false on every instance that never set
-// them, so a stored false is not carried over: it would write the platform
-// default into the spec and pin it there. A plan with no change already holds
-// the stored block and applies nothing, so a known plan is left alone.
-type keepBackupOptIn struct{}
-
-func (keepBackupOptIn) Description(context.Context) string {
-	return "Keeps the backup flags stored as true when the configuration omits the block."
-}
-
-func (m keepBackupOptIn) MarkdownDescription(ctx context.Context) string {
-	return m.Description(ctx)
-}
-
-func (keepBackupOptIn) PlanModifyObject(
-	_ context.Context,
-	req planmodifier.ObjectRequest,
-	resp *planmodifier.ObjectResponse,
-) {
-	if !req.ConfigValue.IsNull() || !req.PlanValue.IsUnknown() {
-		return
-	}
-
-	attributes := map[string]attr.Value{}
-	kept := false
-
-	for name := range backupObjectType() {
-		attributes[name] = types.BoolUnknown()
-
-		if on, ok := optionalBlockFlag(req.StateValue, name); ok && on {
-			attributes[name] = types.BoolValue(true)
-			kept = true
-		}
-	}
-
-	if kept {
-		resp.PlanValue = types.ObjectValueMust(backupObjectType(), attributes)
-	}
-}
-
-// keepStoredTrue plans a stored true when the configuration leaves the flag out
-// of a block it sets and the plan changes something else; a stored false stays
-// unknown there to follow the platform default, for the reason keepBackupOptIn
-// gives. A plan with no change keeps the stored value.
-type keepStoredTrue struct{}
-
-func (keepStoredTrue) Description(context.Context) string {
-	return "Keeps a value stored as true when the configuration leaves it out."
-}
-
-func (m keepStoredTrue) MarkdownDescription(ctx context.Context) string {
-	return m.Description(ctx)
-}
-
-func (keepStoredTrue) PlanModifyBool(_ context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
-	if req.ConfigValue.IsNull() && req.PlanValue.IsUnknown() && req.StateValue.ValueBool() {
-		resp.PlanValue = req.StateValue
 	}
 }
 

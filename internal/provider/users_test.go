@@ -48,6 +48,11 @@ var usersKinds = map[string]usersKind{
 		newAppResource[natsResourceModel, *natsResourceModel](client.NATSResource(), "nats", natsSchema),
 		fullNatsSpec,
 	},
+	"cozystack_postgres": {
+		client.PostgresResource(), postgresSchema,
+		newAppResource[postgresqlResourceModel, *postgresqlResourceModel](client.PostgresResource(), "postgres", postgresSchema),
+		fullPostgresSpec,
+	},
 	"cozystack_vpn": {
 		client.VPNResource(), vpnSchema,
 		newAppResource[vpnResourceModel, *vpnResourceModel](client.VPNResource(), "vpn", vpnSchema),

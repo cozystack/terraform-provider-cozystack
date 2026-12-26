@@ -45,13 +45,17 @@ func roles(parent string) []accessAttribute {
 
 func accessFollowsConfig() map[string][]accessAttribute {
 	return map[string][]accessAttribute{
-		"kafka":       {external()},
-		"mariadb":     append(roles("databases"), external()),
-		"mongodb":     {external()},
-		"nats":        {external()},
-		"openbao":     {external()},
-		"opensearch":  {external()},
-		"postgres":    {external()},
+		"kafka":      {external()},
+		"mariadb":    append(roles("databases"), external()),
+		"mongodb":    {external()},
+		"nats":       {external()},
+		"openbao":    {external()},
+		"opensearch": {external()},
+		"postgres": append(roles("databases"), external(),
+			accessAttribute{"users.bypass_rls", "users.*.bypassRls", true, nil},
+			accessAttribute{"users.create_role", "users.*.createRole", true, nil},
+			accessAttribute{"users.replication", "users.*.replication", true, nil},
+		),
 		"qdrant":      {external()},
 		"rabbitmq":    {external()},
 		"redis":       {external(), authEnabled()},
@@ -119,8 +123,6 @@ func accessKind(t *testing.T, typeSuffix string) keepStoredKind {
 		return handWritten(client.MongoDBResource(), mongodbSchema, newAppResource[mongodbResourceModel, *mongodbResourceModel](client.MongoDBResource(), typeSuffix, mongodbSchema))
 	case "opensearch":
 		return handWritten(client.OpenSearchResource(), opensearchSchema, newAppResource[opensearchResourceModel, *opensearchResourceModel](client.OpenSearchResource(), typeSuffix, opensearchSchema))
-	case "postgres":
-		return handWritten(client.PostgresResource(), postgresSchema, newAppResource[postgresqlResourceModel, *postgresqlResourceModel](client.PostgresResource(), typeSuffix, postgresSchema))
 	case "rabbitmq":
 		return handWritten(client.RabbitMQResource(), rabbitmqSchema, newAppResource[rabbitmqResourceModel, *rabbitmqResourceModel](client.RabbitMQResource(), typeSuffix, rabbitmqSchema))
 	}
