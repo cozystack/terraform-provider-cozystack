@@ -344,7 +344,12 @@ func description(field *attr, override schemaOverride) string {
 	case slices.Contains(field.PlanModifiers, falseWhenLeftOut):
 		text += " Left out of a configured `" + strings.TrimSuffix(field.SpecPath, "."+field.SpecKey) + "`, it is planned as `false`."
 	case field.Kind == kindList && slices.Contains(field.PlanModifiers, emptyWhenLeftOut):
-		text += " Left out of the configuration, it is planned as an empty list."
+		where := "the configuration"
+		if parent, nested := strings.CutSuffix(field.SpecPath, "."+field.SpecKey); nested {
+			where = "a configured `" + parent + "`"
+		}
+
+		text += " Left out of " + where + ", it is planned as an empty list."
 	}
 
 	// The docs list such an attribute as optional, so the description carries
@@ -360,6 +365,9 @@ func description(field *attr, override schemaOverride) string {
 // stored values do to a block that clears them and to a sizing preset.
 func keepStoredDescription(field *attr) string {
 	switch {
+	case field.ClearsSizing:
+		return " On an in-place update, leaving `resources` out of a configured entry removes the whole stored block when the last apply set it, and the preset applies again;" +
+			" otherwise the stored values stay and still override the preset."
 	case field.SpecKey == presetKey && len(field.PlanModifiers) > 0:
 		return " On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset."
 	case len(field.Children) > 0 && field.Kind == kindObject && !slices.ContainsFunc(field.Children, func(child *attr) bool {

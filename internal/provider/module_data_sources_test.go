@@ -128,11 +128,14 @@ func moduleKinds() map[string]moduleKind {
 					"evictionHardMemory": "7%", "evictionSoftMemory": "10%", "kubeReservedCpu": "100m",
 					"kubeReservedMemory": "256Mi", "systemReservedCpu": "100m", "systemReservedMemory": "256Mi",
 				},
+				"logSerialConsole": true, "maxNodeProvisionTime": "40m", "maxUnhealthy": "40%", "nodeStartupTimeout": "25m",
+				"podCpuLimit": "4", "podCpuRequest": "500m", "readyFalseTimeout": "15m", "readyUnknownTimeout": "6m",
 				"maxReplicas": int64(10), "maxUnavailable": int64(1), "minReplicas": int64(0),
 				"resources": map[string]any{"cpu": "4", "memory": "8Gi"}, "roles": []any{"ingress-nginx"}, "storageClass": "local",
 			}},
 		}},
 		"bootbox": {client.BootBoxResource(), bootboxSpecKeys, map[string]any{
+			"host": "example.com",
 			"machines": []any{map[string]any{
 				"arch": "amd64", "hostname": "node1", "ip": map[string]any{"address": "192.0.2.10", "gateway": "192.0.2.1", "netmask": "255.255.255.0"},
 				"leaseTime": int64(3600), "mac": []any{"00:00:5E:00:53:01"}, "nameServers": []any{"192.0.2.2"}, "timeServers": []any{"192.0.2.3"}, "uefi": true,

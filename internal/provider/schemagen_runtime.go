@@ -464,7 +464,8 @@ func (l nameLimit) PlanModifyString(_ context.Context, req planmodifier.StringRe
 // grant access: left out of the configuration, it plans an empty one, so a create
 // sends one that the installation defaults do not fill, and an update shows
 // whose access it revokes. A null in the state of an existing object stays
-// alone, because a plan over it cannot show the live entries.
+// alone, because a plan over it cannot show the live entries. A list inside a
+// block that the configuration leaves out keeps its stored value.
 func emptyWhenLeftOut() emptyWhenLeftOutModifier { return emptyWhenLeftOutModifier{} }
 
 type emptyWhenLeftOutModifier struct{}
@@ -484,7 +485,15 @@ func (emptyWhenLeftOutModifier) PlanModifyMap(ctx context.Context, req planmodif
 }
 
 func (emptyWhenLeftOutModifier) PlanModifyList(ctx context.Context, req planmodifier.ListRequest, resp *planmodifier.ListResponse) {
-	if req.ConfigValue.IsNull() && (req.State.Raw.IsNull() || !req.StateValue.IsNull()) {
+	if !req.ConfigValue.IsNull() {
+		return
+	}
+
+	if len(req.Path.Steps()) > 1 && !configuresParent(ctx, req.Config, req.Path) {
+		return
+	}
+
+	if req.State.Raw.IsNull() || !req.StateValue.IsNull() {
 		resp.PlanValue = types.ListValueMust(req.StateValue.ElementType(ctx), []attr.Value{})
 	}
 }

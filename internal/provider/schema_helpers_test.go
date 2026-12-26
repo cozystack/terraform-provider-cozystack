@@ -23,9 +23,8 @@ import (
 
 // storageClassReplaceExempt lists the storage class attributes this guard does
 // not cover, by resource type and dotted attribute path. An entry belongs here
-// only for a class upstream deliberately keeps mutable, or for an object the
-// provider does not create, which a replacement would leave as it is.
-var storageClassReplaceExempt = map[string]bool{"cozystack_etcd.storage_class": true}
+// only for a class upstream deliberately keeps mutable.
+var storageClassReplaceExempt = map[string]bool{}
 
 // TestStorageClassRequiresReplace checks that every storage_class attribute,
 // nested ones included, plans a replacement when a configured value changes. A
@@ -36,7 +35,7 @@ var storageClassReplaceExempt = map[string]bool{"cozystack_etcd.storage_class": 
 func TestStorageClassRequiresReplace(t *testing.T) {
 	t.Parallel()
 
-	for typeName, found := range namedAttributes(t, attrStorageClass) {
+	for typeName, found := range storageClasses(t) {
 		for path, attribute := range found {
 			text, ok := attribute.(schema.StringAttribute)
 			if !ok {
@@ -75,7 +74,7 @@ func TestStorageClassRequiresReplace(t *testing.T) {
 func TestStorageClassKeepsUnconfiguredInstance(t *testing.T) {
 	t.Parallel()
 
-	for typeName, found := range namedAttributes(t, attrStorageClass) {
+	for typeName, found := range storageClasses(t) {
 		for path, attribute := range found {
 			text, ok := attribute.(schema.StringAttribute)
 			if !ok {
@@ -117,6 +116,22 @@ func resourceSchemas(t *testing.T) map[string]schema.Schema {
 	return out
 }
 
+// storageClasses leaves out the resources of tenant modules: a replacement of
+// one leaves its object as it is.
+func storageClasses(t *testing.T) map[string]map[string]schema.Attribute {
+	t.Helper()
+
+	found := namedAttributes(t, attrStorageClass)
+
+	for typeName, resourceSchema := range resourceSchemas(t) {
+		if resourceSchema.Attributes[attrName].IsComputed() {
+			delete(found, typeName)
+		}
+	}
+
+	return found
+}
+
 // namedAttributes collects every resource's attributes called name, keyed by
 // resource type name and then by dotted attribute path.
 func namedAttributes(t *testing.T, name string) map[string]map[string]schema.Attribute {
@@ -148,6 +163,10 @@ var optionalComputedNested = []string{
 	"cozystack_clickhouse.clickhouse_keeper",
 	"cozystack_clickhouse.resources",
 	"cozystack_clickhouse.users",
+	"cozystack_computeplane.node_groups",
+	"cozystack_computeplane.node_groups.gpus",
+	"cozystack_computeplane.node_groups.kubelet",
+	"cozystack_computeplane.node_groups.resources",
 	"cozystack_etcd.resources",
 	"cozystack_external_dns.aws",
 	"cozystack_external_dns.azure",
@@ -316,6 +335,23 @@ var optionalComputedNested = []string{
 	"cozystack_redis.sentinel",
 	"cozystack_redis.sentinel.resources",
 	"cozystack_redis.tls",
+	"cozystack_seaweedfs.bucket_lifecycle",
+	"cozystack_seaweedfs.cosi",
+	"cozystack_seaweedfs.db",
+	"cozystack_seaweedfs.db.resources",
+	"cozystack_seaweedfs.filer",
+	"cozystack_seaweedfs.filer.resources",
+	"cozystack_seaweedfs.master",
+	"cozystack_seaweedfs.master.resources",
+	"cozystack_seaweedfs.s3",
+	"cozystack_seaweedfs.s3.resources",
+	"cozystack_seaweedfs.volume",
+	"cozystack_seaweedfs.volume.pools",
+	"cozystack_seaweedfs.volume.pools.resources",
+	"cozystack_seaweedfs.volume.resources",
+	"cozystack_seaweedfs.volume.zones",
+	"cozystack_seaweedfs.volume.zones.pools",
+	"cozystack_seaweedfs.volume.zones.pools.resources",
 	"cozystack_tcpbalancer.http_and_https",
 	"cozystack_tcpbalancer.http_and_https.target_ports",
 	"cozystack_tcpbalancer.resources",

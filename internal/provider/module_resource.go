@@ -627,3 +627,37 @@ func (m *monitoringResourceModel) expand(ctx context.Context) (*client.Applicati
 
 	return m.application(spec), diags
 }
+
+type seaweedfsResourceModel struct {
+	seaweedfsModel
+	moduleWait
+}
+
+func (m *seaweedfsResourceModel) flatten(app *client.Application) diag.Diagnostics {
+	m.flattenIdentity(app)
+
+	return m.flattenSpec(context.Background(), app.Spec)
+}
+
+func (m *seaweedfsResourceModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
+	spec, diags := m.expandSpec(ctx)
+
+	return m.application(spec), diags
+}
+
+type computeplaneResourceModel struct {
+	computeplaneModel
+	moduleWait
+}
+
+func (m *computeplaneResourceModel) flatten(app *client.Application) diag.Diagnostics {
+	m.flattenIdentity(app)
+
+	return m.flattenSpec(context.Background(), app.Spec)
+}
+
+func (m *computeplaneResourceModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
+	spec, diags := m.expandSpec(ctx)
+
+	return m.application(spec), diags
+}

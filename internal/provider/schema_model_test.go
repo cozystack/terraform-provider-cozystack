@@ -93,6 +93,8 @@ func TestGeneratedSchemasFitTheModels(t *testing.T) {
 		"bootbox":          {bootboxResourceModel{}, bootboxModel{}},
 		"bucket":           {bucketResourceModel{}, bucketModel{}},
 		"clickhouse":       {clickhouseResourceModel{}, clickhouseModel{}},
+		"computeplane":     {computeplaneResourceModel{}, computeplaneModel{}},
+		"seaweedfs":        {seaweedfsResourceModel{}, seaweedfsModel{}},
 		"etcd":             {etcdResourceModel{}, etcdModel{}},
 		"external_dns":     {externalDNSResourceModel{}, externalDNSModel{}},
 		"foundationdb":     {foundationdbResourceModel{}, foundationdbModel{}},

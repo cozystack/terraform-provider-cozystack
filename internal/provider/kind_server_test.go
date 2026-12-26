@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
@@ -117,6 +118,10 @@ func (h *kindServer) apply(prior, config tftypes.Value, planned *tfprotov6.PlanR
 	applied, state, inconsistent := h.applyUnchecked(prior, config, planned)
 	for _, difference := range inconsistent {
 		h.t.Errorf("inconsistent result after apply: %s", difference)
+	}
+
+	if !strings.Contains(summaries(applied.Diagnostics), "ERROR") && !state.IsFullyKnown() {
+		h.t.Errorf("the state holds unknown values after apply: %s", state)
 	}
 
 	return applied, state

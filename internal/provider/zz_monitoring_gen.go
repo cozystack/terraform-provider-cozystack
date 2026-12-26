@@ -577,7 +577,7 @@ func genMonitoringSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 							MarkdownDescription: "Grafana org role to bind: `Admin`, `Editor`, or `Viewer`. Written to `oidc.users.role`; one of `Admin`, `Editor`, `Viewer`. Required when the enclosing object is configured.",
 						},
 					}},
-					MarkdownDescription: "Users with a role in the Grafana organization; not supported together with `custom_config.secret_ref`. Left out of the configuration, it is planned as an empty list. On Cozystack v1.8.0 a user left out of a list with other users loses the membership, but an empty list leaves the present members as they are: remove them in Grafana. Written to `oidc.users`.",
+					MarkdownDescription: "Users with a role in the Grafana organization; not supported together with `custom_config.secret_ref`. Left out of the configuration, it is planned as an empty list. On Cozystack v1.8.0 a user left out of a list with other users loses the membership, but an empty list or the mode `None` leaves the present members as they are: remove them in Grafana. Written to `oidc.users`.",
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{defaultsWhenLeftOut(`{"custom_config":{"config":{},"secret_ref":{"name":""}},"mode":"None","users":[]}`)},

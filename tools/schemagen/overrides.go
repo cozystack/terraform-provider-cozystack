@@ -66,14 +66,15 @@ type attributeOverride struct {
 	FieldsFromDefault []string `json:"fieldsFromDefault"`
 	JSON              bool     `json:"json"`
 
-	// Undeclared adds a string that the chart reads although the definition
-	// does not declare it.
-	Undeclared bool `json:"undeclared"`
+	// Undeclared is the type, string or boolean, of an optional and computed
+	// attribute that the chart reads although the definition does not declare it.
+	Undeclared string `json:"undeclared"`
 
 	// FollowConfig makes leaving the attribute out of the configuration plan
 	// the default of the API, or null for an attribute without one, instead of
 	// the stored value. A nested attribute does so only in a block or an entry
-	// that the configuration sets.
+	// that the configuration sets. A block has to be at the top of the spec,
+	// with an API default for every field.
 	FollowConfig bool `json:"followConfig"`
 
 	// PlanDefault is the integer planned for an attribute left out of the
@@ -176,6 +177,10 @@ func (o *kindOverrides) apply(attrs []*attr) ([]*attr, error) {
 
 		if override.Required {
 			field.Required, field.Optional, field.Computed = true, false, false
+		}
+
+		if override.Undeclared != "" {
+			field.Computed = true
 		}
 
 		if override.Validators != nil {
@@ -424,7 +429,18 @@ func (o *kindOverrides) keepStored(attrs []*attr, belowList bool) []string {
 		problems = append(problems, o.keepStored(field.Children, belowList || listOfObjects || planned)...)
 	}
 
+	markClearedSizing(attrs)
+
 	return problems
+}
+
+func markClearedSizing(attrs []*attr) {
+	clears := slices.ContainsFunc(attrs, func(field *attr) bool {
+		return field.SpecKey == "resources" && slices.Contains(field.PlanModifiers, clearWhenLeftOut)
+	})
+	for _, field := range attrs {
+		field.ClearsSizing = clears && field.SpecKey == presetKey
+	}
 }
 
 func (o *kindOverrides) declarationProblems(field *attr, override attributeOverride, belowList, listOfObjects bool) []string {
@@ -547,6 +563,8 @@ func followConfigNested(field *attr, belowList bool) string {
 		field.PlanModifiers = append(field.PlanModifiers, "nullWhenLeftOut()")
 	case field.Kind == kindBool && !belowList && field.Default == "false":
 		field.PlanModifiers = append(field.PlanModifiers, falseWhenLeftOut)
+	case field.Kind == kindList && !belowList && field.Default == "[]":
+		field.PlanModifiers = append(field.PlanModifiers, emptyWhenLeftOut)
 	default:
 		return field.SpecPath + ": followConfig has no rule for this nested attribute"
 	}

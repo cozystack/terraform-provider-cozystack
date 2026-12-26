@@ -312,7 +312,7 @@ Optional:
 
 - `custom_config` (Attributes) The settings of Grafana for the mode `CustomConfig`, which needs `config` or `secret_ref`, never both. Written to `oidc.customConfig`. (see [below for nested schema](#nestedatt--oidc--custom_config))
 - `mode` (String) Identity mode: `None` leaves only the login with the `grafana-admin-password` Secret, `System` trusts the Keycloak realm of the platform and needs OIDC on in the platform settings, `CustomConfig` stands for the settings in `custom_config`. Left out of the configuration, it is planned as `None`. Written to `oidc.mode`.
-- `users` (Attributes List) Users with a role in the Grafana organization; not supported together with `custom_config.secret_ref`. Left out of the configuration, it is planned as an empty list. On Cozystack v1.8.0 a user left out of a list with other users loses the membership, but an empty list leaves the present members as they are: remove them in Grafana. Written to `oidc.users`. (see [below for nested schema](#nestedatt--oidc--users))
+- `users` (Attributes List) Users with a role in the Grafana organization; not supported together with `custom_config.secret_ref`. Left out of the configuration, it is planned as an empty list. On Cozystack v1.8.0 a user left out of a list with other users loses the membership, but an empty list or the mode `None` leaves the present members as they are: remove them in Grafana. Written to `oidc.users`. (see [below for nested schema](#nestedatt--oidc--users))
 
 <a id="nestedatt--oidc--custom_config"></a>
 ### Nested Schema for `oidc.custom_config`

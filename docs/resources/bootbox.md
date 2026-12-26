@@ -43,6 +43,7 @@ resource "cozystack_bootbox" "root" {
 
 ### Optional
 
+- `host` (String) Domain for the address `bootbox.<host>`, which the machines boot from; an empty string stands for the host of the tenant. Written to `host`.
 - `machines` (Attributes List) Machines to boot. An update removes a machine left out of a configured list, and `[]` removes all of them; a create stops before the write instead. A `mac`, `name_servers` or `time_servers` left out of an entry plans no change by itself and stays on create; the next in-place update drops it, and its plan shows the value. Written to `machines`. The chart default is an empty list. (see [below for nested schema](#nestedatt--machines))
 - `scheduling_class` (String) The application's `schedulingClass`, an empty string for the class of the tenant. Cozystack decides which class the pods actually get. Written to `schedulingClass`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.

@@ -168,7 +168,7 @@ func genKubernetesNodesSchema(legacy map[string]rschema.Attribute) rschema.Schem
 			Computed:            true,
 			Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^(0|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`), "must match `^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`")},
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "How long a machine may take to reach `Ready` before it counts as unhealthy. A duration such as `20m` or `1h30m`. Written to `nodeStartupTimeout`. The chart default is `20m`.",
+			MarkdownDescription: "How long a new machine may take to register its node before it counts as unhealthy. A duration such as `20m` or `1h30m`. Written to `nodeStartupTimeout`. The chart default is `20m`.",
 		},
 		"os_image": rschema.SingleNestedAttribute{
 			Optional: true,

@@ -47,6 +47,9 @@ type attr struct {
 	PlanDefault string
 	// PlannedAs is the value of PlanDefault for the description.
 	PlannedAs string
+	// ClearsSizing marks a preset next to a resources block that an update
+	// drops when the last apply set it.
+	ClearsSizing bool
 }
 
 const quantityPattern = `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`

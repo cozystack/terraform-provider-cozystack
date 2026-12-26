@@ -6,7 +6,7 @@ attributes:
   allowedSchedulingClasses:
     validators: ["listvalidator.NoNullValues()"]
 resource:
-  description: "A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed."
+  description: "A Cozystack tenant: an isolated namespace under a parent tenant in which other Cozystack applications are deployed. On Cozystack v1.8.0 any change of the tenant `root` through the API, from this resource or another client, sets the reconciliation interval of its HelmRelease to `5m` instead of `1m`."
   extra: ["id", "name", "namespace", "ready", "status_namespace", "uid", "version", "wait_for_ready", "wait_timeout"]
   descriptions:
     allowedSchedulingClasses: "SchedulingClasses that the tenant's applications may select through their own `scheduling_class`; an empty list allows none. Ignored while the parent tenant has a SchedulingClass or a non-empty list, because the tenant then inherits the parent's list. Written to `allowedSchedulingClasses`. The chart default is an empty list."

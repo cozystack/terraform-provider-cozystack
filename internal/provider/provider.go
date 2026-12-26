@@ -236,6 +236,10 @@ func (p *CozystackProvider) Resources(_ context.Context) []func() resource.Resou
 			client.IngressResource(), "ingress", moduleResourceSchema("ingress", genIngressSchema), tenantModule("ingress")),
 		newModuleResource[monitoringResourceModel, *monitoringResourceModel](
 			client.MonitoringResource(), "monitoring", moduleResourceSchema("monitoring", genMonitoringSchema), tenantModule("monitoring")),
+		newModuleResource[seaweedfsResourceModel, *seaweedfsResourceModel](
+			client.SeaweedFSResource(), "seaweedfs", moduleResourceSchema("seaweedfs", genSeaweedfsSchema), tenantModule("seaweedfs")),
+		newModuleResource[computeplaneResourceModel, *computeplaneResourceModel](
+			client.ComputePlaneResource(), "computeplane", moduleResourceSchema("computeplane", genComputeplaneSchema), tenantModule("computeplane")),
 		newModuleResource[bootboxResourceModel, *bootboxResourceModel](
 			client.BootBoxResource(), "bootbox", moduleResourceSchema("bootbox", genBootboxSchema),
 			module{"bootbox", "The `bootbox` package of Cozystack creates it in the tenant-root namespace."}),

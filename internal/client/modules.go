@@ -1,5 +1,7 @@
 package client
 
+import "github.com/cockroachdb/errors"
+
 // EtcdResource describes the apps.cozystack.io Etcd resource.
 func EtcdResource() Resource {
 	return Resource{
@@ -14,13 +16,26 @@ func IngressResource() Resource {
 	return Resource{
 		Resource: "ingresses",
 		Kind:     "Ingress",
+		Refuse:   refuseTwoProxySettings,
 		Managed:  []string{"cloudflareProxy", "proxyProtocol", "replicas", "resources", "resourcesPreset", "schedulingClass", "whitelist"},
 	}
 }
 
+var errTwoProxySettings = errors.New("the update would leave both cloudflareProxy and proxyProtocol set to true, " +
+	"and the chart refuses the two together: an attribute left out of the configuration keeps the stored value, " +
+	"so set cloudflare_proxy or proxy_protocol to false")
+
+func refuseTwoProxySettings(spec map[string]any) error {
+	if spec["cloudflareProxy"] == true && spec["proxyProtocol"] == true {
+		return errTwoProxySettings
+	}
+
+	return nil
+}
+
 // ComputePlaneResource describes the apps.cozystack.io ComputePlane resource.
 func ComputePlaneResource() Resource {
-	return Resource{Resource: "computeplanes", Kind: "ComputePlane"}
+	return Resource{Resource: "computeplanes", Kind: "ComputePlane", Managed: []string{"nodeGroups"}}
 }
 
 // InfoResource describes the apps.cozystack.io Info resource.
@@ -31,7 +46,7 @@ func BootBoxResource() Resource {
 	return Resource{
 		Resource: "bootboxes",
 		Kind:     "BootBox",
-		Managed:  []string{"machines", "schedulingClass", "whitelist", "whitelistHTTP"},
+		Managed:  []string{"host", "machines", "schedulingClass", "whitelist", "whitelistHTTP"},
 	}
 }
 
@@ -48,4 +63,12 @@ func MonitoringResource() Resource {
 }
 
 // SeaweedFSResource describes the apps.cozystack.io SeaweedFS resource.
-func SeaweedFSResource() Resource { return Resource{Resource: "seaweedfses", Kind: "SeaweedFS"} }
+func SeaweedFSResource() Resource {
+	return Resource{
+		Resource: "seaweedfses",
+		Kind:     "SeaweedFS",
+		Managed: []string{
+			"cosi", "db", "filer", "host", "lifecycle", "master", "replicationFactor", "s3", "schedulingClass", "topology", "volume",
+		},
+	}
+}

@@ -42,6 +42,10 @@ func keepStoredKinds() map[string]keepStoredKind {
 	return map[string]keepStoredKind{
 		"bootbox": newKeepStoredKind[bootboxResourceModel](
 			client.BootBoxResource(), "bootbox", moduleResourceSchema("bootbox", genBootboxSchema), moduleKinds()["bootbox"].spec),
+		"computeplane": newKeepStoredKind[computeplaneResourceModel](
+			client.ComputePlaneResource(), "computeplane", moduleResourceSchema("computeplane", genComputeplaneSchema), moduleKinds()["computeplane"].spec),
+		"seaweedfs": newKeepStoredKind[seaweedfsResourceModel](
+			client.SeaweedFSResource(), "seaweedfs", moduleResourceSchema("seaweedfs", genSeaweedfsSchema), fullSeaweedFSSpec()),
 		"etcd": newKeepStoredKind[etcdResourceModel](
 			client.EtcdResource(), "etcd", moduleResourceSchema("etcd", genEtcdSchema), moduleKinds()["etcd"].spec),
 		"ingress": newKeepStoredKind[ingressResourceModel](

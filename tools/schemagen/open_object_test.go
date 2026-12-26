@@ -105,12 +105,15 @@ func TestJSONOverridesAnObjectWithoutProperties(t *testing.T) {
 	}
 }
 
-func TestUndeclaredAddsAString(t *testing.T) {
+func TestUndeclaredAddsAnAttribute(t *testing.T) {
 	t.Parallel()
 
 	schema := `{"type":"object","properties":{
 		"outer":{"type":"object","default":{},"properties":{"mode":{"type":"string"}}},
-		"open":{"type":"object","default":{"a":"b"}}
+		"open":{"type":"object","default":{"a":"b"}},
+		"filled":{"type":"object","default":{"a":"b"},"x-kubernetes-preserve-unknown-fields":true},
+		"pools":{"type":"object","default":{},"additionalProperties":{"type":"object","properties":{"size":{"type":"string"}}}},
+		"disks":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"}}}}
 	}}`
 
 	generated := func(attributes string) (string, error) {
@@ -120,7 +123,7 @@ func TestUndeclaredAddsAString(t *testing.T) {
 		return squeezed(string(files["zz_widget_gen.go"])), err
 	}
 
-	code, err := generated("  open: {json: true}\n  outer.scrapeConfig: {undeclared: true, sensitive: true}\n  extraKey: {undeclared: true}\n")
+	code, err := generated("  pools.verbose: {undeclared: boolean}\n  disks.bus: {undeclared: string}\n  open: {json: true}\n  outer.scrapeConfig: {undeclared: string, sensitive: true}\n  extraKey: {undeclared: string}\n  filled: {fieldsFromDefault: [\"a\"]}\n  filled.more: {undeclared: string}\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +131,10 @@ func TestUndeclaredAddsAString(t *testing.T) {
 	for _, want := range []string{
 		`"scrape_config": rschema.StringAttribute{ Optional: true, Computed: true, Sensitive: true,`,
 		`"scrape_config": dsschema.StringAttribute{ Computed: true, Sensitive: true,`,
-		`"extra_key": rschema.StringAttribute{ Optional: true,`,
+		`"verbose": rschema.BoolAttribute{ Optional: true, Computed: true,`,
+		`"bus": rschema.StringAttribute{ Optional: true, Computed: true,`,
+		`"more": rschema.StringAttribute{ Optional: true, Computed: true,`,
+		`"extra_key": rschema.StringAttribute{ Optional: true, Computed: true,`,
 	} {
 		if !strings.Contains(code, want) {
 			t.Errorf("the generated code lacks %q:\n%s", want, code)
@@ -139,10 +145,16 @@ func TestUndeclaredAddsAString(t *testing.T) {
 		"outer.mode": "outer.mode: undeclared, but the definition declares it",
 		"nope.key":   "nope.key: undeclared needs a declared parent",
 		"open.key":   "open.key: undeclared needs a parent with declared properties",
+		"pools.size": "pools.size: undeclared, but the definition declares it",
 	} {
-		_, err := generated("  open: {json: true}\n  " + path + ": {undeclared: true}\n")
+		_, err := generated("  open: {json: true}\n  " + path + ": {undeclared: string}\n")
 		if err == nil || !strings.Contains(err.Error(), message) {
 			t.Errorf("%s: error = %v, want one containing %q", path, err, message)
 		}
+	}
+
+	_, err = generated("  extraKey: {undeclared: integer}\n")
+	if want := "extraKey: undeclared takes string or boolean, not integer"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %v, want one containing %q", err, want)
 	}
 }

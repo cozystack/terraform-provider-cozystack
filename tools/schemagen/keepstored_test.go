@@ -234,6 +234,8 @@ func TestKeepStoredBlocksAndPresetsAreDescribed(t *testing.T) {
 	schema := `{"type":"object","properties":{
 		"resourcesPreset":{"type":"string","default":"s","description":"Preset used when omitted."},
 		"resources":{"type":"object","default":{},"description":"CPU.","properties":{"cpu":{"type":"string"}}},
+		"pools":{"type":"object","default":{},"additionalProperties":{"type":"object","properties":{
+			"resourcesPreset":{"type":"string","description":"Preset."},"resources":{"type":"object","properties":{"cpu":{"type":"string"}}}}}},
 		"mixed":{"type":"object","default":{},"description":"Mixed.","properties":{"cpu":{"type":"string"},"size":{"type":"string","default":"1Gi"}}}
 	}}`
 
@@ -241,6 +243,7 @@ func TestKeepStoredBlocksAndPresetsAreDescribed(t *testing.T) {
 		preset   = "Sizing preset for the `resources` fields the spec does not hold. "
 		written  = "Written to `resourcesPreset`. The chart default is `s`."
 		keeps    = " On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset."
+		drops    = "Written to `pools.resourcesPreset`. On an in-place update, leaving `resources` out of a configured entry removes the whole stored block when the last apply set it,"
 		clearing = "CPU. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value"
 	)
 
@@ -251,7 +254,7 @@ func TestKeepStoredBlocksAndPresetsAreDescribed(t *testing.T) {
 		"kept": {
 			fixtureIdentity + "keepStored: true\n",
 			[]string{
-				preset + written + keeps + `"`, clearing, "Mixed. Written to `mixed`.\"", "CPU. Read from `resources`.\"",
+				preset + written + keeps + `"`, drops, clearing, "Mixed. Written to `mixed`.\"", "CPU. Read from `resources`.\"",
 				preset + "Read from `resourcesPreset`. The chart default is `s`.\"",
 			},
 			nil,
@@ -259,7 +262,7 @@ func TestKeepStoredBlocksAndPresetsAreDescribed(t *testing.T) {
 		"not kept": {
 			fixtureIdentity,
 			[]string{preset + written + `"`, "CPU. Written to `resources`.\""},
-			[]string{keeps, clearing},
+			[]string{keeps, drops, clearing},
 		},
 		"kept, described by hand": {
 			fixtureIdentity + "keepStored: true\nresource:\n  descriptions:\n    resources: \"By hand.\"\n",
@@ -297,7 +300,7 @@ const followConfigSchema = `{"type":"object","properties":{
 	"peers":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"open":{"type":"boolean","default":false}}}},
 	"users":{"type":"object","default":{},"additionalProperties":{"type":"object","required":["limit"],"properties":{"role":{"type":"string"},"super":{"type":"boolean"},"limit":{"type":"integer"},"grants":{"type":"object","properties":{"admin":{"type":"array","items":{"type":"string"}}}}}}},
 	"disks":{"type":"array","default":[],"items":{"type":"object","properties":{"name":{"type":"string"},"allow":{"type":"array","items":{"type":"string"}}}}},
-	"gateway":{"type":"object","default":{},"properties":{"open":{"type":"boolean","default":false},"nat":{"type":"boolean","default":true},"class":{"type":"string"}}},
+	"gateway":{"type":"object","default":{},"properties":{"open":{"type":"boolean","default":false},"nat":{"type":"boolean","default":true},"clients":{"type":"array","default":[],"items":{"type":"string"}},"class":{"type":"string"}}},
 	"identity":{"type":"object","default":{},"properties":{
 		"mode":{"type":"string","default":"None"},
 		"admins":{"type":"array","default":[],"items":{"type":"object","required":["email"],"properties":{"email":{"type":"string"}}}},
@@ -321,6 +324,7 @@ attributes:
   disks: {key: ["name"]}
   disks.allow: {followConfig: true}
   gateway.open: {followConfig: true}
+  gateway.clients: {followConfig: true}
   identity: {followConfig: true}
 `)
 
@@ -345,6 +349,7 @@ attributes:
 		"Left out of the configuration, it is planned as `0`\\.\"",
 		"Left out of a configured `gateway`, it is planned as `false`\\.\"",
 		`planmodifier\.Bool\{falseWhenLeftOut\(\)\}`,
+		"Left out of a configured `gateway`, it is planned as an empty list\\.\"",
 		"planmodifier\\.Object\\{defaultsWhenLeftOut\\(`\\{\"admins\":\\[\\],\"custom\":\\{\"secret_ref\":\\{\"name\":\"\"\\}\\},\"mode\":\"None\"\\}`\\)\\}",
 		`"mode": rschema\.StringAttribute\{\s+Optional: +true,\s+Computed: +true,\s+MarkdownDescription`,
 		`"github\.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"`,
