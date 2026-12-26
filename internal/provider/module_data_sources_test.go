@@ -49,7 +49,10 @@ func fullMonitoringSpec() map[string]any {
 					"alertnames": []any{"KubeAPIDown"}, "authUsername": "alerts", "from": "alerts@example.com", "repeatInterval": "12h",
 					"severities": []any{"critical"}, "smarthost": "smtp.example.com:465", "template": "text", "to": "oncall@example.com",
 				},
-				"slack":    map[string]any{"disabledSeverity": []any{"warning"}, "url": "https://hooks.example.com/secret-slack"},
+				"slack": map[string]any{
+					"dashboardUrl": "https://alerta.example.com", "disabledSeverity": []any{"warning"},
+					"summaryFmt": "{{ alert.event }}", "url": "https://hooks.example.com/secret-slack",
+				},
 				"telegram": map[string]any{"chatID": "1", "disabledSeverity": []any{"warning"}, "token": "1:secret-telegram"},
 			},
 			"resources": resources, "storage": "10Gi", "storageClassName": "local",
@@ -71,8 +74,9 @@ func fullMonitoringSpec() map[string]any {
 		},
 		"tracingStorages": storage(map[string]any{"mode": "cluster", "retentionDiskUsageBytes": "8GB"}),
 		"vmagent": map[string]any{
-			"externalLabels": map[string]any{"cluster": "cozystack"},
-			"remoteWrite":    map[string]any{"urls": []any{"https://user:secret-write@metrics.example.com/write"}},
+			"externalLabels":     map[string]any{"cluster": "cozystack"},
+			"inlineScrapeConfig": "- job_name: secret-scrape\n",
+			"remoteWrite":        map[string]any{"urls": []any{"https://user:secret-write@metrics.example.com/write"}},
 		},
 	}
 }
@@ -341,7 +345,7 @@ func TestMonitoringMarksCredentialsSensitive(t *testing.T) {
 
 	slices.Sort(sensitive)
 
-	want := []string{"alerta.alerts.slack.url", "alerta.alerts.telegram.token", "oidc.custom_config.config", "vmagent.remote_write"}
+	want := []string{"alerta.alerts.slack.url", "alerta.alerts.telegram.token", "oidc.custom_config.config", "vmagent.inline_scrape_config", "vmagent.remote_write"}
 	if !slices.Equal(sensitive, want) {
 		t.Errorf("sensitive attributes = %v, want %v", sensitive, want)
 	}

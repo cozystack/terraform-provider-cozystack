@@ -38,7 +38,7 @@ func generatedKinds() []generatedKind {
 		{typeName: "kubernetes_nodes", resource: genKubernetesNodesSchema, dataSource: genKubernetesNodesDataSourceSchema},
 		{typeName: "mariadb", resource: genMariadbSchema, dataSource: genMariadbDataSourceSchema},
 		{typeName: "mongodb", resource: genMongodbSchema, dataSource: genMongodbDataSourceSchema},
-		{typeName: "monitoring", dataSource: genMonitoringDataSourceSchema},
+		{typeName: "monitoring", resource: genMonitoringSchema, dataSource: genMonitoringDataSourceSchema},
 		{typeName: "nats", resource: genNatsSchema, dataSource: genNatsDataSourceSchema},
 		{typeName: "openbao", resource: genOpenbaoSchema, dataSource: genOpenbaoDataSourceSchema},
 		{typeName: "opensearch", resource: genOpensearchSchema, dataSource: genOpensearchDataSourceSchema},

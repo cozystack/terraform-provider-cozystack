@@ -42,6 +42,13 @@ func roles(parent string, closed any) []accessAttribute {
 	}
 }
 
+func grafanaOIDC(mode string, users ...any) map[string]any {
+	return map[string]any{
+		"customConfig": map[string]any{"config": map[string]any{}, "secretRef": map[string]any{"name": ""}},
+		"mode":         mode, "users": append([]any{}, users...),
+	}
+}
+
 func accessFollowsConfig() map[string][]accessAttribute {
 	return map[string][]accessAttribute{
 		"bootbox": {{"whitelist_http", "whitelistHTTP", false, true}},
@@ -51,8 +58,13 @@ func accessFollowsConfig() map[string][]accessAttribute {
 			{"oidc.mode", "oidc.mode", "System", "None"},
 			{"oidc.users", "oidc.users", oidcUsers(), []any{}},
 		},
-		"mariadb":    append(roles("databases", nil), external()),
-		"mongodb":    append(roles("databases", map[string]any{}), external()),
+		"mariadb": append(roles("databases", nil), external()),
+		"mongodb": append(roles("databases", map[string]any{}), external()),
+		"monitoring": {
+			{"oidc", "oidc", grafanaOIDC("System", map[string]any{"email": "a@example.com", "role": "Admin"}), grafanaOIDC("None")},
+			{"oidc.mode", "oidc.mode", "System", "None"},
+			{"oidc.users", "oidc.users", []any{map[string]any{"email": "a@example.com", "role": "Admin"}}, []any{}},
+		},
 		"nats":       {external()},
 		"openbao":    {external()},
 		"opensearch": {external(), {"users.roles", "users.*.roles", []any{"all_access"}, nil}},

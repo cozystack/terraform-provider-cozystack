@@ -173,8 +173,8 @@ func refuseUnseenChanges(
 }
 
 // unseenChanges lists, at and below configured, the live entries that it leaves
-// out, the live values that a whitelist leaves out, and the attributes that it
-// leaves out while the plan holds another value than live.
+// out, the live values that a protective list leaves out, and the attributes that
+// it leaves out while the plan holds another value than live.
 func unseenChanges(
 	ctx context.Context, attribute any, configured, planned attr.Value, live any, attributePath path.Path, dotted string, keys map[string]string,
 ) []string {
@@ -219,7 +219,7 @@ func unseenChanges(
 		elements, _ := live.([]any)
 		values, _ := planned.(types.List)
 
-		if isWhitelist(attribute, dotted) {
+		if isProtective(attribute, dotted) {
 			return missingValues(ctx, typed, elements, attributePath, dotted, keys)
 		}
 
@@ -280,12 +280,12 @@ func unseenListChanges(
 	return out
 }
 
-// isWhitelist reports whether attribute is a list of plain values that limits
-// access.
-func isWhitelist(attribute any, dotted string) bool {
+// isProtective reports whether attribute is a list of plain values that limits
+// access or hides data.
+func isProtective(attribute any, dotted string) bool {
 	_, plain := attribute.(rschema.ListAttribute)
 
-	return plain && (dotted == "whitelist" || strings.HasSuffix(dotted, ".whitelist"))
+	return plain && (dotted == "whitelist" || strings.HasSuffix(dotted, ".whitelist") || dotted == "tracing_collector.redact_attributes")
 }
 
 // replacesLive reports whether writing planned would change a value that live
@@ -609,4 +609,21 @@ func (m *ingressResourceModel) validatePlan(ctx context.Context, config tfsdk.Co
 	}
 
 	return diags
+}
+
+type monitoringResourceModel struct {
+	monitoringModel
+	moduleWait
+}
+
+func (m *monitoringResourceModel) flatten(app *client.Application) diag.Diagnostics {
+	m.flattenIdentity(app)
+
+	return m.flattenSpec(context.Background(), app.Spec)
+}
+
+func (m *monitoringResourceModel) expand(ctx context.Context) (*client.Application, diag.Diagnostics) {
+	spec, diags := m.expandSpec(ctx)
+
+	return m.application(spec), diags
 }
