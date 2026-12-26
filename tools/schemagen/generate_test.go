@@ -389,6 +389,24 @@ func TestApplyReplacesOnlyTheListsAnOverrideSets(t *testing.T) {
 	}
 }
 
+func TestSensitiveJSONTakesItsOwnType(t *testing.T) {
+	t.Parallel()
+
+	definitions, overridesDir := writeFixture(t,
+		`{"type":"object","properties":{"free":{"type":"object","x-kubernetes-preserve-unknown-fields":true}}}`,
+		fixtureIdentity+"attributes:\n  free: {sensitive: true}\n")
+
+	files, err := generate(definitions, overridesDir, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	code := string(files["zz_widget_gen.go"])
+	if got := strings.Count(code, "sensitiveJSONType{}"); got != 2 || strings.Contains(code, "jsontypes") {
+		t.Errorf("sensitiveJSONType{} appears %d times, want once in each schema and no jsontypes:\n%s", got, code)
+	}
+}
+
 func TestGeneratedCodeImportsWhatItUses(t *testing.T) {
 	t.Parallel()
 

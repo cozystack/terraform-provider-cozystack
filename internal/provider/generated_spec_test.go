@@ -87,7 +87,7 @@ func fullWidgetSpec() widgetSpec {
 func fullWidgetWire() map[string]any {
 	return map[string]any{
 		"size": "10Gi", "replicaCount": int64(3), "ratio": 0.5, "enabled": false,
-		"extra":       map[string]any{"a": []any{float64(1), "b"}},
+		"extra":       map[string]any{"a": []any{int64(1), "b"}},
 		"tags":        []any{"x", "y"},
 		"portNumbers": []any{int64(22), int64(443)},
 		"labels":      map[string]any{"team": "db", "tier": "gold"},

@@ -75,9 +75,6 @@ func tlsResourceAttribute(description string) rschema.SingleNestedAttribute {
 	}
 }
 
-const tlsBlockDescription = "TLS settings, written to the spec's `tls`. Leaving the block out keeps `tls` out " +
-	"of every request."
-
 // backupResourceAttribute returns the backup block. Only the enabled and
 // system-bucket flags are modelled; upstream superseded the per-release S3
 // fields with the platform-managed default BackupClass, so they stay unmanaged

@@ -1144,11 +1144,36 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "config": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "config.merge": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "computed",
+      "sensitive": true
+    },
+    "config.resolver": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "computed"
+    },
     "external": {
       "type": "BoolAttribute",
       "mode": "computed"
     },
     "id": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
+    "jetstream": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "jetstream.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
+    "jetstream.size": {
       "type": "StringAttribute",
       "mode": "computed"
     },
@@ -2864,7 +2889,7 @@
     },
     "users": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.readonly": {
       "type": "BoolAttribute",
@@ -3835,6 +3860,19 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "config": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "config.merge": {
+      "type": "StringAttribute custom provider.sensitiveJSONType",
+      "mode": "optional+computed",
+      "sensitive": true
+    },
+    "config.resolver": {
+      "type": "StringAttribute custom jsontypes.NormalizedType",
+      "mode": "optional+computed"
+    },
     "external": {
       "type": "BoolAttribute",
       "mode": "optional+computed"
@@ -3842,6 +3880,18 @@
     "id": {
       "type": "StringAttribute",
       "mode": "computed"
+    },
+    "jetstream": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "jetstream.enabled": {
+      "type": "BoolAttribute",
+      "mode": "optional+computed"
+    },
+    "jetstream.size": {
+      "type": "StringAttribute",
+      "mode": "optional+computed"
     },
     "name": {
       "type": "StringAttribute",
@@ -3861,15 +3911,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -3885,11 +3935,11 @@
     },
     "tls": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "tls.enabled": {
       "type": "BoolAttribute",
-      "mode": "required"
+      "mode": "optional+computed"
     },
     "uid": {
       "type": "StringAttribute",
@@ -3897,7 +3947,7 @@
     },
     "users": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.password": {
       "type": "StringAttribute",
@@ -3944,15 +3994,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -4391,15 +4441,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -4419,11 +4469,11 @@
     },
     "tls": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "tls.enabled": {
       "type": "BoolAttribute",
-      "mode": "required"
+      "mode": "optional+computed"
     },
     "uid": {
       "type": "StringAttribute",
@@ -5308,15 +5358,17 @@
     },
     "peers": {
       "type": "ListNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "peers.tenant_namespace": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "peers.vpc_name": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "ready": {
       "type": "BoolAttribute",
@@ -5324,31 +5376,34 @@
     },
     "routes": {
       "type": "ListNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "routes.cidr": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "routes.next_hop_ip": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "subnets": {
       "type": "ListNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "subnets.allow_subnets": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "subnets.cidr": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "subnets.name": {
       "type": "StringAttribute",
-      "mode": "required"
+      "mode": "optional+computed",
+      "requiredInConfig": true
     },
     "uid": {
       "type": "StringAttribute",
@@ -5374,7 +5429,7 @@
     },
     "external_ips": {
       "type": "ListAttribute of basetypes.StringType",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "host": {
       "type": "StringAttribute",
@@ -5402,15 +5457,15 @@
     },
     "resources": {
       "type": "SingleNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.cpu": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources.memory": {
       "type": "StringAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "resources_preset": {
       "type": "StringAttribute",
@@ -5426,7 +5481,7 @@
     },
     "users": {
       "type": "MapNestedAttribute",
-      "mode": "optional"
+      "mode": "optional+computed"
     },
     "users.password": {
       "type": "StringAttribute",

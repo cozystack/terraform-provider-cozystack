@@ -360,6 +360,8 @@ func (e *emitter) flags(required, optional, computed, sensitive bool) {
 
 func (e *emitter) shape(field *attr, pkg string, override schemaOverride, child func(*attr, schemaOverride)) {
 	switch {
+	case field.Kind == kindJSON && field.Sensitive:
+		e.printf("CustomType: sensitiveJSONType{},\n")
 	case field.Kind == kindJSON:
 		e.use(pkgJSONTypes)
 		e.printf("CustomType: jsontypes.NormalizedType{},\n")

@@ -1,17 +1,46 @@
 kind: NATS
 type: nats
 definition: nats.yaml
-skip: ["config", "jetstream"]
+keepStored: true
+attributes:
+  config.merge:
+    sensitive: true
+    validators: ["jsonObject()"]
+  config.resolver:
+    validators: ["jsonObject()"]
+  users:
+    planModifiers: ['emptyWhenLeftOut()']
+  users.password:
+    sensitive: true
+    planModifiers: ["stringplanmodifier.UseNonNullStateForUnknown()"]
 resource:
-  description: "A Cozystack managed NATS instance, deployed inside a tenant namespace. The jetstream and config blocks are not modelled."
-  replace: ["external", "replicas", "resources", "resourcesPreset", "schedulingClass", "storageClass", "tls", "users"]
+  description: "A Cozystack managed NATS instance, deployed inside a tenant namespace."
+  replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
+  descriptions:
+    config: "Additional NATS configuration, each attribute a JSON object. Written to `config`."
+    config.merge: "JSON object merged into the NATS server configuration, for example `jsonencode({ max_payload = 2097152 })`. Written to `config.merge`."
+    config.resolver: "JSON object with the settings of the NATS account resolver. Written to `config.resolver`."
+    jetstream: "JetStream configuration. Written to `jetstream`."
+    jetstream.enabled: "Whether JetStream keeps messages in persistent storage. Written to `jetstream.enabled`. The chart default is `true`."
+    jetstream.size: "Size of the JetStream persistent volume. Written to `jetstream.size`. The chart default is `10Gi`."
+    replicas: "Number of NATS replicas. Written to `replicas`. The chart default is `2`."
+    storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
+    tls: "TLS settings. Leaving the block out keeps the stored setting. Written to `tls`."
+    tls.enabled: "Whether TLS is enabled; while the spec does not hold it, TLS follows `external`. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object, and keeps it otherwise. Written to `tls.enabled`."
+    users: "NATS users keyed by user name. Leaving the attribute out removes every user from the spec, as `users = {}` does; a refreshed plan shows the removal. Written to `users`."
+    users.password: "Password for the user. While the spec holds none, the chart generates one. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
 dataSource:
   description: "Read an existing Cozystack NATS instance by name and namespace."
-  replace: ["users"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
+    config: "Additional NATS configuration, each attribute a JSON object. Read from `config`."
+    config.merge: "JSON object merged into the NATS server configuration. Read from `config.merge`."
+    config.resolver: "JSON object with the settings of the NATS account resolver. Read from `config.resolver`."
     external: "The spec's `external`."
+    jetstream: "JetStream configuration. Read from `jetstream`."
+    jetstream.enabled: "Whether JetStream keeps messages in persistent storage."
+    jetstream.size: "Size of the JetStream persistent volume."
     replicas: "Number of replicas."
     resources: "Explicit CPU and memory per replica, when set."
     resources.cpu: "CPU available to each replica."
@@ -21,3 +50,5 @@ dataSource:
     storageClass: "StorageClass used to store the data."
     tls: "TLS configuration."
     tls.enabled: "Whether TLS is explicitly enabled or disabled. Null when the instance inherits `external`."
+    users: "NATS users keyed by user name. Read from `users`."
+    users.password: "Password stored in the spec; null when the spec holds none. Read from `users.password`."

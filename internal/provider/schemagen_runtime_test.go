@@ -189,3 +189,42 @@ func TestRequiredInConfigFailsOnlyInAConfiguredObject(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONObjectRefusesOtherJSON(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		value types.String
+		valid bool
+	}{
+		"object":       {types.StringValue(`{"a":1}`), true},
+		"empty object": {types.StringValue(`{}`), true},
+		"null":         {types.StringValue(`null`), false},
+		"list":         {types.StringValue(`[]`), false},
+		"string":       {types.StringValue(`"a"`), false},
+		"not JSON":     {types.StringValue(`{`), false},
+		"unset":        {types.StringNull(), true},
+		"unknown":      {types.StringUnknown(), true},
+
+		"a whole number":              {types.StringValue(`{"a":1000000}`), true},
+		"a fraction":                  {types.StringValue(`{"a":[0.5]}`), true},
+		"the last exact integer":      {types.StringValue(`{"a":9007199254740992}`), true},
+		"an integer rounded":          {types.StringValue(`{"a":9007199254740993}`), false},
+		"the largest 64-bit integer":  {types.StringValue(`{"a":9223372036854775807}`), false},
+		"a negative zero":             {types.StringValue(`{"a":-0}`), false},
+		"a small fraction":            {types.StringValue(`{"a":1e-7}`), true},
+		"a small fraction in full":    {types.StringValue(`{"a":0.0000001}`), false},
+		"above 64 bits":               {types.StringValue(`{"a":92233720368547758070}`), false},
+		"an exponent":                 {types.StringValue(`{"a":{"b":1e6}}`), false},
+		"a whole number as a decimal": {types.StringValue(`{"a":1.0}`), false},
+		"a trailing zero":             {types.StringValue(`{"a":0.50}`), false},
+	} {
+		var resp validator.StringResponse
+
+		jsonObject().ValidateString(context.Background(), validator.StringRequest{ConfigValue: tt.value}, &resp)
+
+		if resp.Diagnostics.HasError() == tt.valid {
+			t.Errorf("%s: diagnostics %v, want valid = %v", name, resp.Diagnostics, tt.valid)
+		}
+	}
+}

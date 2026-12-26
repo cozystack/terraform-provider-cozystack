@@ -27,6 +27,11 @@ var usersKinds = map[string]usersKind{
 		newAppResource[bucketResourceModel, *bucketResourceModel](client.BucketResource(), "bucket", bucketSchema),
 		fullBucketSpec,
 	},
+	"cozystack_nats": {
+		client.NATSResource(), natsSchema,
+		newAppResource[natsResourceModel, *natsResourceModel](client.NATSResource(), "nats", natsSchema),
+		fullNatsSpec,
+	},
 	"cozystack_vpn": {
 		client.VPNResource(), vpnSchema,
 		newAppResource[vpnResourceModel, *vpnResourceModel](client.VPNResource(), "vpn", vpnSchema),
@@ -223,7 +228,7 @@ func TestImportedUsersMissingFromTheConfigurationPlanTheirRemoval(t *testing.T) 
 // State without users is what a release that read an empty map as null leaves
 // behind. Planned without a refresh, an update cannot show the users it would
 // remove, so it keeps them.
-func TestUsersMissingFromStateStayUntilARefreshedPlan(t *testing.T) {
+func TestUsersMissingFromStateStayThroughOneUpdate(t *testing.T) {
 	t.Parallel()
 
 	eachUsersKind(t, func(t *testing.T, typeName string, kind usersKind) {
