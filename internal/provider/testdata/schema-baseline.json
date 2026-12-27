@@ -4635,10 +4635,6 @@
     }
   },
   "data source tenant_namespace": {
-    "chart_version": {
-      "type": "StringAttribute",
-      "mode": "computed"
-    },
     "id": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -4646,10 +4642,6 @@
     "name": {
       "type": "StringAttribute",
       "mode": "required"
-    },
-    "ready": {
-      "type": "BoolAttribute",
-      "mode": "computed"
     },
     "uid": {
       "type": "StringAttribute",

@@ -6,14 +6,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// markerModel is the data-source model for a cluster-scoped kind that has no
-// spec (e.g. TenantNamespace).
+// markerModel is the data-source model for a cluster-scoped kind that has
+// neither spec nor status (e.g. TenantNamespace).
 type markerModel struct {
-	ID           types.String `tfsdk:"id"`
-	Name         types.String `tfsdk:"name"`
-	Ready        types.Bool   `tfsdk:"ready"`
-	UID          types.String `tfsdk:"uid"`
-	ChartVersion types.String `tfsdk:"chart_version"`
+	ID   types.String `tfsdk:"id"`
+	Name types.String `tfsdk:"name"`
+	UID  types.String `tfsdk:"uid"`
 }
 
 func (m *markerModel) identity() (string, string) {
@@ -23,14 +21,13 @@ func (m *markerModel) identity() (string, string) {
 func (m *markerModel) flatten(app *client.Application) diag.Diagnostics {
 	m.ID = types.StringValue(app.Name)
 	m.Name = types.StringValue(app.Name)
-	m.Ready = types.BoolValue(app.Status.Ready)
 	m.UID = types.StringValue(app.UID)
-	m.ChartVersion = types.StringValue(app.Status.Version)
 
 	return nil
 }
 
-// markerNsModel is the namespaced counterpart (e.g. TenantModule).
+// markerNsModel is the data-source model for a namespaced kind that has no spec
+// (e.g. TenantModule).
 type markerNsModel struct {
 	ID           types.String `tfsdk:"id"`
 	Name         types.String `tfsdk:"name"`

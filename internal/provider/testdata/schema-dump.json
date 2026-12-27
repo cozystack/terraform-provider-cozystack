@@ -1241,10 +1241,8 @@
   },
   "data source tenant_namespace": {
     "": "MarkdownDescription Read a Cozystack TenantNamespace by name: the read-only view the API serves of a Namespace whose name starts with `tenant-`. Creating a `cozystack_tenant` creates its namespace.\nDescription \nDeprecationMessage \nblocks 0",
-    "chart_version": "type StringAttribute\nrequired false optional false computed true sensitive false write-only false\ndefault none\nvalidators none\nplan modifiers none\ndeprecation \nplain description \ndescription Deployed chart version.\nnested object none",
     "id": "type StringAttribute\nrequired false optional false computed true sensitive false write-only false\ndefault none\nvalidators none\nplan modifiers none\ndeprecation \nplain description \ndescription Object name.\nnested object none",
     "name": "type StringAttribute\nrequired true optional false computed false sensitive false write-only false\ndefault none\nvalidators none\nplan modifiers none\ndeprecation \nplain description \ndescription TenantNamespace name.\nnested object none",
-    "ready": "type BoolAttribute\nrequired false optional false computed true sensitive false write-only false\ndefault none\nvalidators none\nplan modifiers none\ndeprecation \nplain description \ndescription Whether the application's `Ready` condition is true.\nnested object none",
     "uid": "type StringAttribute\nrequired false optional false computed true sensitive false write-only false\ndefault none\nvalidators none\nplan modifiers none\ndeprecation \nplain description \ndescription Server-assigned object UID (`metadata.uid`).\nnested object none"
   },
   "data source tenant_secret": {
