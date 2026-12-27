@@ -81,9 +81,9 @@ func genEtcdSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 		"version": rschema.StringAttribute{
 			Optional:            true,
 			Computed:            true,
-			Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)?$`), "must match `^([0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?)?$`")},
+			Validators:          []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`), "must be three numbers, such as 3.6.11")},
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "etcd version. Written to `version`. The chart default is `3.6.11`.",
+			MarkdownDescription: "etcd version as three numbers, such as `3.6.11`; the etcd operator accepts neither a pre-release nor an empty string. Written to `version`. The chart default is `3.6.11`.",
 		},
 	}
 
