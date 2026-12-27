@@ -52,7 +52,7 @@ func (m *packageModel) expand(ctx context.Context) (*client.Application, diag.Di
 
 	spec := map[string]any{"variant": m.Variant.ValueString()}
 
-	if len(ignore) > 0 {
+	if !m.IgnoreDependencies.IsNull() && !m.IgnoreDependencies.IsUnknown() {
 		spec["ignoreDependencies"] = ignore
 	}
 
@@ -77,10 +77,7 @@ func (m *packageModel) flatten(app *client.Application) diag.Diagnostics {
 	m.Name = types.StringValue(app.Name)
 	m.Variant = types.StringValue(specString(app.Spec, "variant"))
 
-	ignore, iDiags := flattenStringList(app.Spec["ignoreDependencies"])
-	diags.Append(iDiags...)
-
-	m.IgnoreDependencies = ignore
+	m.IgnoreDependencies = flattenStringList(app.Spec["ignoreDependencies"])
 	m.Components = flattenJSONMap(app.Spec["components"])
 
 	m.Ready = types.BoolValue(app.Status.Ready)
@@ -90,10 +87,11 @@ func (m *packageModel) flatten(app *client.Application) diag.Diagnostics {
 	return diags
 }
 
-// flattenJSONMap renders a spec submap as normalized JSON, or null when absent.
+// flattenJSONMap reads an absent object as null and a present one, even empty,
+// as JSON: an explicit empty object has to read back as the {} it was planned as.
 func flattenJSONMap(raw any) jsontypes.Normalized {
 	value, ok := raw.(map[string]any)
-	if !ok || len(value) == 0 {
+	if !ok || value == nil {
 		return jsontypes.NewNormalizedNull()
 	}
 

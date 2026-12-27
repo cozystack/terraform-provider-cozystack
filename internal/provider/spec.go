@@ -99,10 +99,14 @@ func expandStringList(ctx context.Context, value types.List) ([]any, diag.Diagno
 	return out, diags
 }
 
-// flattenStringList builds a string list from a spec value. An empty or absent
-// list flattens to null so an unset list does not drift.
-func flattenStringList(raw any) (types.List, diag.Diagnostics) {
-	return stringListOrNull(raw), nil
+// flattenStringList builds a string list from a spec value, null for an absent
+// one. An empty list stays empty, as a configuration may set it.
+func flattenStringList(raw any) types.List {
+	if items, ok := raw.([]any); ok && len(items) == 0 {
+		return types.ListValueMust(types.StringType, []attr.Value{})
+	}
+
+	return stringListOrNull(raw)
 }
 
 // stringListOrNull converts a spec []any into a Terraform string list, or null
