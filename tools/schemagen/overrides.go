@@ -66,8 +66,11 @@ type attributeOverride struct {
 	FieldsFromDefault []string `json:"fieldsFromDefault"`
 	JSON              bool     `json:"json"`
 
-	// Undeclared is the type, string or boolean, of an optional and computed
+	// Undeclared is the type, string, boolean, strings or object, of an
 	// attribute that the chart reads although the definition does not declare it.
+	// It is optional and computed, but an object, which has to be at the top of
+	// the spec or in another undeclared one, and everything below it is only
+	// optional, so the plan holds what the configuration says.
 	Undeclared string `json:"undeclared"`
 
 	// FollowConfig makes leaving the attribute out of the configuration plan
@@ -179,7 +182,7 @@ func (o *kindOverrides) apply(attrs []*attr) ([]*attr, error) {
 			field.Required, field.Optional, field.Computed = true, false, false
 		}
 
-		if override.Undeclared != "" {
+		if override.Undeclared != "" && !o.inUndeclaredObject(path) {
 			field.Computed = true
 		}
 
@@ -200,6 +203,17 @@ func (o *kindOverrides) apply(attrs []*attr) ([]*attr, error) {
 	}
 
 	return attrs, nil
+}
+
+// inUndeclaredObject reports whether path is an undeclared object or below one.
+func (o *kindOverrides) inUndeclaredObject(path string) bool {
+	for at := range o.Attributes {
+		if o.Attributes[at].Undeclared == undeclaredObject && (path == at || strings.HasPrefix(path, at+".")) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (o *kindOverrides) joinProblems(problems []string) error {

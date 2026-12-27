@@ -77,7 +77,7 @@ func accessFollowsConfig() map[string][]accessAttribute {
 		"rabbitmq":    append(roles("vhosts", nil)[1:], external()),
 		"redis":       {external(), authEnabled()},
 		"seaweedfs":   {{"filer.whitelist", "filer.whitelist", []any{"192.0.2.0/24"}, []any{}}},
-		"tcpbalancer": {external()},
+		"tcpbalancer": {external(), {"kubernetes_and_talos", "kubernetesAndTalos", map[string]any{"endpoints": []any{"192.0.2.10"}}, nil}},
 		"valkey":      {external(), authEnabled()},
 		"vminstance":  {external(), {"external_method", "externalMethod", "WholeIP", "PortList"}},
 		"vpc": {

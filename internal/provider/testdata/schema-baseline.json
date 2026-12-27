@@ -4439,6 +4439,18 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "kubernetes_and_talos": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "kubernetes_and_talos.endpoints": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "computed"
+    },
+    "kubernetes_and_talos.mode": {
+      "type": "StringAttribute",
+      "mode": "computed"
+    },
     "name": {
       "type": "StringAttribute",
       "mode": "required"
@@ -9877,6 +9889,18 @@
     "id": {
       "type": "StringAttribute",
       "mode": "computed"
+    },
+    "kubernetes_and_talos": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional"
+    },
+    "kubernetes_and_talos.endpoints": {
+      "type": "ListAttribute of basetypes.StringType",
+      "mode": "optional"
+    },
+    "kubernetes_and_talos.mode": {
+      "type": "StringAttribute",
+      "mode": "optional"
     },
     "name": {
       "type": "StringAttribute",

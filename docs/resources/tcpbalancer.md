@@ -29,6 +29,11 @@ resource "cozystack_tcpbalancer" "lb" {
       https = 443
     }
   }
+
+  # Opens the ports 6443 and 50000; left out, both stay closed.
+  kubernetes_and_talos = {
+    endpoints = ["192.0.2.20", "192.0.2.21"]
+  }
 }
 ```
 
@@ -44,6 +49,7 @@ resource "cozystack_tcpbalancer" "lb" {
 
 - `external` (Boolean) Enable external access from outside the cluster. Written to `external`. The chart default is `false`. Left out of the configuration, it is planned as `false`.
 - `http_and_https` (Attributes) HTTP and HTTPS configuration. Written to `httpAndHttps`. (see [below for nested schema](#nestedatt--http_and_https))
+- `kubernetes_and_talos` (Attributes) Balancing of the Kubernetes API and the Talos API. A block with `endpoints` or `mode` set opens the ports `6443` and `50000` on the balancer and sends them to the same ports of `endpoints`; an empty block opens nothing. A non-empty `whitelist` applies to these ports too, whatever `whitelist_http` says. Left out of the configuration, the block is removed from the spec and the ports close. Written to `kubernetesAndTalos`. (see [below for nested schema](#nestedatt--kubernetes_and_talos))
 - `replicas` (Number) Number of HAProxy replicas. Written to `replicas`. The chart default is `2`.
 - `resources` (Attributes) Explicit CPU and memory configuration for each TCP Balancer replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--resources))
 - `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `t1.nano`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
@@ -77,6 +83,15 @@ Optional:
 - `http` (Number) HTTP port number. Written to `httpAndHttps.targetPorts.http`. The chart default is `80`.
 - `https` (Number) HTTPS port number. Written to `httpAndHttps.targetPorts.https`. The chart default is `443`.
 
+
+
+<a id="nestedatt--kubernetes_and_talos"></a>
+### Nested Schema for `kubernetes_and_talos`
+
+Optional:
+
+- `endpoints` (List of String) IP addresses or host names of the control plane nodes. Written to `kubernetesAndTalos.endpoints`.
+- `mode` (String) Mode for both ports; `tcp-with-proxy` sends the PROXY protocol to the endpoints. Unset, the chart uses `tcp`. Written to `kubernetesAndTalos.mode`; one of `tcp`, `tcp-with-proxy`.
 
 
 <a id="nestedatt--resources"></a>

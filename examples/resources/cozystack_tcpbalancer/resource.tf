@@ -14,4 +14,9 @@ resource "cozystack_tcpbalancer" "lb" {
       https = 443
     }
   }
+
+  # Opens the ports 6443 and 50000; left out, both stay closed.
+  kubernetes_and_talos = {
+    endpoints = ["192.0.2.20", "192.0.2.21"]
+  }
 }

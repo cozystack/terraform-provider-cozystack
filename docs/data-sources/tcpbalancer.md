@@ -33,6 +33,7 @@ data "cozystack_tcpbalancer" "lb" {
 - `external` (Boolean) Enable external access from outside the cluster. Read from `external`. The chart default is `false`.
 - `http_and_https` (Attributes) HTTP and HTTPS configuration. Read from `httpAndHttps`. (see [below for nested schema](#nestedatt--http_and_https))
 - `id` (String) Synthetic identifier `namespace/name`.
+- `kubernetes_and_talos` (Attributes) Balancing of the Kubernetes API on port `6443` and the Talos API on port `50000`. Null when the spec has no such block; an empty one opens nothing. Read from `kubernetesAndTalos`. (see [below for nested schema](#nestedatt--kubernetes_and_talos))
 - `ready` (Boolean) Whether the application's `Ready` condition is true.
 - `replicas` (Number) Number of HAProxy replicas. Read from `replicas`. The chart default is `2`.
 - `resources` (Attributes) Explicit CPU and memory configuration for each TCP Balancer replica. Read from `resources`. (see [below for nested schema](#nestedatt--resources))
@@ -59,6 +60,15 @@ Read-Only:
 - `http` (Number) HTTP port number. Read from `httpAndHttps.targetPorts.http`. The chart default is `80`.
 - `https` (Number) HTTPS port number. Read from `httpAndHttps.targetPorts.https`. The chart default is `443`.
 
+
+
+<a id="nestedatt--kubernetes_and_talos"></a>
+### Nested Schema for `kubernetes_and_talos`
+
+Read-Only:
+
+- `endpoints` (List of String) IP addresses or host names that both ports are sent to. Read from `kubernetesAndTalos.endpoints`.
+- `mode` (String) Mode for both ports; null stands for `tcp`. Read from `kubernetesAndTalos.mode`.
 
 
 <a id="nestedatt--resources"></a>

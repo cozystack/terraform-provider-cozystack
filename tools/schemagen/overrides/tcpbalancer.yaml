@@ -4,15 +4,28 @@ definition: tcp-balancer.yaml
 keepStored: true
 attributes:
   external: {followConfig: true}
+  kubernetesAndTalos: {undeclared: object}
+  kubernetesAndTalos.endpoints:
+    undeclared: strings
+    validators: ['listvalidator.NoNullValues()', 'listvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(`^[A-Za-z0-9]([-A-Za-z0-9_.:]*[A-Za-z0-9])?$|^\[[0-9A-Fa-f:.]+\]$`), "must be an IP address or a host name"))']
+  kubernetesAndTalos.mode:
+    undeclared: string
+    validators: ['stringvalidator.OneOf("tcp", "tcp-with-proxy")']
 resource:
   description: "A Cozystack managed TCP balancer, deployed inside a tenant namespace."
   replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
+    kubernetesAndTalos: "Balancing of the Kubernetes API and the Talos API. A block with `endpoints` or `mode` set opens the ports `6443` and `50000` on the balancer and sends them to the same ports of `endpoints`; an empty block opens nothing. A non-empty `whitelist` applies to these ports too, whatever `whitelist_http` says. Left out of the configuration, the block is removed from the spec and the ports close. Written to `kubernetesAndTalos`."
+    kubernetesAndTalos.endpoints: "IP addresses or host names of the control plane nodes. Written to `kubernetesAndTalos.endpoints`."
+    kubernetesAndTalos.mode: "Mode for both ports; `tcp-with-proxy` sends the PROXY protocol to the endpoints. Unset, the chart uses `tcp`. Written to `kubernetesAndTalos.mode`; one of `tcp`, `tcp-with-proxy`."
     whitelistHTTP: "Secure HTTP and HTTPS by whitelisting client networks. Requires a non-empty `whitelist`. Written to `whitelistHTTP`. The chart default is `false`."
 dataSource:
   description: "Read an existing Cozystack TCP balancer by name and namespace."
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid"]
   descriptions:
+    kubernetesAndTalos: "Balancing of the Kubernetes API on port `6443` and the Talos API on port `50000`. Null when the spec has no such block; an empty one opens nothing. Read from `kubernetesAndTalos`."
+    kubernetesAndTalos.endpoints: "IP addresses or host names that both ports are sent to. Read from `kubernetesAndTalos.endpoints`."
+    kubernetesAndTalos.mode: "Mode for both ports; null stands for `tcp`. Read from `kubernetesAndTalos.mode`."
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
     whitelistHTTP: "Secure HTTP and HTTPS by whitelisting client networks. Requires a non-empty `whitelist`. Read from `whitelistHTTP`. The chart default is `false`."
