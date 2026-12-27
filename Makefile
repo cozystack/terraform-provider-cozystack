@@ -26,6 +26,7 @@ test-cover: ## Run unit tests with a coverage profile (coverage.out)
 
 testacc: ## Run acceptance tests (needs a live Cozystack cluster via KUBECONFIG/KUBE_CTX)
 	TF_ACC=1 TF_ACC_TERRAFORM_PATH=$${TF_ACC_TERRAFORM_PATH:-$$(command -v tofu || command -v terraform)} \
+		TF_ACC_PROVIDER_HOST=registry.opentofu.org TF_ACC_PROVIDER_NAMESPACE=cozystack \
 		go test -race -timeout 30m ./internal/provider/...
 
 ##@ Linting & formatting

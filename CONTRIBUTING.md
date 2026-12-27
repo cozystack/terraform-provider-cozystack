@@ -61,7 +61,7 @@ Acceptance tests run real CRUD against a live Cozystack cluster and are gated be
 KUBECONFIG=/path/to/kubeconfig KUBE_CTX=your-context make testacc
 ```
 
-These create and destroy real objects. Point them at a disposable test cluster, never production. The cluster name is never hard-coded — it is read from the `KUBECONFIG`/`KUBE_CTX` environment.
+The target uses `tofu`, or `terraform` when `tofu` is not in `PATH`; `TF_ACC_TERRAFORM_PATH` names another binary. These create and destroy real objects. Point them at a disposable test cluster, never production. The cluster name is never hard-coded — it is read from the `KUBECONFIG`/`KUBE_CTX` environment.
 
 ## Adding a Resource or Data Source
 
