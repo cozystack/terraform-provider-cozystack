@@ -3,18 +3,18 @@
 page_title: "cozystack_tenant_namespace Data Source - cozystack"
 subcategory: ""
 description: |-
-  Read a Cozystack TenantNamespace by name.
+  Read a Cozystack TenantNamespace by name: the read-only view the API serves of a Namespace whose name starts with tenant-. Creating a cozystack_tenant creates its namespace.
 ---
 
 # cozystack_tenant_namespace (Data Source)
 
-Read a Cozystack TenantNamespace by name.
+Read a Cozystack TenantNamespace by name: the read-only view the API serves of a Namespace whose name starts with `tenant-`. Creating a `cozystack_tenant` creates its namespace.
 
 ## Example Usage
 
 ```terraform
 data "cozystack_tenant_namespace" "example" {
-  name = "example"
+  name = "tenant-root"
 }
 ```
 

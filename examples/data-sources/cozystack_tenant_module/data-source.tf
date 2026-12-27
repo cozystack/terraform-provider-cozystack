@@ -1,4 +1,4 @@
 data "cozystack_tenant_module" "example" {
-  name      = "example"
+  name      = "etcd"
   namespace = "tenant-root"
 }
