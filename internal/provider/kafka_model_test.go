@@ -378,7 +378,7 @@ func TestKafkaUpdateWritesTheLiveSpec(t *testing.T) {
 
 			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
 
-			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
+			applied, state := h.apply(h.writing(priorRaw), configRaw, h.plan("plan", priorRaw, configRaw, private))
 			h.failOn("apply", applied.Diagnostics)
 
 			got, err := api.Get(ctx, res, "tenant-root", "queue")

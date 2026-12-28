@@ -63,7 +63,7 @@ func checkNameLimit(t *testing.T, longest int, res client.Resource, typeName str
 	}
 
 	state := server.read(held)
-	changed := config(named(held), "20m")
+	changed := withRawAttribute(t, config(named(held), "20m"), "scheduling_class", named("gpu-west"))
 	update := server.plan("update", state, changed, nil)
 
 	if len(update.RequiresReplace) != 0 {

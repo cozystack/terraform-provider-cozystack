@@ -334,7 +334,7 @@ func genKubernetesSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 								},
 							},
 							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-							MarkdownDescription: "CPU and memory resources for API Server. Written to `controlPlane.apiServer.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+							MarkdownDescription: "CPU and memory resources for API Server. Written to `controlPlane.apiServer.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 						},
 						"resources_preset": rschema.StringAttribute{
 							Optional:            true,
@@ -371,7 +371,7 @@ func genKubernetesSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 								},
 							},
 							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-							MarkdownDescription: "CPU and memory resources for Controller Manager. Written to `controlPlane.controllerManager.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+							MarkdownDescription: "CPU and memory resources for Controller Manager. Written to `controlPlane.controllerManager.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 						},
 						"resources_preset": rschema.StringAttribute{
 							Optional:            true,
@@ -412,7 +412,7 @@ func genKubernetesSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 										},
 									},
 									PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-									MarkdownDescription: "CPU and memory resources for Konnectivity. Written to `controlPlane.konnectivity.server.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+									MarkdownDescription: "CPU and memory resources for Konnectivity. Written to `controlPlane.konnectivity.server.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 								},
 								"resources_preset": rschema.StringAttribute{
 									Optional:            true,
@@ -475,7 +475,7 @@ func genKubernetesSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 								},
 							},
 							PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-							MarkdownDescription: "CPU and memory resources for Scheduler. Written to `controlPlane.scheduler.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+							MarkdownDescription: "CPU and memory resources for Scheduler. Written to `controlPlane.scheduler.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 						},
 						"resources_preset": rschema.StringAttribute{
 							Optional:            true,
@@ -738,7 +738,7 @@ func genKubernetesSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 			Computed:            true,
 			Validators:          []validator.String{stringvalidator.OneOf("v1.31", "v1.32", "v1.33", "v1.34", "v1.35")},
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Kubernetes major.minor version of the cluster. Left out on create, the platform's default applies, and the first update writes it into the spec: it does not follow a later default of the platform, so raise the version here. Written to `version`. The chart default is `v1.35`.",
+			MarkdownDescription: "Kubernetes major.minor version of the cluster. Left out on create, the platform's default applies, and the first update writes it into the spec (see `wait_for_ready`): it does not follow a later default of the platform, so raise the version here. Written to `version`. The chart default is `v1.35`.",
 		},
 	}
 

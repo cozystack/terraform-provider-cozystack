@@ -61,7 +61,7 @@ func genExternalDnsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "AWS Route 53 settings, which the chart reads only with `dns_provider = \"aws\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `aws` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `aws`.",
+			MarkdownDescription: "AWS Route 53 settings, which the chart reads only with `dns_provider = \"aws\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `aws` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; to empty a stored string in every case, set it to an empty string. Written to `aws`.",
 		},
 		"azure": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -100,7 +100,7 @@ func genExternalDnsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Azure DNS settings. Cozystack v1.8.0 does not pass the values of this block to ExternalDNS, so `dns_provider = \"azure\"` does not work with credentials from the spec. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `azure` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `azure`.",
+			MarkdownDescription: "Azure DNS settings. Cozystack v1.8.0 does not pass the values of this block to ExternalDNS, so `dns_provider = \"azure\"` does not work with credentials from the spec. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `azure` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; to empty a stored string in every case, set it to an empty string. Written to `azure`.",
 		},
 		"cloudflare": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -134,7 +134,7 @@ func genExternalDnsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Cloudflare settings, which the chart reads only with `dns_provider = \"cloudflare\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `cloudflare` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `cloudflare`.",
+			MarkdownDescription: "Cloudflare settings, which the chart reads only with `dns_provider = \"cloudflare\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `cloudflare` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; to empty a stored string in every case, set it to an empty string. Written to `cloudflare`.",
 		},
 		"digitalocean": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -149,7 +149,7 @@ func genExternalDnsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "DigitalOcean settings, which the chart reads only with `dns_provider = \"digitalocean\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `digitalocean` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `digitalocean`.",
+			MarkdownDescription: "DigitalOcean settings, which the chart reads only with `dns_provider = \"digitalocean\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `digitalocean` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; to empty a stored string in every case, set it to an empty string. Written to `digitalocean`.",
 		},
 		"domain_filters": rschema.ListAttribute{
 			Optional:            true,
@@ -179,7 +179,7 @@ func genExternalDnsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Exoscale settings. Cozystack v1.8.0 passes the values of this block under names that ExternalDNS does not read, so they have no effect. ExternalDNS takes the credentials from `--exoscale-apikey` and `--exoscale-apisecret` in `extra_args`, which is not marked sensitive: a plan shows them unless they come from a sensitive variable, and the state holds them in plain text in either case. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `exoscale` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `exoscale`.",
+			MarkdownDescription: "Exoscale settings. Cozystack v1.8.0 passes the values of this block under names that ExternalDNS does not read, so they have no effect. ExternalDNS takes the credentials from `--exoscale-apikey` and `--exoscale-apisecret` in `extra_args`, which is not marked sensitive: a plan shows them unless they come from a sensitive variable, and the state holds them in plain text in either case. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `exoscale` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; to empty a stored string in every case, set it to an empty string. Written to `exoscale`.",
 		},
 		"extra_args": rschema.ListAttribute{
 			Optional:            true,
@@ -215,7 +215,7 @@ func genExternalDnsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "GoDaddy settings, which the chart reads only with `dns_provider = \"godaddy\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `godaddy` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `godaddy`.",
+			MarkdownDescription: "GoDaddy settings, which the chart reads only with `dns_provider = \"godaddy\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `godaddy` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; to empty a stored string in every case, set it to an empty string. Written to `godaddy`.",
 		},
 		"google": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -236,7 +236,7 @@ func genExternalDnsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Google Cloud DNS settings. Cozystack v1.8.0 does not pass the values of this block to ExternalDNS, so `dns_provider = \"google\"` does not work with credentials from the spec. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `google` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `google`.",
+			MarkdownDescription: "Google Cloud DNS settings. Cozystack v1.8.0 does not pass the values of this block to ExternalDNS, so `dns_provider = \"google\"` does not work with credentials from the spec. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `google` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; to empty a stored string in every case, set it to an empty string. Written to `google`.",
 		},
 		"linode": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -251,7 +251,7 @@ func genExternalDnsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Linode settings, which the chart reads only with `dns_provider = \"linode\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `linode` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `linode`.",
+			MarkdownDescription: "Linode settings, which the chart reads only with `dns_provider = \"linode\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `linode` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; to empty a stored string in every case, set it to an empty string. Written to `linode`.",
 		},
 		"ovh": rschema.SingleNestedAttribute{
 			Optional: true,
@@ -286,7 +286,7 @@ func genExternalDnsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "OVH settings, which the chart reads only with `dns_provider = \"ovh\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `ovh` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; to empty a stored string in every case, set it to an empty string. Written to `ovh`.",
+			MarkdownDescription: "OVH settings, which the chart reads only with `dns_provider = \"ovh\"`. Leaving the block out, after switching `dns_provider` too, keeps the stored values. Leaving a field out of a configured `ovh` clears its stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; to empty a stored string in every case, set it to an empty string. Written to `ovh`.",
 		},
 		"policy": rschema.StringAttribute{
 			Optional:            true,
@@ -320,7 +320,7 @@ func genExternalDnsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Explicit CPU and memory configuration. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+			MarkdownDescription: "Explicit CPU and memory configuration. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 		},
 		"resources_preset": rschema.StringAttribute{
 			Optional:            true,

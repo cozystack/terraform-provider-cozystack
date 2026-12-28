@@ -59,7 +59,7 @@ resource "cozystack_monitoring" "team_a" {
 - `tracing_collector` (Attributes) OpenTelemetry Collector for trace ingestion. Written to `tracingCollector`. (see [below for nested schema](#nestedatt--tracing_collector))
 - `tracing_storages` (Attributes List) Storages for traces, matched by `name`; without one there is no tracing in the tenant itself. An update removes an entry left out of a configured list; a create stops before the write instead. Changing the `name` or the `mode` of an entry starts an empty storage. Written to `tracingStorages`. The chart default is an empty list. (see [below for nested schema](#nestedatt--tracing_storages))
 - `vmagent` (Attributes) Configuration for VictoriaMetrics Agent. Written to `vmagent`. (see [below for nested schema](#nestedatt--vmagent))
-- `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
+- `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable. An update writes the object only when the plan changes an attribute other than `wait_for_ready` and `wait_timeout`; an unknown value counts only if the configuration sets it or the last apply did. What a description says an update writes, keeps, drops or checks applies to such an update.
 - `wait_timeout` (String) Maximum time a create waits for the platform to create the object, and maximum time to wait for readiness when `wait_for_ready` is set (positive Go duration, e.g. `10m`).
 
 ### Read-Only

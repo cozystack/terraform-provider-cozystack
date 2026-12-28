@@ -553,7 +553,7 @@ func updatedCluster(t *testing.T, prior, config *kubernetesResourceModel, privat
 
 	priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
 
-	applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
+	applied, state := h.apply(h.writing(priorRaw), configRaw, h.plan("plan", priorRaw, configRaw, private))
 	h.failOn("apply", applied.Diagnostics)
 
 	again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)
@@ -838,10 +838,10 @@ func TestKubernetesOIDCOutsideStateStaysOnTheCluster(t *testing.T) {
 					t.Errorf("planned = %v, want no change", planned)
 				}
 
-				config = withRawAttribute(t, config, "wait_timeout", tftypes.NewValue(tftypes.String, "21m"))
+				config = withRawAttribute(t, config, "host", tftypes.NewValue(tftypes.String, "k8s.example.com"))
 			}
 
-			applied, _ := h.apply(state, config, h.plan("plan", state, config, nil))
+			applied, _ := h.apply(h.writing(state), config, h.plan("plan", state, config, nil))
 			h.failOn("apply", applied.Diagnostics)
 
 			want := oidcWith("users", oidcUsers())

@@ -206,7 +206,11 @@ func TestTenantUpdateWritesTheLiveSpec(t *testing.T) {
 		want          func(spec map[string]any)
 	}{
 		"the configuration leaves everything out": {unchanged, otherChange, func(map[string]any) {}},
-		"state lacks the spec":                    {withoutTenantSpec, otherChange, func(map[string]any) {}},
+		"state lacks the spec": {
+			withoutTenantSpec,
+			func(config *tenantResourceModel) { config.Ingress = types.BoolValue(false) },
+			func(spec map[string]any) { spec["ingress"] = false },
+		},
 		"state lacks the new attributes": {
 			func(prior *tenantResourceModel) {
 				prior.Computeplane, prior.GatewayClass = types.BoolNull(), types.StringNull()
@@ -261,7 +265,7 @@ func TestTenantUpdateWritesTheLiveSpec(t *testing.T) {
 
 			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
 
-			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, nil))
+			applied, state := h.apply(h.writing(priorRaw), configRaw, h.plan("plan", priorRaw, configRaw, nil))
 			h.failOn("apply", applied.Diagnostics)
 
 			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)

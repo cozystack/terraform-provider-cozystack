@@ -118,6 +118,12 @@ func statusDataSourceAttributes() map[string]dsschema.Attribute {
 	}
 }
 
+// updateWritesDescription is the one place the schema says which updates write,
+// for every sentence elsewhere about what an update does.
+const updateWritesDescription = "An update writes the object only when the plan changes an attribute other than " +
+	"`wait_for_ready` and `wait_timeout`; an unknown value counts only if the configuration sets it or the last " +
+	"apply did. What a description says an update writes, keeps, drops or checks applies to such an update."
+
 // waitBehaviorAttributes returns the create/update wait knobs shared by every
 // Kind that supports waiting.
 func waitBehaviorAttributes() map[string]rschema.Attribute {
@@ -127,7 +133,7 @@ func waitBehaviorAttributes() map[string]rschema.Attribute {
 			Computed: true,
 			Default:  booldefault.StaticBool(false),
 			MarkdownDescription: "Block on create/update until the `Ready` condition is true and any " +
-				"server-generated outputs the resource exposes are readable.",
+				"server-generated outputs the resource exposes are readable. " + updateWritesDescription,
 		},
 		"wait_timeout": rschema.StringAttribute{
 			Optional: true,

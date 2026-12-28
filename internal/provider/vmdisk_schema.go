@@ -23,7 +23,7 @@ func vmdiskSchema() rschema.Schema {
 		"`WorkloadsReady` condition, until that one is true too: from Cozystack v1.7.0 on, it stays false while the content of " +
 		"the disk is imported or cloned, which `ready` does not show. A disk with `source.upload` is not waited for beyond " +
 		"`Ready`, because the upload starts once the disk exists. Raise `wait_timeout` for a large image: " +
-		"after a create that times out, the next apply replaces the disk."
+		"after a create that times out, the next apply replaces the disk. " + updateWritesDescription
 	attributes["wait_for_ready"] = wait
 
 	return genVmdiskSchema(attributes)

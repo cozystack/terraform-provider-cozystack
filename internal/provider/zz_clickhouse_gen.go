@@ -248,7 +248,7 @@ func genClickhouseSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Explicit CPU and memory configuration for each ClickHouse replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+			MarkdownDescription: "Explicit CPU and memory configuration for each ClickHouse replica. Written to `resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 		},
 		"resources_preset": rschema.StringAttribute{
 			Optional:            true,
@@ -291,7 +291,7 @@ func genClickhouseSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Optional:            true,
 					Computed:            true,
 					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
-					MarkdownDescription: "Whether the user has read-only access; a user without it can write. Leaving it out clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `users.readonly`.",
+					MarkdownDescription: "Whether the user has read-only access; a user without it can write. Leaving it out clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `users.readonly`.",
 				},
 			}},
 			PlanModifiers:       []planmodifier.Map{emptyWhenLeftOut()},

@@ -198,7 +198,7 @@ func TestVPCCozyplaneUpdateWritesTheLiveSpec(t *testing.T) {
 
 			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
 
-			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, nil))
+			applied, state := h.apply(h.writing(priorRaw), configRaw, h.plan("plan", priorRaw, configRaw, nil))
 			h.failOn("apply", applied.Diagnostics)
 
 			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)

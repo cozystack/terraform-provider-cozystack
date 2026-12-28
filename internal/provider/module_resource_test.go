@@ -146,6 +146,25 @@ func TestModuleCreateChangesOnlyWhatIsConfigured(t *testing.T) {
 	}
 }
 
+// The create of a module resource has no prior state to compare the plan with,
+// so it writes even with no setting configured.
+func TestModuleCreateWithoutSettingsWrites(t *testing.T) {
+	t.Parallel()
+
+	kind := keepStoredKinds()["etcd"]
+	api := applicationAPI(kind.res, "etcd", runtime.DeepCopyJSON(kind.specs[0]))
+	h, _ := moduleServer(t, "etcd", api)
+	none := tftypes.NewValue(h.objectType, nil)
+	config := h.moduleConfig(nil)
+
+	applied, _ := h.apply(none, config, h.plan("plan", none, config, nil))
+	h.failOn("create", applied.Diagnostics)
+
+	if sent := writes(api); !slices.Equal(sent, []string{"update"}) {
+		t.Errorf("writes = %v, want one update", sent)
+	}
+}
+
 // addUnknownKeys adds a key that the provider does not know to every object that
 // the schema describes in value.
 func addUnknownKeys(attribute, value any, dotted string, keys map[string]string) {

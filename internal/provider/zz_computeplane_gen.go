@@ -191,7 +191,7 @@ func genComputeplaneSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{clearWhenLeftOut()},
-					MarkdownDescription: "Explicit CPU and memory for each worker node, as an alternative to `instanceType` sizing. Written to `nodeGroups.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+					MarkdownDescription: "Explicit CPU and memory for each worker node, as an alternative to `instanceType` sizing. Written to `nodeGroups.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"roles": rschema.ListAttribute{
 					Optional:            true,

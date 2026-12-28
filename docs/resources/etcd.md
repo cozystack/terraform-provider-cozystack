@@ -50,7 +50,7 @@ resource "cozystack_etcd" "team_a" {
 - `size` (String) Persistent volume size of each replica in `Ki`, `Mi` or `Gi`; with another unit the chart of Cozystack v1.8.0 sets the database quota of etcd to `0`. The size of an existing cluster cannot shrink. Written to `size`. The chart default is `4Gi`.
 - `storage_class` (String) StorageClass used to store the data. It cannot change on an existing cluster: the API accepts the value, but the etcd operator refuses it after the apply. Written to `storageClass`. The chart default is an empty string.
 - `version` (String) etcd version as three numbers, such as `3.6.11`; the etcd operator accepts neither a pre-release nor an empty string. Written to `version`. The chart default is `3.6.11`.
-- `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable.
+- `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable. An update writes the object only when the plan changes an attribute other than `wait_for_ready` and `wait_timeout`; an unknown value counts only if the configuration sets it or the last apply did. What a description says an update writes, keeps, drops or checks applies to such an update.
 - `wait_timeout` (String) Maximum time a create waits for the platform to create the object, and maximum time to wait for readiness when `wait_for_ready` is set (positive Go duration, e.g. `10m`).
 
 ### Read-Only
