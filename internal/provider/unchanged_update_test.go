@@ -1148,3 +1148,46 @@ func TestANewWriteOnlyVersionWritesTheTenantSecret(t *testing.T) {
 		t.Errorf("writes = %v, want one", sent)
 	}
 }
+
+func TestAnUpdateWarnsOfAReadinessThatDidNotChange(t *testing.T) {
+	t.Parallel()
+
+	res := client.EtcdResource()
+	api := applicationAPI(res, "etcd", map[string]any{"size": "4Gi"})
+	h, _ := moduleServer(t, "etcd", api)
+
+	gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: res.Resource}
+
+	stored, err := api.Tracker().Get(gvr, "tenant-root", "etcd")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	object, ok := stored.(*unstructured.Unstructured)
+	if !ok {
+		t.Fatalf("stored object is a %T", stored)
+	}
+
+	object.Object["status"] = map[string]any{"conditions": []any{
+		map[string]any{"type": "Ready", "status": "True", "lastTransitionTime": "2026-01-01T00:00:00Z"},
+	}}
+
+	err = api.Tracker().Update(gvr, object, "tenant-root")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := h.read("etcd")
+	config := h.moduleConfig(map[string]tftypes.Value{
+		"size":           tftypes.NewValue(tftypes.String, "8Gi"),
+		"wait_for_ready": tftypes.NewValue(tftypes.Bool, true),
+		"wait_timeout":   tftypes.NewValue(tftypes.String, "1s"),
+	})
+
+	applied, _ := h.apply(state, config, h.plan("plan", state, config, nil))
+	h.failOn("apply", applied.Diagnostics)
+
+	if got := summaries(applied.Diagnostics); !strings.Contains(got, "WARNING Readiness of Etcd did not change after the update") {
+		t.Errorf("apply diagnostics = %q, want the warning", got)
+	}
+}

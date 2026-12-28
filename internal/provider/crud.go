@@ -828,7 +828,13 @@ func waitForPersisted(
 	timeout time.Duration,
 	diags *diag.Diagnostics,
 ) client.Application {
-	ready, err := api.WaitForReady(ctx, res, written.Namespace, written.Name, timeout)
+	ready, stale, err := api.WaitForFreshReady(ctx, res, written.Namespace, written.Name, timeout, written.ReadyBeforeWrite)
+	if stale {
+		diags.AddWarning("Readiness of "+res.Kind+" did not change after the update",
+			"The Ready condition stayed as it was before the update for as long as the provider waits for it "+
+				"to change, so it may describe the previous spec.")
+	}
+
 	if err != nil {
 		summary := "Unable to wait for " + res.Kind + " to become ready"
 		if errors.Is(err, context.DeadlineExceeded) {
