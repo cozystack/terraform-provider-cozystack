@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -20,6 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -210,6 +212,48 @@ func TestPollOutputs_SurvivesTransientReadError(t *testing.T) {
 
 	if model.outputsPending() {
 		t.Error("outputsPending() = true, want the credentials read after the failures stopped")
+	}
+}
+
+func TestPollOutputs_RepeatsTransientErrorsUntilTheDeadline(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		failing  int32
+		warnings int
+		elapsed  time.Duration
+	}{
+		"API back in time":    {failing: 5, elapsed: 5 * time.Second},
+		"API down for longer": {failing: 1 << 30, warnings: 2, elapsed: 10 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				dyn := fakeOutputsDynamic(fakeSecret("tenant-root", "bucket-assets-reader", map[string]string{"BucketInfo": testBucketInfo}))
+
+				var reads atomic.Int32
+
+				dyn.PrependReactor("get", "secrets", func(k8stesting.Action) (bool, runtime.Object, error) {
+					return reads.Add(1) <= test.failing, nil, apierrors.NewServiceUnavailable("not yet")
+				})
+
+				model, start := bucketWithUser(), time.Now()
+
+				diags := pollOutputs(t.Context(), model, client.New(dyn), start.Add(10*time.Second), time.Second)
+				if diags.HasError() || diags.WarningsCount() != test.warnings {
+					t.Errorf("diagnostics = %v, want %d warnings", diags, test.warnings)
+				}
+
+				if test.warnings > 0 && !strings.Contains(diags[1].Detail(), "not yet") {
+					t.Errorf("second warning = %v, want the failed read", diags[1])
+				}
+
+				if elapsed := time.Since(start); elapsed != test.elapsed || model.outputsPending() != (test.warnings > 0) {
+					t.Errorf("outputs pending = %v after %v, want an end after %v", model.outputsPending(), elapsed, test.elapsed)
+				}
+			})
+		})
 	}
 }
 
@@ -459,6 +503,51 @@ func TestPersistApplication_ReadinessTimeoutKeepsTheObject(t *testing.T) {
 
 	if !diags.HasError() {
 		t.Error("diagnostics = none, want the readiness timeout reported")
+	}
+}
+
+func TestPersistApplication_ReadinessFailure(t *testing.T) {
+	t.Parallel()
+
+	buckets := schema.GroupResource{Group: "apps.cozystack.io", Resource: "buckets"}
+
+	for name, test := range map[string]struct {
+		err     error
+		summary string
+	}{
+		"API down until the deadline": {
+			err: apierrors.NewServiceUnavailable("not yet"), summary: "Timed out waiting for Bucket to become ready",
+		},
+		"access denied": {
+			err: apierrors.NewForbidden(buckets, "assets", nil), summary: "Unable to wait for Bucket to become ready",
+		},
+		"object deleted": {
+			err: apierrors.NewNotFound(buckets, "assets"), summary: "Unable to wait for Bucket to become ready",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dyn := applicationAPI(client.BucketResource(), "other", map[string]any{})
+			dyn.PrependReactor("get", "buckets", func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, nil, test.err
+			})
+
+			var diags diag.Diagnostics
+
+			app := &client.Application{Name: "assets", Namespace: "tenant-root", Spec: map[string]any{}}
+
+			result, ok := persistApplication(
+				t.Context(), client.New(dyn), client.BucketResource(), true, app, true, 50*time.Millisecond, &diags,
+			)
+			if !ok || result.Name != "assets" {
+				t.Errorf("result = %+v, %v, want the created object", result, ok)
+			}
+
+			if got := diags.Errors(); len(got) != 1 || got[0].Summary() != test.summary || !strings.Contains(got[0].Detail(), test.err.Error()) {
+				t.Errorf("errors = %v, want %q with the failed read", got, test.summary)
+			}
+		})
 	}
 }
 

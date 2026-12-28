@@ -79,7 +79,7 @@ func (m *postgresqlModel) readOutputs(ctx context.Context, api *client.Client) d
 
 	primary, found, err := api.GetServiceEndpoint(ctx, namespace, release+"-rw")
 	if err != nil {
-		diags.AddError("Unable to read PostgreSQL connection endpoint", err.Error())
+		diags.Append(outputsReadError("Unable to read PostgreSQL connection endpoint", err))
 
 		return diags
 	}
@@ -92,7 +92,7 @@ func (m *postgresqlModel) readOutputs(ctx context.Context, api *client.Client) d
 
 	replica, replicaFound, replicaErr := api.GetServiceEndpoint(ctx, namespace, release+"-ro")
 	if replicaErr != nil {
-		diags.AddError("Unable to read PostgreSQL read endpoint", replicaErr.Error())
+		diags.Append(outputsReadError("Unable to read PostgreSQL read endpoint", replicaErr))
 
 		return diags
 	}

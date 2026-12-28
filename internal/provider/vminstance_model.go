@@ -120,7 +120,7 @@ func (m *vminstanceModel) readOutputs(ctx context.Context, api *client.Client) d
 
 	addresses, found, err := api.GetVMIAddresses(ctx, namespace, "vm-instance-"+name)
 	if err != nil {
-		diags.AddError("Unable to read VMInstance addresses", err.Error())
+		diags.Append(outputsReadError("Unable to read VMInstance addresses", err))
 
 		return diags
 	}

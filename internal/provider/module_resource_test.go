@@ -1372,15 +1372,19 @@ func TestWaitForModule(t *testing.T) {
 	t.Parallel()
 
 	errForbidden := errors.New("forbidden")
+	unavailable := apierrors.NewServiceUnavailable("not yet")
 
 	for name, test := range map[string]struct {
 		missing int
 		err     error
+		late    error
 		wantErr error
 	}{
-		"appears later":     {missing: 2},
-		"never appears":     {missing: 1 << 30, wantErr: errModuleMissing},
-		"the request fails": {err: errForbidden, wantErr: errForbidden},
+		"appears later":                      {missing: 2},
+		"never appears":                      {missing: 1 << 30, wantErr: errModuleMissing},
+		"the request fails":                  {err: errForbidden, wantErr: errForbidden},
+		"the API is down until the deadline": {err: unavailable, wantErr: client.ErrLastReadFailed},
+		"the API goes down after an answer":  {missing: 2, late: unavailable, wantErr: client.ErrLastReadFailed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1400,11 +1404,16 @@ func TestWaitForModule(t *testing.T) {
 					return true, object, err //nolint:wrapcheck // the reactor returns what the API server would
 				}
 
+				if test.late != nil {
+					return true, nil, test.late
+				}
+
 				return false, nil, nil
 			})
 
 			_, err := waitForModule(context.Background(), client.New(api), client.EtcdResource(), "tenant-root", "etcd", 200*time.Millisecond, time.Millisecond)
-			if !errors.Is(err, test.wantErr) || (err == nil) != (test.wantErr == nil) {
+			if !errors.Is(err, test.wantErr) || (err == nil) != (test.wantErr == nil) ||
+				errors.Is(err, errModuleMissing) != errors.Is(test.wantErr, errModuleMissing) {
 				t.Errorf("error = %v, want %v", err, test.wantErr)
 			}
 		})
