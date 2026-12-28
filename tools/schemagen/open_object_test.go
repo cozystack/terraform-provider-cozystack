@@ -200,3 +200,39 @@ func TestUndeclaredObjectFollowsTheConfiguration(t *testing.T) {
 		}
 	}
 }
+
+// A server that declares the object already fills it in, so the attributes have
+// to be the ones that the definition will give.
+func TestUndeclaredObjectWithAServerDefaultEqualsTheDeclaredOne(t *testing.T) {
+	t.Parallel()
+
+	const rest = `"other":{"type":"string"}`
+
+	generated := func(properties, attributes string) (string, error) {
+		definitions, overridesDir := writeFixture(t, `{"type":"object","properties":{`+properties+`}}`,
+			fixtureIdentity+"keepStored: true\nattributes:\n"+attributes+"  other: {sensitive: true}\n")
+		files, err := generate(definitions, overridesDir, "fixture")
+
+		return string(files["zz_widget_gen.go"]), err
+	}
+
+	declared, err := generated(`"extra":{"type":"object","default":{},"properties":{"flag":{"type":"boolean","default":false},"mode":{"type":"string"}}},`+rest, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	undeclared, err := generated(rest,
+		"  extra: {undeclared: object, serverDefault: {}}\n  extra.flag: {undeclared: boolean, serverDefault: false}\n  extra.mode: {undeclared: string}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if undeclared != declared {
+		t.Errorf("undeclared:\n%s\ndeclared:\n%s", undeclared, declared)
+	}
+
+	_, err = generated(rest, "  extra: {serverDefault: {}}\n")
+	if want := "extra: serverDefault needs undeclared"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %v, want one containing %q", err, want)
+	}
+}

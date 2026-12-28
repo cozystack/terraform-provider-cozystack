@@ -70,8 +70,14 @@ type attributeOverride struct {
 	// attribute that the chart reads although the definition does not declare it.
 	// It is optional and computed, but an object, which has to be at the top of
 	// the spec or in another undeclared one, and everything below it is only
-	// optional, so the plan holds what the configuration says.
+	// optional, so the plan holds what the configuration says, unless the object
+	// has a ServerDefault.
 	Undeclared string `json:"undeclared"`
+
+	// ServerDefault is the default of an undeclared attribute in Cozystack
+	// releases that already declare it. It makes the attribute the one that
+	// their definition will give, because such a server reads the default back.
+	ServerDefault json.RawMessage `json:"serverDefault"`
 
 	// FollowConfig makes leaving the attribute out of the configuration plan
 	// the default of the API, or null for an attribute without one, instead of

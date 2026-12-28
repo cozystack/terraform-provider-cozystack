@@ -43,7 +43,9 @@ func (o *kindOverrides) typeOpenObjects(root *node) error {
 	paths := slices.Sorted(maps.Keys(o.Attributes))
 	for _, path := range paths {
 		if kind := o.Attributes[path].Undeclared; kind != "" {
-			problems = append(problems, root.addUndeclared(path, kind)...)
+			problems = append(problems, root.addUndeclared(path, kind, o.Attributes[path].ServerDefault)...)
+		} else if o.Attributes[path].ServerDefault != nil {
+			problems = append(problems, path+": serverDefault needs undeclared")
 		}
 	}
 
@@ -114,7 +116,7 @@ func undeclaredNode(kind string) *node {
 	return nil
 }
 
-func (n *node) addUndeclared(path, kind string) []string {
+func (n *node) addUndeclared(path, kind string, serverDefault json.RawMessage) []string {
 	added := undeclaredNode(kind)
 	if added == nil {
 		return []string{path + ": undeclared takes string, boolean, strings or object, not " + kind}
@@ -143,6 +145,7 @@ func (n *node) addUndeclared(path, kind string) []string {
 		return []string{path + ": undeclared, but the definition declares it"}
 	}
 
+	added.Default = serverDefault
 	object.Properties[key] = added
 
 	return nil
