@@ -14,7 +14,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	k8swait "k8s.io/apimachinery/pkg/util/wait"
 )
 
 // defaultWaitTimeout bounds how long Create/Update block on readiness.
@@ -356,7 +355,7 @@ func waitForDeletion(
 	namespace, name string,
 	timeout, interval time.Duration,
 ) error {
-	err := k8swait.PollUntilContextTimeout(ctx, interval, timeout, true, func(ctx context.Context) (bool, error) {
+	err := client.Poll(ctx, interval, timeout, func(ctx context.Context) (bool, error) {
 		_, err := api.Get(ctx, res, namespace, name)
 		if client.IsNotFound(err) {
 			return true, nil
@@ -368,7 +367,7 @@ func waitForDeletion(
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, client.ErrLastReadFailed):
 		return errors.Wrapf(err, "%s %s/%s still exists %s after the delete request", res.Kind, namespace, name, timeout)
 	default:
 		return errors.Wrapf(err, "waiting for %s %s/%s to be deleted", res.Kind, namespace, name)
@@ -410,7 +409,7 @@ func readDataSource[M any, PM readModelPtr[M]](
 
 // persistApplication creates or updates an application and, when requested,
 // blocks until it is Ready. It reports false only when nothing was written; a
-// readiness timeout reports true with the last observation and an error
+// failed readiness wait reports true with the last observation and an error
 // diagnostic, so the caller still records the object that does exist instead of
 // leaving it behind with no state.
 func persistApplication(
@@ -445,7 +444,12 @@ func persistApplication(
 		}
 
 		if waitErr != nil {
-			diags.AddError("Timed out waiting for "+res.Kind+" to become ready", waitErr.Error())
+			summary := "Unable to wait for " + res.Kind + " to become ready"
+			if errors.Is(waitErr, context.DeadlineExceeded) {
+				summary = "Timed out waiting for " + res.Kind + " to become ready"
+			}
+
+			diags.AddError(summary, waitErr.Error())
 		}
 	}
 

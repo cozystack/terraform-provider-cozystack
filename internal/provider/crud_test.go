@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -459,6 +460,51 @@ func TestPersistApplication_ReadinessTimeoutKeepsTheObject(t *testing.T) {
 
 	if !diags.HasError() {
 		t.Error("diagnostics = none, want the readiness timeout reported")
+	}
+}
+
+func TestPersistApplication_ReadinessFailure(t *testing.T) {
+	t.Parallel()
+
+	buckets := schema.GroupResource{Group: "apps.cozystack.io", Resource: "buckets"}
+
+	for name, test := range map[string]struct {
+		err     error
+		summary string
+	}{
+		"API down until the deadline": {
+			err: apierrors.NewServiceUnavailable("not yet"), summary: "Timed out waiting for Bucket to become ready",
+		},
+		"access denied": {
+			err: apierrors.NewForbidden(buckets, "assets", nil), summary: "Unable to wait for Bucket to become ready",
+		},
+		"object deleted": {
+			err: apierrors.NewNotFound(buckets, "assets"), summary: "Unable to wait for Bucket to become ready",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dyn := applicationAPI(client.BucketResource(), "other", map[string]any{})
+			dyn.PrependReactor("get", "buckets", func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, nil, test.err
+			})
+
+			var diags diag.Diagnostics
+
+			app := &client.Application{Name: "assets", Namespace: "tenant-root", Spec: map[string]any{}}
+
+			result, ok := persistApplication(
+				t.Context(), client.New(dyn), client.BucketResource(), true, app, true, 50*time.Millisecond, &diags,
+			)
+			if !ok || result.Name != "assets" {
+				t.Errorf("result = %+v, %v, want the created object", result, ok)
+			}
+
+			if got := diags.Errors(); len(got) != 1 || got[0].Summary() != test.summary || !strings.Contains(got[0].Detail(), test.err.Error()) {
+				t.Errorf("errors = %v, want %q with the failed read", got, test.summary)
+			}
+		})
 	}
 }
 

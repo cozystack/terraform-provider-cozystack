@@ -21,7 +21,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	k8swait "k8s.io/apimachinery/pkg/util/wait"
 )
 
 const modulePollInterval = 2 * time.Second
@@ -449,7 +448,7 @@ func waitForModule(
 
 	missing := false
 
-	err := k8swait.PollUntilContextTimeout(ctx, interval, timeout, true, func(ctx context.Context) (bool, error) {
+	err := client.Poll(ctx, interval, timeout, func(ctx context.Context) (bool, error) {
 		var err error
 
 		live, err = api.Get(ctx, res, namespace, name)
@@ -465,7 +464,7 @@ func waitForModule(
 	switch {
 	case err == nil:
 		return live, nil
-	case missing && errors.Is(err, context.DeadlineExceeded):
+	case missing && errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, client.ErrLastReadFailed):
 		return live, errors.Wrapf(errModuleMissing, "%s %s/%s within %s", res.Kind, namespace, name, timeout)
 	default:
 		return live, errors.Wrapf(err, "waiting for %s %s/%s", res.Kind, namespace, name)

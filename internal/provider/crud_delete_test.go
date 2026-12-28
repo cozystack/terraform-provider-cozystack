@@ -16,6 +16,7 @@ import (
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -249,6 +250,7 @@ func TestWaitForDeletion(t *testing.T) {
 	t.Parallel()
 
 	errBoom := errors.New("boom")
+	unavailable := apierrors.NewServiceUnavailable("not yet")
 
 	tests := []struct {
 		name             string
@@ -263,6 +265,7 @@ func TestWaitForDeletion(t *testing.T) {
 		{name: "already gone", wantGets: 1},
 		{name: "never gone", terminatingReads: 1 << 30, wantTimeout: true, wantElapsed: 100 * time.Millisecond, wantErr: "Tenant tenant-root/dev still exists 100ms after the delete request: context deadline exceeded"},
 		{name: "read error stops the wait", getErr: errBoom, wantGets: 1, wantErr: "waiting for Tenant tenant-root/dev to be deleted: boom"},
+		{name: "API down until the deadline", getErr: unavailable, wantTimeout: true, wantElapsed: 100 * time.Millisecond, wantErr: "waiting for Tenant tenant-root/dev to be deleted: the last read failed: not yet: context deadline exceeded"},
 	}
 
 	for _, tt := range tests {
@@ -293,7 +296,7 @@ func TestWaitForDeletion(t *testing.T) {
 					t.Fatalf("waitForDeletion() error = %v, want %q", err, tt.wantErr)
 				}
 
-				if tt.getErr != nil && !errors.Is(err, tt.getErr) {
+				if tt.getErr != nil && !tt.wantTimeout && !errors.Is(err, tt.getErr) {
 					t.Errorf("errors.Is(err, getErr) = false for %v", err)
 				}
 

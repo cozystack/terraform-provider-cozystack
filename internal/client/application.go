@@ -15,7 +15,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/dynamic"
 )
 
@@ -373,7 +372,7 @@ func (c *Client) WaitForReady(
 		return app.Status.Ready && pending == "", nil
 	}
 
-	err := wait.PollUntilContextTimeout(ctx, readyPollInterval, timeout, true, condition)
+	err := Poll(ctx, readyPollInterval, timeout, condition)
 	if err != nil {
 		return last, errors.Wrapf(err, "waiting for %s %s/%s to become ready%s", res.Kind, namespace, name, pending)
 	}
