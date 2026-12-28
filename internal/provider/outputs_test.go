@@ -7,10 +7,12 @@ import (
 
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 // fakeOutputsDynamic builds a fake dynamic client that serves Secrets, Services,
@@ -222,5 +224,44 @@ func TestBucketReadOutputs_SecretWithoutBucketInfo(t *testing.T) {
 
 	if !model.outputsPending() {
 		t.Error("outputsPending() = false, want the half-written Secret still reported as pending")
+	}
+}
+
+func TestReadOutputs_TransientErrors(t *testing.T) {
+	t.Parallel()
+
+	name, namespace := types.StringValue("x"), types.StringValue("tenant-root")
+	forbidden := apierrors.NewForbidden(schema.GroupResource{}, "x", nil)
+
+	for object, newReader := range map[string]func() outputsReader{
+		"bucket-assets-reader":          func() outputsReader { return bucketWithUser() },
+		"kubernetes-x-admin-kubeconfig": func() outputsReader { return &kubernetesModel{Name: name, Namespace: namespace} },
+		"postgres-x-rw":                 func() outputsReader { return &postgresqlModel{Name: name, Namespace: namespace} },
+		"postgres-x-ro":                 func() outputsReader { return &postgresqlModel{Name: name, Namespace: namespace} },
+		"vm-instance-x":                 func() outputsReader { return &vminstanceModel{Name: name, Namespace: namespace} },
+	} {
+		for _, test := range []struct {
+			err       error
+			transient bool
+		}{
+			{err: apierrors.NewServiceUnavailable("not yet"), transient: true},
+			{err: forbidden},
+		} {
+			t.Run(object+": "+test.err.Error(), func(t *testing.T) {
+				t.Parallel()
+
+				dyn := fakeOutputsDynamic(fakeService("tenant-root", "postgres-x-rw", 5432))
+				dyn.PrependReactor("get", "*", func(action k8stesting.Action) (bool, runtime.Object, error) {
+					get, ok := action.(k8stesting.GetAction)
+
+					return ok && get.GetName() == object, nil, test.err
+				})
+
+				diags := newReader().readOutputs(t.Context(), client.New(dyn))
+				if len(diags) != 1 || !diags.HasError() || isTransientRead(diags[0]) != test.transient {
+					t.Errorf("diagnostics = %v, want one error, transient: %v", diags, test.transient)
+				}
+			})
+		}
 	}
 }

@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,10 +24,8 @@ const defaultWaitTimeout = 10 * time.Minute
 // materialised yet.
 const outputsPollInterval = 2 * time.Second
 
-// outputsReadAttempts bounds consecutive failing reads while polling. A single
-// API hiccup on a converging cluster should not fail an apply whose object is
-// already created, but a read that keeps failing is reported rather than sat on
-// until the deadline.
+// outputsReadAttempts bounds the reads that fail with an error that repeating
+// alone does not cure. Transient errors are repeated until the deadline.
 const outputsReadAttempts = 3
 
 // readModel is the behaviour a data source model provides to the shared read
@@ -54,6 +53,24 @@ type planModel interface {
 type outputsReader interface {
 	readOutputs(ctx context.Context, api *client.Client) diag.Diagnostics
 	outputsPending() bool
+}
+
+// transientReadError is an error diagnostic for a read worth repeating.
+type transientReadError struct{ diag.ErrorDiagnostic }
+
+func outputsReadError(summary string, err error) diag.Diagnostic {
+	diagnostic := diag.NewErrorDiagnostic(summary, err.Error())
+	if client.IsTransient(err) {
+		return transientReadError{diagnostic}
+	}
+
+	return diagnostic
+}
+
+func isTransientRead(diagnostic diag.Diagnostic) bool {
+	_, ok := diagnostic.(transientReadError)
+
+	return ok
 }
 
 // readModelOutputs invokes the optional outputs hook when the model implements it.
@@ -111,6 +128,7 @@ func pollOutputs(
 		diags := reader.readOutputs(ctx, api)
 
 		switch {
+		case slices.ContainsFunc(diags, isTransientRead):
 		case diags.HasError():
 			failures++
 			if failures >= outputsReadAttempts {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -211,6 +212,48 @@ func TestPollOutputs_SurvivesTransientReadError(t *testing.T) {
 
 	if model.outputsPending() {
 		t.Error("outputsPending() = true, want the credentials read after the failures stopped")
+	}
+}
+
+func TestPollOutputs_RepeatsTransientErrorsUntilTheDeadline(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		failing  int32
+		warnings int
+		elapsed  time.Duration
+	}{
+		"API back in time":    {failing: 5, elapsed: 5 * time.Second},
+		"API down for longer": {failing: 1 << 30, warnings: 2, elapsed: 10 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				dyn := fakeOutputsDynamic(fakeSecret("tenant-root", "bucket-assets-reader", map[string]string{"BucketInfo": testBucketInfo}))
+
+				var reads atomic.Int32
+
+				dyn.PrependReactor("get", "secrets", func(k8stesting.Action) (bool, runtime.Object, error) {
+					return reads.Add(1) <= test.failing, nil, apierrors.NewServiceUnavailable("not yet")
+				})
+
+				model, start := bucketWithUser(), time.Now()
+
+				diags := pollOutputs(t.Context(), model, client.New(dyn), start.Add(10*time.Second), time.Second)
+				if diags.HasError() || diags.WarningsCount() != test.warnings {
+					t.Errorf("diagnostics = %v, want %d warnings", diags, test.warnings)
+				}
+
+				if test.warnings > 0 && !strings.Contains(diags[1].Detail(), "not yet") {
+					t.Errorf("second warning = %v, want the failed read", diags[1])
+				}
+
+				if elapsed := time.Since(start); elapsed != test.elapsed || model.outputsPending() != (test.warnings > 0) {
+					t.Errorf("outputs pending = %v after %v, want an end after %v", model.outputsPending(), elapsed, test.elapsed)
+				}
+			})
+		})
 	}
 }
 

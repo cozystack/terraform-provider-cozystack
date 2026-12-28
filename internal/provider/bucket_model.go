@@ -80,7 +80,7 @@ func (m *bucketModel) readOutputs(ctx context.Context, api *client.Client) diag.
 	for user := range m.Users.Elements() {
 		data, found, err := api.GetSecretData(ctx, namespace, "bucket-"+name+"-"+user)
 		if err != nil {
-			diags.AddError("Unable to read bucket credentials", err.Error())
+			diags.Append(outputsReadError("Unable to read bucket credentials", err))
 
 			return diags
 		}

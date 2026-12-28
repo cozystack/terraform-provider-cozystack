@@ -83,7 +83,7 @@ func (m *kubernetesModel) readOutputs(ctx context.Context, api *client.Client) d
 
 	data, found, err := api.GetSecretData(ctx, namespace, "kubernetes-"+name+"-admin-kubeconfig")
 	if err != nil {
-		diags.AddError("Unable to read Kubernetes admin kubeconfig", err.Error())
+		diags.Append(outputsReadError("Unable to read Kubernetes admin kubeconfig", err))
 
 		return diags
 	}
