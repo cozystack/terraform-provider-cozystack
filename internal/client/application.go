@@ -21,7 +21,6 @@ import (
 const (
 	appGroup          = "apps.cozystack.io"
 	appVersion        = "v1alpha1"
-	updateMaxRetries  = 2
 	readyPollInterval = 5 * time.Second
 )
 
@@ -153,16 +152,17 @@ func (c *Client) Get(ctx context.Context, res Resource, namespace, name string) 
 
 // Update writes the application spec, keeping the live values of the KeepLive
 // paths and of the spec keys the kind does not manage, except superseded ones.
-// It reads the current object for its resourceVersion and retries once on an
-// optimistic-concurrency conflict.
+// An optimistic-concurrency conflict repeats the read, the checks and the write.
 func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Application, error) {
-	var lastErr error
+	var out Application
 
-	for range updateMaxRetries {
+	subject := fmt.Sprintf("%s %s/%s", res.Kind, app.Namespace, app.Name)
+
+	err := retryOnConflict(ctx, subject, func() error {
 		current, err := c.resource(res, app.Namespace).
 			Get(ctx, app.Name, metav1.GetOptions{})
 		if err != nil {
-			return Application{}, errors.Wrapf(err, "reading %s %s/%s before update", res.Kind, app.Namespace, app.Name)
+			return errors.Wrapf(err, "reading %s %s/%s before update", res.Kind, app.Namespace, app.Name)
 		}
 
 		if !res.NoSpec {
@@ -170,7 +170,7 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 
 			spec, err := mergeSpec(res, app.Spec, live)
 			if err != nil {
-				return Application{}, errors.Wrapf(err, "updating %s %s/%s", res.Kind, app.Namespace, app.Name)
+				return errors.Wrapf(err, "updating %s %s/%s", res.Kind, app.Namespace, app.Name)
 			}
 
 			current.Object["spec"] = spec
@@ -178,18 +178,20 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 
 		updated, err := c.resource(res, app.Namespace).
 			Update(ctx, current, metav1.UpdateOptions{FieldManager: fieldManager})
-		if err == nil {
-			return fromUnstructured(updated), nil
+		if apierrors.IsConflict(err) {
+			return err //nolint:wrapcheck // retryOnConflict wraps it
 		}
 
-		if !apierrors.IsConflict(err) {
-			return Application{}, errors.Wrapf(err, "updating %s %s/%s", res.Kind, app.Namespace, app.Name)
+		if err != nil {
+			return errors.Wrapf(err, "updating %s", subject)
 		}
 
-		lastErr = err
-	}
+		out = fromUnstructured(updated)
 
-	return Application{}, errors.Wrapf(lastErr, "updating %s %s/%s after retry", res.Kind, app.Namespace, app.Name)
+		return nil
+	})
+
+	return out, err
 }
 
 // mergeSpec returns the spec to send in place of live, or the error of a check

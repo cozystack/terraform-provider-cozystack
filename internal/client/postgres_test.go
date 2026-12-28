@@ -68,32 +68,6 @@ func TestUpdate_RefusesAfterAConflictWithARestore(t *testing.T) {
 	}
 }
 
-func TestUpdate_GivesUpAfterTwoConflicts(t *testing.T) {
-	t.Parallel()
-
-	fake := newFake(seedPostgres(map[string]any{}))
-
-	var updates int
-
-	fake.PrependReactor("update", "postgreses", func(_ k8stesting.Action) (bool, runtime.Object, error) {
-		updates++
-
-		return true, nil, conflict()
-	})
-
-	_, err := client.New(fake).Update(context.Background(), client.PostgresResource(), &client.Application{
-		Name: "db", Namespace: "tenant-root", Spec: map[string]any{},
-	})
-
-	if !apierrors.IsConflict(err) {
-		t.Errorf("Update() error = %v, want a conflict", err)
-	}
-
-	if updates != 2 {
-		t.Errorf("update attempts = %d, want 2", updates)
-	}
-}
-
 func TestUpdate_RefusesSystemBucketDuringRestore(t *testing.T) {
 	t.Parallel()
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -81,7 +82,7 @@ func TestClientErrors_TextAndCause(t *testing.T) {
 		{
 			name: "update conflicts exhausted", newFake: newFake, verb: "update", resource: "tenants", cause: conflict,
 			seed: func(c *client.Client) error { return errOf(c.Create(ctx, tenant, &app)) },
-			want: "updating Tenant tenant-root/dev after retry: " + conflict.Error(),
+			want: "updating Tenant tenant-root/dev: it kept changing concurrently through 10 attempts, run the apply again: " + conflict.Error(),
 			call: func(c *client.Client) error { return errOf(c.Update(ctx, tenant, &app)) },
 		},
 		{
@@ -115,7 +116,7 @@ func TestClientErrors_TextAndCause(t *testing.T) {
 		{
 			name: "secret object conflicts exhausted", newFake: newSecretFake, verb: "update", resource: "tenantsecrets", cause: conflict,
 			seed: func(c *client.Client) error { return errOf(c.CreateSecretObject(ctx, tenantSecret, &secret)) },
-			want: "updating TenantSecret tenant-root/creds after retry: " + conflict.Error(),
+			want: "updating TenantSecret tenant-root/creds: it kept changing concurrently through 10 attempts, run the apply again: " + conflict.Error(),
 			call: func(c *client.Client) error { return errOf(c.UpdateSecretObject(ctx, tenantSecret, &secret)) },
 		},
 		{
@@ -139,31 +140,34 @@ func TestClientErrors_TextAndCause(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			fake := tt.newFake()
-			c := client.New(fake)
+			// The retries of a conflict sleep.
+			synctest.Test(t, func(t *testing.T) {
+				fake := tt.newFake()
+				c := client.New(fake)
 
-			if tt.seed != nil {
-				if err := tt.seed(c); err != nil {
-					t.Fatalf("seed error = %v", err)
+				if tt.seed != nil {
+					if err := tt.seed(c); err != nil {
+						t.Fatalf("seed error = %v", err)
+					}
 				}
-			}
 
-			if tt.verb != "" {
-				failOn(fake, tt.verb, tt.resource, tt.cause)
-			}
+				if tt.verb != "" {
+					failOn(fake, tt.verb, tt.resource, tt.cause)
+				}
 
-			err := tt.call(c)
-			if err == nil {
-				t.Fatal("error = nil, want error")
-			}
+				err := tt.call(c)
+				if err == nil {
+					t.Fatal("error = nil, want error")
+				}
 
-			if err.Error() != tt.want {
-				t.Errorf("error text = %q, want %q", err.Error(), tt.want)
-			}
+				if err.Error() != tt.want {
+					t.Errorf("error text = %q, want %q", err.Error(), tt.want)
+				}
 
-			if !errors.Is(err, tt.cause) {
-				t.Errorf("errors.Is(err, cause) = false for %v", err)
-			}
+				if !errors.Is(err, tt.cause) {
+					t.Errorf("errors.Is(err, cause) = false for %v", err)
+				}
+			})
 		})
 	}
 }
