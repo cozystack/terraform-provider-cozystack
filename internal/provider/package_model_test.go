@@ -99,3 +99,78 @@ func TestPackageExpandKeysMatchConfigSpec(t *testing.T) {
 	assertManagedKeys(t, got.Spec, client.PackageResource())
 	assertSpecCoverage(t, got.Spec, packageSpecGuard{})
 }
+
+// A configured empty object reads back as the {} that the plan holds, not as
+// null, which fails the apply.
+func TestEmptyJSONObjectsReadBackAsConfigured(t *testing.T) {
+	t.Parallel()
+
+	app := func(spec map[string]any) *client.Application {
+		return &client.Application{Name: "object", Namespace: "tenant-root", Spec: spec}
+	}
+
+	for name, tt := range map[string]struct {
+		stored any
+		want   jsontypes.Normalized
+	}{
+		"absent":    {want: jsontypes.NewNormalizedNull()},
+		"empty":     {stored: map[string]any{}, want: jsontypes.NewNormalizedValue(`{}`)},
+		"populated": {stored: map[string]any{"a": "b"}, want: jsontypes.NewNormalizedValue(`{"a":"b"}`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			pkg, job := map[string]any{}, map[string]any{}
+			if tt.stored != nil {
+				pkg["components"], job["options"] = tt.stored, tt.stored
+			}
+
+			var packages packageModel
+			if diags := packages.flatten(app(pkg)); diags.HasError() {
+				t.Fatalf("flatten: %v", diags)
+			}
+
+			var jobs restoreJobModel
+			if diags := jobs.flatten(app(job)); diags.HasError() {
+				t.Fatalf("flatten: %v", diags)
+			}
+
+			if !packages.Components.Equal(tt.want) {
+				t.Errorf("components = %s, want %s", packages.Components, tt.want)
+			}
+
+			if !jobs.Options.Equal(tt.want) {
+				t.Errorf("options = %s, want %s", jobs.Options, tt.want)
+			}
+		})
+	}
+}
+
+func TestPackageIgnoreDependenciesRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	for name, list := range map[string]types.List{
+		"left out": types.ListNull(types.StringType), "empty": stringList(), "filled": stringList("cozystack.networking"),
+	} {
+		model := fullPackageModel()
+		model.IgnoreDependencies = list
+
+		app, diags := model.expand(context.Background())
+		if diags.HasError() {
+			t.Fatalf("%s: expand: %v", name, diags)
+		}
+
+		if _, sent := app.Spec["ignoreDependencies"]; sent == list.IsNull() {
+			t.Errorf("%s: ignoreDependencies sent = %v", name, sent)
+		}
+
+		var got packageModel
+		if diags := got.flatten(app); diags.HasError() {
+			t.Fatalf("%s: flatten: %v", name, diags)
+		}
+
+		if !got.IgnoreDependencies.Equal(list) {
+			t.Errorf("%s: ignore_dependencies = %s, want %s", name, got.IgnoreDependencies, list)
+		}
+	}
+}

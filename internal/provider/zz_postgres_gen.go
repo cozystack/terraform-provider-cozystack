@@ -315,7 +315,7 @@ func genPostgresSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 				},
 			}},
 			PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseNonNullStateForUnknown()},
-			MarkdownDescription: "Databases keyed by name. Leaving the attribute out keeps the stored databases together with the access their roles grant. Leaving a database out of a configured map deletes it with its data, so `databases = {}` deletes every database; a refreshed plan shows the removal. Written to `databases`.",
+			MarkdownDescription: "Databases keyed by name. Leaving the attribute out keeps the stored databases together with the access their roles grant. Leaving a database out of a configured map deletes it with its data, so `databases = {}` deletes every database; a refreshed plan shows the removal. The first run of the chart's init job with a new `bootstrap.new_server_name`, which a restore through a BackupClass writes, is an exception: it keeps a database left out of the map and stops managing it. Written to `databases`.",
 		},
 		"external": rschema.BoolAttribute{
 			Optional:            true,

@@ -209,7 +209,7 @@ Acceptance tests create and destroy real applications and need a reachable Cozys
 KUBECONFIG=/path/to/kubeconfig KUBE_CTX=my-context make testacc
 ```
 
-The acceptance harness drives the Terraform CLI; the `testacc` target points `TF_ACC_TERRAFORM_PATH` at `tofu` automatically so it runs against OpenTofu when Terraform is not installed.
+The `testacc` target runs the tests with OpenTofu, or with Terraform when `tofu` is not in `PATH`. Set `TF_ACC_TERRAFORM_PATH` to use another binary.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow and [SECURITY.md](SECURITY.md) for vulnerability reporting and credential-handling guidance.
 

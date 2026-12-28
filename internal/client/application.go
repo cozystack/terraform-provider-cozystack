@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -46,6 +47,11 @@ type Resource struct {
 	// the kept live values included, and fails the update with its error before
 	// sending it.
 	Refuse func(spec map[string]any) error
+	// AwaitWorkloads, when set, tells for a spec whether WaitForReady also waits
+	// for the condition WorkloadsReady of an object that has it. It suits only a
+	// kind whose workloads always come up: with no pod running on purpose, as for
+	// a stopped virtual machine, the condition stays False.
+	AwaitWorkloads func(spec map[string]any) bool
 	// Managed lists the top-level spec keys the provider writes. When it is
 	// set, Update adds to the expanded spec each live key it lacks that Managed
 	// does not list; when it is nil, Update replaces the spec.
@@ -338,15 +344,19 @@ func (c *Client) Delete(ctx context.Context, res Resource, namespace, name strin
 	return nil
 }
 
-// WaitForReady polls the application until its Ready condition is true or the
-// timeout elapses, returning the most recent observation.
+// WaitForReady polls the application until its Ready condition is true, and its
+// workloads are up where the kind asks for that, or the timeout elapses. It
+// returns the most recent observation.
 func (c *Client) WaitForReady(
 	ctx context.Context,
 	res Resource,
 	namespace, name string,
 	timeout time.Duration,
 ) (Application, error) {
-	var last Application
+	var (
+		last    Application
+		pending string
+	)
 
 	condition := func(ctx context.Context) (bool, error) {
 		app, err := c.Get(ctx, res, namespace, name)
@@ -354,14 +364,18 @@ func (c *Client) WaitForReady(
 			return false, err
 		}
 
-		last = app
+		last, pending = app, ""
 
-		return app.Status.Ready, nil
+		if app.Status.Ready && res.AwaitWorkloads != nil && res.AwaitWorkloads(app.Spec) {
+			pending = pendingWorkloads(app.Status.Raw)
+		}
+
+		return app.Status.Ready && pending == "", nil
 	}
 
 	err := wait.PollUntilContextTimeout(ctx, readyPollInterval, timeout, true, condition)
 	if err != nil {
-		return last, errors.Wrapf(err, "waiting for %s %s/%s to become ready", res.Kind, namespace, name)
+		return last, errors.Wrapf(err, "waiting for %s %s/%s to become ready%s", res.Kind, namespace, name, pending)
 	}
 
 	return last, nil
@@ -420,29 +434,34 @@ func extractStatus(obj *unstructured.Unstructured) ApplicationStatus {
 	raw, _, _ := unstructured.NestedMap(obj.Object, "status")
 
 	return ApplicationStatus{
-		Ready:   readyFromConditions(obj),
+		Ready:   conditionOf(raw, "Ready")["status"] == "True",
 		Version: version,
 		Raw:     raw,
 	}
 }
 
-// readyFromConditions reports whether the object has a Ready=True condition.
-func readyFromConditions(obj *unstructured.Unstructured) bool {
-	conditions, found, _ := unstructured.NestedSlice(obj.Object, "status", "conditions")
-	if !found {
-		return false
-	}
+// conditionOf returns the condition of the type from a status, nil when the
+// status has none.
+func conditionOf(status map[string]any, conditionType string) map[string]any {
+	conditions, _, _ := unstructured.NestedSlice(status, "conditions")
 
 	for _, raw := range conditions {
-		condition, ok := raw.(map[string]any)
-		if !ok {
-			continue
-		}
-
-		if condition["type"] == "Ready" && condition["status"] == "True" {
-			return true
+		if condition, ok := raw.(map[string]any); ok && condition["type"] == conditionType {
+			return condition
 		}
 	}
 
-	return false
+	return nil
+}
+
+// pendingWorkloads says why the workloads are not up. It is empty when they
+// are, and for an object without the condition: no monitor watches it, or its
+// Cozystack version is older than the condition.
+func pendingWorkloads(status map[string]any) string {
+	condition := conditionOf(status, "WorkloadsReady")
+	if condition == nil || condition["status"] == "True" {
+		return ""
+	}
+
+	return fmt.Sprintf(" (WorkloadsReady is %v: %v)", condition["status"], condition["message"])
 }

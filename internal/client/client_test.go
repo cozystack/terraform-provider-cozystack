@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -311,6 +312,68 @@ func TestWaitForReady_TimesOut(t *testing.T) {
 	_, err := c.WaitForReady(context.Background(), client.TenantResource(), "tenant-root", "dev", 50*time.Millisecond)
 	if err == nil {
 		t.Fatal("WaitForReady() error = nil, want timeout error")
+	}
+}
+
+func TestWaitForReady_Workloads(t *testing.T) {
+	t.Parallel()
+
+	image := map[string]any{"source": map[string]any{"image": map[string]any{"name": "ubuntu"}}}
+	upload := map[string]any{"source": map[string]any{"upload": map[string]any{}}}
+
+	tests := []struct {
+		name      string
+		res       client.Resource
+		spec      map[string]any
+		workloads string
+		wantErr   bool
+	}{
+		{name: "populated disk", res: client.VMDiskResource(), spec: image, workloads: "True"},
+		{name: "disk being populated", res: client.VMDiskResource(), spec: image, workloads: "False", wantErr: true},
+		{name: "disk not checked yet", res: client.VMDiskResource(), spec: image, workloads: "Unknown", wantErr: true},
+		{name: "platform without the condition", res: client.VMDiskResource(), spec: image},
+		{name: "disk without a source", res: client.VMDiskResource(), workloads: "False", wantErr: true},
+		{name: "disk that waits for an upload", res: client.VMDiskResource(), spec: upload, workloads: "False"},
+		{name: "stopped virtual machine", res: client.VMInstanceResource(), workloads: "False"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			conditions := []any{map[string]any{"type": "Ready", "status": "True"}}
+			if tt.workloads != "" {
+				conditions = append(conditions, map[string]any{
+					"type": "WorkloadsReady", "status": tt.workloads, "message": "DataVolume vm-disk-a is ImportInProgress",
+				})
+			}
+
+			object := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": "apps.cozystack.io/v1alpha1", "kind": tt.res.Kind,
+				"metadata": map[string]any{"name": "a", "namespace": "tenant-root"},
+				"status":   map[string]any{"conditions": conditions},
+			}}
+			if tt.spec != nil {
+				object.Object["spec"] = tt.spec
+			}
+
+			gvr := schema.GroupVersionResource{Group: "apps.cozystack.io", Version: "v1alpha1", Resource: tt.res.Resource}
+			api := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
+				runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: tt.res.Kind + "List"}, object)
+
+			got, err := client.New(api).WaitForReady(context.Background(), tt.res, "tenant-root", "a", 50*time.Millisecond)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("WaitForReady() error = %v, want an error: %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr && !strings.Contains(err.Error(), "DataVolume vm-disk-a is ImportInProgress") {
+				t.Errorf("error = %v, want the reason the platform reports", err)
+			}
+
+			if !got.Status.Ready {
+				t.Error("Status.Ready = false, want the Ready condition")
+			}
+		})
 	}
 }
 

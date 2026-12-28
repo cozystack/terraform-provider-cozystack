@@ -6,5 +6,12 @@ func VMDiskResource() Resource {
 		Resource: "vmdisks",
 		Kind:     "VMDisk",
 		Managed:  []string{"bindImmediately", "optical", "schedulingClass", "source", "storage", "storageClass"},
+		// An upload starts once the disk exists, so a wait for it could only time out.
+		AwaitWorkloads: func(spec map[string]any) bool {
+			source, _ := spec["source"].(map[string]any)
+			_, upload := source["upload"]
+
+			return !upload
+		},
 	}
 }

@@ -12,8 +12,11 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/cozystack/terraform-provider-cozystack/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -1593,4 +1596,32 @@ func mustFromTerraform(t *testing.T, valueType attr.Type, value any) attr.Value 
 	}
 
 	return out
+}
+
+func TestEtcdVersionValidator(t *testing.T) {
+	t.Parallel()
+
+	attribute, ok := genEtcdSchema(nil).Attributes[attrVersion].(rschema.StringAttribute)
+	if !ok {
+		t.Fatal("version is not a string attribute")
+	}
+
+	for value, refused := range map[string]bool{
+		"3.6.11": false, "": true, "v3.6.11": true, "3.6": true, "3.6.11-rc.0": true, "3.6.11.1": true,
+	} {
+		var diags diag.Diagnostics
+
+		for _, check := range attribute.Validators {
+			var resp validator.StringResponse
+
+			check.ValidateString(context.Background(), validator.StringRequest{
+				Path: path.Root(attrVersion), ConfigValue: types.StringValue(value),
+			}, &resp)
+			diags.Append(resp.Diagnostics...)
+		}
+
+		if diags.HasError() != refused {
+			t.Errorf("version %q refused = %v, want %v", value, diags.HasError(), refused)
+		}
+	}
 }
