@@ -1323,6 +1323,9 @@ resource "cozystack_tenant_secret" "test" {
 				ImportState:       true,
 				ImportStateId:     "tenant-root/tfaccsecret",
 				ImportStateVerify: true,
+				// An import does not read data: it may be managed through data_wo,
+				// which keeps the values out of state.
+				ImportStateVerifyIgnore: []string{"data."},
 			},
 		},
 	})
