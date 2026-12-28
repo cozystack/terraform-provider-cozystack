@@ -43,6 +43,7 @@ data "cozystack_clickhouse" "analytics" {
 - `shards` (Number) Number of ClickHouse shards. Read from `shards`. The chart default is `1`.
 - `size` (String) Persistent Volume size for data. Read from `size`.
 - `storage_class` (String) StorageClass used to store the data. Read from `storageClass`.
+- `tls` (Attributes) TLS settings; null when the spec holds none. Read from `tls`. (see [below for nested schema](#nestedatt--tls))
 - `uid` (String) Server-assigned object UID (`metadata.uid`).
 - `users` (Attributes Map) ClickHouse users keyed by user name. Read from `users`. (see [below for nested schema](#nestedatt--users))
 - `version` (String) ClickHouse major.minor version in the spec. Read from `version`.
@@ -107,6 +108,14 @@ Read-Only:
 
 - `cpu` (String) CPU available to each replica. Read from `resources.cpu`.
 - `memory` (String) Memory (RAM) available to each replica. Read from `resources.memory`.
+
+
+<a id="nestedatt--tls"></a>
+### Nested Schema for `tls`
+
+Read-Only:
+
+- `enabled` (Boolean) Whether ClickHouse also serves HTTPS and the native protocol over TLS. A Cozystack release without the setting ignores a stored `true`. Read from `tls.enabled`.
 
 
 <a id="nestedatt--users"></a>
