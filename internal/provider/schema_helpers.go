@@ -129,7 +129,10 @@ const workloadsWaitDescription = "Where the object has the condition `WorkloadsR
 	"until that one is true, within the same `wait_timeout`; running out of it there is a warning, not an error. " +
 	"`WorkloadsReady` is not waited for on a virtual machine whose `run_strategy` is not `Always`, nor on " +
 	"OpenBAO, an initialised one included, because the pods of a new one are not ready until somebody runs " +
-	"`bao operator init`. An object scaled to zero replicas where Cozystack still expects at least one takes the " +
+	"`bao operator init`. The wait does not guarantee that the workers of a tenant cluster have joined: the " +
+	"condition of `cozystack_kubernetes` covers the control plane only, and that of a `cozystack_kubernetes_nodes` " +
+	"pool counts the ready pods that run its virtual machines, not its nodes, against `min_replicas`, so with the " +
+	"default `0` it waits for none; on Proxmox it counts nothing. An object scaled to zero replicas where Cozystack still expects at least one takes the " +
 	"whole `wait_timeout` and warns; `wait_for_ready = false` skips the wait. A create that does not reach " +
 	"`Ready` in time leaves the resource tainted, and the next apply replaces it unless " +
 	"`tofu untaint <address>` or `terraform untaint <address>` clears the mark. "
