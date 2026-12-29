@@ -198,7 +198,6 @@ func TestWaitForFreshReady_PendingWorkloads(t *testing.T) {
 		}}
 
 		res := client.PostgresResource()
-		res.AwaitWorkloads = func(map[string]any) bool { return true }
 		before := map[string]any{
 			"status": "True", "reason": "Upgrade", "message": "release v1", "lastTransitionTime": "2026-01-01T00:00:00Z",
 		}
@@ -206,10 +205,105 @@ func TestWaitForFreshReady_PendingWorkloads(t *testing.T) {
 		_, stale, err := client.New(newFake(stored)).WaitForFreshReady(
 			context.Background(), res, "tenant-root", "db", time.Minute, before,
 		)
-		if err == nil || stale {
-			t.Errorf("WaitForFreshReady() stale = %v, error = %v; want a failure", stale, err)
+		// Ready never changed, so it may still describe the previous spec.
+		if !errors.Is(err, client.ErrWorkloadsPending) || !stale {
+			t.Errorf("WaitForFreshReady() stale = %v, error = %v; want stale and pending workloads", stale, err)
 		}
 	})
+}
+
+// Only running out of time is about the workloads; the caller reports it as a
+// warning, so nothing else may carry the mark.
+func TestWaitForFreshReady_FailureWhileWorkloadsArePending(t *testing.T) {
+	t.Parallel()
+
+	gr := schema.GroupResource{Group: "apps.cozystack.io", Resource: "postgreses"}
+
+	for name, failure := range map[string]error{
+		"access denied": apierrors.NewForbidden(gr, "db", nil), "object deleted": apierrors.NewNotFound(gr, "db"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				fake := newFake()
+				reads := 0
+
+				fake.PrependReactor("get", "postgreses", func(_ k8stesting.Action) (bool, runtime.Object, error) {
+					reads++
+					if reads > 1 {
+						return true, nil, failure
+					}
+
+					object := seedPostgres(map[string]any{})
+					object.Object["status"] = map[string]any{"conditions": []any{
+						readyCondition("True", "v1", "2026-01-01T00:00:00Z"),
+						map[string]any{"type": "WorkloadsReady", "status": "False"},
+					}}
+
+					return true, object, nil
+				})
+
+				_, stale, err := client.New(fake).WaitForFreshReady(
+					context.Background(), client.PostgresResource(), "tenant-root", "db", time.Minute, nil,
+				)
+				if err == nil || stale || errors.Is(err, client.ErrWorkloadsPending) {
+					t.Errorf("WaitForFreshReady() stale = %v, error = %v; want a plain failure", stale, err)
+				}
+			})
+		})
+	}
+}
+
+// Ready says the release is applied; the workloads come up after it.
+func TestWaitForFreshReady_WaitsForTheWorkloads(t *testing.T) {
+	t.Parallel()
+
+	workloads := func(status string) map[string]any {
+		return map[string]any{"type": "WorkloadsReady", "status": status}
+	}
+
+	for name, tt := range map[string]struct {
+		reads []map[string]any
+		took  time.Duration
+	}{
+		"not operational, then up": {reads: []map[string]any{workloads("False"), workloads("True")}, took: 5 * time.Second},
+		"not checked, then up": {
+			reads: []map[string]any{workloads("Unknown"), workloads("Unknown"), workloads("True")}, took: 10 * time.Second,
+		},
+		"no condition": {reads: []map[string]any{nil}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				fake := newFake(seedPostgres(map[string]any{"replicas": int64(2)}))
+				reads := 0
+
+				fake.PrependReactor("get", "postgreses", func(_ k8stesting.Action) (bool, runtime.Object, error) {
+					conditions := []any{readyCondition("True", "v1", "2026-01-01T00:00:00Z")}
+					if condition := tt.reads[min(reads, len(tt.reads)-1)]; condition != nil {
+						conditions = append(conditions, condition)
+					}
+
+					reads++
+					object := seedPostgres(map[string]any{"replicas": int64(2)})
+					object.Object["status"] = map[string]any{"conditions": conditions}
+
+					return true, object, nil
+				})
+
+				start := time.Now()
+
+				_, _, err := client.New(fake).WaitForFreshReady(
+					context.Background(), client.PostgresResource(), "tenant-root", "db", time.Minute, nil,
+				)
+				if err != nil || time.Since(start) != tt.took {
+					t.Errorf("WaitForFreshReady() took %v, error = %v; want %v", time.Since(start), err, tt.took)
+				}
+			})
+		})
+	}
 }
 
 // A Kind outside apps.cozystack.io can keep one Ready condition through an

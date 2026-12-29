@@ -125,6 +125,15 @@ const updateWritesDescription = "An update writes the object only when the plan 
 	"apply of provider 1.8.0 or later did. What a description says an update writes, keeps, drops or checks applies to such an update. After " +
 	"one of an application, the `Ready` condition is first awaited to change, for at most two minutes."
 
+const workloadsWaitDescription = "Where the object has the condition `WorkloadsReady`, the wait also lasts " +
+	"until that one is true, within the same `wait_timeout`; running out of it there is a warning, not an error. " +
+	"`WorkloadsReady` is not waited for on a virtual machine whose `run_strategy` is not `Always`, nor on " +
+	"OpenBAO, an initialised one included, because the pods of a new one are not ready until somebody runs " +
+	"`bao operator init`. An object scaled to zero replicas where Cozystack still expects at least one takes the " +
+	"whole `wait_timeout` and warns; `wait_for_ready = false` skips the wait. A create that does not reach " +
+	"`Ready` in time leaves the resource tainted, and the next apply replaces it unless " +
+	"`tofu untaint <address>` or `terraform untaint <address>` clears the mark. "
+
 // waitBehaviorAttributes returns the create/update wait knobs shared by every
 // Kind that supports waiting.
 func waitBehaviorAttributes() map[string]rschema.Attribute {
@@ -134,7 +143,8 @@ func waitBehaviorAttributes() map[string]rschema.Attribute {
 			Computed: true,
 			Default:  booldefault.StaticBool(false),
 			MarkdownDescription: "Block on create/update until the `Ready` condition is true and any " +
-				"server-generated outputs the resource exposes are readable. " + updateWritesDescription,
+				"server-generated outputs the resource exposes are readable. " + workloadsWaitDescription +
+				updateWritesDescription,
 		},
 		"wait_timeout": rschema.StringAttribute{
 			Optional: true,

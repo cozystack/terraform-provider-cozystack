@@ -471,8 +471,8 @@ func keepPlannedSettings(plan tfsdk.Plan, state *tfsdk.State, diags *diag.Diagno
 }
 
 // observeApplication reads the object of an update that writes nothing and,
-// when requested, blocks until it is Ready. It reports false when the object
-// could not be read.
+// when requested, waits for it as waitForPersisted does. It reports false when
+// the object could not be read.
 func observeApplication(
 	ctx context.Context,
 	api *client.Client,
@@ -674,10 +674,10 @@ func readDataSource[M any, PM readModelPtr[M]](
 }
 
 // persistApplication creates or updates an application and, when requested,
-// blocks until it is Ready. It reports false only when nothing was written; a
-// failed readiness wait reports true with the last observation and an error
-// diagnostic, so the caller still records the object that does exist instead of
-// leaving it behind with no state.
+// waits for it as waitForPersisted does. It reports false only when nothing was
+// written; a failed readiness wait reports true with the last observation and an
+// error diagnostic, so the caller still records the object that does exist
+// instead of leaving it behind with no state.
 func persistApplication(
 	ctx context.Context,
 	api *client.Client,
@@ -710,8 +710,10 @@ func persistApplication(
 	return result, true
 }
 
-// waitForPersisted blocks until the object is Ready. It returns the last
-// observation, or written when there was none.
+// waitForPersisted blocks until the object is Ready and its workloads are up,
+// as WaitForFreshReady tells. It returns the last observation, or written when
+// there was none. Late workloads are only a warning where the error is marked
+// ErrWorkloadsPending.
 func waitForPersisted(
 	ctx context.Context,
 	api *client.Client,
@@ -727,7 +729,12 @@ func waitForPersisted(
 				"to change, so it may describe the previous spec.")
 	}
 
-	if err != nil {
+	switch {
+	case errors.Is(err, client.ErrWorkloadsPending):
+		// An error would mark a created object for replacement.
+		diags.AddWarning("Workloads of "+res.Kind+" are not ready", err.Error()+". The object exists, but "+
+			"its workloads are not up yet. To skip this wait, set wait_for_ready = false.")
+	case err != nil:
 		summary := "Unable to wait for " + res.Kind + " to become ready"
 		if errors.Is(err, context.DeadlineExceeded) {
 			summary = "Timed out waiting for " + res.Kind + " to become ready"

@@ -1083,6 +1083,68 @@ func TestAnUnchangedUpdateStillWaitsForReadiness(t *testing.T) {
 	})
 }
 
+// Workloads that are late are a warning: an error would mark a created object
+// for replacement.
+func TestAnUnchangedUpdateWarnsOfLateWorkloads(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []string{"False", "Unknown"} {
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+
+			forEachResource(t, func(t *testing.T, typeName string, kind func(t *testing.T) updatedKind) {
+				t.Helper()
+
+				if typeName != "etcd" {
+					return
+				}
+
+				k := kind(t)
+				live := &unstructured.Unstructured{Object: k.stored(t)}
+				live.Object["status"] = map[string]any{"conditions": []any{
+					map[string]any{"type": "Ready", "status": "True"},
+					map[string]any{
+						"type": "WorkloadsReady", "status": status, "reason": "WorkloadMonitorCheck", "message": "0 of 3",
+					},
+				}}
+
+				err := k.api.Tracker().Update(k.gvr, live, "tenant-root")
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				config := k.waitOnly(t)
+				config["wait_timeout"] = tftypes.NewValue(tftypes.String, "1s")
+				value := tftypes.NewValue(k.objectType, config)
+
+				applied, state := k.apply(k.state, value, k.plan("plan", k.state, value, nil))
+
+				var detail strings.Builder
+
+				for _, diagnostic := range applied.Diagnostics {
+					if diagnostic.Severity != tfprotov6.DiagnosticSeverityWarning {
+						t.Errorf("diagnostic %q: %q, want only warnings", diagnostic.Summary, diagnostic.Detail)
+					}
+
+					detail.WriteString(diagnostic.Detail)
+				}
+
+				for _, want := range []string{
+					"WorkloadsReady is " + status + ", reason WorkloadMonitorCheck: 0 of 3", "wait_for_ready = false",
+				} {
+					if !strings.Contains(detail.String(), want) {
+						t.Errorf("diagnostics = %q, want %q", detail.String(), want)
+					}
+				}
+
+				if state.IsNull() {
+					t.Error("state = null, want the object recorded")
+				}
+			})
+		})
+	}
+}
+
 // What the plan does not show, the update does not write, and the result of the
 // apply stays the planned one.
 func TestAnUnchangedUpdateLeavesAChangeMadeSinceTheRefresh(t *testing.T) {
