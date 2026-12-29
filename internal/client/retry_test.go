@@ -63,6 +63,45 @@ func TestUpdate_OutlastsSeveralConflicts(t *testing.T) {
 	})
 }
 
+func TestUpdateSecretObject_OutlastsSeveralConflicts(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		fake := newSecretFake()
+		api := client.New(fake)
+		res := client.TenantSecretResource()
+		secret := client.SecretObject{Name: "creds", Namespace: "tenant-root", Type: "Opaque"}
+
+		_, err := api.CreateSecretObject(context.Background(), res, &secret)
+		if err != nil {
+			t.Fatalf("CreateSecretObject() error = %v", err)
+		}
+
+		attempts := 0
+
+		fake.PrependReactor("update", "tenantsecrets", func(_ k8stesting.Action) (bool, runtime.Object, error) {
+			attempts++
+			if attempts <= 5 {
+				return true, nil, conflict()
+			}
+
+			return false, nil, nil
+		})
+
+		secret.Data = map[string][]byte{"token": []byte("new")}
+
+		_, err = api.UpdateSecretObject(context.Background(), res, &secret)
+		if err != nil || attempts != 6 {
+			t.Fatalf("UpdateSecretObject() error = %v after %d attempts, want success on the sixth", err, attempts)
+		}
+
+		stored, err := api.GetSecretObject(context.Background(), res, "tenant-root", "creds")
+		if err != nil || string(stored.Data["token"]) != "new" {
+			t.Errorf("stored data = %q (%v), want the written token", stored.Data, err)
+		}
+	})
+}
+
 func TestUpdate_GivesUpOnEndlessConflicts(t *testing.T) {
 	t.Parallel()
 

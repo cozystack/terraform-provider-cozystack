@@ -655,27 +655,17 @@ func TestConfiguredPathsAreWritten(t *testing.T) {
 			"bob":   tftypes.NewValue(user, map[string]tftypes.Value{"role": str(nil)}),
 		}),
 	})
+	recorded := recordedPrivate{}
 	clearing := []planmodifier.String{clearWhenLeftOut()}
-	other := []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()}
 
-	for name, tt := range map[string]struct {
-		schema rschema.Schema
-		want   string
-	}{
-		"below a block and a map": {schema: schemaWith(clearing, clearing), want: `["resources.cpu","users[\"alice\"].role"]`},
-		"below a block only":      {schema: schemaWith(clearing, other), want: `["resources.cpu"]`},
-		"below a map only":        {schema: schemaWith(other, clearing), want: `["users[\"alice\"].role"]`},
-		"another modifier":        {schema: schemaWith(other, other)},
-	} {
-		recorded := recordedPrivate{}
+	var diags diag.Diagnostics
 
-		var diags diag.Diagnostics
+	writeConfiguredPaths(ctx, tfsdk.Config{Schema: schemaWith(clearing, nil), Raw: config}, recorded, &diags)
 
-		writeConfiguredPaths(ctx, tfsdk.Config{Schema: tt.schema, Raw: config}, recorded, &diags)
-
-		if got := string(recorded[configuredPathsKey]); got != tt.want || len(recorded) > 0 && tt.want == "" || diags.HasError() {
-			t.Errorf("%s: recorded %v (%v), want %s", name, recorded, diags, tt.want)
-		}
+	want := `["other","resources","resources.cpu","resources.preset","users",` +
+		`"users[\"alice\"]","users[\"alice\"].role","users[\"bob\"]"]`
+	if got := string(recorded[configuredPathsKey]); got != want || len(recorded) != 1 || diags.HasError() {
+		t.Errorf("recorded %v (%v), want %s", recorded, diags, want)
 	}
 }
 
@@ -780,7 +770,7 @@ func TestApplyRecordsWhatTheConfigurationSets(t *testing.T) {
 		t.Fatalf("apply create: %v %v", err, created.Diagnostics)
 	}
 
-	if got, want := recorded(created.Private), `["settings.cpu"]`; got != want {
+	if got, want := recorded(created.Private), `["settings","settings.cpu"]`; got != want {
 		t.Errorf("create recorded %s, want %s", got, want)
 	}
 
@@ -792,7 +782,7 @@ func TestApplyRecordsWhatTheConfigurationSets(t *testing.T) {
 		t.Fatalf("apply update: %v %v", err, updated.Diagnostics)
 	}
 
-	if got, want := recorded(updated.Private), "null"; got != want {
+	if got, want := recorded(updated.Private), `["settings"]`; got != want {
 		t.Errorf("update recorded %s, want %s", got, want)
 	}
 }
@@ -833,7 +823,7 @@ func TestCreateOrUpdateRecordsTheConfiguredPathsOnceTheObjectIsWritten(t *testin
 		api  *client.Client
 		want string
 	}{
-		"written":     {api: installationDefaultsClient(res, nil), want: `["settings.cpu"]`},
+		"written":     {api: installationDefaultsClient(res, nil), want: `["settings","settings.cpu"]`},
 		"not written": {api: refusing()},
 	} {
 		recorded := recordedPrivate{}

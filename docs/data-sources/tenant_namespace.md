@@ -3,12 +3,12 @@
 page_title: "cozystack_tenant_namespace Data Source - cozystack"
 subcategory: ""
 description: |-
-  Read a Cozystack TenantNamespace by name: the read-only view the API serves of a Namespace whose name starts with tenant-. Creating a cozystack_tenant creates its namespace.
+  Read a Cozystack TenantNamespace by name: the read-only view the API serves of a Namespace whose name starts with tenant-. Creating a cozystack_tenant creates its namespace. In Cozystack v1.8.1 the API answers a caller in the group system:masters or cozystack-cluster-admin, or one that a RoleBinding in that namespace names, as a user, a ServiceAccount or a group. It does not look at ClusterRoleBindings: a ServiceAccount token, in_cluster included, gets forbidden even with cluster-admin until a RoleBinding in the tenant namespace names the ServiceAccount or a group it is in.
 ---
 
 # cozystack_tenant_namespace (Data Source)
 
-Read a Cozystack TenantNamespace by name: the read-only view the API serves of a Namespace whose name starts with `tenant-`. Creating a `cozystack_tenant` creates its namespace.
+Read a Cozystack TenantNamespace by name: the read-only view the API serves of a Namespace whose name starts with `tenant-`. Creating a `cozystack_tenant` creates its namespace. In Cozystack v1.8.1 the API answers a caller in the group `system:masters` or `cozystack-cluster-admin`, or one that a RoleBinding in that namespace names, as a user, a ServiceAccount or a group. It does not look at ClusterRoleBindings: a ServiceAccount token, `in_cluster` included, gets `forbidden` even with `cluster-admin` until a RoleBinding in the tenant namespace names the ServiceAccount or a group it is in.
 
 ## Example Usage
 

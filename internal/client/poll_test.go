@@ -294,7 +294,7 @@ func TestWaitForReady_KeepsTheLastObservation(t *testing.T) {
 					return reads > 1, nil, test.err
 				})
 
-				got, err := api.WaitForReady(t.Context(), client.TenantResource(), "tenant-root", "dev", time.Minute)
+				got, _, err := api.WaitForFreshReady(t.Context(), client.TenantResource(), "tenant-root", "dev", time.Minute, nil)
 				if !errors.Is(err, test.want) || err.Error() != test.text {
 					t.Errorf("error = %v, want %q", err, test.text)
 				}

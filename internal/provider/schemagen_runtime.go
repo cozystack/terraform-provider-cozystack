@@ -706,22 +706,36 @@ func configuresParent(ctx context.Context, config tfsdk.Config, attributePath pa
 }
 
 // configuredPathsKey names the private state entry in which Create and Update
-// record the clearWhenLeftOut attributes the configuration sets.
+// record the path of every value the configuration sets, list elements by
+// index.
 const configuredPathsKey = "configured"
 
 type privateSetter interface {
 	SetKey(ctx context.Context, key string, value []byte) diag.Diagnostics
 }
 
-// writeConfiguredPaths records the clearWhenLeftOut attributes the
-// configuration sets, for a schema that has any.
+// writeConfiguredPaths records what the configuration sets.
 func writeConfiguredPaths(ctx context.Context, config tfsdk.Config, private privateSetter, diags *diag.Diagnostics) {
-	schema, ok := config.Schema.(rschema.Schema)
-	if !ok || !hasClearWhenLeftOut(schema.Attributes) || private == nil || reflect.ValueOf(private).IsNil() {
+	if private == nil || reflect.ValueOf(private).IsNil() {
 		return
 	}
 
-	encoded, err := encodeConfiguredPaths(configuredPaths(ctx, config, schema.Attributes, path.Empty()))
+	var configured map[string]tftypes.Value
+
+	err := config.Raw.As(&configured)
+	if err != nil {
+		diags.AddError("Private state", err.Error())
+
+		return
+	}
+
+	paths := []string{}
+
+	for _, name := range configurableAttributes(tfsdk.Plan{Schema: config.Schema}) {
+		paths = appendConfiguredPaths(paths, path.Root(name), configured[name])
+	}
+
+	encoded, err := encodeConfiguredPaths(paths)
 	if err != nil {
 		diags.AddError("Private state", err.Error())
 
@@ -737,52 +751,42 @@ func encodeConfiguredPaths(paths []string) ([]byte, error) {
 	return encoded, errors.Wrap(err, "encode the configured paths")
 }
 
-func configuredPaths(ctx context.Context, config tfsdk.Config, attributes map[string]rschema.Attribute, parent path.Path) []string {
-	paths := []string{}
+// appendConfiguredPaths appends the path of value and of everything set below
+// it.
+func appendConfiguredPaths(paths []string, attribute path.Path, value tftypes.Value) []string {
+	if value.IsNull() {
+		return paths
+	}
 
-	for name, attribute := range attributes {
-		attributePath := parent.AtName(name)
+	paths = append(paths, attribute.String())
 
-		var value attr.Value
-		if diags := config.GetAttribute(ctx, attributePath, &value); diags.HasError() || value == nil || value.IsNull() || value.IsUnknown() {
-			continue
+	var (
+		members  map[string]tftypes.Value
+		elements []tftypes.Value
+	)
+
+	switch value.Type().(type) {
+	case tftypes.Object:
+		if value.As(&members) == nil {
+			for name, member := range members {
+				paths = appendConfiguredPaths(paths, attribute.AtName(name), member)
+			}
 		}
-
-		if carriesClearWhenLeftOut(attribute) {
-			paths = append(paths, attributePath.String())
+	case tftypes.Map:
+		if value.As(&members) == nil {
+			for name, member := range members {
+				paths = appendConfiguredPaths(paths, attribute.AtMapKey(name), member)
+			}
 		}
-
-		switch nested := attribute.(type) {
-		case rschema.SingleNestedAttribute:
-			paths = append(paths, configuredPaths(ctx, config, nested.Attributes, attributePath)...)
-		case rschema.MapNestedAttribute:
-			entries, _ := value.(types.Map)
-			for key := range entries.Elements() {
-				paths = append(paths, configuredPaths(ctx, config, nested.NestedObject.Attributes, attributePath.AtMapKey(key))...)
+	case tftypes.List:
+		if value.As(&elements) == nil {
+			for index, element := range elements {
+				paths = appendConfiguredPaths(paths, attribute.AtListIndex(index), element)
 			}
 		}
 	}
 
 	return paths
-}
-
-func hasClearWhenLeftOut(attributes map[string]rschema.Attribute) bool {
-	for _, attribute := range attributes {
-		found := carriesClearWhenLeftOut(attribute)
-
-		switch nested := attribute.(type) {
-		case rschema.SingleNestedAttribute:
-			found = found || hasClearWhenLeftOut(nested.Attributes)
-		case rschema.MapNestedAttribute:
-			found = found || hasClearWhenLeftOut(nested.NestedObject.Attributes)
-		}
-
-		if found {
-			return true
-		}
-	}
-
-	return false
 }
 
 func carriesClearWhenLeftOut(attribute rschema.Attribute) bool {

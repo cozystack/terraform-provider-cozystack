@@ -352,10 +352,11 @@ func TestBucketRecordsTheConfiguredReadonly(t *testing.T) {
 	for _, step := range []struct {
 		name   string
 		config bucketResourceModel
-		want   []string
+		set    string
+		unset  string
 	}{
-		{"create", first, []string{`users["reader"].readonly`}},
-		{"update", second, []string{`users["writer"].readonly`}},
+		{"create", first, `users["reader"].readonly`, `users["writer"].readonly`},
+		{"update", second, `users["writer"].readonly`, `users["reader"].readonly`},
 	} {
 		config := modelRaw(ctx, t, h.schema, &step.config)
 		applied, next := h.apply(state, config, h.plan("plan "+step.name, state, config, private))
@@ -376,8 +377,8 @@ func TestBucketRecordsTheConfiguredReadonly(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if !slices.Equal(recorded, step.want) {
-			t.Errorf("%s recorded %v, want %v", step.name, recorded, step.want)
+		if !slices.Contains(recorded, step.set) || slices.Contains(recorded, step.unset) {
+			t.Errorf("%s recorded %v, want %s in it and %s not", step.name, recorded, step.set, step.unset)
 		}
 	}
 }

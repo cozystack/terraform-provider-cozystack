@@ -285,9 +285,9 @@ func TestWaitForReady_AlreadyReady(t *testing.T) {
 
 	c := client.New(newFake(seed))
 
-	got, err := c.WaitForReady(context.Background(), client.TenantResource(), "tenant-root", "dev", time.Minute)
+	got, _, err := c.WaitForFreshReady(context.Background(), client.TenantResource(), "tenant-root", "dev", time.Minute, nil)
 	if err != nil {
-		t.Fatalf("WaitForReady() error = %v", err)
+		t.Fatalf("WaitForFreshReady() error = %v", err)
 	}
 
 	if !got.Status.Ready {
@@ -309,9 +309,9 @@ func TestWaitForReady_TimesOut(t *testing.T) {
 
 	c := client.New(newFake(seed))
 
-	_, err := c.WaitForReady(context.Background(), client.TenantResource(), "tenant-root", "dev", 50*time.Millisecond)
+	_, _, err := c.WaitForFreshReady(context.Background(), client.TenantResource(), "tenant-root", "dev", 50*time.Millisecond, nil)
 	if err == nil {
-		t.Fatal("WaitForReady() error = nil, want timeout error")
+		t.Fatal("WaitForFreshReady() error = nil, want timeout error")
 	}
 }
 
@@ -361,9 +361,9 @@ func TestWaitForReady_Workloads(t *testing.T) {
 			api := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
 				runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: tt.res.Kind + "List"}, object)
 
-			got, err := client.New(api).WaitForReady(context.Background(), tt.res, "tenant-root", "a", 50*time.Millisecond)
+			got, _, err := client.New(api).WaitForFreshReady(context.Background(), tt.res, "tenant-root", "a", 50*time.Millisecond, nil)
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("WaitForReady() error = %v, want an error: %v", err, tt.wantErr)
+				t.Fatalf("WaitForFreshReady() error = %v, want an error: %v", err, tt.wantErr)
 			}
 
 			if tt.wantErr && !strings.Contains(err.Error(), "DataVolume vm-disk-a is ImportInProgress") {
