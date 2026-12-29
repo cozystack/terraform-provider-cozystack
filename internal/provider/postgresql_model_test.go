@@ -227,7 +227,7 @@ func TestPostgresqlDatabasesFollowTheConfiguredMap(t *testing.T) {
 				"databases": terraformValue(t, tt.databases), "wait_timeout": tftypes.NewValue(tftypes.String, "21m"),
 			})
 
-			applied, after := h.apply(state, config, h.plan("plan", state, config, nil))
+			applied, after := h.apply(h.writing(state), config, h.plan("plan", state, config, nil))
 			h.failOn("apply", applied.Diagnostics)
 
 			want := runtime.DeepCopyJSON(fullPostgresSpec())

@@ -613,6 +613,10 @@ func configuredPrivate(t *testing.T, paths ...string) []byte {
 
 type recordedPrivate map[string][]byte
 
+func (r recordedPrivate) GetKey(_ context.Context, key string) ([]byte, diag.Diagnostics) {
+	return r[key], nil
+}
+
 func (r recordedPrivate) SetKey(_ context.Context, key string, value []byte) diag.Diagnostics {
 	r[key] = value
 

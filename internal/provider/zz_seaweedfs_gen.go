@@ -69,7 +69,7 @@ func genSeaweedfsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Explicit CPU and memory configuration. Written to `db.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `db.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"resources_preset": rschema.StringAttribute{
 					Optional:            true,
@@ -139,7 +139,7 @@ func genSeaweedfsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Explicit CPU and memory configuration. Written to `filer.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `filer.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"resources_preset": rschema.StringAttribute{
 					Optional:            true,
@@ -218,7 +218,7 @@ func genSeaweedfsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Explicit CPU and memory configuration. Written to `master.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `master.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"resources_preset": rschema.StringAttribute{
 					Optional:            true,
@@ -281,7 +281,7 @@ func genSeaweedfsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Explicit CPU and memory configuration. Written to `s3.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `s3.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"resources_preset": rschema.StringAttribute{
 					Optional:            true,
@@ -355,7 +355,7 @@ func genSeaweedfsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 								},
 							},
 							PlanModifiers:       []planmodifier.Object{clearWhenLeftOut()},
-							MarkdownDescription: "Explicit CPU and memory configuration. Written to `volume.pools.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+							MarkdownDescription: "Explicit CPU and memory configuration. Written to `volume.pools.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 						},
 						"resources_preset": rschema.StringAttribute{
 							Optional:            true,
@@ -408,7 +408,7 @@ func genSeaweedfsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Explicit CPU and memory configuration. Written to `volume.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `volume.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"resources_preset": rschema.StringAttribute{
 					Optional:            true,
@@ -485,7 +485,7 @@ func genSeaweedfsSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 										},
 									},
 									PlanModifiers:       []planmodifier.Object{clearWhenLeftOut()},
-									MarkdownDescription: "Explicit CPU and memory configuration. Written to `volume.zones.pools.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+									MarkdownDescription: "Explicit CPU and memory configuration. Written to `volume.zones.pools.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 								},
 								"resources_preset": rschema.StringAttribute{
 									Optional:            true,

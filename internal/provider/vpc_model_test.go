@@ -384,8 +384,16 @@ func TestVPCUpdateWritesTheLiveSpec(t *testing.T) {
 		"the configuration leaves the lists out": {
 			func(*vpcResourceModel) {}, otherChange, func(map[string]any) {},
 		},
-		"state lacks the lists, the configuration too": {
-			withoutLists, otherChange, func(map[string]any) {},
+		"state lacks the lists, the configuration sets another": {
+			withoutLists,
+			func(config *vpcResourceModel) {
+				config.Peers = vpcObjects("peers", map[string]attr.Value{
+					"tenant_namespace": types.StringValue("tenant-bar"), "vpc_name": types.StringValue("net"),
+				})
+			},
+			func(spec map[string]any) {
+				spec["peers"] = []any{map[string]any{"tenantNamespace": "tenant-bar", "vpcName": "net"}}
+			},
 		},
 		"state lacks the lists, the configuration sets one": {
 			withoutLists,
@@ -434,7 +442,7 @@ func TestVPCUpdateWritesTheLiveSpec(t *testing.T) {
 
 			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
 
-			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, nil))
+			applied, state := h.apply(h.writing(priorRaw), configRaw, h.plan("plan", priorRaw, configRaw, nil))
 			h.failOn("apply", applied.Diagnostics)
 
 			again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)

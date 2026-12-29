@@ -2,7 +2,10 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 // defaultWaitTimeout bounds how long Create/Update block on readiness.
@@ -191,7 +195,7 @@ func createOrUpdate[M any, PM planModelPtr[M]](
 	config tfsdk.Config,
 	plan tfsdk.Plan,
 	state *tfsdk.State,
-	private privateSetter,
+	private privateState,
 	diags *diag.Diagnostics,
 ) {
 	var model M
@@ -211,17 +215,12 @@ func createOrUpdate[M any, PM planModelPtr[M]](
 		return
 	}
 
+	// Until the result is set, state holds the prior state.
 	if generated, ok := any(pm).(generatedSpec); ok && !create {
-		// Until the result is set, state holds the prior state.
-		res.RefuseLive = refuseEither(res.RefuseLive, refuseUnplannedValues(ctx, config, plan, *state, generated, diags))
-		res.KeepLive = keepLivePaths(ctx, plan, *state, generated.specKeys(), diags)
+		guardLive(ctx, &res, config, plan, *state, generated, diags)
 	}
 
-	waitFor, timeout := pm.waitConfig()
-
-	wait := waitFor.ValueBool()
-
-	duration, parseDiags := waitDuration(wait, timeout)
+	wait, duration, parseDiags := waitSettings(pm)
 	diags.Append(parseDiags...)
 
 	if diags.HasError() {
@@ -229,14 +228,17 @@ func createOrUpdate[M any, PM planModelPtr[M]](
 	}
 
 	deadline := time.Now().Add(duration)
+	send, unchanged := sendOrObserve(ctx, create, config, plan, *state, private, diags)
+	if diags.HasError() {
+		return
+	}
 
-	result, ok := persistApplication(ctx, api, res, create, app, wait, duration, diags)
+	result, ok := send(ctx, api, res, create, app, wait, duration, diags)
 	if !ok {
 		return
 	}
 
-	writeConfiguredPaths(ctx, config, private, diags)
-
+	recordConfigured(ctx, config, plan, private, diags)
 	diags.Append(pm.flatten(&result)...)
 
 	// An object that never became ready has no outputs to wait for, and the
@@ -246,7 +248,361 @@ func createOrUpdate[M any, PM planModelPtr[M]](
 
 	if create {
 		keepPlannedNulls(ctx, plan, state, diags)
+	} else if unchanged {
+		// The object may hold what the refresh did not see, and the result has
+		// to match the plan.
+		keepPlannedSettings(plan, state, diags)
 	}
+}
+
+func guardLive(
+	ctx context.Context,
+	res *client.Resource,
+	config tfsdk.Config,
+	plan tfsdk.Plan,
+	state tfsdk.State,
+	generated generatedSpec,
+	diags *diag.Diagnostics,
+) {
+	res.RefuseLive = refuseEither(res.RefuseLive, refuseUnplannedValues(ctx, config, plan, state, generated, diags))
+	res.KeepLive = keepLivePaths(ctx, plan, state, generated.specKeys(), diags)
+}
+
+func waitSettings(model planModel) (bool, time.Duration, diag.Diagnostics) {
+	waitFor, timeout := model.waitConfig()
+	wait := waitFor.ValueBool()
+	duration, diags := waitDuration(wait, timeout)
+
+	return wait, duration, diags
+}
+
+// privateState is the private state of a resource as an apply holds it.
+type privateState interface {
+	privateGetter
+	privateSetter
+}
+
+type sendFunc func(
+	context.Context, *client.Client, client.Resource, bool, *client.Application, bool, time.Duration, *diag.Diagnostics,
+) (client.Application, bool)
+
+// sendOrObserve picks what reaches the API. An update that plans no change of
+// the spec writes nothing: any write makes the platform rebuild the HelmRelease
+// of the object, without the settings that charts put on the release of a tenant
+// module. state is null for the create of a module resource, which has to write.
+func sendOrObserve(
+	ctx context.Context, create bool, config tfsdk.Config, plan tfsdk.Plan, state tfsdk.State,
+	private privateGetter, diags *diag.Diagnostics,
+) (sendFunc, bool) {
+	if !create && !state.Raw.IsNull() && !plansSpecChange(ctx, config, plan, state, private, diags) {
+		return observeApplication, true
+	}
+
+	return persistApplication, false
+}
+
+// configurableAttributes names the attributes of the spec that a configuration
+// can set. Left out are the wait settings, which are the provider's own, and the
+// name and namespace, a change of which replaces the object. The others only
+// report what the server holds.
+func configurableAttributes(plan tfsdk.Plan) []string {
+	var names []string
+
+	wait := waitBehaviorAttributes()
+
+	for name, attribute := range plan.Schema.GetAttributes() {
+		if _, waits := wait[name]; waits || name == attrName || name == attrNamespace {
+			continue
+		}
+
+		if attribute.IsOptional() || attribute.IsRequired() {
+			names = append(names, name)
+		}
+	}
+
+	return names
+}
+
+// plansSpecChange reports whether the plan holds another value than state for
+// an attribute that reaches the object. An unknown value is no change where the
+// configuration is null and private state does not record the path as set by the
+// last apply.
+func plansSpecChange(
+	ctx context.Context, config tfsdk.Config, plan tfsdk.Plan, state tfsdk.State,
+	private privateGetter, diags *diag.Diagnostics,
+) bool {
+	var configured, planned, prior map[string]tftypes.Value
+
+	for _, err := range []error{config.Raw.As(&configured), plan.Raw.As(&planned), state.Raw.As(&prior)} {
+		if err != nil {
+			diags.AddError("Unable to compare the plan with the state", err.Error())
+
+			return true
+		}
+	}
+
+	set := setPaths(ctx, private, diags)
+	recorded := func(at path.Path) bool {
+		return slices.Contains(set, at.String()) || private != nil && wasConfigured(ctx, private, at)
+	}
+
+	return slices.ContainsFunc(configurableAttributes(plan), func(name string) bool {
+		return planDiffers(path.Root(name), configured[name], planned[name], prior[name], recorded)
+	})
+}
+
+// setPathsKey names the private state entry in which Create and Update record
+// the path of every value the configuration sets, list elements by index.
+const setPathsKey = "set"
+
+func setPaths(ctx context.Context, private privateGetter, diags *diag.Diagnostics) []string {
+	if private == nil {
+		return nil
+	}
+
+	encoded, read := private.GetKey(ctx, setPathsKey)
+	diags.Append(read...)
+
+	var paths []string
+
+	if len(encoded) > 0 {
+		err := json.Unmarshal(encoded, &paths)
+		if err != nil {
+			diags.AddError("Private state", err.Error())
+		}
+	}
+
+	return paths
+}
+
+// recordConfigured records in private state what the configuration sets.
+func recordConfigured(
+	ctx context.Context, config tfsdk.Config, plan tfsdk.Plan, private privateSetter, diags *diag.Diagnostics,
+) {
+	writeConfiguredPaths(ctx, config, private, diags)
+	writeSetPaths(ctx, config, plan, private, diags)
+}
+
+func writeSetPaths(
+	ctx context.Context, config tfsdk.Config, plan tfsdk.Plan, private privateSetter, diags *diag.Diagnostics,
+) {
+	if private == nil || reflect.ValueOf(private).IsNil() {
+		return
+	}
+
+	var configured map[string]tftypes.Value
+
+	err := config.Raw.As(&configured)
+	if err != nil {
+		diags.AddError("Private state", err.Error())
+
+		return
+	}
+
+	paths := []string{}
+
+	for _, name := range configurableAttributes(plan) {
+		paths = appendSetPaths(paths, path.Root(name), configured[name])
+	}
+
+	slices.Sort(paths)
+
+	encoded, err := json.Marshal(paths)
+	if err != nil {
+		diags.AddError("Private state", err.Error())
+
+		return
+	}
+
+	diags.Append(private.SetKey(ctx, setPathsKey, encoded)...)
+}
+
+// appendSetPaths appends the path of value and of everything set below it.
+func appendSetPaths(paths []string, attribute path.Path, value tftypes.Value) []string {
+	if value.IsNull() {
+		return paths
+	}
+
+	paths = append(paths, attribute.String())
+
+	var (
+		members  map[string]tftypes.Value
+		elements []tftypes.Value
+	)
+
+	switch value.Type().(type) {
+	case tftypes.Object:
+		if value.As(&members) == nil {
+			for name, member := range members {
+				paths = appendSetPaths(paths, attribute.AtName(name), member)
+			}
+		}
+	case tftypes.Map:
+		if value.As(&members) == nil {
+			for name, member := range members {
+				paths = appendSetPaths(paths, attribute.AtMapKey(name), member)
+			}
+		}
+	case tftypes.List:
+		if value.As(&elements) == nil {
+			for index, element := range elements {
+				paths = appendSetPaths(paths, attribute.AtListIndex(index), element)
+			}
+		}
+	}
+
+	return paths
+}
+
+// planDiffers is plansSpecChange for the value at one path. configured has no type
+// where the configuration holds nothing above it.
+func planDiffers(attribute path.Path, configured, planned, prior tftypes.Value, recorded func(path.Path) bool) bool {
+	if !planned.IsKnown() {
+		leftOut := configured.Type() == nil || configured.IsNull()
+
+		return !leftOut || recorded(attribute)
+	}
+
+	switch {
+	case planned.Equal(prior):
+		return false
+	case planned.IsNull() || prior.IsNull() || !prior.IsKnown():
+		return true
+	}
+
+	switch planned.Type().(type) {
+	case tftypes.Object, tftypes.Map:
+		return membersDiffer(attribute, configured, planned, prior, recorded)
+	case tftypes.List:
+		return elementsDiffer(attribute, configured, planned, prior, recorded)
+	default:
+		return true
+	}
+}
+
+func membersDiffer(attribute path.Path, configured, planned, prior tftypes.Value, recorded func(path.Path) bool) bool {
+	var configuredMembers, plannedMembers, priorMembers map[string]tftypes.Value
+
+	if configured.Type() != nil && !configured.IsNull() && configured.As(&configuredMembers) != nil {
+		return true
+	}
+
+	if planned.As(&plannedMembers) != nil || prior.As(&priorMembers) != nil || len(plannedMembers) != len(priorMembers) {
+		return true
+	}
+
+	_, isMap := planned.Type().(tftypes.Map)
+
+	for name, member := range plannedMembers {
+		before, found := priorMembers[name]
+
+		next := attribute.AtName(name)
+		if isMap {
+			next = attribute.AtMapKey(name)
+		}
+
+		if !found || planDiffers(next, configuredMembers[name], member, before, recorded) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func elementsDiffer(attribute path.Path, configured, planned, prior tftypes.Value, recorded func(path.Path) bool) bool {
+	var configuredElements, plannedElements, priorElements []tftypes.Value
+
+	if configured.Type() != nil && !configured.IsNull() && configured.As(&configuredElements) != nil {
+		return true
+	}
+
+	if planned.As(&plannedElements) != nil || prior.As(&priorElements) != nil || len(plannedElements) != len(priorElements) {
+		return true
+	}
+
+	for index, element := range plannedElements {
+		var below tftypes.Value
+
+		if index < len(configuredElements) {
+			below = configuredElements[index]
+		}
+
+		if planDiffers(attribute.AtListIndex(index), below, element, priorElements[index], recorded) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// keepPlannedSettings puts the planned settings into the state of an update
+// that wrote nothing, taking what was read where the plan holds an unknown.
+func keepPlannedSettings(plan tfsdk.Plan, state *tfsdk.State, diags *diag.Diagnostics) {
+	var planned, read map[string]tftypes.Value
+
+	for _, err := range []error{plan.Raw.As(&planned), state.Raw.As(&read)} {
+		if err != nil {
+			diags.AddError("Unable to keep the planned settings", err.Error())
+
+			return
+		}
+	}
+
+	read = maps.Clone(read)
+
+	for _, name := range configurableAttributes(plan) {
+		current := read[name]
+
+		kept, err := tftypes.Transform(planned[name],
+			func(at *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
+				if value.IsKnown() {
+					return value, nil
+				}
+
+				found, _, err := tftypes.WalkAttributePath(current, at)
+				if below, ok := found.(tftypes.Value); err == nil && ok {
+					return below, nil
+				}
+
+				return tftypes.NewValue(value.Type(), nil), nil
+			})
+		if err != nil {
+			diags.AddError("Unable to keep the planned settings", err.Error())
+
+			return
+		}
+
+		read[name] = kept
+	}
+
+	state.Raw = tftypes.NewValue(state.Raw.Type(), read)
+}
+
+// observeApplication reads the object of an update that writes nothing and,
+// when requested, blocks until it is Ready. It reports false when the object
+// could not be read.
+func observeApplication(
+	ctx context.Context,
+	api *client.Client,
+	res client.Resource,
+	_ bool,
+	app *client.Application,
+	wait bool,
+	timeout time.Duration,
+	diags *diag.Diagnostics,
+) (client.Application, bool) {
+	result, err := api.Get(ctx, res, app.Namespace, app.Name)
+	if err != nil {
+		diags.AddError("Unable to read "+res.Kind, err.Error())
+
+		return client.Application{}, false
+	}
+
+	if wait {
+		result = waitForPersisted(ctx, api, res, result, timeout, diags)
+	}
+
+	return result, true
 }
 
 // keepPlannedNulls stores every top-level null of the plan as null, because
@@ -456,22 +812,43 @@ func persistApplication(
 	}
 
 	if wait {
-		ready, waitErr := api.WaitForReady(ctx, res, result.Namespace, result.Name, timeout)
-		if ready.Name != "" {
-			result = ready
-		}
-
-		if waitErr != nil {
-			summary := "Unable to wait for " + res.Kind + " to become ready"
-			if errors.Is(waitErr, context.DeadlineExceeded) {
-				summary = "Timed out waiting for " + res.Kind + " to become ready"
-			}
-
-			diags.AddError(summary, waitErr.Error())
-		}
+		result = waitForPersisted(ctx, api, res, result, timeout, diags)
 	}
 
 	return result, true
+}
+
+// waitForPersisted blocks until the object is Ready. It returns the last
+// observation, or written when there was none.
+func waitForPersisted(
+	ctx context.Context,
+	api *client.Client,
+	res client.Resource,
+	written client.Application,
+	timeout time.Duration,
+	diags *diag.Diagnostics,
+) client.Application {
+	ready, stale, err := api.WaitForFreshReady(ctx, res, written.Namespace, written.Name, timeout, written.ReadyBeforeWrite)
+	if stale {
+		diags.AddWarning("Readiness of "+res.Kind+" did not change after the update",
+			"The Ready condition stayed as it was before the update for as long as the provider waits for it "+
+				"to change, so it may describe the previous spec.")
+	}
+
+	if err != nil {
+		summary := "Unable to wait for " + res.Kind + " to become ready"
+		if errors.Is(err, context.DeadlineExceeded) {
+			summary = "Timed out waiting for " + res.Kind + " to become ready"
+		}
+
+		diags.AddError(summary, err.Error())
+	}
+
+	if ready.Name == "" {
+		return written
+	}
+
+	return ready
 }
 
 // waitDuration parses the wait_timeout attribute as a Go duration. It is parsed

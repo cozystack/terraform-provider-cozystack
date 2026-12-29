@@ -403,7 +403,7 @@ func TestAnUpdateKeepsAGrantThatStateLacks(t *testing.T) {
 		state := leftOut(t, h.read("demo-x"), access.attribute)
 
 		config := withWaitTimeout(t, h.configurationOf(state))
-		h.apply(state, config, h.plan("plan", state, config, nil))
+		h.apply(h.writing(state), config, h.plan("plan", state, config, nil))
 
 		if got := liveSpec(t, api, kind.res, "demo-x"); !reflect.DeepEqual(got, before) {
 			t.Errorf("spec after the update = %v, want %v", got, before)

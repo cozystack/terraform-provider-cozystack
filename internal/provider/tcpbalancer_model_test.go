@@ -497,7 +497,7 @@ func TestTCPBalancerUpdateWritesTheLiveSpec(t *testing.T) {
 
 			priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
 
-			applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
+			applied, state := h.apply(h.writing(priorRaw), configRaw, h.plan("plan", priorRaw, configRaw, private))
 			h.failOn("apply", applied.Diagnostics)
 
 			if _, again := h.plannedResources(h.plan("plan again", state, configRaw, applied.Private)); !again.Equal(state) {
@@ -545,7 +545,7 @@ func TestTCPBalancerClearedCPUStaysCleared(t *testing.T) {
 
 	h := newBalancerServer(t, tcpbalancerMemoryDefaultClient())
 	step := func(name string, state, config tftypes.Value, private []byte) (tftypes.Value, []byte) {
-		applied, next := h.apply(state, config, h.plan("plan "+name, state, config, private))
+		applied, next := h.apply(h.writing(state), config, h.plan("plan "+name, state, config, private))
 		h.failOn("apply "+name, applied.Diagnostics)
 
 		return next, applied.Private
@@ -558,7 +558,7 @@ func TestTCPBalancerClearedCPUStaysCleared(t *testing.T) {
 		t.Errorf("planned %v without a change, want %v", planned, state)
 	}
 
-	changed := h.withoutResources(types.StringValue("20m"))
+	changed := withRawAttribute(t, h.withoutResources(types.StringValue("20m")), "replicas", tftypes.NewValue(tftypes.Number, 3))
 	state, private = step("change", state, changed, private)
 
 	want := tcpbalancerBlock(map[string]attr.Value{"memory": types.StringValue("1Gi")}, "resources")

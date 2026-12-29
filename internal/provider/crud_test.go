@@ -763,9 +763,15 @@ func TestUpdateLeavesAnUnsetSchedulingClassOut(t *testing.T) {
 
 	config, plan := plannedCreate(ctx, t, "cozystack_nats", natsSchema(), natsCreateConfig(types.StringNull()))
 
-	response := resource.UpdateResponse{State: state}
+	// An earlier scheduling class in the prior state, so that the update has a change to write.
+	prior := state
+	if diags := prior.SetAttribute(ctx, path.Root(attrSchedulingClass), "previous"); diags.HasError() {
+		t.Fatalf("SetAttribute: %v", diags)
+	}
 
-	r.Update(ctx, resource.UpdateRequest{Config: config, Plan: plan, State: state}, &response)
+	response := resource.UpdateResponse{State: prior}
+
+	r.Update(ctx, resource.UpdateRequest{Config: config, Plan: plan, State: prior}, &response)
 
 	if response.Diagnostics.HasError() {
 		t.Fatalf("Update: %v", response.Diagnostics)

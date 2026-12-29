@@ -65,7 +65,7 @@ func genKafkaSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 						},
 					},
 					PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "Explicit CPU and memory configuration. Written to `kafka.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that wrote the object. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
+					MarkdownDescription: "Explicit CPU and memory configuration. Written to `kafka.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields.",
 				},
 				"resources_preset": rschema.StringAttribute{
 					Optional:            true,
@@ -100,7 +100,7 @@ func genKafkaSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Optional:            true,
 					Computed:            true,
 					PlanModifiers:       []planmodifier.Bool{clearWhenLeftOut()},
-					MarkdownDescription: "Whether the external listener uses TLS; while the spec does not hold it, TLS follows `external`. `false` with `external = true` sends all data unencrypted. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that wrote the object; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `tls.enabled`.",
+					MarkdownDescription: "Whether the external listener uses TLS; while the spec does not hold it, TLS follows `external`. `false` with `external = true` sends all data unencrypted. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `tls.enabled`.",
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},

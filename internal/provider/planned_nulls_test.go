@@ -304,6 +304,83 @@ func (h *kindServer) unrelatedChange(state tftypes.Value, leftOut bool) tftypes.
 	return tftypes.NewValue(h.objectType, values)
 }
 
+// earlierValue returns a value other than current that holds everything current
+// does, so that no guard takes the object for changed since the read.
+func earlierValue(t *testing.T, current tftypes.Value) tftypes.Value {
+	t.Helper()
+
+	typ := current.Type()
+
+	switch composite := typ.(type) {
+	case tftypes.List:
+		var elements []tftypes.Value
+
+		if !current.IsNull() {
+			if err := current.As(&elements); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		return tftypes.NewValue(typ, append(slices.Clone(elements), sampleValue(composite.ElementType, 1)))
+	case tftypes.Map:
+		entries := map[string]tftypes.Value{}
+
+		if !current.IsNull() {
+			entries = valuesOf(t, current)
+		}
+
+		entries["earlier"] = sampleValue(composite.ElementType, 1)
+
+		return tftypes.NewValue(typ, entries)
+	}
+
+	return changedValue(typ, current)
+}
+
+// earlierAttributes names the spec attributes writing may change, the first one
+// that state holds being taken.
+func earlierAttributes(typeName string) []string {
+	switch typeName {
+	case "cozystack_vpc":
+		return []string{"routes"}
+	case "cozystack_vpc_cozyplane":
+		return []string{"mtu"}
+	case "cozystack_computeplane":
+		return []string{"node_groups"}
+	case "cozystack_kubernetes_nodes":
+		return []string{"version"}
+	case "cozystack_vmdisk":
+		// A disk can hold nothing but its source, which the tests are about.
+		return []string{attrSchedulingClass, "optical"}
+	default:
+		return []string{attrSchedulingClass}
+	}
+}
+
+// writing returns state with an earlier value of one spec attribute, so that an
+// apply over it has a change to write: an update that plans no change of the
+// spec sends nothing.
+func (h *kindServer) writing(state tftypes.Value) tftypes.Value {
+	h.t.Helper()
+
+	if state.IsNull() {
+		return state
+	}
+
+	values := valuesOf(h.t, state)
+
+	for _, name := range earlierAttributes(h.typeName) {
+		if current := values[name]; !current.IsNull() || current.Type().Is(tftypes.Bool) {
+			values[name] = earlierValue(h.t, current)
+
+			return tftypes.NewValue(h.objectType, values)
+		}
+	}
+
+	// Nothing to have changed from: the apply is left as the plan has it.
+	return state
+}
+
 func rawAttribute(t *testing.T, object tftypes.Value, name string) tftypes.Value {
 	t.Helper()
 
@@ -378,6 +455,14 @@ func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lack
 	_, server := open(lacking)
 	state := server.read("demo-x")
 	config := server.unrelatedChange(state, leftOut)
+	// A disk can hold nothing but its source, and then only a configured value
+	// makes the update a change of the spec.
+	if kind.typeName == "cozystack_vmdisk" {
+		values := valuesOf(t, config)
+		values[attrSchedulingClass] = tftypes.NewValue(tftypes.String, "gpu")
+		config = tftypes.NewValue(server.objectType, values)
+	}
+
 	planned := server.plan("plan", state, config, nil)
 
 	proposed, err := planned.PlannedState.Unmarshal(server.objectType)
@@ -391,7 +476,7 @@ func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lack
 
 	api, server := open(full)
 
-	applied, _, _ := server.applyUnchecked(state, config, planned)
+	applied, _, _ := server.applyUnchecked(server.writing(state), config, planned)
 	if len(applied.Diagnostics) != 1 || !strings.Contains(applied.Diagnostics[0].Detail, strings.Split(dotted, ".")[strings.Count(dotted, ".")]) {
 		t.Errorf("diagnostics = %v, want one that names %s", applied.Diagnostics, dotted)
 	}
@@ -420,7 +505,7 @@ func checkUnrelatedUpdate(t *testing.T, kind keepStoredKind, dotted string, lack
 		return
 	}
 
-	applied, _ = server.apply(state, config, planned)
+	applied, _ = server.apply(server.writing(state), config, planned)
 	server.failOn("apply after a refresh", applied.Diagnostics)
 
 	key := kind.spec.specKeys()[root]
@@ -575,7 +660,7 @@ func TestRefusedUpdateNamesThePathAndNotTheValue(t *testing.T) {
 
 	server = newKindServer(t, kind.typeName, kind.schema(),
 		applicationClient(kind.res, "demo-x", users(map[string]any{"password": "hunter2"})), kind.resource)
-	applied, _, _ := server.applyUnchecked(state, config, planned)
+	applied, _, _ := server.applyUnchecked(server.writing(state), config, planned)
 
 	if len(applied.Diagnostics) != 1 {
 		t.Fatalf("diagnostics = %v, want one", applied.Diagnostics)

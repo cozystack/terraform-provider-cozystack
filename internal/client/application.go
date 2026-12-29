@@ -21,8 +21,9 @@ import (
 const (
 	appGroup          = "apps.cozystack.io"
 	appVersion        = "v1alpha1"
-	updateMaxRetries  = 2
 	readyPollInterval = 5 * time.Second
+	// A controller under load takes a release up tens of seconds after a write.
+	freshReadyLimit = 2 * time.Minute
 )
 
 // Resource identifies one Cozystack kind. By default it is a namespaced kind in
@@ -113,6 +114,9 @@ type Application struct {
 	ResourceVersion string
 	Spec            map[string]any
 	Status          ApplicationStatus
+	// ReadyBeforeWrite is set by an Update that wrote the object: the Ready
+	// condition it read before, for WaitForFreshReady.
+	ReadyBeforeWrite map[string]any
 }
 
 // ApplicationStatus carries the computed status surfaced to Terraform. Raw holds
@@ -153,24 +157,27 @@ func (c *Client) Get(ctx context.Context, res Resource, namespace, name string) 
 
 // Update writes the application spec, keeping the live values of the KeepLive
 // paths and of the spec keys the kind does not manage, except superseded ones.
-// It reads the current object for its resourceVersion and retries once on an
-// optimistic-concurrency conflict.
+// An optimistic-concurrency conflict repeats the read, the checks and the write.
 func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Application, error) {
-	var lastErr error
+	var out Application
 
-	for range updateMaxRetries {
+	subject := fmt.Sprintf("%s %s/%s", res.Kind, app.Namespace, app.Name)
+
+	err := retryOnConflict(ctx, subject, func() error {
 		current, err := c.resource(res, app.Namespace).
 			Get(ctx, app.Name, metav1.GetOptions{})
 		if err != nil {
-			return Application{}, errors.Wrapf(err, "reading %s %s/%s before update", res.Kind, app.Namespace, app.Name)
+			return errors.Wrapf(err, "reading %s %s/%s before update", res.Kind, app.Namespace, app.Name)
 		}
+
+		status, _, _ := unstructured.NestedMap(current.Object, "status")
 
 		if !res.NoSpec {
 			live, _ := current.Object["spec"].(map[string]any)
 
 			spec, err := mergeSpec(res, app.Spec, live)
 			if err != nil {
-				return Application{}, errors.Wrapf(err, "updating %s %s/%s", res.Kind, app.Namespace, app.Name)
+				return errors.Wrapf(err, "updating %s %s/%s", res.Kind, app.Namespace, app.Name)
 			}
 
 			current.Object["spec"] = spec
@@ -178,18 +185,25 @@ func (c *Client) Update(ctx context.Context, res Resource, app *Application) (Ap
 
 		updated, err := c.resource(res, app.Namespace).
 			Update(ctx, current, metav1.UpdateOptions{FieldManager: fieldManager})
-		if err == nil {
-			return fromUnstructured(updated), nil
+		if apierrors.IsConflict(err) {
+			return err //nolint:wrapcheck // retryOnConflict wraps it
 		}
 
-		if !apierrors.IsConflict(err) {
-			return Application{}, errors.Wrapf(err, "updating %s %s/%s", res.Kind, app.Namespace, app.Name)
+		if err != nil {
+			return errors.Wrapf(err, "updating %s", subject)
 		}
 
-		lastErr = err
-	}
+		out = fromUnstructured(updated)
+		// Only an Application is known to report Ready anew for every write: a
+		// Package keeps one condition unchanged through an upgrade.
+		if res.group() == appGroup {
+			out.ReadyBeforeWrite = readiness(status)
+		}
 
-	return Application{}, errors.Wrapf(lastErr, "updating %s %s/%s after retry", res.Kind, app.Namespace, app.Name)
+		return nil
+	})
+
+	return out, err
 }
 
 // mergeSpec returns the spec to send in place of live, or the error of a check
@@ -352,9 +366,30 @@ func (c *Client) WaitForReady(
 	namespace, name string,
 	timeout time.Duration,
 ) (Application, error) {
+	app, _, err := c.WaitForFreshReady(ctx, res, namespace, name, timeout, nil)
+
+	return app, err
+}
+
+// WaitForFreshReady is WaitForReady for an object just updated, which still
+// reports the Ready condition of its previous spec. It does not take the
+// condition in before for an answer until that changes, or for freshReadyLimit:
+// then it accepts it and reports it as stale. The status does not say which spec
+// it describes, so the end of an upgrade already running at the write counts as
+// the change.
+func (c *Client) WaitForFreshReady(
+	ctx context.Context,
+	res Resource,
+	namespace, name string,
+	timeout time.Duration,
+	before map[string]any,
+) (Application, bool, error) {
 	var (
 		last    Application
 		pending string
+		changed = before == nil
+		start   = time.Now()
+		limit   = min(timeout, freshReadyLimit)
 	)
 
 	condition := func(ctx context.Context) (bool, error) {
@@ -363,21 +398,42 @@ func (c *Client) WaitForReady(
 			return false, err
 		}
 
-		last, pending = app, ""
+		last, pending = app, awaitedWorkloads(res, &app)
+		changed = changed || !maps.Equal(readiness(app.Status.Raw), before)
 
-		if app.Status.Ready && res.AwaitWorkloads != nil && res.AwaitWorkloads(app.Spec) {
-			pending = pendingWorkloads(app.Status.Raw)
-		}
-
-		return app.Status.Ready && pending == "", nil
+		return app.Status.Ready && pending == "" && (changed || time.Since(start) >= limit), nil
 	}
 
 	err := Poll(ctx, readyPollInterval, timeout, condition)
-	if err != nil {
-		return last, errors.Wrapf(err, "waiting for %s %s/%s to become ready%s", res.Kind, namespace, name, pending)
+
+	// The timeout can end the wait for a change before a read reports that.
+	// A read the rate limiter refuses ends it before the deadline, too.
+	spent := time.Since(start) >= limit || limit == timeout && ctx.Err() == nil
+	unchanged := !changed && last.Status.Ready && pending == "" && spent
+	if unchanged && errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, ErrLastReadFailed) {
+		err = nil
 	}
 
-	return last, nil
+	if err != nil {
+		return last, false, errors.Wrapf(err, "waiting for %s %s/%s to become ready%s", res.Kind, namespace, name, pending)
+	}
+
+	return last, !changed, nil
+}
+
+// readiness returns what tells one Ready condition from the next, or nil for a
+// status that cannot: without a transition time two upgrades of one release
+// can read the same.
+func readiness(status map[string]any) map[string]any {
+	condition := conditionOf(status, "Ready")
+	if _, dated := condition["lastTransitionTime"].(string); !dated {
+		return nil
+	}
+
+	return map[string]any{
+		"status": condition["status"], "reason": condition["reason"],
+		"message": condition["message"], "lastTransitionTime": condition["lastTransitionTime"],
+	}
 }
 
 // toUnstructured renders an Application as an unstructured Cozystack object.
@@ -451,6 +507,16 @@ func conditionOf(status map[string]any, conditionType string) map[string]any {
 	}
 
 	return nil
+}
+
+// awaitedWorkloads is pendingWorkloads for a ready application of a kind that
+// awaits them.
+func awaitedWorkloads(res Resource, app *Application) string {
+	if !app.Status.Ready || res.AwaitWorkloads == nil || !res.AwaitWorkloads(app.Spec) {
+		return ""
+	}
+
+	return pendingWorkloads(app.Status.Raw)
 }
 
 // pendingWorkloads says why the workloads are not up. It is empty when they

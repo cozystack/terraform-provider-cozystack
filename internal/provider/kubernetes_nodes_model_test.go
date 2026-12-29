@@ -350,7 +350,11 @@ func TestKubernetesNodesUpdateWritesTheLiveSpec(t *testing.T) {
 	}{
 		"the configuration leaves everything out of an imported pool": {unchanged, otherChange, true, func(map[string]any) {}},
 		"the configuration leaves everything out":                     {unchanged, otherChange, false, func(map[string]any) {}},
-		"state lacks the spec":                                        {withoutKubernetesNodesSpec, otherChange, true, func(map[string]any) {}},
+		"state lacks the spec": {
+			withoutKubernetesNodesSpec,
+			func(config *kubernetesNodesResourceModel) { config.MaxReplicas = types.Int64Value(7) }, true,
+			func(spec map[string]any) { spec["maxReplicas"] = int64(7) },
+		},
 		"state lacks the substrate and its settings": {
 			func(prior *kubernetesNodesResourceModel) {
 				prior.Substrate, prior.Proxmox = types.StringNull(), types.ObjectNull(prior.Proxmox.AttributeTypes(context.Background()))
@@ -565,7 +569,7 @@ func updatedPool(t *testing.T, live map[string]any, prior, config *kubernetesNod
 
 	priorRaw, configRaw := modelRaw(ctx, t, h.schema, prior), modelRaw(ctx, t, h.schema, config)
 
-	applied, state := h.apply(priorRaw, configRaw, h.plan("plan", priorRaw, configRaw, private))
+	applied, state := h.apply(h.writing(priorRaw), configRaw, h.plan("plan", priorRaw, configRaw, private))
 	h.failOn("apply", applied.Diagnostics)
 
 	again, err := h.plan("plan again", state, configRaw, applied.Private).PlannedState.Unmarshal(h.objectType)

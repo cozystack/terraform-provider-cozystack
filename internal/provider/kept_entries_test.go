@@ -273,7 +273,7 @@ func checkUnseenEntry(t *testing.T, kind keepStoredKind, dotted, omitted string,
 	api = applicationClient(kind.res, "demo-x", runtime.DeepCopyJSON(changed))
 	h = newKindServer(t, kind.typeName, kind.schema(), api, kind.resource)
 
-	applied, _, _ := h.applyUnchecked(state, config, planned)
+	applied, _, _ := h.applyUnchecked(h.writing(state), config, planned)
 	names := strings.Split(dotted, ".")
 
 	if len(applied.Diagnostics) != 1 || !strings.Contains(applied.Diagnostics[0].Detail, names[len(names)-1]) ||
@@ -286,7 +286,7 @@ func checkUnseenEntry(t *testing.T, kind keepStoredKind, dotted, omitted string,
 	}
 
 	state = h.read("demo-x")
-	applied, _ = h.apply(state, config, h.plan("plan after a refresh", state, config, nil))
+	applied, _ = h.apply(h.writing(state), config, h.plan("plan after a refresh", state, config, nil))
 	h.failOn("apply after a refresh", applied.Diagnostics)
 
 	if got := liveSpec(t, api, kind.res, "demo-x"); !reflect.DeepEqual(got, changed) {
@@ -469,7 +469,7 @@ func updateOver(t *testing.T, typeSuffix string, unrelated bool, stored, live ma
 	planned := h.plan("plan", state, config, nil)
 	api := applicationClient(kind.res, "demo-x", runtime.DeepCopyJSON(live))
 	h = newKindServer(t, kind.typeName, kind.schema(), api, kind.resource)
-	applied, _, _ := h.applyUnchecked(state, config, planned)
+	applied, _, _ := h.applyUnchecked(h.writing(state), config, planned)
 
 	return applied, liveSpec(t, api, kind.res, "demo-x")
 }

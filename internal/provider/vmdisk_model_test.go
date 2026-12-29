@@ -389,7 +389,7 @@ func TestVMDiskUpdateWritesTheLiveSpec(t *testing.T) {
 				t.Errorf("replacement planned for %v", planned.RequiresReplace)
 			}
 
-			applied, state := h.apply(priorRaw, configRaw, planned)
+			applied, state := h.apply(h.writing(priorRaw), configRaw, planned)
 
 			if tt.refused != "" {
 				if len(applied.Diagnostics) != 1 || !strings.Contains(applied.Diagnostics[0].Detail, tt.refused+": ") {

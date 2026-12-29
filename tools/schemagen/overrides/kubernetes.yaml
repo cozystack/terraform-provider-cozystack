@@ -156,7 +156,7 @@ resource:
     proxmox.ipv4Config.prefix: "Length of the network prefix. Written to `proxmox.ipv4Config.prefix`. The chart default is `24`."
     storageClass: "Default StorageClass inside a tenant cluster with `substrate = \"kubevirt\"`, provided the platform passes that class on to the tenant; empty selects `replicated`. A configured value that differs from the stored one replaces the cluster. Written to `storageClass`. The chart default is `replicated`."
     substrate: "Where the workers run: `kubevirt` inside the Cozystack cluster, or `proxmox` on an external Proxmox VE cluster, which also needs `proxmox`. Every pool of the cluster must set the same value. A configured value that differs from the stored one replaces the cluster. Written to `substrate`. The chart default is `kubevirt`."
-    version: "Kubernetes major.minor version of the cluster. Left out on create, the platform's default applies, and the first update writes it into the spec: it does not follow a later default of the platform, so raise the version here. Written to `version`. The chart default is `v1.35`."
+    version: "Kubernetes major.minor version of the cluster. Left out on create, the platform's default applies, and the first update writes it into the spec (see `wait_for_ready`): it does not follow a later default of the platform, so raise the version here. Written to `version`. The chart default is `v1.35`."
 dataSource:
   description: "Read an existing Cozystack Kubernetes cluster by name and namespace."
   extra: ["chart_version", "id", "kubeconfig", "name", "namespace", "ready", "uid"]

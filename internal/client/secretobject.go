@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 
 	"github.com/cockroachdb/errors"
 
@@ -45,14 +46,17 @@ func (c *Client) GetSecretObject(ctx context.Context, res Resource, namespace, n
 	return secretFromUnstructured(got), nil
 }
 
-// UpdateSecretObject replaces the type and data, retrying once on conflict.
+// UpdateSecretObject replaces the type and data. An optimistic-concurrency
+// conflict repeats the read and the write.
 func (c *Client) UpdateSecretObject(ctx context.Context, res Resource, obj *SecretObject) (SecretObject, error) {
-	var lastErr error
+	var out SecretObject
 
-	for range updateMaxRetries {
+	subject := fmt.Sprintf("%s %s/%s", res.Kind, obj.Namespace, obj.Name)
+
+	err := retryOnConflict(ctx, subject, func() error {
 		current, err := c.resource(res, obj.Namespace).Get(ctx, obj.Name, metav1.GetOptions{})
 		if err != nil {
-			return SecretObject{}, errors.Wrapf(err, "reading %s %s/%s before update", res.Kind, obj.Namespace, obj.Name)
+			return errors.Wrapf(err, "reading %s before update", subject)
 		}
 
 		current.Object["type"] = obj.Type
@@ -60,18 +64,20 @@ func (c *Client) UpdateSecretObject(ctx context.Context, res Resource, obj *Secr
 		delete(current.Object, "stringData")
 
 		updated, err := c.resource(res, obj.Namespace).Update(ctx, current, metav1.UpdateOptions{FieldManager: fieldManager})
-		if err == nil {
-			return secretFromUnstructured(updated), nil
+		if apierrors.IsConflict(err) {
+			return err //nolint:wrapcheck // retryOnConflict wraps it
 		}
 
-		if !apierrors.IsConflict(err) {
-			return SecretObject{}, errors.Wrapf(err, "updating %s %s/%s", res.Kind, obj.Namespace, obj.Name)
+		if err != nil {
+			return errors.Wrapf(err, "updating %s", subject)
 		}
 
-		lastErr = err
-	}
+		out = secretFromUnstructured(updated)
 
-	return SecretObject{}, errors.Wrapf(lastErr, "updating %s %s/%s after retry", res.Kind, obj.Namespace, obj.Name)
+		return nil
+	})
+
+	return out, err
 }
 
 func toSecretUnstructured(res Resource, obj *SecretObject) *unstructured.Unstructured {
