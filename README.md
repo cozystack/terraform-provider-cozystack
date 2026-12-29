@@ -178,7 +178,7 @@ Connection settings mirror the official `kubernetes` provider, so existing kubec
 
 ## Local install
 
-Until a release is published to the registry, build the provider and point Terraform/OpenTofu at it with a dev override:
+To run a local build instead of a release from the Terraform Registry, build the provider and point Terraform/OpenTofu at it with a dev override:
 
 ```sh
 make install   # go install into $GOBIN
