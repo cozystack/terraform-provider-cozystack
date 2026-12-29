@@ -276,6 +276,21 @@ func genClickhouseSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
 			MarkdownDescription: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.",
 		},
+		"tls": rschema.SingleNestedAttribute{
+			Optional: true,
+			Computed: true,
+			Attributes: map[string]rschema.Attribute{
+				"enabled": rschema.BoolAttribute{
+					Optional:            true,
+					Computed:            true,
+					PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+					MarkdownDescription: "Whether to serve HTTPS on 8443 and the native protocol over TLS on 9440, next to the plaintext ports, which stay open. Required when `tls` is set. The CA certificate is `ca.crt` in the tenant secret `clickhouse-<name>.tenant-ca`. Turning it on or off restarts the ClickHouse pods, and a shard with one replica is unavailable meanwhile. While it is on, the platform's own `backup` account can log in only from the pod or from private networks. Written to `tls.enabled`. The chart default is `false`.",
+				},
+			},
+			Validators:          []validator.Object{requiresTLSEnabled()},
+			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
+			MarkdownDescription: "TLS settings. Leaving the block out keeps the stored ones; set `enabled = false` to turn TLS off. TLS that has to survive a replacement must be set in the configuration. Needs a Cozystack release whose ClickHouse has `tls.enabled`; v1.8.1 and earlier do not, and a later v1.8 patch may not either. A release without it stores `enabled = true` without an error and keeps serving plaintext only, until an upgrade to one that has it turns TLS on. TLS is on when the `chendpoint-clickhouse-<name>` Service has port 8443. Written to `tls`.",
+		},
 		"users": rschema.MapNestedAttribute{
 			Optional: true,
 			Computed: true,
@@ -479,6 +494,16 @@ func genClickhouseDataSourceSchema(legacy map[string]dsschema.Attribute) dsschem
 			Computed:            true,
 			MarkdownDescription: "StorageClass used to store the data. Read from `storageClass`.",
 		},
+		"tls": dsschema.SingleNestedAttribute{
+			Computed: true,
+			Attributes: map[string]dsschema.Attribute{
+				"enabled": dsschema.BoolAttribute{
+					Computed:            true,
+					MarkdownDescription: "Whether ClickHouse also serves HTTPS and the native protocol over TLS. A Cozystack release without the setting ignores a stored `true`. Read from `tls.enabled`.",
+				},
+			},
+			MarkdownDescription: "TLS settings; null when the spec holds none. Read from `tls`.",
+		},
 		"users": dsschema.MapNestedAttribute{
 			Computed: true,
 			NestedObject: dsschema.NestedAttributeObject{Attributes: map[string]dsschema.Attribute{
@@ -518,6 +543,7 @@ type clickhouseSpec struct {
 	Shards           types.Int64  `tfsdk:"shards"`
 	Size             types.String `tfsdk:"size"`
 	StorageClass     types.String `tfsdk:"storage_class"`
+	TLS              types.Object `tfsdk:"tls"`
 	Users            types.Map    `tfsdk:"users"`
 	Version          types.String `tfsdk:"version"`
 }
@@ -560,6 +586,8 @@ var clickhouseSpecKeys = map[string]string{
 	"shards":                                             "shards",
 	"size":                                               "size",
 	"storage_class":                                      "storageClass",
+	"tls":                                                "tls",
+	"tls.enabled":                                        "enabled",
 	"users":                                              "users",
 	"users.password":                                     "password",
 	"users.readonly":                                     "readonly",
@@ -605,6 +633,8 @@ func (*clickhouseSpec) specDefaults() []string {
 		"shards",
 		"size",
 		"storage_class",
+		"tls",
+		"tls.enabled",
 		"users",
 		"version",
 	}

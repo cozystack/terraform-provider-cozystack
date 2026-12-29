@@ -7,7 +7,7 @@ func ClickHouseResource() Resource {
 		Kind:     "ClickHouse",
 		Managed: []string{
 			"backup", "clickhouseKeeper", "logStorageSize", "logTTL", "replicas", "resources", "resourcesPreset",
-			"schedulingClass", "shards", "size", "storageClass", "users", "version",
+			"schedulingClass", "shards", "size", "storageClass", "tls", "users", "version",
 		},
 	}
 }

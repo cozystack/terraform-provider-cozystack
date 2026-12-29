@@ -162,6 +162,7 @@ var optionalComputedNested = []string{
 	"cozystack_clickhouse.backup.s3_credentials_secret",
 	"cozystack_clickhouse.clickhouse_keeper",
 	"cozystack_clickhouse.resources",
+	"cozystack_clickhouse.tls",
 	"cozystack_clickhouse.users",
 	"cozystack_computeplane.node_groups",
 	"cozystack_computeplane.node_groups.gpus",

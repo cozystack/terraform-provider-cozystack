@@ -21,6 +21,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func clickhouseBlock(values map[string]attr.Value, names ...string) types.Object {
@@ -81,6 +84,7 @@ func fullClickhouseModel() clickhouseModel {
 			Shards:          number(2),
 			Size:            str("20Gi"),
 			StorageClass:    str("local"),
+			TLS:             clickhouseBlock(map[string]attr.Value{"enabled": types.BoolValue(true)}, "tls"),
 			Users:           clickhouseUsers(fullClickhouseUsers()),
 			Version:         str("v25.8"),
 		},
@@ -118,6 +122,7 @@ func fullClickhouseSpec() map[string]any {
 		"shards":          int64(2),
 		"size":            "20Gi",
 		"storageClass":    "local",
+		"tls":             map[string]any{"enabled": true},
 		"users": map[string]any{
 			"reader": map[string]any{"password": "secret", "readonly": true},
 			"writer": map[string]any{"password": "hunter2", "readonly": false},
@@ -198,6 +203,10 @@ func TestClickhouseExpandKeysMatchConfigSpec(t *testing.T) {
 	}
 
 	assertManagedKeys(t, got.Spec, client.ClickHouseResource())
+
+	// The pinned API predates the field. A pin that has it fails here until
+	// this line goes.
+	delete(got.Spec, "tls")
 	assertSpecCoverage(t, got.Spec, clickhouse.ConfigSpec{})
 
 	users, _ := got.Spec["users"].(map[string]any)
@@ -627,5 +636,120 @@ func TestClickhouseValidatesThePlannedBackup(t *testing.T) {
 				t.Errorf("errors on %v, want %v: %v", got, want, response.Diagnostics)
 			}
 		})
+	}
+}
+
+// clickhouseAPI serves ClickHouse. With declaresTLS it fills tls.enabled in as
+// a Cozystack release that has the field does.
+func clickhouseAPI(declaresTLS bool) *client.Client {
+	res := client.ClickHouseResource()
+	api := applicationAPI(res, "other", map[string]any{})
+
+	api.PrependReactor("*", res.Resource, func(action k8stesting.Action) (bool, runtime.Object, error) {
+		// An update action has the same method.
+		if write, isWrite := action.(k8stesting.CreateAction); isWrite && declaresTLS {
+			object, _ := write.GetObject().(*unstructured.Unstructured)
+			if _, found, _ := unstructured.NestedBool(object.Object, "spec", "tls", "enabled"); !found {
+				_ = unstructured.SetNestedField(object.Object, false, "spec", "tls", "enabled")
+			}
+		}
+
+		return false, nil, nil
+	})
+
+	return client.New(api)
+}
+
+func TestClickhouseTLSThroughUpdates(t *testing.T) {
+	t.Parallel()
+
+	object := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"enabled": tftypes.Bool}}
+	block := func(enabled any) tftypes.Value {
+		return tftypes.NewValue(object, map[string]tftypes.Value{"enabled": tftypes.NewValue(tftypes.Bool, enabled)})
+	}
+	leftOut, on, off := tftypes.NewValue(object, nil), map[string]any{"enabled": true}, map[string]any{"enabled": false}
+
+	for name, declaresTLS := range map[string]bool{"a release with the field": true, "a release without the field": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			unset := any(nil)
+			if declaresTLS {
+				unset = off
+			}
+
+			ctx := context.Background()
+			res, api := client.ClickHouseResource(), clickhouseAPI(declaresTLS)
+			h := newKindServer(t, "cozystack_clickhouse", clickhouseSchema(), api,
+				newAppResource[clickhouseResourceModel, *clickhouseResourceModel](res, "clickhouse", clickhouseSchema))
+
+			var private []byte
+
+			state := tftypes.NewValue(h.objectType, nil)
+
+			for i, step := range []struct {
+				tls  tftypes.Value
+				want any
+			}{
+				{leftOut, unset}, {leftOut, unset}, {block(true), on}, {leftOut, on}, {block(false), off}, {leftOut, off}, {block(true), on},
+			} {
+				// log_ttl changes in every step, so that each one writes the object.
+				config := h.moduleConfig(map[string]tftypes.Value{
+					"name": tftypes.NewValue(tftypes.String, "ch"), "namespace": tftypes.NewValue(tftypes.String, "tenant-root"),
+					"log_ttl": tftypes.NewValue(tftypes.Number, i+1), "tls": step.tls,
+				})
+
+				var applied *tfprotov6.ApplyResourceChangeResponse
+
+				applied, state = h.apply(state, config, h.plan("plan", state, config, private))
+				h.failOn("apply", applied.Diagnostics)
+				private = applied.Private
+
+				if again := h.plannedValue(state, config); !again.Equal(state) {
+					t.Errorf("step %d: the plan after the apply changes %v to %v", i, state, again)
+				}
+
+				got, err := api.Get(ctx, res, "tenant-root", "ch")
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if !reflect.DeepEqual(got.Spec["tls"], step.want) {
+					t.Errorf("step %d: spec.tls = %v, want %v", i, got.Spec["tls"], step.want)
+				}
+			}
+		})
+	}
+}
+
+func TestClickhouseTLSBlockNeedsEnabled(t *testing.T) {
+	t.Parallel()
+
+	res := client.ClickHouseResource()
+	h := newKindServer(t, "cozystack_clickhouse", clickhouseSchema(), clickhouseAPI(true),
+		newAppResource[clickhouseResourceModel, *clickhouseResourceModel](res, "clickhouse", clickhouseSchema))
+
+	object := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"enabled": tftypes.Bool}}
+	for name, tt := range map[string]struct {
+		tls     tftypes.Value
+		refused bool
+	}{
+		"no block":    {tftypes.NewValue(object, nil), false},
+		"empty block": {tftypes.NewValue(object, map[string]tftypes.Value{"enabled": tftypes.NewValue(tftypes.Bool, nil)}), true},
+		"unknown":     {tftypes.NewValue(object, map[string]tftypes.Value{"enabled": tftypes.NewValue(tftypes.Bool, tftypes.UnknownValue)}), false},
+		"set":         {tftypes.NewValue(object, map[string]tftypes.Value{"enabled": tftypes.NewValue(tftypes.Bool, false)}), false},
+	} {
+		validated, err := h.server.ValidateResourceConfig(context.Background(), &tfprotov6.ValidateResourceConfigRequest{
+			TypeName: h.typeName, Config: h.dynamic(h.moduleConfig(map[string]tftypes.Value{
+				"name": tftypes.NewValue(tftypes.String, "ch"), "namespace": tftypes.NewValue(tftypes.String, "tenant-root"), "tls": tt.tls,
+			})),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := strings.Contains(summaries(validated.Diagnostics), "ERROR"); got != tt.refused {
+			t.Errorf("%s: refused = %v, want %v: %s", name, got, tt.refused, summaries(validated.Diagnostics))
+		}
 	}
 }

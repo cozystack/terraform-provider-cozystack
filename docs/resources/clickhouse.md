@@ -71,6 +71,7 @@ resource "cozystack_backup_plan" "analytics_nightly" {
 - `shards` (Number) Number of ClickHouse shards. Written to `shards`. The chart default is `1`.
 - `size` (String) Persistent Volume size for data. Written to `size`. The chart default is `10Gi`.
 - `storage_class` (String) StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string.
+- `tls` (Attributes) TLS settings. Leaving the block out keeps the stored ones; set `enabled = false` to turn TLS off. TLS that has to survive a replacement must be set in the configuration. Needs a Cozystack release whose ClickHouse has `tls.enabled`; v1.8.1 and earlier do not, and a later v1.8 patch may not either. A release without it stores `enabled = true` without an error and keeps serving plaintext only, until an upgrade to one that has it turns TLS on. TLS is on when the `chendpoint-clickhouse-<name>` Service has port 8443. Written to `tls`. (see [below for nested schema](#nestedatt--tls))
 - `users` (Attributes Map) ClickHouse users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`. (see [below for nested schema](#nestedatt--users))
 - `version` (String) ClickHouse major.minor version of the server and Keeper images, one of `v25.8`, `v25.3` and `v24.9`. Only raise it: an older server cannot read data written by a newer one, and Keeper snapshots are not backward compatible. Written to `version`. The chart default is `v24.9`.
 - `wait_for_ready` (Boolean) Block on create/update until the `Ready` condition is true and any server-generated outputs the resource exposes are readable. Where the object has the condition `WorkloadsReady`, the wait also lasts until that one is true, within the same `wait_timeout`; running out of it there is a warning, not an error. `WorkloadsReady` is not waited for on a virtual machine whose `run_strategy` is not `Always`, nor on OpenBAO, an initialised one included, because the pods of a new one are not ready until somebody runs `bao operator init`. The wait does not guarantee that the workers of a tenant cluster have joined: the condition of `cozystack_kubernetes` covers the control plane only, and that of a `cozystack_kubernetes_nodes` pool counts the ready pods that run its virtual machines, not its nodes, against `min_replicas`, so with the default `0` it waits for none; on Proxmox it counts nothing. An object scaled to zero replicas where Cozystack still expects at least one takes the whole `wait_timeout` and warns; `wait_for_ready = false` skips the wait. A create that does not reach `Ready` in time leaves the resource tainted, and the next apply replaces it unless `tofu untaint <address>` or `terraform untaint <address>` clears the mark. An update writes the object only when the plan changes an attribute other than `wait_for_ready` and `wait_timeout`; an unknown value counts only if the configuration sets it or the last apply of provider 1.8.0 or later did. What a description says an update writes, keeps, drops or checks applies to such an update. After one of an application, the `Ready` condition is first awaited to change, for at most two minutes.
@@ -143,6 +144,14 @@ Optional:
 
 - `cpu` (String) CPU available to each replica. Written to `resources.cpu`.
 - `memory` (String) Memory (RAM) available to each replica. Written to `resources.memory`.
+
+
+<a id="nestedatt--tls"></a>
+### Nested Schema for `tls`
+
+Optional:
+
+- `enabled` (Boolean) Whether to serve HTTPS on 8443 and the native protocol over TLS on 9440, next to the plaintext ports, which stay open. Required when `tls` is set. The CA certificate is `ca.crt` in the tenant secret `clickhouse-<name>.tenant-ca`. Turning it on or off restarts the ClickHouse pods, and a shard with one replica is unavailable meanwhile. While it is on, the platform's own `backup` account can log in only from the pod or from private networks. Written to `tls.enabled`. The chart default is `false`.
 
 
 <a id="nestedatt--users"></a>

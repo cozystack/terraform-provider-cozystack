@@ -7,6 +7,13 @@ attributes:
     sensitive: true
   backup.s3SecretKey:
     sensitive: true
+  tls:
+    undeclared: object
+    serverDefault: {}
+    validators: ["requiresTLSEnabled()"]
+  tls.enabled:
+    undeclared: boolean
+    serverDefault: false
   users:
     followConfig: true
   users.password:
@@ -48,6 +55,8 @@ resource:
     replicas: "Number of ClickHouse replicas per shard. Written to `replicas`. The chart default is `2`."
     size: "Persistent Volume size for data. Written to `size`. The chart default is `10Gi`."
     storageClass: "StorageClass used to store the data. A configured value that differs from the stored one replaces the instance. Written to `storageClass`. The chart default is an empty string."
+    tls: "TLS settings. Leaving the block out keeps the stored ones; set `enabled = false` to turn TLS off. TLS that has to survive a replacement must be set in the configuration. Needs a Cozystack release whose ClickHouse has `tls.enabled`; v1.8.1 and earlier do not, and a later v1.8 patch may not either. A release without it stores `enabled = true` without an error and keeps serving plaintext only, until an upgrade to one that has it turns TLS on. TLS is on when the `chendpoint-clickhouse-<name>` Service has port 8443. Written to `tls`."
+    tls.enabled: "Whether to serve HTTPS on 8443 and the native protocol over TLS on 9440, next to the plaintext ports, which stay open. Required when `tls` is set. The CA certificate is `ca.crt` in the tenant secret `clickhouse-<name>.tenant-ca`. Turning it on or off restarts the ClickHouse pods, and a shard with one replica is unavailable meanwhile. While it is on, the platform's own `backup` account can log in only from the pod or from private networks. Written to `tls.enabled`. The chart default is `false`."
     users: "ClickHouse users keyed by user name. Leaving the attribute out removes every user, as `users = {}` does; a refreshed plan shows the removal. Written to `users`."
     users.password: "Password for the user. The chart generates a password only for a user it holds none for, so emptying a password leaves the old one valid; to revoke it, set a new value. Removing it from the configuration keeps the password stored in the spec on an in-place update. Written to `users.password`."
     users.readonly: "Whether the user has read-only access; a user without it can write. Leaving it out clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `users.readonly`."
@@ -88,6 +97,8 @@ dataSource:
     schedulingClass: "The application's `schedulingClass`; null when it is empty. Cozystack decides which class the pods actually get."
     size: "Persistent Volume size for data. Read from `size`."
     storageClass: "StorageClass used to store the data. Read from `storageClass`."
+    tls: "TLS settings; null when the spec holds none. Read from `tls`."
+    tls.enabled: "Whether ClickHouse also serves HTTPS and the native protocol over TLS. A Cozystack release without the setting ignores a stored `true`. Read from `tls.enabled`."
     users: "ClickHouse users keyed by user name. Read from `users`."
     users.password: "Password stored in the spec; null when the spec holds none. Read from `users.password`."
     users.readonly: "The user's `readonly`; null when the spec holds none. Read from `users.readonly`."

@@ -517,6 +517,14 @@
       "type": "StringAttribute",
       "mode": "computed"
     },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "computed"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
+      "mode": "computed"
+    },
     "uid": {
       "type": "StringAttribute",
       "mode": "computed"
@@ -5760,6 +5768,14 @@
     },
     "storage_class": {
       "type": "StringAttribute",
+      "mode": "optional+computed"
+    },
+    "tls": {
+      "type": "SingleNestedAttribute",
+      "mode": "optional+computed"
+    },
+    "tls.enabled": {
+      "type": "BoolAttribute",
       "mode": "optional+computed"
     },
     "uid": {
