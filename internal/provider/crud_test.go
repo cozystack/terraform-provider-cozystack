@@ -94,7 +94,7 @@ func TestPollOutputs_TimesOutWithWarning(t *testing.T) {
 	}
 
 	if diags.WarningsCount() != 1 {
-		t.Errorf("warnings = %d, want one when outputs never appear", diags.WarningsCount())
+		t.Fatalf("warnings = %d, want one when outputs never appear", diags.WarningsCount())
 	}
 
 	// It can follow the warning that the workloads are not ready.
