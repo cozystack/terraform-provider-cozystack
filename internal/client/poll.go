@@ -20,6 +20,10 @@ import (
 // the state of the object at the deadline is unknown.
 var ErrLastReadFailed = errors.New("the last read failed")
 
+// ErrWorkloadsPending marks a wait that ran out with Ready true and the
+// workloads not yet up.
+var ErrWorkloadsPending = errors.New("workloads are not ready")
+
 // Poll calls condition at once and then every interval, until it reports true or
 // the timeout ends. A transient failure of condition does not end the wait, any
 // other one does.

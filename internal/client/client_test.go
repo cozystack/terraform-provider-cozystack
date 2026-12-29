@@ -321,6 +321,8 @@ func TestWaitForReady_Workloads(t *testing.T) {
 	image := map[string]any{"source": map[string]any{"image": map[string]any{"name": "ubuntu"}}}
 	upload := map[string]any{"source": map[string]any{"upload": map[string]any{}}}
 
+	strategy := func(name string) map[string]any { return map[string]any{"runStrategy": name} }
+
 	tests := []struct {
 		name      string
 		res       client.Resource
@@ -334,7 +336,15 @@ func TestWaitForReady_Workloads(t *testing.T) {
 		{name: "platform without the condition", res: client.VMDiskResource(), spec: image},
 		{name: "disk without a source", res: client.VMDiskResource(), workloads: "False", wantErr: true},
 		{name: "disk that waits for an upload", res: client.VMDiskResource(), spec: upload, workloads: "False"},
-		{name: "stopped virtual machine", res: client.VMInstanceResource(), workloads: "False"},
+		{name: "running virtual machine", res: client.VMInstanceResource(), workloads: "False", wantErr: true},
+		{name: "virtual machine that is halted", res: client.VMInstanceResource(), spec: strategy("Halted"), workloads: "False"},
+		{name: "virtual machine started by hand", res: client.VMInstanceResource(), spec: strategy("Manual"), workloads: "False"},
+		{name: "virtual machine run once", res: client.VMInstanceResource(), spec: strategy("Once"), workloads: "False"},
+		{name: "virtual machine its guest can stop", res: client.VMInstanceResource(), spec: strategy("RerunOnFailure"), workloads: "False"},
+		{name: "virtual machine kept running", res: client.VMInstanceResource(), spec: strategy("Always"), workloads: "False", wantErr: true},
+		{name: "database", res: client.PostgresResource(), workloads: "False", wantErr: true},
+		{name: "OpenBAO nobody has initialised", res: client.OpenBaoResource(), workloads: "False"},
+		{name: "database not checked yet", res: client.PostgresResource(), workloads: "Unknown", wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -344,7 +354,8 @@ func TestWaitForReady_Workloads(t *testing.T) {
 			conditions := []any{map[string]any{"type": "Ready", "status": "True"}}
 			if tt.workloads != "" {
 				conditions = append(conditions, map[string]any{
-					"type": "WorkloadsReady", "status": tt.workloads, "message": "DataVolume vm-disk-a is ImportInProgress",
+					"type": "WorkloadsReady", "status": tt.workloads, "reason": "DataVolumeNotReady",
+					"message": "DataVolume vm-disk-a is ImportInProgress",
 				})
 			}
 
@@ -366,8 +377,21 @@ func TestWaitForReady_Workloads(t *testing.T) {
 				t.Fatalf("WaitForFreshReady() error = %v, want an error: %v", err, tt.wantErr)
 			}
 
-			if tt.wantErr && !strings.Contains(err.Error(), "DataVolume vm-disk-a is ImportInProgress") {
-				t.Errorf("error = %v, want the reason the platform reports", err)
+			// A disk that is not populated fails the apply; the workloads of any
+			// other kind that are late are only reported.
+			late := tt.res.Kind != "VMDisk"
+			if tt.wantErr && errors.Is(err, client.ErrWorkloadsPending) != late {
+				t.Errorf("errors.Is(%v, ErrWorkloadsPending) = %v, want %v", err, !late, late)
+			}
+
+			reason := ""
+			if late {
+				reason = ", reason DataVolumeNotReady"
+			}
+
+			want := "(WorkloadsReady is " + tt.workloads + reason + ": DataVolume vm-disk-a is ImportInProgress)"
+			if tt.wantErr && !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %v, want it to say %s", err, want)
 			}
 
 			if !got.Status.Ready {

@@ -506,6 +506,51 @@ func TestPersistApplication_ReadinessTimeoutKeepsTheObject(t *testing.T) {
 	}
 }
 
+func TestPersistApplication_LateWorkloadsAreAWarning(t *testing.T) {
+	t.Parallel()
+
+	// An update also says that Ready did not change.
+	for name, tt := range map[string]struct {
+		create   bool
+		existing string
+		warnings int
+	}{
+		"create": {create: true, existing: "other", warnings: 1},
+		"update": {existing: "assets", warnings: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dyn := applicationAPI(client.BucketResource(), tt.existing, map[string]any{})
+			dyn.PrependReactor("get", "buckets", func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, &unstructured.Unstructured{Object: map[string]any{
+					"apiVersion": "apps.cozystack.io/v1alpha1", "kind": "Bucket",
+					"metadata": map[string]any{"name": "assets", "namespace": "tenant-root"},
+					"status": map[string]any{"conditions": []any{
+						map[string]any{"type": "Ready", "status": "True", "lastTransitionTime": "2026-01-01T00:00:00Z"},
+						map[string]any{"type": "WorkloadsReady", "status": "False"},
+					}},
+				}}, nil
+			})
+
+			var diags diag.Diagnostics
+
+			app := &client.Application{Name: "assets", Namespace: "tenant-root", Spec: map[string]any{}}
+
+			result, ok := persistApplication(
+				t.Context(), client.New(dyn), client.BucketResource(), tt.create, app, true, 50*time.Millisecond, &diags,
+			)
+			if !ok || !result.Status.Ready {
+				t.Errorf("result = %+v, %v, want the ready object", result, ok)
+			}
+
+			if diags.HasError() || diags.WarningsCount() != tt.warnings {
+				t.Errorf("diagnostics = %v, want %d warnings", diags, tt.warnings)
+			}
+		})
+	}
+}
+
 func TestPersistApplication_ReadinessFailure(t *testing.T) {
 	t.Parallel()
 

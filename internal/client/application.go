@@ -47,11 +47,12 @@ type Resource struct {
 	// the kept live values included, and fails the update with its error before
 	// sending it.
 	Refuse func(spec map[string]any) error
-	// AwaitWorkloads, when set, tells for a spec whether WaitForFreshReady also waits
-	// for the condition WorkloadsReady of an object that has it. It suits only a
-	// kind whose workloads always come up: with no pod running on purpose, as for
-	// a stopped virtual machine, the condition stays False.
-	AwaitWorkloads func(spec map[string]any) bool
+	// WorkloadsStayDown, when set, tells that the condition WorkloadsReady of a
+	// spec can stay False by design, so WaitForFreshReady does not wait for it.
+	WorkloadsStayDown func(spec map[string]any) bool
+	// RequireWorkloads makes workloads that are not up at the deadline a failure
+	// like any other. Otherwise the error is marked ErrWorkloadsPending.
+	RequireWorkloads bool
 	// Managed lists the top-level spec keys the provider writes. When it is
 	// set, Update adds to the expanded spec each live key it lacks that Managed
 	// does not list; when it is nil, Update replaces the spec.
@@ -357,9 +358,10 @@ func (c *Client) Delete(ctx context.Context, res Resource, namespace, name strin
 	return nil
 }
 
-// WaitForFreshReady polls the application until its Ready condition is true, and
-// its workloads are up where the kind asks for that, or the timeout elapses. It
-// returns the most recent observation.
+// WaitForFreshReady polls the application until its Ready condition is true and,
+// unless they can stay down, its workloads are up, or the timeout elapses. It
+// returns the most recent observation. An error of a timeout that only the
+// workloads caused is marked ErrWorkloadsPending, unless the kind requires them.
 //
 // before is the condition read ahead of an update, nil where there was none. An
 // object just updated still reports the Ready of its previous spec, so before is
@@ -404,7 +406,10 @@ func (c *Client) WaitForFreshReady(
 	}
 
 	if err != nil {
-		return last, false, errors.Wrapf(err, "waiting for %s %s/%s to become ready%s", res.Kind, namespace, name, pending)
+		stale, err := markLateWorkloads(res, pending, changed, err)
+
+		return last, stale, errors.Wrapf(err,
+			"waiting for %s %s/%s to become ready%s", res.Kind, namespace, name, pending)
 	}
 
 	return last, !changed, nil
@@ -498,24 +503,40 @@ func conditionOf(status map[string]any, conditionType string) map[string]any {
 	return nil
 }
 
-// awaitedWorkloads is pendingWorkloads for a ready application of a kind that
-// awaits them.
+// markLateWorkloads marks an error that ended a wait for nothing but the
+// workloads, unless the kind requires them. Such a wait is stale when Ready
+// never changed.
+func markLateWorkloads(res Resource, pending string, changed bool, err error) (bool, error) {
+	if pending == "" || res.RequireWorkloads || !errors.Is(err, context.DeadlineExceeded) {
+		return false, err
+	}
+
+	return !changed, errors.WithStack(errors.Mark(err, ErrWorkloadsPending))
+}
+
+// awaitedWorkloads is pendingWorkloads for a ready application whose workloads
+// are meant to run.
 func awaitedWorkloads(res Resource, app *Application) string {
-	if !app.Status.Ready || res.AwaitWorkloads == nil || !res.AwaitWorkloads(app.Spec) {
+	if !app.Status.Ready || res.WorkloadsStayDown != nil && res.WorkloadsStayDown(app.Spec) {
 		return ""
 	}
 
-	return pendingWorkloads(app.Status.Raw)
+	return pendingWorkloads(res, app.Status.Raw)
 }
 
 // pendingWorkloads says why the workloads are not up. It is empty when they
 // are, and for an object without the condition: no monitor watches it, or its
 // Cozystack version is older than the condition.
-func pendingWorkloads(status map[string]any) string {
+func pendingWorkloads(res Resource, status map[string]any) string {
 	condition := conditionOf(status, "WorkloadsReady")
 	if condition == nil || condition["status"] == "True" {
 		return ""
 	}
 
-	return fmt.Sprintf(" (WorkloadsReady is %v: %v)", condition["status"], condition["message"])
+	if res.RequireWorkloads {
+		return fmt.Sprintf(" (WorkloadsReady is %v: %v)", condition["status"], condition["message"])
+	}
+
+	return fmt.Sprintf(" (WorkloadsReady is %v, reason %v: %v)",
+		condition["status"], condition["reason"], condition["message"])
 }
