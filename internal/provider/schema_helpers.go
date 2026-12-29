@@ -122,7 +122,7 @@ func statusDataSourceAttributes() map[string]dsschema.Attribute {
 // for every sentence elsewhere about what an update does.
 const updateWritesDescription = "An update writes the object only when the plan changes an attribute other than " +
 	"`wait_for_ready` and `wait_timeout`; an unknown value counts only if the configuration sets it or the last " +
-	"apply did. What a description says an update writes, keeps, drops or checks applies to such an update. After " +
+	"apply of provider 1.8.0 or later did. What a description says an update writes, keeps, drops or checks applies to such an update. After " +
 	"one of an application, the `Ready` condition is first awaited to change, for at most two minutes."
 
 // waitBehaviorAttributes returns the create/update wait knobs shared by every
