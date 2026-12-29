@@ -47,7 +47,7 @@ type Resource struct {
 	// the kept live values included, and fails the update with its error before
 	// sending it.
 	Refuse func(spec map[string]any) error
-	// AwaitWorkloads, when set, tells for a spec whether WaitForReady also waits
+	// AwaitWorkloads, when set, tells for a spec whether WaitForFreshReady also waits
 	// for the condition WorkloadsReady of an object that has it. It suits only a
 	// kind whose workloads always come up: with no pod running on purpose, as for
 	// a stopped virtual machine, the condition stays False.
@@ -357,26 +357,15 @@ func (c *Client) Delete(ctx context.Context, res Resource, namespace, name strin
 	return nil
 }
 
-// WaitForReady polls the application until its Ready condition is true, and its
-// workloads are up where the kind asks for that, or the timeout elapses. It
+// WaitForFreshReady polls the application until its Ready condition is true, and
+// its workloads are up where the kind asks for that, or the timeout elapses. It
 // returns the most recent observation.
-func (c *Client) WaitForReady(
-	ctx context.Context,
-	res Resource,
-	namespace, name string,
-	timeout time.Duration,
-) (Application, error) {
-	app, _, err := c.WaitForFreshReady(ctx, res, namespace, name, timeout, nil)
-
-	return app, err
-}
-
-// WaitForFreshReady is WaitForReady for an object just updated, which still
-// reports the Ready condition of its previous spec. It does not take the
-// condition in before for an answer until that changes, or for freshReadyLimit:
-// then it accepts it and reports it as stale. The status does not say which spec
-// it describes, so the end of an upgrade already running at the write counts as
-// the change.
+//
+// before is the condition read ahead of an update, nil where there was none. An
+// object just updated still reports the Ready of its previous spec, so before is
+// no answer until it changes, or for freshReadyLimit: then it is accepted and
+// reported as stale. The status does not say which spec it describes, so the end
+// of an upgrade already running at the write counts as the change.
 func (c *Client) WaitForFreshReady(
 	ctx context.Context,
 	res Resource,

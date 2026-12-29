@@ -94,7 +94,7 @@ func TestClientErrors_TextAndCause(t *testing.T) {
 			name: "wait for ready", newFake: newFake, verb: "get", resource: "tenants", cause: errCause,
 			want: "waiting for Tenant tenant-root/dev to become ready: backend refused",
 			call: func(c *client.Client) error {
-				return errOf(c.WaitForReady(ctx, tenant, "tenant-root", "dev", time.Second))
+				return errOf3(c.WaitForFreshReady(ctx, tenant, "tenant-root", "dev", time.Second, nil))
 			},
 		},
 		{
