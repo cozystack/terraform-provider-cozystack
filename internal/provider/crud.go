@@ -2,10 +2,8 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -238,7 +236,7 @@ func createOrUpdate[M any, PM planModelPtr[M]](
 		return
 	}
 
-	recordConfigured(ctx, config, plan, private, diags)
+	writeConfiguredPaths(ctx, config, private, diags)
 	diags.Append(pm.flatten(&result)...)
 
 	// An object that never became ready has no outputs to wait for, and the
@@ -341,117 +339,11 @@ func plansSpecChange(
 		}
 	}
 
-	set := setPaths(ctx, private, diags)
-	recorded := func(at path.Path) bool {
-		return slices.Contains(set, at.String()) || private != nil && wasConfigured(ctx, private, at)
-	}
+	recorded := func(at path.Path) bool { return private != nil && wasConfigured(ctx, private, at) }
 
 	return slices.ContainsFunc(configurableAttributes(plan), func(name string) bool {
 		return planDiffers(path.Root(name), configured[name], planned[name], prior[name], recorded)
 	})
-}
-
-// setPathsKey names the private state entry in which Create and Update record
-// the path of every value the configuration sets, list elements by index.
-const setPathsKey = "set"
-
-func setPaths(ctx context.Context, private privateGetter, diags *diag.Diagnostics) []string {
-	if private == nil {
-		return nil
-	}
-
-	encoded, read := private.GetKey(ctx, setPathsKey)
-	diags.Append(read...)
-
-	var paths []string
-
-	if len(encoded) > 0 {
-		err := json.Unmarshal(encoded, &paths)
-		if err != nil {
-			diags.AddError("Private state", err.Error())
-		}
-	}
-
-	return paths
-}
-
-// recordConfigured records in private state what the configuration sets.
-func recordConfigured(
-	ctx context.Context, config tfsdk.Config, plan tfsdk.Plan, private privateSetter, diags *diag.Diagnostics,
-) {
-	writeConfiguredPaths(ctx, config, private, diags)
-	writeSetPaths(ctx, config, plan, private, diags)
-}
-
-func writeSetPaths(
-	ctx context.Context, config tfsdk.Config, plan tfsdk.Plan, private privateSetter, diags *diag.Diagnostics,
-) {
-	if private == nil || reflect.ValueOf(private).IsNil() {
-		return
-	}
-
-	var configured map[string]tftypes.Value
-
-	err := config.Raw.As(&configured)
-	if err != nil {
-		diags.AddError("Private state", err.Error())
-
-		return
-	}
-
-	paths := []string{}
-
-	for _, name := range configurableAttributes(plan) {
-		paths = appendSetPaths(paths, path.Root(name), configured[name])
-	}
-
-	slices.Sort(paths)
-
-	encoded, err := json.Marshal(paths)
-	if err != nil {
-		diags.AddError("Private state", err.Error())
-
-		return
-	}
-
-	diags.Append(private.SetKey(ctx, setPathsKey, encoded)...)
-}
-
-// appendSetPaths appends the path of value and of everything set below it.
-func appendSetPaths(paths []string, attribute path.Path, value tftypes.Value) []string {
-	if value.IsNull() {
-		return paths
-	}
-
-	paths = append(paths, attribute.String())
-
-	var (
-		members  map[string]tftypes.Value
-		elements []tftypes.Value
-	)
-
-	switch value.Type().(type) {
-	case tftypes.Object:
-		if value.As(&members) == nil {
-			for name, member := range members {
-				paths = appendSetPaths(paths, attribute.AtName(name), member)
-			}
-		}
-	case tftypes.Map:
-		if value.As(&members) == nil {
-			for name, member := range members {
-				paths = appendSetPaths(paths, attribute.AtMapKey(name), member)
-			}
-		}
-	case tftypes.List:
-		if value.As(&elements) == nil {
-			for index, element := range elements {
-				paths = appendSetPaths(paths, attribute.AtListIndex(index), element)
-			}
-		}
-	}
-
-	return paths
 }
 
 // planDiffers is plansSpecChange for the value at one path. configured has no type

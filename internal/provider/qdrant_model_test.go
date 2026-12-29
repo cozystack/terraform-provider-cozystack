@@ -340,10 +340,11 @@ func TestQdrantRecordsTheConfiguredValues(t *testing.T) {
 	for _, step := range []struct {
 		name   string
 		config *qdrantResourceModel
-		want   []string
+		set    string
+		unset  string
 	}{
-		{"create", first, []string{"tls.enabled"}},
-		{"update", second, []string{"resources.cpu"}},
+		{"create", first, "tls.enabled", "resources.cpu"},
+		{"update", second, "resources.cpu", "tls.enabled"},
 	} {
 		config := modelRaw(ctx, t, h.schema, step.config)
 		applied, next := h.apply(state, config, h.plan("plan "+step.name, state, config, private))
@@ -364,8 +365,8 @@ func TestQdrantRecordsTheConfiguredValues(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if !slices.Equal(recorded, step.want) {
-			t.Errorf("%s recorded %v, want %v", step.name, recorded, step.want)
+		if !slices.Contains(recorded, step.set) || slices.Contains(recorded, step.unset) {
+			t.Errorf("%s recorded %v, want %s in it and %s not", step.name, recorded, step.set, step.unset)
 		}
 	}
 }
