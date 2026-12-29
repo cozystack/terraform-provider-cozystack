@@ -97,6 +97,11 @@ func TestPollOutputs_TimesOutWithWarning(t *testing.T) {
 		t.Errorf("warnings = %d, want one when outputs never appear", diags.WarningsCount())
 	}
 
+	// It can follow the warning that the workloads are not ready.
+	if detail := diags[0].Detail(); strings.Contains(detail, "is ready") {
+		t.Errorf("warning = %q, want no claim that the object is ready", detail)
+	}
+
 	if !model.Credentials.IsNull() {
 		t.Errorf("credentials = %v, want null when the secret never appears", model.Credentials)
 	}

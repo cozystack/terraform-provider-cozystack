@@ -86,7 +86,7 @@ func genKafkaSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 					Computed:            true,
 					Validators:          []validator.String{stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`), "must match `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$`")},
 					PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseNonNullStateForUnknown()},
-					MarkdownDescription: "StorageClass for the volumes of the brokers and the controllers. A configured value that differs from the stored one replaces the instance. Cozystack keeps the volumes of a destroyed Kafka instance, and a new one with the same name does not start on them: delete them before you create it again. Written to `kafka.storageClass`. The chart default is an empty string.",
+					MarkdownDescription: "StorageClass for the volumes of the brokers and the controllers. A configured value that differs from the stored one replaces the instance. The volumes of the replaced instance stay and the new one does not start on them: to change the class, destroy the instance, delete the volumes and create it again. Written to `kafka.storageClass`. The chart default is an empty string.",
 				},
 			},
 			PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
@@ -162,7 +162,7 @@ func genKafkaSchema(legacy map[string]rschema.Attribute) rschema.Schema {
 
 	attributes["name"] = limitName(attributes["name"], 44)
 
-	return rschema.Schema{MarkdownDescription: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace.", Attributes: attributes}
+	return rschema.Schema{MarkdownDescription: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace. On Cozystack v1.8.1, destroying it leaves in that namespace the PersistentVolumeClaims of the brokers and the controllers, labelled `strimzi.io/cluster=kafka-<name>`, and what the chart keeps of its migration hook: a ServiceAccount, a Role, a RoleBinding and the completed Job with its Pod, all named `kafka-<name>-kafka-migration` (the name of the Job is cut to 63 characters). Delete them by hand; a new instance of the same name does not start on the old volumes.", Attributes: attributes}
 }
 
 func genKafkaDataSourceSchema(legacy map[string]dsschema.Attribute) dsschema.Schema {

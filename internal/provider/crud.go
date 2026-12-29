@@ -148,7 +148,7 @@ func pollOutputs(
 
 			timedOut.AddWarning(
 				"Timed out waiting for generated outputs",
-				"The object is ready, but the Secrets, Services, or addresses carrying its outputs "+
+				"The object exists, but the Secrets, Services, or addresses carrying its outputs "+
 					"have not appeared within wait_timeout. The attributes are null for now and are "+
 					"populated by the next refresh.",
 			)
