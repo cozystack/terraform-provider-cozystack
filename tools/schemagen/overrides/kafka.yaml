@@ -12,7 +12,7 @@ attributes:
     followConfig: true
     validators: ["kafkaUserNames()"]
 resource:
-  description: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace."
+  description: "A Cozystack managed Kafka cluster, deployed inside a tenant namespace. On Cozystack v1.8.1, destroying it leaves in that namespace the PersistentVolumeClaims of the brokers and the controllers, labelled `strimzi.io/cluster=kafka-<name>`, and what the chart keeps of its migration hook: a ServiceAccount, a Role, a RoleBinding and the completed Job with its Pod, all named `kafka-<name>-kafka-migration` (the name of the Job is cut to 63 characters). Delete them by hand; a new instance of the same name does not start on the old volumes."
   replace: ["schedulingClass"]
   extra: ["chart_version", "id", "name", "namespace", "ready", "uid", "wait_for_ready", "wait_timeout"]
   descriptions:
@@ -23,7 +23,7 @@ resource:
     kafka.resources.cpu: "CPU available to each broker and each KRaft controller. Written to `kafka.resources.cpu`."
     kafka.resources.memory: "Memory available to each broker and each KRaft controller. Written to `kafka.resources.memory`."
     kafka.size: "Persistent Volume size for each broker. Written to `kafka.size`. The chart default is `10Gi`."
-    kafka.storageClass: "StorageClass for the volumes of the brokers and the controllers. A configured value that differs from the stored one replaces the instance. Cozystack keeps the volumes of a destroyed Kafka instance, and a new one with the same name does not start on them: delete them before you create it again. Written to `kafka.storageClass`. The chart default is an empty string."
+    kafka.storageClass: "StorageClass for the volumes of the brokers and the controllers. A configured value that differs from the stored one replaces the instance. The volumes of the replaced instance stay and the new one does not start on them: to change the class, destroy the instance, delete the volumes and create it again. Written to `kafka.storageClass`. The chart default is an empty string."
     tls: "TLS settings of the external listener on port 9094. The internal listener on port 9093 always uses TLS, and the one on port 9092 never does. Leaving the block out keeps the stored setting. Written to `tls`."
     tls.enabled: "Whether the external listener uses TLS; while the spec does not hold it, TLS follows `external`. `false` with `external = true` sends all data unencrypted. Leaving it out of a configured `tls` clears a stored value only when the configuration set it in the last apply of provider 1.8.0 or later that created or updated the resource; otherwise an in-place update keeps it. A replacement writes only the configured value. Written to `tls.enabled`."
     topics: "Topics to provision. Written to `topics`."

@@ -3,12 +3,12 @@
 page_title: "cozystack_kafka Resource - cozystack"
 subcategory: ""
 description: |-
-  A Cozystack managed Kafka cluster, deployed inside a tenant namespace.
+  A Cozystack managed Kafka cluster, deployed inside a tenant namespace. On Cozystack v1.8.1, destroying it leaves in that namespace the PersistentVolumeClaims of the brokers and the controllers, labelled strimzi.io/cluster=kafka-<name>, and what the chart keeps of its migration hook: a ServiceAccount, a Role, a RoleBinding and the completed Job with its Pod, all named kafka-<name>-kafka-migration (the name of the Job is cut to 63 characters). Delete them by hand; a new instance of the same name does not start on the old volumes.
 ---
 
 # cozystack_kafka (Resource)
 
-A Cozystack managed Kafka cluster, deployed inside a tenant namespace.
+A Cozystack managed Kafka cluster, deployed inside a tenant namespace. On Cozystack v1.8.1, destroying it leaves in that namespace the PersistentVolumeClaims of the brokers and the controllers, labelled `strimzi.io/cluster=kafka-<name>`, and what the chart keeps of its migration hook: a ServiceAccount, a Role, a RoleBinding and the completed Job with its Pod, all named `kafka-<name>-kafka-migration` (the name of the Job is cut to 63 characters). Delete them by hand; a new instance of the same name does not start on the old volumes.
 
 ## Example Usage
 
@@ -75,7 +75,7 @@ Optional:
 - `resources` (Attributes) Explicit CPU and memory configuration. Written to `kafka.resources`. On an in-place update, leaving a field out of a configured `resources` clears its stored value, so `resources = {}` clears every one, but only when the configuration set the value in the last apply of provider 1.8.0 or later that created or updated the resource. On an upgraded or imported object, or once an update ran with the block left out, first apply the block with its values together with a change to another attribute, such as `wait_timeout`. A replacement writes only the configured fields. (see [below for nested schema](#nestedatt--kafka--resources))
 - `resources_preset` (String) Sizing preset for the `resources` fields the spec does not hold. Written to `kafka.resourcesPreset`; one of `t1.nano`, `t1.micro`, `t1.small`, `t1.medium`, `t1.large`, `t1.xlarge`, `t1.2xlarge`, `t1.4xlarge`, `c1.nano`, `c1.micro`, `c1.small`, `c1.medium`, `c1.large`, `c1.xlarge`, `c1.2xlarge`, `c1.4xlarge`, `s1.nano`, `s1.micro`, `s1.small`, `s1.medium`, `s1.large`, `s1.xlarge`, `s1.2xlarge`, `s1.4xlarge`, `u1.nano`, `u1.micro`, `u1.small`, `u1.medium`, `u1.large`, `u1.xlarge`, `u1.2xlarge`, `u1.4xlarge`, `m1.nano`, `m1.micro`, `m1.small`, `m1.medium`, `m1.large`, `m1.xlarge`, `m1.2xlarge`, `m1.4xlarge`, `nano`, `micro`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. The chart default is `c1.small`. On an in-place update, leaving `resources` out of the configuration keeps the stored values, which still override the preset.
 - `size` (String) Persistent Volume size for each broker. Written to `kafka.size`. The chart default is `10Gi`.
-- `storage_class` (String) StorageClass for the volumes of the brokers and the controllers. A configured value that differs from the stored one replaces the instance. Cozystack keeps the volumes of a destroyed Kafka instance, and a new one with the same name does not start on them: delete them before you create it again. Written to `kafka.storageClass`. The chart default is an empty string.
+- `storage_class` (String) StorageClass for the volumes of the brokers and the controllers. A configured value that differs from the stored one replaces the instance. The volumes of the replaced instance stay and the new one does not start on them: to change the class, destroy the instance, delete the volumes and create it again. Written to `kafka.storageClass`. The chart default is an empty string.
 
 <a id="nestedatt--kafka--resources"></a>
 ### Nested Schema for `kafka.resources`
